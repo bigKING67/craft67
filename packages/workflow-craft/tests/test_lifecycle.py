@@ -1,4 +1,7 @@
 """Local lifecycle acceptance without touching real projects, hosts or platforms."""
+from contextlib import redirect_stdout
+import errno
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -8,6 +11,7 @@ from unittest.mock import patch
 
 from test_tasks import TaskFixture
 from test_workflow import RUNTIME
+import twc
 from twc_lib import context, evidence, lifecycle, policy, sessions, tasks
 from twc_lib.models import WorkflowError, task_ref
 
@@ -186,6 +190,29 @@ class LifecycleTests(TaskFixture):
         self.assertEqual(run.returncode, 2)
         self.assertIn('Workspace is busy', json.loads(run.stdout)['message'])
         self.assertEqual(self.record()['execution']['state'], 'planning')
+
+    def test_mutex_permission_denial_reports_lock_without_creating_task(self):
+        mutex = self.root / self.git('rev-parse', '--git-path', 'workflow-craft-mutation.lock')
+        original_open = Path.open
+
+        def open_with_denial(path, *args, **kwargs):
+            if path == mutex:
+                raise PermissionError(errno.EACCES, 'raw filesystem detail', str(path))
+            return original_open(path, *args, **kwargs)
+
+        output = StringIO()
+        args = ['twc.py', '--project', str(self.root), '--session', 'one', 'task',
+                'create', '--task', 'local:one', '--contract', 'contract.json']
+        with patch.object(sys, 'argv', args), patch.object(Path, 'open', open_with_denial), redirect_stdout(output):
+            self.assertEqual(twc.main(), 2)
+        error = json.loads(output.getvalue())
+        self.assertEqual(error['error'], 'invalid_input_or_state')
+        self.assertIn('Permission denied', error['message'])
+        self.assertIn(mutex.name, error['message'])
+        self.assertNotIn(str(self.root), error['message'])
+        self.assertNotIn('raw filesystem detail', error['message'])
+        self.assertFalse((self.root / '.workflow/tasks/local-one').exists())
+        self.assertIsNone(context.binding(self.root, 'one'))
 
     def test_graph_tampering_and_session_symlinks_fail_closed(self):
         self.create()

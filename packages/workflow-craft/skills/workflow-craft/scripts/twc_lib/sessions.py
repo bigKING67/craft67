@@ -1,5 +1,5 @@
 """Session-local bindings and a worktree-wide lock for tool-owned mutations."""
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from functools import wraps
 import errno
 import os
@@ -11,6 +11,11 @@ from .models import WorkflowError, digest, local_target, read_json
 from . import layout
 
 _held = threading.local()
+
+
+class _MutexPermissionError(WorkflowError):
+    # Preserve the CLI error code used for the underlying filesystem denial.
+    code = 'invalid_input_or_state'
 
 
 def selected(session=None):
@@ -75,10 +80,16 @@ def file_lock(target):
 
         def lock(stream, release=False):
             fcntl.flock(stream.fileno(), fcntl.LOCK_UN if release else fcntl.LOCK_EX | fcntl.LOCK_NB)
-    if layout.unsafe(target) or (target.exists() and not target.is_file()):
-        raise WorkflowError('Workflow mutex cannot be a symlink, reparse point or non-file')
-    with target.open('a+b') as stream:
-        os.chmod(target, 0o600)
+    with ExitStack() as files:
+        try:
+            if layout.unsafe(target) or (target.exists() and not target.is_file()):
+                raise WorkflowError('Workflow mutex cannot be a symlink, reparse point or non-file')
+            stream = files.enter_context(target.open('a+b'))
+            os.chmod(target, 0o600)
+        except PermissionError as exc:
+            raise _MutexPermissionError(
+                f'Permission denied preparing workflow mutex {target.name}. Check host and filesystem permissions.'
+            ) from exc
         try:
             lock(stream)
         except OSError as exc:

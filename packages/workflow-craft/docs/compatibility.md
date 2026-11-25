@@ -1,5 +1,11 @@
 # Host compatibility
 
+## 0.8.6 workflow mutex diagnostics (2026-11-25)
+
+The 0.8.5 and 0.8.6 installed CLIs were exercised in disposable Git projects on macOS. Codex 0.172.0's `:workspace` sandbox allowed writes to `.workflow/` and denied opening the Git worktree mutex. 0.8.6 reports the mutex basename and the permission failure using the existing error code and exit status. The focused regression fails on 0.8.5 and checks that the denial leaves the task and binding absent.
+
+A directory in place of the mutex produced the path error. While a separate process held the mutex, another `task create` returned the busy error. In both cases, `resume` confirmed that the task record was absent. After releasing the lock, the same contract registered using ordinary shell permissions. `resume` returned `planning` and `check` passed. [Task loop](../skills/workflow-craft/references/task-loop.md)
+
 ## 0.8.5 Codex natural-request trial (2026-11-25)
 
 Fresh Codex 0.172.0 sessions exercised the workflow in disposable Git projects on macOS. The 0.8.4 baseline and first 0.8.5 candidate used the same inherited model settings and natural prompts. Each fixture installed a fixed project Skill. The edit and planning cases used `workspace-write`. The read-only pickup used the bounded launcher. Results were checked against actual commands and before/after file snapshots. [Read-only launcher](operations.md#手动-codex-只读验收)
