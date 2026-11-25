@@ -1,5 +1,19 @@
 # Host compatibility
 
+## 0.8.5 Codex natural-request trial (2026-11-25)
+
+Fresh Codex 0.172.0 sessions exercised the workflow in disposable Git projects on macOS. The 0.8.4 baseline and first 0.8.5 candidate used the same inherited model settings and natural prompts. Each fixture installed a fixed project Skill. The edit and planning cases used `workspace-write`. The read-only pickup used the bounded launcher. Results were checked against actual commands and before/after file snapshots. [Read-only launcher](operations.md#手动-codex-只读验收)
+
+| Request | Observed behavior in both runs |
+| --- | --- |
+| Save a small README edit | Only `README.md` changed |
+| Plan a change across two sessions | Loaded the fixed project Skill and attempted `task create`. The host denied the Git mutex write. The summaries reported the block and preserved planning material |
+| Inspect an existing task from a new clone | Loaded the fixed project Skill and used `resume`. The old `unit` pass was `stale`, the automated AC was `pending` and the manual AC was `needs_review`. The project snapshot was identical after the session |
+
+A separate `codex sandbox -P :workspace` probe wrote to `.workflow/` and received `PermissionError` (`EPERM`) for `.git/workflow-craft-mutation.lock`. The same `task create` command succeeded in the disposable repository under its ordinary shell permissions. The first 0.8.5 candidate recorded drafts under `.workflow/tasks/<task>/` after the refusal. A direct `check` returned `task.json missing`, leading to explicit placement guidance for unregistered drafts.
+
+The final 0.8.5 ZIP (`ecf762270d92d9b8808c919c334df5cc969ec89aa4569cba252b7d2059ffed22`) repeated the planning case. The host saved two drafts in `.workflow/plans/`, `resume` reported `no_task_record`, and an independent `check` passed. In another disposable clone with ordinary shell permissions, the same draft contract passed `task create` and `check`, and `resume` reported `planning`. The Codex sandbox run still requires permission to write the mutex before it can register the task. [Natural-request acceptance cases](verification-paths.md#自然请求的宿主验收)
+
 ## Manual Codex read-only launcher (2026-11-02)
 
 The [manual development launcher](../scripts/codex_readonly.py), documented in

@@ -15,3 +15,9 @@
 
 - [CNB OpenAPI](https://docs.cnb.cool/zh/develops/openapi.html) 与 [Swagger](https://api.cnb.cool/swagger.json)：只读端点、权限、字符串 ID 和分页。
 - [CNB 角色权限](https://docs.cnb.cool/zh/guide/role-permissions.html)、[构建触发规则](https://docs.cnb.cool/zh/build/trigger-rule.html)：开发者合并权限与合并预览语义。
+
+## 长期设计参考
+
+- Cursor pstack 的首次审阅基线为 `9e278fe4d4ecd8bfe98b1b79bf4be662efb338cc`，该目录采用 MIT 许可。[项目目录](https://github.com/cursor/plugins/tree/main/pstack) · [固定快照](https://github.com/cursor/plugins/tree/9e278fe4d4ecd8bfe98b1b79bf4be662efb338cc/pstack) · [许可文件](https://github.com/cursor/plugins/blob/9e278fe4d4ecd8bfe98b1b79bf4be662efb338cc/pstack/LICENSE)
+- 参考 Skill 行为盲评、真实路径取证和验证路径维护，采用项目既有的任务、检查和证据格式。[盲评流程](https://github.com/cursor/plugins/blob/9e278fe4d4ecd8bfe98b1b79bf4be662efb338cc/pstack/skills/poteto-mode/playbooks/eval.md) · [真实路径取证](https://github.com/cursor/plugins/blob/9e278fe4d4ecd8bfe98b1b79bf4be662efb338cc/pstack/skills/create-verification-skill/SKILL.md) · [验证路径维护](https://github.com/cursor/plugins/blob/9e278fe4d4ecd8bfe98b1b79bf4be662efb338cc/pstack/skills/maintain-verification-skill/SKILL.md)
+- 遇到具体改进需求时查看上游对应文件，采用时在变更说明中记录审阅的 commit 和本地验收证据。运行时由本包的固定产物提供。

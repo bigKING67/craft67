@@ -8,6 +8,10 @@
 
 以下步骤用于已经选择由本工具记录的任务，按当前需要执行；不要求已有其他工作流的项目完整重走。
 
+任务写入和检查执行需要工作树 Git 元数据中的互斥锁。命令遇到 `PermissionError` 时，用只读 `git rev-parse --git-path workflow-craft-mutation.lock` 定位该锁。若宿主拒绝写锁，用 `resume` 核对实际记录，说明还有哪些写入待完成。后续写入沿用当前宿主的权限流程。
+
+准备登记的新任务，先在 `.workflow/tasks/` 之外的项目计划位置保留契约和接续步骤。由 `task create` 建立正式任务记录。只有草稿、缺少 `task.json` 的任务目录会使 `check` 失败。
+
 ## 独立任务生命周期（0.5.0+）
 
 仅 `workflow_owner=workflow-craft` 或旧名所有者可用；Trellis 托管项目拒绝生命周期写入。已有 `prepare` 契约不自动加入生命周期，用 `task start --task …` 显式接续即可保留契约与证据。
