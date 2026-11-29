@@ -333,3 +333,13 @@ typography adaptation below; earlier deferred ranges stay deferred.
 
 The twenty-four-command inventory and detector fixtures still describe the
 compatibility pin. They do not certify the newer engine or native runtime.
+
+## 2026-11-29 remaining upstream review
+
+The bounded review through `89dd7ea1627fa5a68fc528212293fa9e46ee8972` selects the
+RTL direction check from `audit.md` at
+`b49c65bca8925476cb28fafb64c91f9c7adcf756`. The local application reads
+effective direction at the affected element in `impeccable-workflow.md`,
+including nested direction.
+
+See the [bounded review](upstream-adoption-review-2026-11-29-remaining.md).

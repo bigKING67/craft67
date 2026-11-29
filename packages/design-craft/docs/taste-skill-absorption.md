@@ -158,3 +158,9 @@ two adapted rules below. Earlier selections and rejection boundaries remain.
 The `taste-skill` coverage map now includes the dashboard and data-validation
 references. Strict coverage still checks the compatibility inventory, not a
 claim that every reference or script at the newer head was absorbed.
+
+## 2026-11-29 remaining upstream review
+
+The bounded 2.5.1 review maps narrow-screen focus and target checks to `validation-contract.md`. The earlier dashboard behavior remains represented from its historical source revision.
+
+See the [bounded review](upstream-adoption-review-2026-11-29-remaining.md).

@@ -50,6 +50,8 @@ COVERAGE = {
             "missing comparison period",
             "urgent or primary task summaries",
             "coherent reading and keyboard order",
+            "Where fixed or sticky UI overlaps a scrollable area",
+            "their intended pointer targets receive input",
         ],
     },
     "redesign-skill": {

@@ -185,7 +185,11 @@ Use realistic hostile data:
 - Empty lists and first-run states.
 - 4xx/5xx/network timeout.
 - Permission denied and unauthenticated.
-- Long translations and RTL if layout risk is high.
+- Long translations and mixed-direction text if layout risk is high.
+  For a supported RTL view, confirm the effective direction at the affected
+  element before reporting a mirroring defect. Inspect the applicable `dir`
+  and computed `direction`. Treat `lang` as language metadata and verify
+  intended mirroring in the rendered layout.
 - Large numbers, long currency formats, and 1000+ item lists.
 
 Fix with flexible layout, overflow handling, tooltips/disclosures where useful,

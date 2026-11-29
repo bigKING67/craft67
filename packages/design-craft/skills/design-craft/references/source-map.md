@@ -29,7 +29,7 @@ evidence for an otherwise unchanged Skill tree.
 - Pinned compatibility commit:
   `b17742737e796305d829b3ad39eda3add0d79060`
 - Selected-behavior boundary:
-  `6010f91a9935f1c167dfc500fb1a475681892e6b`
+  `b900a8075fd7a2449bd6f414a2ae79657e95363c`
 - Cumulative status: `selective_absorbed`; behavior through the initial
   `06d6028b5c623016c59ce8536f578e5a1127b499` snapshot is represented in the
   local visual-judgment, product-taste, design-move, and design-system layers.
@@ -50,8 +50,10 @@ evidence for an otherwise unchanged Skill tree.
   - `skills/gpt-tasteskill/SKILL.md`
   - `skills/image-to-code-skill/SKILL.md`
   - `skills/stitch-skill/SKILL.md`
-- Beyond-pin selected source: `skills/taste-skill/references/app-screens.md`
-  at the selected-behavior boundary. That tree has one main Skill entrypoint;
+- Beyond-pin selected sources: `skills/taste-skill/references/app-screens.md`
+  at `6010f91` and the fixed-overlay focus checks from
+  `skills/taste-skill/references/system.md` at the selected-behavior boundary.
+  That tree has one main Skill entrypoint;
   the classic and image Skill moves do not change the compatibility inventory
   or register their destination repositories as local upstreams.
 
@@ -67,7 +69,7 @@ preflight thinking.
 - Pinned compatibility commit:
   `80e4dd0d581fcdb42be62252b7bc07dcd2238330`
 - Selected-behavior boundary:
-  `5cb95eea9c96479f57afe0732a45470d30183326`
+  `b49c65bca8925476cb28fafb64c91f9c7adcf756`
 - Cumulative status: `selective_absorbed` for the command taxonomy,
   brief/change-scope authority, surface modes, craft floor, applicable scoring,
   detector/native guidance and correctness, reference-first fidelity,
@@ -83,7 +85,9 @@ preflight thinking.
   and real-data, meaningful-state and headline-history guidance for Operate
   comps and dashboards. The 2026-10-23 selection adapts phrase-aware line breaks,
   optional wrap balancing, and intentional uneven-line exceptions from
-  `skill/reference/typeset.md`; layout cost and editing stability bound their use.
+  `skill/reference/typeset.md` under layout-cost and editing-stability bounds.
+  The 2026-11-29 selection adapts the direction check in
+  `skill/reference/audit.md` for the rendered element of a supported RTL view.
 - Contract: `docs/impeccable-absorption.md`, validated by
   `scripts/design_craft_impeccable_absorption.py` in the canonical repository.
 - Detector evidence boundary: local function-level fixtures prove selected

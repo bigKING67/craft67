@@ -2,6 +2,17 @@
 
 All notable local changes to `design-craft` are recorded here.
 
+## 0.8.1 - Unreleased
+
+- Restore the scheduled upstream review in the craft67 workflow. Report drift
+  and failed remote checks with an Actions summary and downloadable report.
+- Cover concealed swipe actions, fixed overlays that obscure focus, and the
+  interaction states needed to verify both behaviors in a browser.
+- Clarify Motion for React spring and presence APIs. Check effective RTL
+  direction at the affected rendered element before diagnosing mirroring.
+- Record bounded reviews of the four registered upstreams and their selected
+  guidance.
+
 ## 0.8.0 - 2026-10-12
 
 - Absorb selected upstream behavior: Operate/Read surfaces are code-led,

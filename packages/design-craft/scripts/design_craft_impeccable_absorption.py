@@ -56,6 +56,8 @@ COVERAGE = {
         "terms": [
             "Use realistic hostile data",
             "4xx/5xx/network timeout",
+            "confirm the effective direction at the affected",
+            "Treat `lang` as language metadata",
             "Measure or establish a baseline first",
             "Loading, empty, error",
         ],
