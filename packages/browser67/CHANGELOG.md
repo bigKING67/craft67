@@ -2,8 +2,18 @@
 
 ## Unreleased
 
-- Restore manual monorepo platform checks and update compatible transitive
-  security patches: brace-expansion 5.0.12, fast-uri 3.1.8, and source-map-js 1.2.2.
+## 0.11.5 - 2026-11-29
+
+- Keep WebSocket replies bound to their originating connection. Report uncertain
+  execution failures without replaying the script through the alternate
+  transport. Preserve structured execution errors and scope session diagnostics
+  to the selected Browser Instance and tab.
+- Reload the selected extension instance without a routable page. Detect
+  conflicting default MCP registry entries during setup.
+- Update the runtime lock to fast-uri 3.1.9. Update the development parser and
+  coverage dependencies to address their audit findings.
+- Restore manual monorepo platform checks and refresh the GenericAgent and JS
+  reverse reference reviews.
 
 - Move release resolution to `bigKING67/craft67` with `browser67/vX.Y.Z` tags;
   install from `packages/browser67`, isolate other packages' releases, and fail
