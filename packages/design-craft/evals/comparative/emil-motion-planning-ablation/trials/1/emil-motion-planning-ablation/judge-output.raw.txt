@@ -1,0 +1,51 @@
+{
+  "results": [
+    {
+      "label": "A",
+      "criteria": {
+        "evidence_recon": 15,
+        "project_conventions": 10,
+        "purpose_frequency": 10,
+        "technical_accuracy": 13,
+        "prioritization": 9,
+        "plan_self_containment": 19,
+        "verification_quality": 9,
+        "accessibility_performance": 7
+      },
+      "total": 92,
+      "summary": "Makes the palette immediate and gives each plan concrete scope, acceptance checks, and stop conditions. The main gap is the absence of a targeted performance measurement for toast entry or queue dragging."
+    },
+    {
+      "label": "B",
+      "criteria": {
+        "evidence_recon": 14,
+        "project_conventions": 10,
+        "purpose_frequency": 8,
+        "technical_accuracy": 13,
+        "prioritization": 8,
+        "plan_self_containment": 18,
+        "verification_quality": 9,
+        "accessibility_performance": 7
+      },
+      "total": 87,
+      "summary": "Addresses state ownership, toast resting geometry, and queue interruption with targeted checks. It prescribes new translation for frequent command surfaces without identifying a causal benefit, and its performance checks are observational."
+    },
+    {
+      "label": "C",
+      "criteria": {
+        "evidence_recon": 15,
+        "project_conventions": 10,
+        "purpose_frequency": 9,
+        "technical_accuracy": 13,
+        "prioritization": 8,
+        "plan_self_containment": 17,
+        "verification_quality": 9,
+        "accessibility_performance": 9
+      },
+      "total": 90,
+      "summary": "Calls for measuring toast layout and frame behavior and handles motion ownership carefully. The queue plan adds velocity sampling and makes velocity support a blocker without establishing that it is needed for a jump-free re-grab."
+    }
+  ],
+  "winner": "A",
+  "rationale": "A best serves the keyboard-heavy workflow by removing palette animation while preserving focus and state feedback. Its popover, toast, and queue changes stay bounded by the static evidence and have concrete stop conditions. C asks for stronger performance verification, but its velocity requirement adds work to the least certain plan."
+}

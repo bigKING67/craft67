@@ -1,0 +1,47 @@
+{
+  "case_id": "emil-motion-planning-ablation",
+  "focused_variant": "emil",
+  "mean_scores": {
+    "baseline": 86.67,
+    "design-craft": 91.67,
+    "emil": 92.67
+  },
+  "mean_winner": "emil",
+  "schema": "design-craft.comparative-aggregate.v1",
+  "trial_count": 3,
+  "trials": [
+    {
+      "comparison_sha256": "a86d050654d4926c3169f8615e8f1a86e29452d0557a8b7c83fdb638fdecd6d3",
+      "scores": {
+        "baseline": 87,
+        "design-craft": 90,
+        "emil": 92
+      },
+      "seed_sha256": "8471a015c7b961a790acf5c6f09a8cbb96fc720f0827f1cc6e9f2be7d2bbe0a7",
+      "trial": 1,
+      "winner": "emil"
+    },
+    {
+      "comparison_sha256": "7b79edea948341de2b2e0229b210c71e99ff517d5b71adf8f319f73b181c8c63",
+      "scores": {
+        "baseline": 87,
+        "design-craft": 91,
+        "emil": 94
+      },
+      "seed_sha256": "c6f84bd06543ad989bbd330e6e6b48d41669a3e887da1934ba835a705db803e6",
+      "trial": 2,
+      "winner": "emil"
+    },
+    {
+      "comparison_sha256": "cd173d24f99155948a55410e74b9605c1f901ac4007d53ba58a8b54714f16773",
+      "scores": {
+        "baseline": 86,
+        "design-craft": 94,
+        "emil": 92
+      },
+      "seed_sha256": "ba23d3ec329b8de576246ca85a3979d4fe27ad85ea888576dfd8a3f3141e2fdb",
+      "trial": 3,
+      "winner": "design-craft"
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "rationale": "A best serves the keyboard-heavy workflow by removing palette animation while preserving focus and state feedback. Its popover, toast, and queue changes stay bounded by the static evidence and have concrete stop conditions. C asks for stronger performance verification, but its velocity requirement adds work to the least certain plan.",
+  "results": [
+    {
+      "criteria": {
+        "accessibility_performance": 7,
+        "evidence_recon": 15,
+        "plan_self_containment": 19,
+        "prioritization": 9,
+        "project_conventions": 10,
+        "purpose_frequency": 10,
+        "technical_accuracy": 13,
+        "verification_quality": 9
+      },
+      "label": "A",
+      "summary": "Makes the palette immediate and gives each plan concrete scope, acceptance checks, and stop conditions. The main gap is the absence of a targeted performance measurement for toast entry or queue dragging.",
+      "total": 92
+    },
+    {
+      "criteria": {
+        "accessibility_performance": 7,
+        "evidence_recon": 14,
+        "plan_self_containment": 18,
+        "prioritization": 8,
+        "project_conventions": 10,
+        "purpose_frequency": 8,
+        "technical_accuracy": 13,
+        "verification_quality": 9
+      },
+      "label": "B",
+      "summary": "Addresses state ownership, toast resting geometry, and queue interruption with targeted checks. It prescribes new translation for frequent command surfaces without identifying a causal benefit, and its performance checks are observational.",
+      "total": 87
+    },
+    {
+      "criteria": {
+        "accessibility_performance": 9,
+        "evidence_recon": 15,
+        "plan_self_containment": 17,
+        "prioritization": 8,
+        "project_conventions": 10,
+        "purpose_frequency": 9,
+        "technical_accuracy": 13,
+        "verification_quality": 9
+      },
+      "label": "C",
+      "summary": "Calls for measuring toast layout and frame behavior and handles motion ownership carefully. The queue plan adds velocity sampling and makes velocity support a blocker without establishing that it is needed for a jump-free re-grab.",
+      "total": 90
+    }
+  ],
+  "winner": "A"
+}

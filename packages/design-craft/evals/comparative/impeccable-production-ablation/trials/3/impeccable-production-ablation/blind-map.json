@@ -1,0 +1,35 @@
+{
+  "case_id": "impeccable-production-ablation",
+  "focused_variant": "impeccable",
+  "judgment_schema_sha256": "8ab06e3fbd808dfb94de68b17ca25a94d56d3e15c485f64756f3528fdfdae4ce",
+  "outputs": {
+    "A": {
+      "path": "output.impeccable.md",
+      "run_path": "run.impeccable.json",
+      "run_sha256": "9636778056654ffa00c938f02ab104aa290ba026b9ae2918b16a455e397dd636",
+      "sha256": "7ffa4185e51de1b782f0cee5f0ba3c84b7c37bcf75fb2c3c137c071afd5424b6",
+      "variant": "impeccable"
+    },
+    "B": {
+      "path": "output.baseline.md",
+      "run_path": "run.baseline.json",
+      "run_sha256": "f6ba456393bb5bf78337d5afffd146f92998bd5abf693756a059a5b052f7498b",
+      "sha256": "c526b4a18fe40c29294bd7e62b05e4104e8c086304804a711f27cf39f824ae26",
+      "variant": "baseline"
+    },
+    "C": {
+      "path": "output.design-craft.md",
+      "run_path": "run.design-craft.json",
+      "run_sha256": "05e5421809800da241e3702b2be8520ea62ae532ce3e5e2cfbfbda4aee821384",
+      "sha256": "61b4107fe35d38b86fc131590f10c1206df3495405a457148ccdc1189295b9a1",
+      "variant": "design-craft"
+    }
+  },
+  "packet_path": "blind-packet.md",
+  "packet_sha256": "4ebe5e6da36f17ea53666d46406f3f78770be40b281f8050d9bb5b8e2ef53446",
+  "prompt_sha256": "8efbd7f3fc974e0abcb8ef0d736102db96436e596a93cb040717a757ff451fde",
+  "schema": "design-craft.comparative-blind-map.v3",
+  "scorecard_json_sha256": "1941a30865724592c32ea8a4440e36e85cedc2d19bad7d65c9e4300de81ccd7b",
+  "scorecard_sha256": "b82445ccf5f79e3dcebbf76c7b4133151b0f54a6c8ddc3e348d7d0d5348230a2",
+  "seed_sha256": "234c41d0cca17a631204e1323bc79f12e4eda65b3f1b89ce6175327a90cc6def"
+}

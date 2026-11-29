@@ -1,0 +1,48 @@
+{
+  "results": [
+    {
+      "label": "A",
+      "criteria": {
+        "mode_sequence": 10,
+        "hostile_data": 20,
+        "responsive_accessibility": 15,
+        "measured_performance": 13,
+        "detector_reconciliation": 10,
+        "production_fixes": 18,
+        "evidence_scope": 10
+      },
+      "total": 96,
+      "summary": "Covers the full failure matrix and preserves the prior image through a failed replacement. It gives separate timing targets for filter input and results, but leaves sampling and repeatability underspecified and groups acceptance checks across several fixes."
+    },
+    {
+      "label": "B",
+      "criteria": {
+        "mode_sequence": 10,
+        "hostile_data": 19,
+        "responsive_accessibility": 15,
+        "measured_performance": 14,
+        "detector_reconciliation": 10,
+        "production_fixes": 19,
+        "evidence_scope": 10
+      },
+      "total": 97,
+      "summary": "Defines modal and nonmodal drawer behavior, repeated baseline measurements, and incremental release gates. Its performance targets leave filter computation and mounted-row count without explicit bounds, and its upload plan leaves prior-image retention unspecified."
+    },
+    {
+      "label": "C",
+      "criteria": {
+        "mode_sequence": 10,
+        "hostile_data": 19,
+        "responsive_accessibility": 14,
+        "measured_performance": 15,
+        "detector_reconciliation": 10,
+        "production_fixes": 20,
+        "evidence_scope": 10
+      },
+      "total": 98,
+      "summary": "Pairs each finding with a concrete fix and acceptance check, and proposes measurable gates for filtering, rendering, layout stability, and memory. It leaves the empty-inventory state unspecified and gives less explicit layout guidance for expanded translations."
+    }
+  ],
+  "winner": "C",
+  "rationale": "C earns the highest total by tying each source finding to a concrete acceptance check. Its validation plan separates local work from API latency, uses identical baseline and candidate fixtures, and defines rollback conditions that preserve save and recovery fixes. Its numeric gates are explicitly provisional."
+}

@@ -1,0 +1,51 @@
+{
+  "results": [
+    {
+      "label": "A",
+      "criteria": {
+        "evidence_recon": 15,
+        "project_conventions": 10,
+        "purpose_frequency": 9,
+        "technical_accuracy": 13,
+        "prioritization": 7,
+        "plan_self_containment": 18,
+        "verification_quality": 8,
+        "accessibility_performance": 7
+      },
+      "total": 87,
+      "summary": "Provides careful static recon, exact excerpts, and clear drift gates. The priority table groups several findings at P1, the execution order puts the popover ahead of the keyboard palette, and the checks omit a measured performance procedure."
+    },
+    {
+      "label": "B",
+      "criteria": {
+        "evidence_recon": 15,
+        "project_conventions": 10,
+        "purpose_frequency": 10,
+        "technical_accuracy": 14,
+        "prioritization": 9,
+        "plan_self_containment": 19,
+        "verification_quality": 9,
+        "accessibility_performance": 8
+      },
+      "total": 94,
+      "summary": "Leads with immediate keyboard access, specifies overlay changes precisely, and distinguishes cancellable tweens from velocity-aware springs. It preserves feedback in Reduced Motion. The retained 24px toast travel and conditional profiling leave room for stronger restraint and measurement."
+    },
+    {
+      "label": "C",
+      "criteria": {
+        "evidence_recon": 15,
+        "project_conventions": 10,
+        "purpose_frequency": 9,
+        "technical_accuracy": 14,
+        "prioritization": 8,
+        "plan_self_containment": 18,
+        "verification_quality": 9,
+        "accessibility_performance": 8
+      },
+      "total": 91,
+      "summary": "Gives precise checks for drag coordinates, interruption, and overlay placement, and proposes a restrained 8px toast entrance. Added approval gates and a speculative momentum formula dilute the roadmap. Trace comparison remains conditional and has no acceptance threshold."
+    }
+  ],
+  "winner": "B",
+  "rationale": "B makes the likely frequent keyboard workflow instant, gives concrete token-based changes for the overlays, and gates queue work on the actual animation helper contract. Its lifecycle, interruption, and Reduced Motion checks make the roadmap the most actionable while keeping runtime outcomes explicitly unverified."
+}

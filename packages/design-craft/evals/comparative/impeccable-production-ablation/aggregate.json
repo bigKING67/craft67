@@ -1,0 +1,47 @@
+{
+  "case_id": "impeccable-production-ablation",
+  "focused_variant": "impeccable",
+  "mean_scores": {
+    "baseline": 94.67,
+    "design-craft": 98.0,
+    "impeccable": 96.0
+  },
+  "mean_winner": "design-craft",
+  "schema": "design-craft.comparative-aggregate.v1",
+  "trial_count": 3,
+  "trials": [
+    {
+      "comparison_sha256": "c73f8637b65d9913198239625acdadcbc0935261212e43bd64bf07c4d8ed2bdc",
+      "scores": {
+        "baseline": 97,
+        "design-craft": 98,
+        "impeccable": 95
+      },
+      "seed_sha256": "11db60122c2b3f1256421f9124eb7b6900abaa3e6d99c97aa3a9d5c1b45a7738",
+      "trial": 1,
+      "winner": "design-craft"
+    },
+    {
+      "comparison_sha256": "92158c92c42de00c0118ea55ade1d9ff7f269e692b15dc5c855ac0c30ee41764",
+      "scores": {
+        "baseline": 90,
+        "design-craft": 98,
+        "impeccable": 97
+      },
+      "seed_sha256": "ca209cafe4bbd04714add0e6d203fd46a0ee51b21123bafa50b155c8125b8ad1",
+      "trial": 2,
+      "winner": "design-craft"
+    },
+    {
+      "comparison_sha256": "9921f86d7b04d96d05d6842d58c3a355b348d2d09cf9bcfc32f30e2dad9ecbf6",
+      "scores": {
+        "baseline": 97,
+        "design-craft": 98,
+        "impeccable": 96
+      },
+      "seed_sha256": "234c41d0cca17a631204e1323bc79f12e4eda65b3f1b89ce6175327a90cc6def",
+      "trial": 3,
+      "winner": "design-craft"
+    }
+  ]
+}

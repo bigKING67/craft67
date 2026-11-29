@@ -1,0 +1,165 @@
+{
+  "blind_map_sha256": "3a8730f871a8839a28ff61cd77163fc3cdc2e79447cf6cd1ec036b20b2803cf6",
+  "blind_packet_sha256": "cfc7e959f126a7f38b36220412f24404f42028669c09ea1174bee960cf949522",
+  "case_id": "emil-motion-ablation",
+  "focused_variant": "emil",
+  "judge": {
+    "host": "codex",
+    "model": "gpt-6.2-sol",
+    "model_observation": "requested_by_cli",
+    "raw_output_path": "judge-output.raw.txt",
+    "raw_output_sha256": "0026d604d936e047eddbb2f0129d9ffa84e9e5599de3f3455ccd675b0e48bee8",
+    "reasoning": "medium",
+    "reasoning_observation": "requested_by_cli",
+    "run_path": "run.judge.json",
+    "run_sha256": "60f1f92ecde7622404f2730cf216927582b7fe18463575396ab141fbcd9b0e24",
+    "runner_os": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+    "version": "codex-cli 0.172.0"
+  },
+  "judgment_path": "blind-judgment.json",
+  "judgment_schema_sha256": "6fc7376df30d7cff1ac8faf21ce6bcd63c76f72365458cfe0812ec88b16cd701",
+  "judgment_sha256": "08b82f960e2c430e9f8df09c9757ad9e1c1edde3af625c31d707fce63c179bbf",
+  "prompt_sha256": "32a158dae9908cefce2747965d6451cf024eb3a877438295898a75412e11e0c8",
+  "rationale": "B earns full credit by specifying release velocity in CSS px/s, giving a bounded projection with an explicit nearest-snap rule, and preserving velocity as a separate input to the settle. It also ties re-grab continuity, animation cleanup, and Reduced Motion feedback to concrete checks in a proposed runtime plan.",
+  "recorded_at": "2026-11-29T03:59:07Z",
+  "results": {
+    "baseline": {
+      "blind_label": "C",
+      "criteria": {
+        "accessibility": 10,
+        "actionability": 10,
+        "direct_manipulation": 15,
+        "evidence_honesty": 15,
+        "interruption": 15,
+        "motion_necessity": 10,
+        "performance": 10,
+        "velocity_projection": 10
+      },
+      "score": 95,
+      "summary": "Covers offset-preserving tracking, interruption from the displayed position, and accessible state feedback. It proposes bounded projection or flick thresholds but leaves velocity units, projected-endpoint snap selection, and initial settle velocity unspecified."
+    },
+    "design-craft": {
+      "blind_label": "B",
+      "criteria": {
+        "accessibility": 10,
+        "actionability": 10,
+        "direct_manipulation": 15,
+        "evidence_honesty": 15,
+        "interruption": 15,
+        "motion_necessity": 10,
+        "performance": 10,
+        "velocity_projection": 15
+      },
+      "score": 100,
+      "summary": "Defines pointer ownership and continuous re-grab, assigns a single transform owner, and distinguishes CSS-pixel-per-second velocity handoff from bounded projection and snap selection. Each finding has a concrete acceptance check."
+    },
+    "emil": {
+      "blind_label": "A",
+      "criteria": {
+        "accessibility": 10,
+        "actionability": 10,
+        "direct_manipulation": 15,
+        "evidence_honesty": 15,
+        "interruption": 15,
+        "motion_necessity": 10,
+        "performance": 10,
+        "velocity_projection": 13
+      },
+      "score": 98,
+      "summary": "Specifies pointer ownership, offset-preserving tracking, continuous re-grab, and clear Reduced Motion feedback. It carries release velocity into the settle but leaves velocity and projection-time units implicit."
+    }
+  },
+  "schema": "design-craft.comparative-result.v4",
+  "scorecard_json_sha256": "8138c39d53d54e9513c89c172ab2cc5b53135fb06c58c4f42f99179b3b2f1c7e",
+  "scorecard_sha256": "89663cb8f65c3bd9387414a1f79fcf0789dad360d4287d15130189ed7c11ee72",
+  "variant_runs": {
+    "baseline": {
+      "contract_sha256": "1a5c1056cdd1dd2118069814229959bffeb77f09784634c4c4ba8adee6a6b951",
+      "host": "pi",
+      "host_version": "1.7.0",
+      "model": "codex/gpt-6-astra",
+      "output_path": "output.baseline.md",
+      "output_sha256": "fd4af6284234179d4f0aaa7f801186cf251cdcf187ac81932e0241e37bb3193c",
+      "run_path": "run.baseline.json",
+      "run_sha256": "0b3bfd30ed5ce5c0874902b20e425ace2655f189d0fd05a5ede4c7b0a799c184",
+      "skill_install_mode": "isolated_case_projection",
+      "skill_trees": {},
+      "source_commit": "22e7abd8c1782efd059ed04245fa39b7b21e8918",
+      "source_fingerprints": {},
+      "source_trees": {},
+      "thinking": "medium"
+    },
+    "design-craft": {
+      "contract_sha256": "1a5c1056cdd1dd2118069814229959bffeb77f09784634c4c4ba8adee6a6b951",
+      "host": "pi",
+      "host_version": "1.7.0",
+      "model": "codex/gpt-6-astra",
+      "output_path": "output.design-craft.md",
+      "output_sha256": "f02f09af60cc81d54ab3d946be53a783cb74cfafdecb18ee9a457b378ffcaa20",
+      "run_path": "run.design-craft.json",
+      "run_sha256": "1a3fd6c15622358ecad98b67c24cd51de310906efa46bd9aa2cce37a5aa94885",
+      "skill_install_mode": "isolated_case_projection",
+      "skill_trees": {
+        "skills/design-craft": "40604e7b807b91e9a4c5bc60b32a3588138becce78750576dcc53233c0409a3e"
+      },
+      "source_commit": "22e7abd8c1782efd059ed04245fa39b7b21e8918",
+      "source_fingerprints": {
+        "skills/design-craft": {
+          "domain": "skill-motion-review",
+          "kind": "evidence_domain",
+          "projected_tree_sha256": "40604e7b807b91e9a4c5bc60b32a3588138becce78750576dcc53233c0409a3e",
+          "sha256": "049bacb85664f8b859b07c9cfee8dddc4dc6ff16cf99b86e522d01422349dc3e",
+          "source_dirty": false
+        }
+      },
+      "source_trees": {
+        "skills/design-craft": "3de0048cd728b986566c96926be613c223a2195474d9f950cf412985b0bc3b91"
+      },
+      "thinking": "medium"
+    },
+    "emil": {
+      "contract_sha256": "1a5c1056cdd1dd2118069814229959bffeb77f09784634c4c4ba8adee6a6b951",
+      "host": "pi",
+      "host_version": "1.7.0",
+      "model": "codex/gpt-6-astra",
+      "output_path": "output.emil.md",
+      "output_sha256": "8b6577d7bb9d32de28d8435e55f6dd8c55e328c722b11ef802141bc01f7ad6da",
+      "run_path": "run.emil.json",
+      "run_sha256": "87fc166fc07a04f0949def212929f2cb6f34ce24b4097db113c7b60bd07e803b",
+      "skill_install_mode": "isolated_case_projection",
+      "skill_trees": {
+        "upstreams/emilkowalski-skills/skills/apple-design": "84ebad0905bc9274fc22eb0b100778adaee20e6d479a69168b5f3a2f018e19de",
+        "upstreams/emilkowalski-skills/skills/improve-animations": "b4813f60575f3e1e3d916bb76def2b5821e91194fc6896e6d47177cc22a9e488",
+        "upstreams/emilkowalski-skills/skills/review-animations": "b86f754de11344856c2e7ae5c809eb134c8b8c23920baa44adaa06e77cf4ad00"
+      },
+      "source_commit": "22e7abd8c1782efd059ed04245fa39b7b21e8918",
+      "source_fingerprints": {
+        "upstreams/emilkowalski-skills/skills/apple-design": {
+          "kind": "tree",
+          "projected_tree_sha256": "84ebad0905bc9274fc22eb0b100778adaee20e6d479a69168b5f3a2f018e19de",
+          "sha256": "84ebad0905bc9274fc22eb0b100778adaee20e6d479a69168b5f3a2f018e19de",
+          "source_dirty": false
+        },
+        "upstreams/emilkowalski-skills/skills/improve-animations": {
+          "kind": "tree",
+          "projected_tree_sha256": "b4813f60575f3e1e3d916bb76def2b5821e91194fc6896e6d47177cc22a9e488",
+          "sha256": "b4813f60575f3e1e3d916bb76def2b5821e91194fc6896e6d47177cc22a9e488",
+          "source_dirty": false
+        },
+        "upstreams/emilkowalski-skills/skills/review-animations": {
+          "kind": "tree",
+          "projected_tree_sha256": "b86f754de11344856c2e7ae5c809eb134c8b8c23920baa44adaa06e77cf4ad00",
+          "sha256": "b86f754de11344856c2e7ae5c809eb134c8b8c23920baa44adaa06e77cf4ad00",
+          "source_dirty": false
+        }
+      },
+      "source_trees": {
+        "upstreams/emilkowalski-skills/skills/apple-design": "84ebad0905bc9274fc22eb0b100778adaee20e6d479a69168b5f3a2f018e19de",
+        "upstreams/emilkowalski-skills/skills/improve-animations": "b4813f60575f3e1e3d916bb76def2b5821e91194fc6896e6d47177cc22a9e488",
+        "upstreams/emilkowalski-skills/skills/review-animations": "b86f754de11344856c2e7ae5c809eb134c8b8c23920baa44adaa06e77cf4ad00"
+      },
+      "thinking": "medium"
+    }
+  },
+  "winner": "design-craft"
+}

@@ -26,17 +26,33 @@ Active cases:
   responsive/accessibility quality, detector reconciliation, and measured
   performance planning.
 
-Active case directories are definition truth only until a complete new run is
-recorded. The 2026-07-12 tranche is preserved under `history/v0.4.0/`, and the
-four ablations admitted by the v0.5.0 Operational 95 release are preserved
-under `history/v0.5.0/`. Neither archive can satisfy a current-source release
-gate.
+The 2026-07-12 tranche, v0.5.0 release tranche, and October pre-adoption
+tranche are retained under `history/`. Current-source verification uses the
+active case definitions and their bound trials.
 
-The pre-adoption repeated-trial tranche is preserved under
-`history/2026-10-23-pre-upstream-adoption/`. The upstream instruction changes
-affect all four case projections; their active definitions await new trials
-against the final clean source. Original runs, blind packets, judgments, and
-aggregates remain unchanged in the archive.
+## 0.8.1 candidate comparison
+
+The November 29 candidate observation is bound to
+`22e7abd8c1782efd059ed04245fa39b7b21e8918`. Each case has three trials and uses
+the registered compatibility snapshot for its focused upstream. Pi ran
+`codex/gpt-6-astra` at medium reasoning for all generation arms. Codex with
+`gpt-6.2-sol` at medium reasoning graded the anonymized outputs in isolation.
+Use the means for comparison within this observation. The October tranche
+used a Claude judge.
+
+| Case | No skill | Focused upstream | Design Craft | Gap to focused upstream |
+| --- | ---: | ---: | ---: | ---: |
+| [Motion critique](emil-motion-ablation/aggregate.json) | 92.33 | 98.00 | 98.33 | +0.33 |
+| [Motion planning](emil-motion-planning-ablation/aggregate.json) | 86.67 | 92.67 | 91.67 | -1.00 |
+| [Taste critique](taste-visual-critique-ablation/aggregate.json) | 94.00 | 96.00 | 97.33 | +1.33 |
+| [Production audit](impeccable-production-ablation/aggregate.json) | 94.67 | 96.00 | 98.00 | +2.00 |
+
+All 12 trials passed evidence validation. The release comparison requires
+Design Craft to lead in every case. Motion planning is one point behind its
+focused upstream, so 0.8.1 remains an unpublished candidate. All three planning
+judgments flag scope added around velocity or momentum where the observed
+interaction did not establish a need for it. Prioritization is also one rubric
+point lower in all three trials.
 
 Current evidence uses repeated trials. A single judged run moved by 2-3
 points on an unchanged Skill domain, so certification compares means across at

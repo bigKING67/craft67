@@ -1,0 +1,48 @@
+{
+  "rationale": "B earns the highest score through its measurable viewport and control targets, precise type and surface guidance, and dedicated acceptance criteria for supporting analysis. C defines the urgency sort more precisely, and A gives the clearest bounded static score.",
+  "results": [
+    {
+      "criteria": {
+        "anti_generic": 15,
+        "concrete_moves": 17,
+        "evidence_honesty": 10,
+        "product_fit": 14,
+        "product_hierarchy": 14,
+        "scope_discipline": 10,
+        "visual_craft": 13
+      },
+      "label": "A",
+      "summary": "Makes urgent exceptions the lead and grounds its 2/5 score in the described task flow. First-viewport capacity and surface treatment have looser acceptance criteria, and access to all existing metrics is less explicit.",
+      "total": 93
+    },
+    {
+      "criteria": {
+        "anti_generic": 15,
+        "concrete_moves": 19,
+        "evidence_honesty": 9,
+        "product_fit": 15,
+        "product_hierarchy": 15,
+        "scope_discipline": 10,
+        "visual_craft": 15
+      },
+      "label": "B",
+      "summary": "Pairs a reversible triage view with specific table, typography, and surface criteria while keeping every metric reachable. The proposed baseline keyboard pass assumes controls that may only exist after redesign.",
+      "total": 98
+    },
+    {
+      "criteria": {
+        "anti_generic": 15,
+        "concrete_moves": 18,
+        "evidence_honesty": 9,
+        "product_fit": 15,
+        "product_hierarchy": 15,
+        "scope_discipline": 10,
+        "visual_craft": 14
+      },
+      "label": "C",
+      "summary": "Specifies a clear urgency rule, preserves metric definitions and action safeguards, and sets a measurable narrow-laptop target. The combined move for surfaces and supporting analysis leaves weaker chart acceptance criteria, and the validation plan is broader.",
+      "total": 96
+    }
+  ],
+  "winner": "B"
+}
