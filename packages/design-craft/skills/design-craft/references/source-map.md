@@ -117,10 +117,12 @@ production-readiness flows.
 - Pinned compatibility commit:
   `7bb7061b5cf7de15ea1aeaf00fbd9e6592a20fce`
 - Selected-behavior boundary:
-  `6465079742eb019bc419caf2c352ecda03f5dfd8`
+  `0f2e23b32bb1265e84cff8d3e75785fec953fb1b`
 - Cumulative status: `selective_absorbed`; the 2026-10-12 review adds the
   animation-performance frame-budget and cause-first diagnosis guidance in
-  `motion-quality.md`. The motion-opportunity gate,
+  `motion-quality.md`. The 2026-11-29 review adapts Motion for React API
+  corrections from [PR 51](https://github.com/emilkowalski/skills/pull/51)
+  into `motion-patterns.md`. The motion-opportunity gate,
   calibrated prototype workflow, project-authorized Base UI-specific
   application, and conditional React Native/Expo motion ownership and evidence
   contract are local. Conditional mobile Web viewport, keyboard, safe-area and
@@ -189,13 +191,15 @@ digests in `docs/gustavo-fior-craft-reference.md`.
 
 - Source: https://github.com/jakubkrehel/skills
 - Pinned compatibility revision: `267330e1adfc66a718fb65fa6918c1f06d0a689e`;
-  selected behavior through `c0588bb6d654eb725046f0bf9deec338c34891ab`.
+  selected behavior through `672ae44ace6aaed65b86cbb1e2fd6fbea0e79578`.
 - Selected paths: `skills/better-writing/SKILL.md`, `skills/break/SKILL.md`
   and `skills/break/scenarios.md`; plus the product-language state grouping
   principle from `skills/state-machine/SKILL.md` at
-  `c0588bb6d654eb725046f0bf9deec338c34891ab`.
-- Local adaptations: voice/content in `design-system-contract.md` and
-  component scenario inspection in `impeccable-workflow.md`.
+  `c0588bb6d654eb725046f0bf9deec338c34891ab`, and the hidden-action
+  lifecycle from `skills/better-motion/drag.md` at the selected boundary.
+- Local adaptations: voice/content in `design-system-contract.md`,
+  scenario inspection in `impeccable-workflow.md`, and concealed-action focus
+  and hit testing in `interaction-physics.md`.
 - License/attribution: MIT, copyright 2026 Jakub Krehel; preserved in the
   package's third-party notices and MIT upstream license.
 

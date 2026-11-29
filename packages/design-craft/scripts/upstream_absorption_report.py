@@ -428,67 +428,68 @@ def build_report(
 
         if not exists:
             notes.append("path missing; initialize submodules before absorption review")
+        elif git_output(upstream_path, ["rev-parse", "--show-prefix"]) != "":
+            notes.append("path exists but is not a git checkout")
         else:
             current = git_output(upstream_path, ["rev-parse", "HEAD"])
             is_git_repo = current is not None
-            if not is_git_repo:
-                notes.append("path exists but is not a git checkout")
+            lock_available = run_git(upstream_path, ["cat-file", "-e", f"{locked}^{{commit}}"]).returncode == 0
+            dirty_status = git_output(upstream_path, ["status", "--short"]) or ""
+            status_lines = [line for line in dirty_status.splitlines() if line.strip()]
+            dirty = bool(status_lines)
+            drift = bool(current and locked and current != locked)
+
+            if dirty:
+                notes.append("submodule working tree has local changes; review before updating locks")
+            if not lock_available:
+                notes.append("locked commit is not available in the local checkout")
+            elif drift:
+                diff_text = git_output(upstream_path, ["diff", "--name-status", f"{locked}..HEAD"]) or ""
+                changed_files = parse_name_status(diff_text, name)
             else:
-                lock_available = run_git(upstream_path, ["cat-file", "-e", f"{locked}^{{commit}}"]).returncode == 0
-                dirty_status = git_output(upstream_path, ["status", "--short"]) or ""
-                status_lines = [line for line in dirty_status.splitlines() if line.strip()]
-                dirty = bool(status_lines)
-                drift = bool(current and locked and current != locked)
+                notes.append("upstream lock matches current checkout")
 
-                if dirty:
-                    notes.append("submodule working tree has local changes; review before updating locks")
-                if not lock_available:
-                    notes.append("locked commit is not available in the local checkout")
-                elif drift:
-                    diff_text = git_output(upstream_path, ["diff", "--name-status", f"{locked}..HEAD"]) or ""
-                    changed_files = parse_name_status(diff_text, name)
+        if remote_commit:
+            locked_remote_drift = remote_commit != locked
+            reviewed_remote_drift = remote_commit != reviewed
+            if current:
+                remote_drift = remote_commit != current
+                if remote_drift:
+                    notes.append("remote head differs from current checkout")
                 else:
-                    notes.append("upstream lock matches current checkout")
-
-                if remote_commit:
-                    remote_drift = remote_commit != current
-                    locked_remote_drift = remote_commit != locked
-                    reviewed_remote_drift = remote_commit != reviewed
-                    if remote_drift:
-                        notes.append("remote head differs from current checkout")
+                    notes.append("remote head matches current checkout")
+            if reviewed_remote_drift:
+                notes.append("remote head has not been reviewed")
+                if fetch_remote_details and reviewed:
+                    (
+                        remote_compare_status,
+                        remote_ahead_by,
+                        remote_compare_url,
+                        remote_commits,
+                        remote_changed_files,
+                        remote_detail_error,
+                    ) = github_compare(meta.get("repo", ""), reviewed, remote_commit, name)
+                    remote_detail_source = "github_compare"
+                    if remote_detail_error and is_git_repo:
+                        api_error = remote_detail_error
+                        try:
+                            remote_commits, remote_changed_files = local_compare(
+                                upstream_path, reviewed, remote_commit, name
+                            )
+                        except (ValueError, OSError, subprocess.SubprocessError):
+                            pass
+                        else:
+                            remote_detail_source = "local_git"
+                            remote_detail_error = None
+                            remote_compare_status = "ahead"
+                            remote_ahead_by = len(remote_commits)
+                            notes.append(api_error + "; recovered complete range from local Git")
+                    if remote_detail_error:
+                        remote_recommendation = "manual_review"
+                        notes.append("complete local comparison unavailable; details remain incomplete")
+                        notes.append(remote_detail_error)
                     else:
-                        notes.append("remote head matches current checkout")
-                    if reviewed_remote_drift:
-                        notes.append("remote head has not been reviewed")
-                        if fetch_remote_details and reviewed:
-                            (
-                                remote_compare_status,
-                                remote_ahead_by,
-                                remote_compare_url,
-                                remote_commits,
-                                remote_changed_files,
-                                remote_detail_error,
-                            ) = github_compare(meta.get("repo", ""), reviewed, remote_commit, name)
-                            remote_detail_source = "github_compare"
-                            if remote_detail_error:
-                                api_error = remote_detail_error
-                                try:
-                                    remote_commits, remote_changed_files = local_compare(
-                                        upstream_path, reviewed, remote_commit, name
-                                    )
-                                except (ValueError, OSError, subprocess.SubprocessError):
-                                    remote_recommendation = "manual_review"
-                                    notes.append("complete local comparison unavailable; details remain incomplete")
-                                else:
-                                    remote_detail_source = "local_git"
-                                    remote_detail_error = None
-                                    remote_compare_status = "ahead"
-                                    remote_ahead_by = len(remote_commits)
-                                    notes.append(api_error + "; recovered complete range from local Git")
-                            if remote_detail_error:
-                                notes.append(remote_detail_error)
-                            else:
-                                remote_recommendation = recommend_remote_decision(remote_changed_files)
+                        remote_recommendation = recommend_remote_decision(remote_changed_files)
 
         reports.append(
             UpstreamReport(
@@ -696,7 +697,7 @@ def main() -> int:
     parser.add_argument(
         "--fail-on-unreviewed",
         action="store_true",
-        help="Exit non-zero when remote HEAD differs from reviewed_commit or lock review metadata is incomplete",
+        help="Exit non-zero when upstream review metadata is incomplete, remote HEAD differs, or a requested remote check fails",
     )
     args = parser.parse_args()
 
@@ -707,10 +708,11 @@ def main() -> int:
             print("\n".join(errors), file=sys.stderr)
             return 1
         return 0
+    check_remote = args.remote or args.remote_details
     try:
         reports = build_report(
             root,
-            check_remote=args.remote or args.remote_details,
+            check_remote=check_remote,
             fetch_remote_details=args.remote_details,
         )
     except Exception as exc:
@@ -726,6 +728,11 @@ def main() -> int:
         summary_path.parent.mkdir(parents=True, exist_ok=True)
         summary_path.write_text(render_markdown_summary(reports), encoding="utf-8")
     if args.fail_on_unreviewed:
+        if check_remote:
+            unavailable = [report.name for report in reports if report.remote_commit is None]
+            if unavailable:
+                print("upstream remote check unavailable: " + ", ".join(unavailable), file=sys.stderr)
+                return 1
         invalid = [
             report.name
             for report in reports

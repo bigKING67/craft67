@@ -234,3 +234,12 @@ this separation and preservation of the earlier state-grouping rule.
 
 See [the bounded adoption review](upstream-adoption-review-2026-10-23.md) for
 cross-upstream scope and exclusions.
+
+## 2026-11-29 adoption follow-up
+
+The bounded review through `672ae44` selects the concealed-action focus and
+hit-testing rule from `better-motion` for `interaction-physics.md`.
+`afk` and `upskill` are deferred. The `technical-drawing`
+entrypoint was removed upstream and remains outside local coverage.
+
+See the [bounded adoption review](upstream-adoption-review-2026-11-29.md).

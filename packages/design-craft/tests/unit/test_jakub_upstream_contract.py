@@ -61,22 +61,30 @@ class JakubUpstreamContractTests(unittest.TestCase):
         for path, expected in hashes.items():
             self.assertEqual(hashlib.sha256((self.upstream / path).read_bytes()).hexdigest(), expected)
 
-    def test_deferred_range_preserves_the_earlier_behavior_boundary(self) -> None:
+    def test_latest_range_tracks_only_selected_drag_action_behavior(self) -> None:
         inventory = self.meta["skill_inventory"]
-        latest = inventory["latest_range_entrypoint_decisions"]
-        self.assertEqual(latest, {"technical-drawing": "deferred"})
+        self.assertEqual(inventory["latest_range_entrypoint_decisions"], {
+            "afk": "deferred", "better-motion": "partial",
+            "technical-drawing": "deferred", "upskill": "deferred",
+        })
         self.assertNotIn("technical-drawing", inventory["entrypoint_decisions"])
-        self.assertEqual(inventory["latest_range_local_coverage"], {})
-        self.assertEqual(inventory["latest_range_source_sha256"], {})
-        self.assertEqual(self.meta["latest_range_status"], "deferred")
+        self.assertNotIn("better-motion", inventory["entrypoint_decisions"])
+        coverage = inventory["latest_range_local_coverage"]
+        self.assertEqual(set(coverage), {"better-motion"})
+        interaction = (REPO_ROOT / coverage["better-motion"]).read_text(encoding="utf-8")
+        self.assertIn("Actions revealed by a swipe", interaction)
+        self.assertIn("keyboard focus and pointer hit testing", interaction)
+        self.assertIn("return focus to its", interaction)
+        hashes = inventory["latest_range_source_sha256"]
+        self.assertEqual(set(hashes), {"skills/better-motion/drag.md"})
+        self.assertRegex(hashes["skills/better-motion/drag.md"], r"^[0-9a-f]{64}$")
+        self.assertEqual(self.meta["latest_range_status"], "partial")
         self.assertEqual(
-            self.meta["behavior_absorbed_through_commit"],
-            self.meta["latest_range_base_commit"],
-        )
-        self.assertNotEqual(
             self.meta["behavior_absorbed_through_commit"],
             self.meta["reviewed_through_commit"],
         )
+
+    def test_earlier_product_scenario_boundary_is_represented(self) -> None:
         text = (REPO_ROOT / "skills/design-craft/references/impeccable-workflow.md").read_text(
             encoding="utf-8"
         )

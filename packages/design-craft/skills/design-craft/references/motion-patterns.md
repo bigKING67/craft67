@@ -123,6 +123,21 @@ Do not infer gesture-grade interruption or velocity continuity from a CSS
 transition. A draggable toast or sheet still needs the presentation-value and
 velocity contract in `interaction-physics.md`.
 
+### Motion for React
+
+With Motion, `AnimatePresence` uses `mode="sync"` by default, starting entering
+and exiting animations as their elements are added or removed. Position the
+elements explicitly if their simultaneous presence causes layout collisions.
+`mode="wait"` delays entry until exit finishes and supports one child at a time.
+Provide a `MotionValue` as the source to `useSpring` when it should follow a
+changing value such as a pointer position. Map a desired damping ratio to the
+installed API's spring parameters. Motion's `damping` is a damping coefficient
+used with `stiffness` and `mass`.
+
+[AnimatePresence](https://motion.dev/docs/react-animate-presence) ·
+[useSpring](https://motion.dev/docs/react-use-spring) ·
+[Spring transitions](https://motion.dev/docs/react-transitions)
+
 ## Percentage transforms and clip-path
 
 Transform percentages are relative to the element's own box, which is useful

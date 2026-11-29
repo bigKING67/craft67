@@ -129,6 +129,16 @@ One useful rubber-band function is:
 
 Start `constant` near `0.55` and tune with real interaction evidence.
 
+## Actions revealed by a swipe
+
+Keep a concealed action out of keyboard focus and pointer hit testing until the
+row reveals it. An element at `opacity: 0` can still receive input. Use
+`inert` for the hidden action region when supported, or the component's
+hidden/disabled state with equivalent behavior. Provide a non-gesture way to
+reveal the action. If the row closes with focus inside it, return focus to its
+visible trigger. In the browser, check the closed, revealed, and reclosed
+states and exercise the action through the actual focus and pointer targets.
+
 ## Performance and accessibility
 
 - Drive frame updates with the platform display clock and compositor-friendly

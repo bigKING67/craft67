@@ -28,12 +28,19 @@ LATEST_RANGE_ENTRYPOINT_DECISIONS = {
     "write-swift": "intentionally_rejected",
     "mobile-native": "partial",
     "animation-performance": "partial",
+    "animate": "partial",
+    "ask-emil": "deferred",
+    "choreograph": "deferred",
+    "gestures": "deferred",
+    "learn-taste": "deferred",
+    "remove-animations": "deferred",
 }
 LATEST_RANGE_COVERAGE = {
     "paths": [
         "skills/design-craft/references/motion-quality.md",
         "skills/design-craft/references/motion-audit-planning.md",
         "skills/design-craft/references/motion-vocabulary.md",
+        "skills/design-craft/references/motion-patterns.md",
         "skills/design-craft/references/prototype-workflow.md",
         "skills/design-craft/references/component-primitive-selection.md",
         "skills/design-craft/references/react-native-expo-motion.md",
@@ -64,6 +71,9 @@ LATEST_RANGE_COVERAGE = {
         "filter: drop-shadow()",
         "component state on every frame",
         "There are no universal duration",
+        "AnimatePresence",
+        "MotionValue",
+        "damping coefficient",
     ],
 }
 
@@ -314,6 +324,12 @@ def self_check() -> None:
         "write-swift": "intentionally_rejected",
         "mobile-native": "partial",
         "animation-performance": "partial",
+        "animate": "partial",
+        "ask-emil": "deferred",
+        "choreograph": "deferred",
+        "gestures": "deferred",
+        "learn-taste": "deferred",
+        "remove-animations": "deferred",
     }:
         raise RuntimeError("latest-range entrypoint decisions drifted")
 

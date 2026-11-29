@@ -228,3 +228,12 @@ Adoption-screened range: `e8a175de22ae1e49370fc144c1f3bb9aeedf988d..2d228630ba14
 | Entrypoint | Status | Local target or boundary |
 | --- | --- | --- |
 | `animation-performance` | partial | `motion-quality.md` Performance: 120Hz frame budget, cause-first diagnosis with `will-change` last, cheaper-property swaps including `filter: drop-shadow()`, no component state on every frame, busy-main-thread motion in CSS/WAAPI with full `transform` strings, small animated blur. The initial-response ritual and report-then-stop default are not adopted. |
+
+## 2026-11-29 adoption follow-up
+
+The bounded review through `64eb3de` selects Motion for React API corrections
+from `0f2e23b` for `motion-patterns.md`. `animate` is partial. The
+`ask-emil`, `choreograph`, `gestures`, `learn-taste`, and
+`remove-animations` entrypoints are deferred.
+
+See the [bounded adoption review](upstream-adoption-review-2026-11-29.md).

@@ -11,7 +11,7 @@ from unittest.mock import patch
 from tools.design_craft.repo import REPO_ROOT
 
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
-from upstream_absorption_report import github_compare, local_compare, build_report, render_markdown_summary
+from upstream_absorption_report import build_report, github_compare, local_compare, main, render_markdown_summary
 
 
 class CompareCompletenessTests(unittest.TestCase):
@@ -28,6 +28,40 @@ class CompareCompletenessTests(unittest.TestCase):
         self.assertIn("300-entry", self.compare(files=300)[-1])
         self.assertIn("commit list", self.compare(commits=101, total=101)[-1])
         self.assertIn("commit list", self.compare(commits=2, total=3)[-1])
+
+    def test_scheduled_audit_checks_uninitialized_submodule_without_local_recovery(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "-q", directory], check=True)
+            subprocess.run(
+                ["git", "-C", directory, "-c", "user.name=Fixture",
+                 "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-qm", "base"],
+                check=True,
+            )
+            lock = json.loads((REPO_ROOT / "upstreams.lock.json").read_text())
+            name, meta = next(iter(lock["upstreams"].items()))
+            lock["upstreams"] = {name: meta}
+            (root / "upstreams.lock.json").write_text(json.dumps(lock), encoding="utf-8")
+            (root / meta["path"]).mkdir(parents=True)
+            summary = root / "summary.md"
+            argv = ["upstream_absorption_report", "--root", str(root), "--remote-details",
+                    "--fail-on-unreviewed", "--summary-file", str(summary)]
+            with (
+                patch("sys.argv", argv),
+                patch("upstream_absorption_report.print_text"),
+                patch("upstream_absorption_report.remote_head", return_value=("f" * 40, "HEAD", None)) as remote,
+                patch("upstream_absorption_report.github_compare", return_value=self.compare(files=300)),
+                patch("upstream_absorption_report.local_compare") as local,
+            ):
+                self.assertEqual(main(), 2)
+                self.assertIn("review required", summary.read_text())
+                local.assert_not_called()
+                remote.return_value = (None, None, "network unavailable")
+                self.assertEqual(main(), 1)
+                self.assertIn("remote unavailable", summary.read_text())
+                remote.return_value = (meta["reviewed_through_commit"], "HEAD", None)
+                self.assertEqual(main(), 0)
+                self.assertIn("| current |", summary.read_text())
 
     def test_local_range_preserves_all_paths_without_checkout(self):
         with tempfile.TemporaryDirectory() as directory:

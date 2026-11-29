@@ -157,17 +157,17 @@
       "path": "upstreams/emilkowalski-skills",
       "license": "MIT",
       "commit": "7bb7061b5cf7de15ea1aeaf00fbd9e6592a20fce",
-      "reviewed_commit": "2d228630ba1446365f614a108cb8252f1feda202",
-      "absorbed_commit": "6465079742eb019bc419caf2c352ecda03f5dfd8",
+      "reviewed_commit": "64eb3deb9a5fbfa041faf783e0bc3fd635872e9c",
+      "absorbed_commit": "0f2e23b32bb1265e84cff8d3e75785fec953fb1b",
       "cumulative_status": "selective_absorbed",
-      "reviewed_through_commit": "2d228630ba1446365f614a108cb8252f1feda202",
-      "behavior_absorbed_through_commit": "6465079742eb019bc419caf2c352ecda03f5dfd8",
-      "latest_range_base_commit": "e8a175de22ae1e49370fc144c1f3bb9aeedf988d",
-      "latest_range_head_commit": "2d228630ba1446365f614a108cb8252f1feda202",
+      "reviewed_through_commit": "64eb3deb9a5fbfa041faf783e0bc3fd635872e9c",
+      "behavior_absorbed_through_commit": "0f2e23b32bb1265e84cff8d3e75785fec953fb1b",
+      "latest_range_base_commit": "2d228630ba1446365f614a108cb8252f1feda202",
+      "latest_range_head_commit": "64eb3deb9a5fbfa041faf783e0bc3fd635872e9c",
       "latest_range_status": "partial",
-      "reviewed_at": "2026-10-12",
+      "reviewed_at": "2026-11-29",
       "decision": "partial",
-      "notes": "Complete 2-commit / 2-path comparison: README and the new animation-performance Skill. Selectively absorb its frame-budget, cause-first diagnosis, cheaper-property swaps, per-frame state, busy-main-thread and blur guidance into motion-quality.md. Reject its initial-response ritual and report-then-stop default. The earlier break-ui range stays deferred and the compatibility pin is unchanged. See docs/upstream-adoption-review-2026-10-12.md.",
+      "notes": "Screened the complete 12-commit / 32-path comparison. Adapt only the Motion for React API corrections from #51. Other new entrypoints, native/provider recipes, and performance claims stay deferred. See docs/upstream-adoption-review-2026-11-29.md.",
       "coverage_contract": "design-craft.emil-absorption.v1",
       "coverage_matrix": "docs/emilkowalski-absorption.md",
       "skill_inventory": {
@@ -191,7 +191,13 @@
           "animate-expo": "partial",
           "write-swift": "intentionally_rejected",
           "mobile-native": "partial",
-          "animation-performance": "partial"
+          "animation-performance": "partial",
+          "animate": "partial",
+          "ask-emil": "deferred",
+          "choreograph": "deferred",
+          "gestures": "deferred",
+          "learn-taste": "deferred",
+          "remove-animations": "deferred"
         }
       }
     },
@@ -200,17 +206,17 @@
       "path": "upstreams/jakubkrehel-skills",
       "license": "MIT",
       "commit": "267330e1adfc66a718fb65fa6918c1f06d0a689e",
-      "reviewed_commit": "4c66b1fa86e9ab70187b43d7da9b6fdb29f2ef63",
-      "absorbed_commit": "c0588bb6d654eb725046f0bf9deec338c34891ab",
-      "reviewed_through_commit": "4c66b1fa86e9ab70187b43d7da9b6fdb29f2ef63",
-      "behavior_absorbed_through_commit": "c0588bb6d654eb725046f0bf9deec338c34891ab",
-      "latest_range_base_commit": "c0588bb6d654eb725046f0bf9deec338c34891ab",
-      "latest_range_head_commit": "4c66b1fa86e9ab70187b43d7da9b6fdb29f2ef63",
+      "reviewed_commit": "672ae44ace6aaed65b86cbb1e2fd6fbea0e79578",
+      "absorbed_commit": "672ae44ace6aaed65b86cbb1e2fd6fbea0e79578",
+      "reviewed_through_commit": "672ae44ace6aaed65b86cbb1e2fd6fbea0e79578",
+      "behavior_absorbed_through_commit": "672ae44ace6aaed65b86cbb1e2fd6fbea0e79578",
+      "latest_range_base_commit": "4c66b1fa86e9ab70187b43d7da9b6fdb29f2ef63",
+      "latest_range_head_commit": "672ae44ace6aaed65b86cbb1e2fd6fbea0e79578",
       "cumulative_status": "selective_absorbed",
-      "latest_range_status": "deferred",
-      "reviewed_at": "2026-10-23",
+      "latest_range_status": "partial",
+      "reviewed_at": "2026-11-29",
       "decision": "partial",
-      "notes": "Complete 11-commit / 25-path API inventory: twenty-two added technical-drawing paths and three repository/plugin paths. Defer the entire new drawing/viewer/geometry/export tool scope; no new source selected, scripts executed or runtime compatibility claimed. The prior product-language scenario grouping remains represented at c0588bb6d654eb725046f0bf9deec338c34891ab. Compatibility inventory/pin and earlier deferred ranges unchanged. See docs/upstream-adoption-review-2026-10-23.md and docs/jakubkrehel-candidate-review.md.",
+      "notes": "Screened the complete 57-commit / 88-file GitHub comparison (92 paths without rename pairing). Adapt the concealed drag action focus and hit-testing rule from better-motion. Technical drawing was removed upstream. Other motion recipes, review restyling, and automation entrypoints stay deferred. See docs/upstream-adoption-review-2026-11-29.md.",
       "coverage_contract": "design-craft.jakub-absorption.v1",
       "coverage_matrix": "docs/jakubkrehel-candidate-review.md",
       "skill_inventory": {
@@ -251,10 +257,17 @@
           "LICENSE": "ed1dfe988fc40511b4845ccd9050a143a2002fee3bedc8064c47fa342b5d8d4f"
         },
         "latest_range_entrypoint_decisions": {
-          "technical-drawing": "deferred"
+          "afk": "deferred",
+          "better-motion": "partial",
+          "technical-drawing": "deferred",
+          "upskill": "deferred"
         },
-        "latest_range_local_coverage": {},
-        "latest_range_source_sha256": {}
+        "latest_range_local_coverage": {
+          "better-motion": "skills/design-craft/references/interaction-physics.md"
+        },
+        "latest_range_source_sha256": {
+          "skills/better-motion/drag.md": "0f66fefb30518f9fd66e9d0c281048a1d755f118123381938c0520dc4bcbcc1b"
+        }
       }
     }
   }

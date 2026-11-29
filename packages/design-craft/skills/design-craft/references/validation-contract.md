@@ -164,8 +164,12 @@ Default flow:
 2. Open the route in a managed browser tab when possible.
 3. Check desktop and a narrow mobile viewport for layout overflow when visual
    changes are involved.
-4. Inspect DOM/computed style only when needed to prove a specific condition.
-5. Finalize managed tabs unless the user asked to keep them.
+4. Where fixed or sticky UI overlaps a scrollable area, focus the first or
+   last actionable controls at the affected scroll edges. Check that they
+   remain visible and their intended pointer targets receive input. Reserve
+   space and scroll clearance for the overlay when it covers an action.
+5. Inspect DOM/computed style only when needed to prove a specific condition.
+6. Finalize managed tabs unless the user asked to keep them.
 
 ### Chart and report checks
 

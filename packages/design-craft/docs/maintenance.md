@@ -314,6 +314,12 @@ maintainer-owned improvements.
 
 ## Upstream sync procedure
 
+The root Design Craft upstream audit workflow runs daily at 03:17 UTC and
+supports manual dispatch. It checks the registered remote heads from the lock
+file in a fresh checkout and publishes an Actions summary plus a report
+artifact. Exit 0 indicates current review metadata, exit 2 marks review
+required, and exit 1 marks an unavailable remote check or audit error.
+
 1. Inspect current state:
 
    ```bash
