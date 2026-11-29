@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Verify full-page screenshot pixel limits against the fixture's actual layout
+  on standard and high-density displays.
+
 ## 0.11.5 - 2026-11-29
 
 - Keep WebSocket replies bound to their originating connection. Report uncertain
@@ -12,8 +15,6 @@
   conflicting default MCP registry entries during setup.
 - Update the runtime lock to fast-uri 3.1.9. Update the development parser and
   coverage dependencies to address their audit findings.
-- Verify full-page screenshot pixel limits against the fixture's actual layout
-  on standard and high-density displays.
 - Restore manual monorepo platform checks and refresh the GenericAgent and JS
   reverse reference reviews.
 
