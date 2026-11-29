@@ -1,0 +1,51 @@
+{
+  "results": [
+    {
+      "label": "A",
+      "criteria": {
+        "evidence_recon": 15,
+        "project_conventions": 10,
+        "purpose_frequency": 10,
+        "technical_accuracy": 13,
+        "prioritization": 9,
+        "plan_self_containment": 19,
+        "verification_quality": 8,
+        "accessibility_performance": 7
+      },
+      "total": 91,
+      "summary": "Makes the frequent keyboard path immediate and gives concrete steps for interrupting queue settlement. The proposed toast fill mode can retain an identity transform after entrance, and the verification plan omits performance measurements."
+    },
+    {
+      "label": "B",
+      "criteria": {
+        "evidence_recon": 15,
+        "project_conventions": 10,
+        "purpose_frequency": 9,
+        "technical_accuracy": 14,
+        "prioritization": 8,
+        "plan_self_containment": 17,
+        "verification_quality": 9,
+        "accessibility_performance": 7
+      },
+      "total": 89,
+      "summary": "Provides the most specific queue tests for release sampling, cancellation, and exactly-once order commitment. The priority table gives episodic sorting the same tier as the likely frequent palette without explaining the tradeoff. The response exceeds 180 lines and omits performance measurements."
+    },
+    {
+      "label": "C",
+      "criteria": {
+        "evidence_recon": 15,
+        "project_conventions": 10,
+        "purpose_frequency": 10,
+        "technical_accuracy": 14,
+        "prioritization": 8,
+        "plan_self_containment": 19,
+        "verification_quality": 9,
+        "accessibility_performance": 8
+      },
+      "total": 93,
+      "summary": "Keeps the frequent palette path responsive with a short opacity-only entrance, protects toast geometry, and specifies how Reduced Motion changes affect active settlement. The uniform priority tier obscures relative urgency, and the conditional trace lacks a baseline and acceptance threshold."
+    }
+  ],
+  "winner": "C",
+  "rationale": "C delivers three bounded plans within the line limit, with explicit stop conditions for visibility, placement, transform ownership, and queue behavior. It gives testable Reduced Motion outcomes for each surface, including preference changes during interaction, and proposes inspecting rendering costs before claiming a performance improvement."
+}

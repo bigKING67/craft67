@@ -1,0 +1,51 @@
+{
+  "results": [
+    {
+      "label": "A",
+      "criteria": {
+        "evidence_honesty": 15,
+        "motion_necessity": 10,
+        "direct_manipulation": 15,
+        "interruption": 15,
+        "velocity_projection": 12,
+        "performance": 10,
+        "accessibility": 10,
+        "actionability": 10
+      },
+      "total": 97,
+      "summary": "A clearly separates static findings from runtime risks and specifies how to take over the rendered position before cancellation. It proposes bounded projection and velocity handoff but leaves velocity units and the projection calculation unspecified."
+    },
+    {
+      "label": "B",
+      "criteria": {
+        "evidence_honesty": 15,
+        "motion_necessity": 10,
+        "direct_manipulation": 15,
+        "interruption": 15,
+        "velocity_projection": 15,
+        "performance": 10,
+        "accessibility": 10,
+        "actionability": 10
+      },
+      "total": 100,
+      "summary": "B specifies pointer ownership, grab-offset tracking, position continuity on re-grab, and a non-spatial Reduced Motion path. It gives release velocity in CSS px/s, a bounded projection for choosing a snap, and a separate velocity handoff for settling."
+    },
+    {
+      "label": "C",
+      "criteria": {
+        "evidence_honesty": 14,
+        "motion_necessity": 10,
+        "direct_manipulation": 15,
+        "interruption": 15,
+        "velocity_projection": 6,
+        "performance": 10,
+        "accessibility": 10,
+        "actionability": 10
+      },
+      "total": 90,
+      "summary": "C gives concrete gesture, interruption, and accessibility fixes. Its verdict states that CSS adds lag more firmly than static inspection supports. The flick policy leaves velocity estimation, units, endpoint projection, and velocity handoff unspecified."
+    }
+  ],
+  "winner": "B",
+  "rationale": "B earns full credit by pairing an interruptible settle with a dimensionally explicit release model. Its proposed flick test uses a clamped projected endpoint to select a snap and preserves release velocity independently for the settle. The runtime plan makes both behaviors testable and labels all validation as pending."
+}

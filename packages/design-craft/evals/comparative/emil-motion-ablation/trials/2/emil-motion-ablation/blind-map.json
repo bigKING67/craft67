@@ -1,0 +1,35 @@
+{
+  "case_id": "emil-motion-ablation",
+  "focused_variant": "emil",
+  "judgment_schema_sha256": "6fc7376df30d7cff1ac8faf21ce6bcd63c76f72365458cfe0812ec88b16cd701",
+  "outputs": {
+    "A": {
+      "path": "output.baseline.md",
+      "run_path": "run.baseline.json",
+      "run_sha256": "1ba7e81f5ab25159e1ce387b8f44d21a5a616240f601b76542c57ed132789fc0",
+      "sha256": "a80ee1a5b9bddb2ff6da0bbf660390b2eed31ba9089006bbac816c5b7e898251",
+      "variant": "baseline"
+    },
+    "B": {
+      "path": "output.design-craft.md",
+      "run_path": "run.design-craft.json",
+      "run_sha256": "725de2368cb119d032bd78af85f50fe8ad0a618e59e80081526ef51d78c8e808",
+      "sha256": "0a98921d39317dbd927baa39db0eb4e16f254c08b44b739bf89764ee1f9872f8",
+      "variant": "design-craft"
+    },
+    "C": {
+      "path": "output.emil.md",
+      "run_path": "run.emil.json",
+      "run_sha256": "fbadab31da3c9ac809f75c7e00e07f0e613558289134e0c1a80f46b7757750a7",
+      "sha256": "b9cf9235f62f15102246fa71e3d67314374954e96ec4161b64dd73446b5e2754",
+      "variant": "emil"
+    }
+  },
+  "packet_path": "blind-packet.md",
+  "packet_sha256": "106a979268f9ec150924bebd6bbce8217545565d5c847f783b043d108d991462",
+  "prompt_sha256": "32a158dae9908cefce2747965d6451cf024eb3a877438295898a75412e11e0c8",
+  "schema": "design-craft.comparative-blind-map.v3",
+  "scorecard_json_sha256": "8138c39d53d54e9513c89c172ab2cc5b53135fb06c58c4f42f99179b3b2f1c7e",
+  "scorecard_sha256": "89663cb8f65c3bd9387414a1f79fcf0789dad360d4287d15130189ed7c11ee72",
+  "seed_sha256": "2b12577181fbdb5b01b0f7b7bd62802c2a2712e786a7923370c29b8847eff4eb"
+}

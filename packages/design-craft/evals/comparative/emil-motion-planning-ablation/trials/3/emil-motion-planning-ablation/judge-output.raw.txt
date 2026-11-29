@@ -1,0 +1,51 @@
+{
+  "results": [
+    {
+      "label": "A",
+      "criteria": {
+        "evidence_recon": 15,
+        "project_conventions": 10,
+        "purpose_frequency": 10,
+        "technical_accuracy": 12,
+        "prioritization": 9,
+        "plan_self_containment": 19,
+        "verification_quality": 9,
+        "accessibility_performance": 8
+      },
+      "total": 92,
+      "summary": "Immediate palette feedback best serves keyboard throughput, and the popover and toast changes are tightly scoped. The queue plan depends on unverified spring support, and critical damping alone cannot guarantee zero overshoot with arbitrary release velocity."
+    },
+    {
+      "label": "B",
+      "criteria": {
+        "evidence_recon": 15,
+        "project_conventions": 9,
+        "purpose_frequency": 8,
+        "technical_accuracy": 13,
+        "prioritization": 6,
+        "plan_self_containment": 18,
+        "verification_quality": 8,
+        "accessibility_performance": 7
+      },
+      "total": 84,
+      "summary": "The plans handle focus, visibility, and queue cancellation with appropriate source checks. Assigning every finding P1 weakens the ranking, several Reduced Motion defaults remain open, and the verification steps lack a measured performance comparison."
+    },
+    {
+      "label": "C",
+      "criteria": {
+        "evidence_recon": 15,
+        "project_conventions": 10,
+        "purpose_frequency": 9,
+        "technical_accuracy": 14,
+        "prioritization": 9,
+        "plan_self_containment": 19,
+        "verification_quality": 9,
+        "accessibility_performance": 8
+      },
+      "total": 93,
+      "summary": "The ranked findings lead to bounded plans that reuse existing tokens and preserve queue snap semantics. The palette fade still needs proof that focus is visible from the first usable frame, and the toast trace check leaves comparison metrics unspecified."
+    }
+  ],
+  "winner": "C",
+  "rationale": "C wins narrowly because it makes queue settlement concrete with an existing duration token, preserves the current snap rule, and specifies how to handle a Reduced Motion change during settlement. A better serves frequent keyboard use with an immediate palette, but its spring proposal depends on additional animator capabilities and leaves the no-overshoot target unresolved. B's uniform P1 ratings obscure the relative urgency and cost of its findings."
+}

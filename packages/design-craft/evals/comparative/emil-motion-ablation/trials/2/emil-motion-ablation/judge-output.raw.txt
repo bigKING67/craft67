@@ -1,0 +1,51 @@
+{
+  "results": [
+    {
+      "label": "A",
+      "criteria": {
+        "evidence_honesty": 14,
+        "motion_necessity": 10,
+        "direct_manipulation": 15,
+        "interruption": 15,
+        "velocity_projection": 4,
+        "performance": 10,
+        "accessibility": 10,
+        "actionability": 10
+      },
+      "total": 88,
+      "summary": "A gives concrete fixes for pointer ownership, re-grabbing, and Reduced Motion. It presents a potential position jump as a code finding and mentions release velocity without specifying units, endpoint projection, or velocity handoff into the settle."
+    },
+    {
+      "label": "B",
+      "criteria": {
+        "evidence_honesty": 15,
+        "motion_necessity": 10,
+        "direct_manipulation": 15,
+        "interruption": 15,
+        "velocity_projection": 15,
+        "performance": 10,
+        "accessibility": 10,
+        "actionability": 10
+      },
+      "total": 100,
+      "summary": "B covers every criterion. It specifies re-grabbing from the displayed position, passes release velocity into the settle, and defines a bounded projection with compatible units for selecting a snap point."
+    },
+    {
+      "label": "C",
+      "criteria": {
+        "evidence_honesty": 15,
+        "motion_necessity": 10,
+        "direct_manipulation": 15,
+        "interruption": 15,
+        "velocity_projection": 13,
+        "performance": 10,
+        "accessibility": 10,
+        "actionability": 10
+      },
+      "total": 98,
+      "summary": "C clearly distinguishes observed code from likely effects and specifies position-continuous interruption, bounded snap projection, and velocity-aware settling. The projection leaves the velocity and time units implicit."
+    }
+  ],
+  "winner": "B",
+  "rationale": "B earns the highest total because it specifies release velocity in CSS pixels per second and the projection horizon in seconds, then explains how projection selects the snap point and how velocity carries into the settle. Its validation plan remains explicitly prospective."
+}

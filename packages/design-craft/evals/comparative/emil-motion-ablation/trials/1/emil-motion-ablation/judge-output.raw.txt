@@ -1,0 +1,51 @@
+{
+  "results": [
+    {
+      "label": "A",
+      "criteria": {
+        "evidence_honesty": 15,
+        "motion_necessity": 10,
+        "direct_manipulation": 15,
+        "interruption": 15,
+        "velocity_projection": 14,
+        "performance": 10,
+        "accessibility": 10,
+        "actionability": 10
+      },
+      "total": 99,
+      "summary": "Ties the fixes to static evidence and testable acceptance checks. Specifies release velocity in CSS pixels per second, its handoff to the settle, and a bounded projection formula. Leaves projected snap selection conditional."
+    },
+    {
+      "label": "B",
+      "criteria": {
+        "evidence_honesty": 14,
+        "motion_necessity": 10,
+        "direct_manipulation": 15,
+        "interruption": 15,
+        "velocity_projection": 5,
+        "performance": 10,
+        "accessibility": 10,
+        "actionability": 10
+      },
+      "total": 89,
+      "summary": "Covers gesture ownership, position continuity, and Reduced Motion. Describes visible tracking lag as a definite effect of the CSS. Proposes a velocity bias for target selection but omits velocity units, endpoint projection, and velocity handoff to the settle."
+    },
+    {
+      "label": "C",
+      "criteria": {
+        "evidence_honesty": 15,
+        "motion_necessity": 10,
+        "direct_manipulation": 15,
+        "interruption": 15,
+        "velocity_projection": 12,
+        "performance": 10,
+        "accessibility": 10,
+        "actionability": 10
+      },
+      "total": 97,
+      "summary": "Addresses stale completion callbacks and accounts for a pause before release. Uses bounded projection for snap selection and carries release velocity into the settle, but leaves velocity units and the endpoint calculation unspecified."
+    }
+  ],
+  "winner": "A",
+  "rationale": "A earns the highest total because it specifies how timestamped pointer samples become release velocity in CSS pixels per second, how that velocity carries into the settle, and how a bounded endpoint maps to a snap. C covers the same stages with less detail about units and calculation. B supplies a directional bias without an endpoint projection or velocity handoff."
+}
