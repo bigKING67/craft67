@@ -545,22 +545,6 @@ async function run() {
     );
     assert.ok(selectorFallback.capture.clip.width > 0, "selector fallback clip width");
 
-    const fullPageOverBudget = await callToolError("browser_screenshot_ops", {
-      ...baseArgs,
-      tab_id: tabId,
-      target: "full_page",
-      workspace_key: workspaceKey,
-      task_id: "screenshot-live-smoke",
-      title: "full-page-over-budget",
-      prepare_run: false,
-      max_pixels: 8_000_000,
-    });
-    assert.equal(fullPageOverBudget.error_code, "INVALID_ARGUMENT");
-    assert.equal(fullPageOverBudget.details?.device_pixel_ratio, 2);
-    assert.ok(fullPageOverBudget.details?.area_bitmap_pixels > 8_000_000);
-    assert.equal(fullPageOverBudget.details?.max_pixels, 8_000_000);
-    assert.equal(fullPageOverBudget.artifact, undefined);
-
     const fullPage = await callTool("browser_screenshot_ops", {
       ...baseArgs,
       tab_id: tabId,
@@ -573,13 +557,31 @@ async function run() {
     await assertScreenshotArtifact(fullPage, "full_page");
     assert.equal(fullPage.target, "full_page");
     assert.equal(fullPage.capture.capture_beyond_viewport, true);
-    assert.equal(fullPage.capture.device_pixel_ratio, 2);
+    assert.equal(fullPage.capture.device_pixel_ratio, originalViewport.dpr);
     assert.equal(
       fullPage.capture.actual_bitmap_pixels,
       fullPage.artifact.width * fullPage.artifact.height,
     );
     assert.ok(fullPage.capture.predicted_bitmap_pixels <= fullPage.capture.max_pixels);
     assert.ok(fullPage.capture.actual_bitmap_pixels <= fullPage.capture.max_pixels);
+
+    const fullPagePixelBudget = fullPage.capture.predicted_bitmap_pixels - 1;
+    assert.ok(fullPagePixelBudget >= 1, "full-page fixture must have a measurable bitmap");
+    const fullPageOverBudget = await callToolError("browser_screenshot_ops", {
+      ...baseArgs,
+      tab_id: tabId,
+      target: "full_page",
+      workspace_key: workspaceKey,
+      task_id: "screenshot-live-smoke",
+      title: "full-page-over-budget",
+      prepare_run: false,
+      max_pixels: fullPagePixelBudget,
+    });
+    assert.equal(fullPageOverBudget.error_code, "INVALID_ARGUMENT");
+    assert.equal(fullPageOverBudget.details?.device_pixel_ratio, originalViewport.dpr);
+    assert.equal(fullPageOverBudget.details?.area_bitmap_pixels, fullPage.capture.predicted_bitmap_pixels);
+    assert.equal(fullPageOverBudget.details?.max_pixels, fullPagePixelBudget);
+    assert.equal(fullPageOverBudget.artifact, undefined);
 
     const finalized = await callTool("browser_tab_lifecycle", {
       ...baseArgs,
@@ -606,6 +608,7 @@ async function run() {
       full_page_artifact: fullPage.artifact.path,
       viewport_budget_error_code: viewportOverBudget.error_code,
       full_page_budget_error_code: fullPageOverBudget.error_code,
+      full_page_device_pixel_ratio: fullPage.capture.device_pixel_ratio,
       tool_timeout_ms: timeouts.tool_timeout_ms,
       rpc_timeout_ms: timeouts.rpc_timeout_ms,
       background_visibility_state: backgroundState.js_return.visibility_state,
