@@ -41,9 +41,26 @@ against the final clean commit instead.
 
 The pre-adoption score-v5/run-v3 dashboard, motion, and native/adaptive tasks
 are preserved under `history/2026-10-23-pre-upstream-adoption/`. The upstream
-instruction changes affect their behavior projections. Their active host
-statuses are pending until new observations are admitted; archived scores and
-outputs retain their original hashes and are not current-source evidence.
+instruction changes affected their behavior projections. Archived scores and
+outputs retain their original hashes.
+
+## 0.8.1 candidate observations
+
+Codex CLI 0.172.0 and Pi 1.7.0 each ran the three release tasks with medium
+reasoning and requested `gpt-6-astra` and `codex/gpt-6-astra`, respectively.
+Dashboard and motion ran from `1af990843d49ead40fb40a5a0ef672d03602410f`.
+Native/adaptive ran from `757b8c9af5effea1bdab834fe31d09a72fb2b673`, which
+includes the React Native motion reference in the projection for its explicit
+React Native prompt. Scores reflect a review of each response against the
+committed scorecard.
+
+| Task | Codex | Pi |
+| --- | ---: | ---: |
+| [Dashboard review](same-prompt-dashboard-review/comparison.md) | 98 | 98 |
+| [Motion review](same-prompt-motion-review/comparison.md) | 98 | 97 |
+| [Native/adaptive review](same-prompt-native-adaptive-review/comparison.md) | 98 | 98 |
+
+Cursor and Claude remain pending in the current candidate.
 
 Validate the recorded runs with:
 

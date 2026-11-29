@@ -251,7 +251,7 @@ make sync-status-remote
 ```
 
 Operational release readiness requires a committed matching-runner benchmark
-baseline, Codex/Pi current-source score v4, current comparative evaluation,
+baseline, Codex/Pi current-source score v5, current comparative evaluation,
 current iOS Simulator and Android Emulator evidence v3, clean worktree,
 installed provenance, and live upstream review at candidate time. Cursor, Claude, and
 physical-device status remain explicitly unverified.

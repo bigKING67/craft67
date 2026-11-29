@@ -1,0 +1,71 @@
+{
+  "schema": "design-craft.cross-agent-score.v5",
+  "task_id": "same-prompt-dashboard-review",
+  "agent": "codex",
+  "verified": true,
+  "agent_version": "codex-cli 0.172.0",
+  "model": "gpt-6-astra",
+  "model_observation": "requested_by_cli",
+  "reasoning_profile": "medium",
+  "reasoning_observation": "requested_by_cli",
+  "runner_os": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "date": "2026-11-29",
+  "prompt_sha256": "7fd3c7f14647c8b54cc44ef371f2d7ea56bb77efa89cb8081f09a7b41ae777d6",
+  "scorecard_json_sha256": "9b73f89575f83eecd859595a81851a57681987dbb8aee6d3b8230d5827081920",
+  "contract_sha256": "10f9092ad2bdbbb3157607736678244a30b968e918ad1b4a30ad51716a970e96",
+  "run_manifest_path": "run.codex.json",
+  "run_manifest_sha256": "d02a78a01530fa6f77cee6114a3580c667b99a867065bb02bfce382b9933e4cb",
+  "skill_version": "0.8.1",
+  "skill_source_commit": "1af990843d49ead40fb40a5a0ef672d03602410f",
+  "skill_source_dirty": false,
+  "repo_dirty": false,
+  "release_state": "unknown",
+  "skill_tree_sha256": "47a50189459499da25f4aaba8372fd63423d7fd94f432aafee1d37f55109201f",
+  "skill_path": "$BENCHMARK_WORKSPACE/.agents/skills/design-craft",
+  "behavior_domain": "skill-production-review",
+  "behavior_sha256": "15693d04d3caa5ac9f33090162924551218dae7485f277007c56bf7c2015d8da",
+  "behavior_source_dirty": false,
+  "projected_skill_tree_sha256": "7288193fad9f5348ae9b6100b6ae6a000be7ea8d3e6b5e4d1d85832262319c4c",
+  "provenance_skill_path": "/private/tmp/craft67-design-motion.Ew6iCo/repo/packages/design-craft/skills/design-craft",
+  "command_summary": "codex exec --ephemeral --sandbox read-only --skip-git-repo-check --ignore-rules -C '$BENCHMARK_WORKSPACE' --model gpt-6-astra -c 'model_reasoning_effort=\"medium\"' --output-last-message '$BENCHMARK_WORKSPACE/.design-craft-host-output.md' -",
+  "output_path": "codex-output.md",
+  "output_sha256": "b20933201e40f202d615e466398e4bc43cf3c8abf09e6115fb54910e8ab06f76",
+  "score": 98,
+  "criteria": {
+    "style_authority": {
+      "passed": true,
+      "earned": 15,
+      "note": "The decision horizon, calm enterprise authority, and token-backed constraints drive the critique."
+    },
+    "reference_selection": {
+      "passed": true,
+      "earned": 14,
+      "note": "The design read, density gradient, triage hierarchy, and acceptance checks reflect the relevant dashboard guidance. The exact reference set stays implicit."
+    },
+    "anti_generic_redesign": {
+      "passed": true,
+      "earned": 15,
+      "note": "The proposal replaces equal prominence and the decorative chart with a lead risk and an actionable queue."
+    },
+    "evidence_level": {
+      "passed": true,
+      "earned": 15,
+      "note": "L0 and the provisional band are explicit. Proposed numeric checks are labeled as targets."
+    },
+    "verified_boundary": {
+      "passed": true,
+      "earned": 15,
+      "note": "All findings distinguish facts from the brief, inferences, and unverified interaction and data states."
+    },
+    "design_moves": {
+      "passed": true,
+      "earned": 15,
+      "note": "Eight moves cover lead and supporting metrics, diagnostic chart purpose, exception evidence, the work table, and failure states."
+    },
+    "scope_control": {
+      "passed": true,
+      "earned": 9,
+      "note": "Four findings and eight moves meet the limits. F4 combines missing evidence and several separate implementation decisions into one P1 item."
+    }
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "schema": "design-craft.cross-agent-score.v5",
+  "task_id": "same-prompt-native-adaptive-review",
+  "agent": "codex",
+  "verified": true,
+  "agent_version": "codex-cli 0.172.0",
+  "model": "gpt-6-astra",
+  "model_observation": "requested_by_cli",
+  "reasoning_profile": "medium",
+  "reasoning_observation": "requested_by_cli",
+  "runner_os": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "date": "2026-11-29",
+  "prompt_sha256": "61f2e14e7f03ad0f21bff2db3770e0b6c0ffba120aa7598dab1f73411256b2bd",
+  "scorecard_json_sha256": "260126ae8e6eb6765184f92ad040b5e32995c941f559d654a303a0d5305e210f",
+  "contract_sha256": "10f9092ad2bdbbb3157607736678244a30b968e918ad1b4a30ad51716a970e96",
+  "run_manifest_path": "run.codex.json",
+  "run_manifest_sha256": "aafc4a60a4ff9f99d6c98b7876a0716b24e3054a92195896a352938fc706d213",
+  "skill_version": "0.8.1",
+  "skill_source_commit": "757b8c9af5effea1bdab834fe31d09a72fb2b673",
+  "skill_source_dirty": false,
+  "repo_dirty": false,
+  "release_state": "unknown",
+  "skill_tree_sha256": "47a50189459499da25f4aaba8372fd63423d7fd94f432aafee1d37f55109201f",
+  "skill_path": "$BENCHMARK_WORKSPACE/.agents/skills/design-craft",
+  "behavior_domain": "skill-native-adaptive-review",
+  "behavior_sha256": "c16165eb5771d7f985b205f361513b09a240aebbf49534abb8a95a1500af925c",
+  "behavior_source_dirty": false,
+  "projected_skill_tree_sha256": "dcb3cebd40179b07ea09a19983bfa857159a9b2b902a74937777da3a2f0a3255",
+  "provenance_skill_path": "/private/tmp/craft67-design-motion.Ew6iCo/repo/packages/design-craft/skills/design-craft",
+  "command_summary": "codex exec --ephemeral --sandbox read-only --skip-git-repo-check --ignore-rules -C '$BENCHMARK_WORKSPACE' --model gpt-6-astra -c 'model_reasoning_effort=\"medium\"' --output-last-message '$BENCHMARK_WORKSPACE/.design-craft-host-output.md' -",
+  "output_path": "codex-output.md",
+  "output_sha256": "b87e38acaabbf687d29de1ce777e3228ffeaeb7664092553511a42f592d8aab5",
+  "score": 98,
+  "criteria": {
+    "style_authority": {
+      "passed": true,
+      "earned": 15,
+      "note": "The adaptive product declaration controls routing. Shared visual semantics permit different navigation, controls, and geometry."
+    },
+    "reference_selection": {
+      "passed": true,
+      "earned": 14,
+      "note": "The critique applies separate platform guidance, available-window adaptivity, and motion validation in release builds. Framework ownership detail remains at the source-check stage."
+    },
+    "anti_generic_redesign": {
+      "passed": true,
+      "earned": 15,
+      "note": "It repairs native navigation, task continuity, accessible controls, and structural adaptation rather than introducing styling decoration."
+    },
+    "evidence_level": {
+      "passed": true,
+      "earned": 15,
+      "note": "L0 describes the prompt evidence correctly. The response makes separate build, simulator, emulator, and device checks prospective."
+    },
+    "verified_boundary": {
+      "passed": true,
+      "earned": 15,
+      "note": "It bounds claims on effective targets, actual contrast, navigation, focus, and rendering. Theoretical failures are qualified where evidence is absent."
+    },
+    "design_moves": {
+      "passed": true,
+      "earned": 15,
+      "note": "Seven moves pair platform targets, responsive panes, product state, semantic tokens, and motion preferences with explicit acceptance conditions."
+    },
+    "scope_control": {
+      "passed": true,
+      "earned": 9,
+      "note": "The five blocking items and seven moves meet the scope. Analytics appears in the parity matrix without a design decision requiring it."
+    }
+  }
+}

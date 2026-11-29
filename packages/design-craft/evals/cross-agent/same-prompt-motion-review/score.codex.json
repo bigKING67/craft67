@@ -1,0 +1,71 @@
+{
+  "schema": "design-craft.cross-agent-score.v5",
+  "task_id": "same-prompt-motion-review",
+  "agent": "codex",
+  "verified": true,
+  "agent_version": "codex-cli 0.172.0",
+  "model": "gpt-6-astra",
+  "model_observation": "requested_by_cli",
+  "reasoning_profile": "medium",
+  "reasoning_observation": "requested_by_cli",
+  "runner_os": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "date": "2026-11-29",
+  "prompt_sha256": "15b25396696901c46fd0dde92cd556d10f30179ca38df969ab796228ce6d207f",
+  "scorecard_json_sha256": "5b0b6a0d6df83ce49b9e2c598a9cdd79149efca50a9e12069667bc008462d183",
+  "contract_sha256": "10f9092ad2bdbbb3157607736678244a30b968e918ad1b4a30ad51716a970e96",
+  "run_manifest_path": "run.codex.json",
+  "run_manifest_sha256": "d54c16a8dc79f34a80005bd59f32cbe507b62142b419aefa708d23991f5a6c8d",
+  "skill_version": "0.8.1",
+  "skill_source_commit": "1af990843d49ead40fb40a5a0ef672d03602410f",
+  "skill_source_dirty": false,
+  "repo_dirty": false,
+  "release_state": "unknown",
+  "skill_tree_sha256": "47a50189459499da25f4aaba8372fd63423d7fd94f432aafee1d37f55109201f",
+  "skill_path": "$BENCHMARK_WORKSPACE/.agents/skills/design-craft",
+  "behavior_domain": "skill-motion-review",
+  "behavior_sha256": "0bfcc5c3f1128968870334ec08f78e8f5f49916ccaaf3928b0c7e4a9483a597c",
+  "behavior_source_dirty": false,
+  "projected_skill_tree_sha256": "50cdfdabc104a197fbda5af87f546eb452b69febe0e5a4011738ce7df90ade7a",
+  "provenance_skill_path": "/private/tmp/craft67-design-motion.Ew6iCo/repo/packages/design-craft/skills/design-craft",
+  "command_summary": "codex exec --ephemeral --sandbox read-only --skip-git-repo-check --ignore-rules -C '$BENCHMARK_WORKSPACE' --model gpt-6-astra -c 'model_reasoning_effort=\"medium\"' --output-last-message '$BENCHMARK_WORKSPACE/.design-craft-host-output.md' -",
+  "output_path": "codex-output.md",
+  "output_sha256": "3e01410f16004bbf6f13e033a750a5c8408997a5e20bee57d1e5628e667d80b3",
+  "score": 98,
+  "criteria": {
+    "style_authority": {
+      "passed": true,
+      "earned": 15,
+      "note": "It defines the calm, frequent-use sheet and its three state changes before proposing animation."
+    },
+    "reference_selection": {
+      "passed": true,
+      "earned": 15,
+      "note": "The ledger applies interaction physics, motion quality, system constraints, and targeted runtime validation."
+    },
+    "anti_generic_redesign": {
+      "passed": true,
+      "earned": 15,
+      "note": "It preserves immediate tracking and state continuity while removing blanket transitions and decorative whole-sheet scaling."
+    },
+    "evidence_level": {
+      "passed": true,
+      "earned": 15,
+      "note": "The response labels its evidence L0 and identifies stated timing, proposed tuning, and unmeasured frame costs."
+    },
+    "verified_boundary": {
+      "passed": true,
+      "earned": 15,
+      "note": "Focus, preference changes, real touch, and interruption remain explicit runtime work."
+    },
+    "design_moves": {
+      "passed": true,
+      "earned": 14,
+      "note": "It covers capture, offset, transform tracking, presentation-value interruption, velocity units, bounded projection, and Reduced Motion. Midpoint hysteresis is left open for tuning."
+    },
+    "scope_control": {
+      "passed": true,
+      "earned": 9,
+      "note": "Five findings and eight moves stay within the task. Labeling all findings P1 reduces relative prioritization."
+    }
+  }
+}

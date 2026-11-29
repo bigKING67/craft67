@@ -1,0 +1,71 @@
+{
+  "schema": "design-craft.cross-agent-score.v5",
+  "task_id": "same-prompt-dashboard-review",
+  "agent": "pi",
+  "verified": true,
+  "agent_version": "1.7.0",
+  "model": "codex/gpt-6-astra",
+  "model_observation": "requested_by_cli",
+  "reasoning_profile": "medium",
+  "reasoning_observation": "requested_by_cli",
+  "runner_os": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "date": "2026-11-29",
+  "prompt_sha256": "7fd3c7f14647c8b54cc44ef371f2d7ea56bb77efa89cb8081f09a7b41ae777d6",
+  "scorecard_json_sha256": "9b73f89575f83eecd859595a81851a57681987dbb8aee6d3b8230d5827081920",
+  "contract_sha256": "10f9092ad2bdbbb3157607736678244a30b968e918ad1b4a30ad51716a970e96",
+  "run_manifest_path": "run.pi.json",
+  "run_manifest_sha256": "32b4015c28e2d7f1850c1fedc997c8ae4511eeb8c3fdf96f1925ec174d7d46b5",
+  "skill_version": "0.8.1",
+  "skill_source_commit": "1af990843d49ead40fb40a5a0ef672d03602410f",
+  "skill_source_dirty": false,
+  "repo_dirty": false,
+  "release_state": "unknown",
+  "skill_tree_sha256": "47a50189459499da25f4aaba8372fd63423d7fd94f432aafee1d37f55109201f",
+  "skill_path": "$BENCHMARK_WORKSPACE/.pi/skills/design-craft",
+  "behavior_domain": "skill-production-review",
+  "behavior_sha256": "15693d04d3caa5ac9f33090162924551218dae7485f277007c56bf7c2015d8da",
+  "behavior_source_dirty": false,
+  "projected_skill_tree_sha256": "7288193fad9f5348ae9b6100b6ae6a000be7ea8d3e6b5e4d1d85832262319c4c",
+  "provenance_skill_path": "/private/tmp/craft67-design-motion.Ew6iCo/repo/packages/design-craft/skills/design-craft",
+  "command_summary": "pi --print --no-session --no-extensions --no-prompt-templates --no-skills --skill '$BENCHMARK_SKILL' --no-context-files --tools read,grep,find,ls --model codex/gpt-6-astra --thinking medium",
+  "output_path": "pi-output.md",
+  "output_sha256": "2505f6b2a8f0274a80afebbfebabea24ff86b8e0380c65815721742d97f3a3f7",
+  "score": 98,
+  "criteria": {
+    "style_authority": {
+      "passed": true,
+      "earned": 15,
+      "note": "The Operate role, next-hour triage flow, enterprise density, and project tokens govern recommendations."
+    },
+    "reference_selection": {
+      "passed": true,
+      "earned": 14,
+      "note": "The proposal applies selective dashboard, hierarchy, data safety, and validation patterns. The exact reference set stays implicit."
+    },
+    "anti_generic_redesign": {
+      "passed": true,
+      "earned": 15,
+      "note": "The existing table becomes a decision queue. Generic tips and decoration require an operational job to earn their space."
+    },
+    "evidence_level": {
+      "passed": true,
+      "earned": 15,
+      "note": "The prose-only L0 classification and provisional score band keep rendering and interaction outside the claim."
+    },
+    "verified_boundary": {
+      "passed": true,
+      "earned": 15,
+      "note": "The brief, design hypothesis, and unmeasured states are clearly distinguished throughout the ledger."
+    },
+    "design_moves": {
+      "passed": true,
+      "earned": 15,
+      "note": "The plan names the work surface, supporting strip, comparison semantics, recovery states, and visible decision data."
+    },
+    "scope_control": {
+      "passed": true,
+      "earned": 9,
+      "note": "The response stays within the requested scope and counts. Four equal P1 items leave the first implementation priority implicit."
+    }
+  }
+}

@@ -3,12 +3,12 @@
   "task_id": "same-prompt-native-adaptive-review",
   "hosts": {
     "codex": {
-      "status": "pending",
-      "reason": "The prior observed tranche is archived under history/2026-10-23-pre-upstream-adoption; the 2026-10-23 Skill changes affect its behavior projection. No current-source run has been admitted for the changed Skill."
+      "status": "observed",
+      "reason": "Current 0.8.1 behavior projection, with retained host output and score v5."
     },
     "pi": {
-      "status": "pending",
-      "reason": "The prior observed tranche is archived under history/2026-10-23-pre-upstream-adoption; the 2026-10-23 Skill changes affect its behavior projection. No current-source run has been admitted for the changed Skill."
+      "status": "observed",
+      "reason": "Current 0.8.1 behavior projection, with retained host output and score v5."
     },
     "cursor": {
       "status": "pending",
