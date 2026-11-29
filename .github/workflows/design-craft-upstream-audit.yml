@@ -27,7 +27,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           PYTHONDONTWRITEBYTECODE: '1'
         run: |
-          python3 scripts/upstream_absorption_report.py \
+          python3 -u scripts/upstream_absorption_report.py \
             --remote-details --fail-on-unreviewed --summary-file "$GITHUB_STEP_SUMMARY" \
             > "$RUNNER_TEMP/design-craft-upstream-audit.txt" 2>&1
       - name: Upload upstream audit report
