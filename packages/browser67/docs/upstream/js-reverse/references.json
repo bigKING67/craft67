@@ -18,7 +18,7 @@
     {
       "name": "zhaoxuya520/reverse-skill",
       "remote": "https://github.com/zhaoxuya520/reverse-skill.git",
-      "reviewed_commit": "cab634bd855fc287f6e420c1f36fd1a6b9245960",
+      "reviewed_commit": "b972ad0e90f26d8f044828f004da22a4a585da12",
       "role": "reference_only_skill_router_pack",
       "direct_import_allowed": false
     },

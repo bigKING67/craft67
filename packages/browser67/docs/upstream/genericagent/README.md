@@ -7,8 +7,8 @@ browser67 without replacing the local architecture.
 
 - Upstream repo: `https://github.com/lsdefine/GenericAgent`
 - Audited commit: `c25ea7c15c4b3f217318a1d86a7ee097dfbb5085`
-- Latest reviewed remote main: `f06d5503808ba9d164fb583e4c500d5ce01efd4c`
-  (`2026-08-14`)
+- Latest reviewed remote main: `847981df84d3284ed262714b25ce3f316e749309`
+  (`2026-11-29`)
 - Upstream release context: `desktop-portable-v0.1.4`
 - Imported reference path: `memory/macljqCtrl.py`
 
@@ -56,6 +56,15 @@ browser67 managed overlay and other audited fork differences. Upstream
 sync and cherry-pick are both intentionally declined for this review. The
 extension byte lock remains at its existing sync baseline until an intentional
 future sync changes local bytes.
+
+## 2026-11-29 remote-main decision
+
+The review from `f308ee7` through `847981d` covers 86 commits and 215 changed
+paths, mainly GenericAgent frontends, model invocation, and memory. A fresh
+upstream checkout matched all six extension SHA-256 hashes in the prior ledger.
+The macOS Quartz screenshot and modifier changes are native-input references.
+The review advances `UPSTREAM.review.json` and retains the local bridge and
+its historical extension byte lock.
 
 ## Useful upstream ideas absorbed locally
 

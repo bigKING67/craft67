@@ -4,16 +4,16 @@
     "name": "lsdefine/GenericAgent",
     "remote": "https://github.com/lsdefine/GenericAgent.git",
     "reviewed_ref": "main",
-    "reviewed_commit": "f308ee7eb079cc402edf5a934fa65f6d71a4c7ad",
-    "reviewed_at": "2026-10-06",
-    "release_context": "2026-10-06 scoped absorption review of f6e5657..f308ee7: GitHub compare reports 15 commits and 16 changed paths, none under assets/tmwd_cdp_bridge. A fresh temporary checkout audit confirms all six reviewed extension SHA-256 values are unchanged. Changes affect GenericAgent agent/LLM cancellation, host frontends, prompts and documentation; these are outside the browser67 bridge boundary and are not imported. Preserve the existing nine local drift paths and ten enhanced bridge features; direct sync remains disabled and the historical extension provenance lock stays unchanged. This is an absorption decision, not a full security audit of GenericAgent."
+    "reviewed_commit": "847981df84d3284ed262714b25ce3f316e749309",
+    "reviewed_at": "2026-11-29",
+    "release_context": "2026-11-29 scoped review of f308ee7..847981d. The range has 86 commits and 215 changed paths, mainly frontends, model invocation and memory. All six extension SHA-256 hashes match the previous review. macOS Quartz screenshots and key-modifier fixes remain native-input references."
   },
   "decision": {
     "extension_merge_mode": "manual_merge_preserve_local_bridge_features",
     "direct_sync_allowed": false,
     "local_extension_action": "keep_local_bridge_and_selectively_cherry_pick_future_useful_hunks",
     "lock_action": "keep_UPSTREAM.lock.json_at_extension_sync_baseline_until_intentional_extension_sync",
-    "reason": "2026-10-06 scoped absorption review of f6e5657..f308ee7: GitHub compare reports 15 commits and 16 changed paths, none under assets/tmwd_cdp_bridge. A fresh temporary checkout audit confirms all six reviewed extension SHA-256 values are unchanged. Changes affect GenericAgent agent/LLM cancellation, host frontends, prompts and documentation; these are outside the browser67 bridge boundary and are not imported. Preserve the existing nine local drift paths and ten enhanced bridge features; direct sync remains disabled and the historical extension provenance lock stays unchanged. This is an absorption decision, not a full security audit of GenericAgent."
+    "reason": "The six upstream extension file hashes match the f308ee7 review. The local extension adds guarded tab routing and other capabilities recorded below. Review future upstream changes at file level before adopting behavior."
   },
   "extension_review": {
     "changed_files": [

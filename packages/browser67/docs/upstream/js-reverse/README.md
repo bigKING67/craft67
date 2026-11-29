@@ -39,9 +39,9 @@ These repositories are reference only:
 
 | Reference | Reviewed commit | Role |
 | --- | --- | --- |
-| `zhaoxuya520/reverse-skill` | `71acc8e3115f76bad7a914c36466c1086232288c` | reverse/security/CTF skill router pack |
+| `zhaoxuya520/reverse-skill` | `b972ad0e90f26d8f044828f004da22a4a585da12` | reverse/security/CTF skill router pack |
 | `NoOne-hub/JSReverser-MCP` | `65e2e3cb70c10a79dfd1ba4410a2c876113e676c` | external JS reverse MCP reference candidate |
-| `zhizhuodemao/js-reverse-mcp` | `f45172a7b2a8d98daf29434e99baf35bc08bb959` | external JS reverse MCP reference candidate |
+| `zhizhuodemao/js-reverse-mcp` | `bf7dc506e8743ba1ec5bd3325c91818b9192e40e` | external JS reverse MCP reference candidate |
 
 Machine-readable details live in `references.json`.
 Per-reference absorption decisions live in `absorption-matrix.md`; keep it in
