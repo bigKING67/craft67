@@ -42,8 +42,8 @@ used a Claude judge.
 
 | Case | No skill | Focused upstream | Design Craft | Gap to focused upstream |
 | --- | ---: | ---: | ---: | ---: |
-| [Motion critique](emil-motion-ablation/aggregate.json) | 92.33 | 98.00 | 98.33 | +0.33 |
-| [Motion planning](emil-motion-planning-ablation/aggregate.json) | 86.67 | 92.67 | 91.67 | -1.00 |
+| [Motion critique](history/2026-11-29-pre-motion-planning-scope/emil-motion-ablation/aggregate.json) | 92.33 | 98.00 | 98.33 | +0.33 |
+| [Motion planning](history/2026-11-29-pre-motion-planning-scope/emil-motion-planning-ablation/aggregate.json) | 86.67 | 92.67 | 91.67 | -1.00 |
 | [Taste critique](taste-visual-critique-ablation/aggregate.json) | 94.00 | 96.00 | 97.33 | +1.33 |
 | [Production audit](impeccable-production-ablation/aggregate.json) | 94.67 | 96.00 | 98.00 | +2.00 |
 

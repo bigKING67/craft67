@@ -54,17 +54,18 @@ Apply these before turning a static snippet into a finding or plan:
 - Do not invent positioning mode, framework behavior, usage counts, component
   relationships, selectors, or API capabilities that the supplied evidence
   does not establish. Turn them into explicit pre-implementation checks.
-- When recon finds a drag, swipe, reorder, sheet, or other direct-manipulation
-  surface, read `interaction-physics.md` and audit pointer capture, grab offset,
-  1:1 tracking, interruption from the presentation value, measured velocity,
-  projected endpoints, and snap selection before deprioritizing it. Keep
-  velocity handoff separate from target-selection semantics: if the current
-  project uses nearest-position, thresholds, or discrete slots, do not turn
-  projection into an implementation requirement without explicit authority or
-  runtime evidence for that behavior change. Still make the candidate chain
-  explicit in critiques and decision checkpoints: velocity units, bounded
-  projected endpoint, clamping, and the authorization gate before using that
-  endpoint to select a snap target.
+- For drag, swipe, reorder, or sheet mechanics, read `interaction-physics.md`.
+  Audit pointer capture, grab offset, tracking, interruption from the
+  presentation value, and the existing behavior on release. A re-grab plan
+  starts from the displayed position and preserves the existing release
+  response and snap policy.
+- When assessing release momentum, make the candidate chain explicit with
+  velocity units, bounded projection, clamping, and the evidence or authority
+  required to change snap selection. Put new velocity sampling, changes to
+  the animation API, or projection into an executable plan only when the
+  diagnosed defect or product contract requires them. When evidence is
+  incomplete, record the runtime check that would establish the need and
+  keep the confirmed correction independently executable.
 - A shorter duration alone does not establish a valid Reduced Motion path.
   State which spatial properties are removed and which opacity, color, focus,
   or static state feedback remains; do not offer contradictory alternatives in
@@ -142,6 +143,10 @@ Before presenting a finding:
    exact changed-property analysis.
 5. Separate corrective findings from additive opportunities.
 6. Rank by `user impact x frequency x confidence / implementation cost`.
+   Prioritize repeated access to a primary action when the evidence supports
+   that impact. For a frequently opened keyboard surface, make immediate
+   input and visible focus explicit in the target behavior. Carry the ranking
+   into the execution order and name any dependency that changes the order.
 7. Name the plausible candidates you set aside, one line each with the reason,
    such as a `transform-origin` or variable concern the evidence does not
    support. Reviewers then see what was vetted out instead of guessing.

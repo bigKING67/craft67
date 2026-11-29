@@ -39,3 +39,6 @@ motion-planning and motion-performance Skill changes. design-craft lost
 impeccable-production and lost emil-motion-planning and
 taste-visual-critique by 2-3 points. Current evidence now requires repeated
 trials, because single judged runs moved by that much on unchanged domains.
+
+`2026-11-29-pre-motion-planning-scope/` preserves the two motion cases from the 0.8.1
+comparison at `22e7abd` before the motion planning scope correction.

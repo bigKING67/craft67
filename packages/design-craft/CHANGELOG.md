@@ -12,6 +12,8 @@ All notable local changes to `design-craft` are recorded here.
   direction at the affected rendered element before diagnosing mirroring.
 - Record bounded reviews of the four registered upstreams and their selected
   guidance.
+- Keep motion plans focused on the diagnosed interaction. Preserve position
+  continuity on re-grab and rank work on frequent keyboard actions by impact.
 
 ## 0.8.0 - 2026-10-12
 
