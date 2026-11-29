@@ -2,7 +2,7 @@
 
 All notable local changes to `design-craft` are recorded here.
 
-## 0.8.1 - Unreleased
+## 0.8.1 - 2026-11-29
 
 - Restore the scheduled upstream review in the craft67 workflow. Report drift
   and failed remote checks with an Actions summary and downloadable report.
@@ -14,6 +14,9 @@ All notable local changes to `design-craft` are recorded here.
   guidance.
 - Keep motion plans focused on the diagnosed interaction. Preserve position
   continuity on re-grab and rank work on frequent keyboard actions by impact.
+- Refresh the repeated motion evaluations and the Codex and Pi observations.
+  Include the React Native motion reference in the adaptive evaluation.
+- Record installation release state from the annotated `design-craft/v*` tag.
 
 ## 0.8.0 - 2026-10-12
 

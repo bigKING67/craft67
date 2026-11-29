@@ -93,7 +93,10 @@ def source_release_state(source_root: Path, version: str, source_commit: str) ->
     if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", label):
         return "unknown"
     tag_result = subprocess.run(
-        ["git", "-C", str(source_root), "rev-list", "-n", "1", f"v{version}"],
+        [
+            "git", "-C", str(source_root), "rev-list", "-n", "1",
+            f"refs/tags/design-craft/v{version}^{{tag}}",
+        ],
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
         text=True,
@@ -417,6 +420,26 @@ def run_self_check() -> None:
             raise RuntimeError(
                 "historical skill-tree mismatch did not produce a provenance error"
             )
+
+        (repo / "CHANGELOG.md").write_text(
+            "# Changelog\n\n## 0.0.0 - 2026-01-01\n", encoding="utf-8"
+        )
+        for command in (
+            ("git", "add", "CHANGELOG.md"),
+            ("git", "commit", "-qm", "date the fixture release"),
+            ("git", "-c", "tag.gpgSign=false", "tag", "-am", "Legacy tag", "v0.0.0"),
+        ):
+            subprocess.run(command, cwd=repo, check=True)
+        release_commit = git_head(repo)
+        if source_release_state(repo, "0.0.0", release_commit) != "release_candidate":
+            raise RuntimeError("legacy tag must leave the install source in candidate state")
+        subprocess.run(
+            ("git", "-c", "tag.gpgSign=false", "tag", "-am", "Release", "design-craft/v0.0.0"),
+            cwd=repo,
+            check=True,
+        )
+        if source_release_state(repo, "0.0.0", release_commit) != "released":
+            raise RuntimeError("the annotated Design tag must mark the install source as released")
 
 
 def main() -> int:
