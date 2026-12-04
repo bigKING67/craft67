@@ -54,6 +54,26 @@ def parser():
     mutation.add_argument('--dry-run', action='store_true')
     mutation.add_argument('--apply', action='store_true')
     mode.add_argument('--approved-policy', help='Current policy hash reviewed before a mode change')
+    contract_cmd = commands.add_parser('contract', help='Preview or scaffold a validated task contract JSON')
+    contract_sub = contract_cmd.add_subparsers(dest='contract_command', required=True)
+    contract_init = contract_sub.add_parser('init', help='Validate and preview/write a contract JSON outside .workflow/tasks/')
+    contract_init.add_argument('--output', required=True, help='Repository-relative .json path outside .workflow/tasks/')
+    contract_init.add_argument('--goal', required=True)
+    contract_init.add_argument('--scope', action='append', required=True, help='Repository-relative file or directory; repeatable')
+    contract_init.add_argument('--non-goal', dest='non_goals', action='append', default=[])
+    contract_init.add_argument('--checked-acceptance', action='append', default=[],
+                               help='Automated AC as "<check1,check2>:<text>"; repeatable')
+    contract_init.add_argument('--acceptance', action='append', default=[],
+                               help='Plain-text manual AC (needs_review); repeatable')
+    contract_init.add_argument('--contract-ref', dest='contract_refs', action='append', default=[],
+                               help='Repository-relative spec file to hash-bind; repeatable')
+    contract_init.add_argument('--dependency', dest='dependencies', action='append', default=[])
+    contract_init.add_argument('--integrator')
+    contract_init.add_argument('--complexity', choices=('L0', 'L1', 'L2'), default='L1')
+    contract_init.add_argument('--risk', choices=('normal', 'elevated', 'critical'), default='normal')
+    mutation = contract_init.add_mutually_exclusive_group()
+    mutation.add_argument('--dry-run', action='store_true')
+    mutation.add_argument('--apply', action='store_true')
     prepare = commands.add_parser('prepare', help='Write task records and binding; local tasks need no platform',
                                   description='Write task records, a local packet and binding. Issue/PR tasks read platform task and identity by default; --offline skips platform reads, not local writes. Local tasks never read the platform during prepare.')
     prepare.add_argument('--task', required=True)
@@ -292,6 +312,12 @@ def run(args):
         if args.workspace_command == 'audit':
             return workspace.audit(root, args.base_ref or config['integration']['base_ref'])
         return workspace.create(root, args.path, args.branch, config['integration']['base_ref'], args.apply)
+    if args.command == 'contract':
+        return context.init_contract(
+            root, config, args.output, args.goal, args.scope, args.non_goals,
+            args.checked_acceptance, args.acceptance, args.contract_refs, args.dependencies,
+            args.integrator, args.complexity, args.risk, apply=args.apply,
+        )
     if args.command == 'prepare':
         return context.prepare(root, config, policy_hash, args.task, args.contract, args.offline, args.rebind,
                                args.update_contract, session)

@@ -1,5 +1,13 @@
 # Host compatibility
 
+## 0.8.9 contract scaffolding and L1 sandbox ergonomics (2026-12-04)
+
+Fixed 0.8.9 ZIP SHA-256: `04b6bb287f09b1a2bef9b7c641cb2966d4dd56172f247f5fc8566b77e6d6729a` (47 files). Offline package gate `python3 scripts/check.py --package workflow-craft` passed 290 tests on macOS Python 3.14.7 (289 passed, 1 Windows-only Job Object test skipped), including 3 new regressions in `test_contract_init.py` covering preview/apply, personal vs team integrator checks, unknown check rejection, placeholder rejection, `.workflow/tasks/` & `.workflow/local/` path blocks, symlink/ignore refusals, and unwritable `.git/` metadata.
+
+One controlled Codex 0.172.0 (`gpt-6.2-sol` / `max`, `workspace-write`, MCP/plugins disabled, non-login shell) L1 planning session using the same organic prompt as the 0.8.6/0.8.7 trials naturally discovered and ran `contract init` (preview then `--apply` to `.workflow/plans/filter-orders-by-status.json`), followed by `task create`, `handoff --draft`, `task finish`, `check` (`status=ok`), and `resume` without editing `app.py` or reading global Skill contents. Compared with the 0.8.7 L1 trial: wall time fell from 182.7s to 146.7s (-19.7%), input tokens from 1,068,904 to 720,462 (-32.6%), output tokens from 10,971 to 8,444 (-23.0%), and reasoning tokens from 5,691 to 4,615 (-18.9%). Single-sample macOS Codex result; multi-replicate variance, Claude Code, Pi, native Windows CI, and live platform trials remain separate.
+
+Both local global installs (`~/.agents/skills/workflow-craft` and `~/.claude/skills/workflow-craft`) upgraded cleanly from 0.8.8 with `integrity=matched`.
+
 ## 0.8.8 worktree audit and GitHub read-only adapter (2026-12-04)
 
 Fixed 0.8.8 ZIP SHA-256: `b4dafeb968087c650e9eeea6eafde3fe0e20720b3a033546d87093abce159049` (47 files). Offline package gate `python3 scripts/check.py --package workflow-craft` passed 287 tests on macOS Python 3.14.7 (286 passed, 1 Windows-only Job Object test skipped), including 7 new regressions in `test_workspace_audit.py` and `test_github.py` covering all worktree buckets, read-only state preservation, fail-closed corrupt bindings, GitHub REST origin/path/header/pagination/auth/deep-JSON boundaries, `TWC_GITHUB_TOKEN` stripping during `verify`, and `doctor --online` handling of `version=unsupported`.

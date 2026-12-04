@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.9 — Unreleased
+
+- 新增 `contract init [--dry-run/--apply]` 契约脚手架命令：在单条 CLI 中校验目标、范围、自动检查映射（`--checked-acceptance "<checks>:<text>"`，核对已配置的检查名）与人工验收（`--acceptance "<text>"`），默认预览，`--apply` 以 UTF-8/LF 原子写入 `.workflow/tasks/` 与 `.workflow/local/` 之外的新 `.json` 文件，拒绝占位文本、软链接、Git 忽略路径和覆盖已有文件；减少 L1 任务登记的手工拼 JSON 与源码摸索成本。协议保持 3。
+
 ## 0.8.8 — Unreleased
 
 - 新增只读 `workspace audit [--base-ref …]`：通过 `git worktree list --porcelain -z` 盘点所有工作树，按主工作树、活跃会话绑定（`in_use_session`）、未提交跟踪改动（`wip_uncommitted`）、仅未跟踪文件（`untracked_only`）、未合入基线（`unmerged`）、锁定、缺失与可清理候选（`safe_to_prune_candidate`）确定性分类；永不修改或删除文件。

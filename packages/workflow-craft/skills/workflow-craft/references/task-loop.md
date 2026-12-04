@@ -6,7 +6,7 @@
 
 - 只读查看/接手仅用 `resume`、`task list`、`doctor --local` 与只读 Git 查询；不因 `next_actions` 自动执行 `prepare`、`verify --execute`、`handoff`、`git config --local` 或联网，只列为待办。
 - 建议命令须如实标注副作用：`git config --get user.name` 为只读；`git config --local ...` 与 `prepare`（含 `--rebind`、`--offline`）均有本地写入。命令写入/联网矩阵见 [身份与命令副作用](identity.md#命令副作用与准备示例)。
-- 准备登记的新任务契约与草稿先放在 `.workflow/tasks/` 之外的计划位置，由 `task create` 或 `prepare` 建立正式任务目录；缺失 `task.json` 的目录会使 `check` 失败。
+- 准备登记的新任务契约可用 `twc contract init --output .workflow/plans/<slug>.json ...` 校验并生成（放在 `.workflow/tasks/` 之外），再由 `task create` 或 `prepare` 建立正式任务目录；缺失 `task.json` 的目录会使 `check` 失败。
 
 ## 独立任务生命周期
 

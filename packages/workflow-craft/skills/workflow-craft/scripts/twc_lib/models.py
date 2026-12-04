@@ -130,7 +130,7 @@ def task_label(ref):
 
 
 def validate_contract(value, root, *, personal=False):
-    hint = ' (see assets/templates/task-contract.json)'
+    hint = ' (use `contract init` or see assets/templates/task-contract.json)'
     if not isinstance(value, dict):
         raise WorkflowError('Contract must be a JSON object' + hint)
     allowed = {'goal', 'non_goals', 'scope', 'dependencies', 'acceptance', 'integrator',

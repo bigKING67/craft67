@@ -3,7 +3,13 @@
 本地任务标识为 `local:<slug>`（目录 `local-<slug>`，不读平台）；平台任务为 `issue:N` 或 `pr:N`（目录 `<type>-<N>`）。`prepare` 将契约记入 `.workflow/tasks/<dir>/task.json`（随分支提交），平台快照写入忽略目录 `.workflow/local/packets/`，并绑定当前工作区与分支。无联网授权时加 `--offline`；审阅契约变更后加 `--update-contract`；明确切换任务时加 `--rebind`（不认领平台任务）。
 
 ```sh
-python3 <skill>/scripts/twc.py --project <repo> prepare --task local:export-orders --contract docs/export-orders.json
+# 一步生成并通过 schema/检查名校验的契约文件（默认预览，确认后加 --apply）
+python3 <skill>/scripts/twc.py --project <repo> contract init \
+  --output .workflow/plans/export-orders.json \
+  --goal "按日期导出退款明细" --scope app.py \
+  --checked-acceptance "unit:导出条目与金额符合口径" \
+  --acceptance "人工核对界面导出入口与无权限提示" --apply
+python3 <skill>/scripts/twc.py --project <repo> prepare --task local:export-orders --contract .workflow/plans/export-orders.json
 python3 <skill>/scripts/twc.py --project <repo> resume
 ```
 

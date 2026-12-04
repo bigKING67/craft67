@@ -27,6 +27,7 @@ python3 <skill>/scripts/twc.py --project <repo> doctor --local
 | --- | --- | --- |
 | `resume`、`check`、`doctor --local`、`task list` | 无 | 无 |
 | `doctor --online` | 无 | 只读平台身份与仓库诊断 |
+| `contract init [--apply]` | 预览无写入；`--apply` 在 `.workflow/tasks/` 外写入新契约 JSON | 无 |
 | `prepare --task …`（含 `--rebind`） | 任务记录、packet、绑定 | `local:<slug>` 不联网；Issue/PR 默认联网（无 `--online` 参数） |
 | `prepare --task … --offline`（含 `--rebind`） | 同上 | 无（平台事实保留未知） |
 | `verify` | 无（仅预览） | 无 |

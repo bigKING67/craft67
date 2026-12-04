@@ -1,9 +1,13 @@
 """Rebuildable task snapshots, never a second owner/status database."""
-from . import actors, sessions, tasks
-from .models import (WorkflowError, digest, envelope, local_target, now,
+import json
+import os
+from pathlib import Path
+
+from . import actors, layout, sessions, tasks
+from .models import (WorkflowError, acceptance_items, digest, envelope, local_target, now,
                      read_json, relative_path, save_local, task_ref, validate_contract)
 from .providers import from_config, ProviderError
-from .workspace import inspect, repository_identity
+from .workspace import git, inspect, repository_identity
 
 
 def provider(config):
@@ -106,3 +110,100 @@ def prepare(root, config, policy_hash, task, contract_path=None, offline=False, 
                 task_record=(tasks.directory(root, ref) / 'task.json').relative_to(root).as_posix(),
                 task_record_status=record_status, revision=record['revision'], acceptance=record['acceptance'],
                 next_step='commit the task record on the task branch: ' + tasks.commit_hint(root, ref))
+
+
+def _safe_contract_destination(root, output_path):
+    dest = relative_path(root, output_path)
+    rel = dest.relative_to(root).as_posix()
+    if not rel.endswith('.json'):
+        raise WorkflowError('Contract output must be a repository-relative .json path')
+    forbidden = tuple(f'{name}/{sub}' for name in layout.NAMES for sub in ('tasks', 'local'))
+    if any(rel == prefix or rel.startswith(prefix + '/') for prefix in forbidden):
+        raise WorkflowError(
+            'Contract output must be outside .workflow/tasks/ and .workflow/local/ '
+            '(for example .workflow/plans/<slug>.json or docs/<slug>.json)'
+        )
+    current = root
+    for part in Path(rel).parts:
+        current = current / part
+        if layout.unsafe(current):
+            raise WorkflowError('Contract output path cannot traverse or name a symlink')
+    if git(root, 'check-ignore', '--no-index', rel, allowed=(0, 1)).strip():
+        raise WorkflowError('Contract output is Git-ignored; choose a committable path')
+    if os.path.lexists(dest):
+        raise WorkflowError('Contract destination already exists; inspect it or choose a new path')
+    return dest, rel
+
+
+def _build_contract_acceptance(config, checked_acceptance, plain_acceptance):
+    configured = config.get('checks', {})
+    items = []
+    for raw in checked_acceptance:
+        if not isinstance(raw, str) or ':' not in raw:
+            raise WorkflowError('--checked-acceptance must use "<check1,check2>:<text>"')
+        names_raw, text = raw.split(':', 1)
+        checks = [part.strip() for part in names_raw.split(',') if part.strip()]
+        if not checks or not text.strip():
+            raise WorkflowError('--checked-acceptance requires at least one check name and acceptance text')
+        unknown = [name for name in checks if name not in configured]
+        if unknown:
+            available = ', '.join(sorted(configured)) or 'none configured'
+            raise WorkflowError(
+                f'Unknown check name in --checked-acceptance: {", ".join(unknown)} (configured: {available})'
+            )
+        if tasks.placeholder(text):
+            raise WorkflowError('Acceptance criteria must describe real behavior; placeholder text is rejected')
+        items.append(dict(text=text.strip(), checks=list(dict.fromkeys(checks))))
+    for text in plain_acceptance:
+        if not isinstance(text, str) or tasks.placeholder(text):
+            raise WorkflowError('Acceptance criteria must describe real behavior; placeholder text is rejected')
+        items.append(text.strip())
+    return items
+
+
+def init_contract(root, config, output_path, goal, scope, non_goals=(), checked_acceptance=(),
+                  plain_acceptance=(), contract_refs=(), dependencies=(), integrator=None,
+                  complexity='L1', risk='normal', apply=False):
+    """Preview or write a schema-validated contract JSON outside .workflow/tasks/."""
+    if not isinstance(goal, str) or tasks.placeholder(goal):
+        raise WorkflowError('Contract goal must describe real work; placeholder text is rejected')
+    dest, rel = _safe_contract_destination(root, output_path)
+    acceptance = _build_contract_acceptance(config, checked_acceptance, plain_acceptance)
+    personal = config.get('development_mode') == 'personal'
+    contract = dict(
+        goal=goal.strip(),
+        non_goals=[item.strip() for item in non_goals],
+        scope=[item.strip() for item in scope],
+        dependencies=[item.strip() for item in dependencies],
+        acceptance=acceptance,
+        contracts=[item.strip() for item in contract_refs],
+        complexity=complexity,
+        risk=risk,
+    )
+    if integrator is not None:
+        contract['integrator'] = integrator.strip()
+    elif not personal:
+        contract['integrator'] = ''
+    validated = validate_contract(contract, root, personal=personal)
+    if personal and integrator is None:
+        validated = {k: v for k, v in validated.items() if k != 'integrator'}
+    numbered = acceptance_items(validated)
+    payload = json.dumps(validated, ensure_ascii=False, indent=2) + '\n'
+    result = dict(
+        action='init_contract',
+        status='ok',
+        applied=False,
+        output=rel,
+        contract=validated,
+        acceptance=numbered,
+        next_step=f'review and rerun with --apply, then register with task create --task local:<slug> --contract {rel}',
+    )
+    if apply:
+        with sessions.workspace_lock(root):
+            dest, rel = _safe_contract_destination(root, output_path)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with dest.open('x', encoding='utf-8', newline='\n') as stream:
+                stream.write(payload)
+        result['applied'] = True
+        result['next_step'] = f'task create --task local:<slug> --contract {rel}'
+    return result
