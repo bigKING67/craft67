@@ -1,5 +1,21 @@
 # Host compatibility
 
+## 0.8.7 workspace-local mutex and /no-prose pruning (2026-12-04)
+
+Fixed 0.8.6 (`1903bf9c1a1b68b8dd0f8814e69935cab317393abd529edca8038c853e42cbfa`) and 0.8.7 (`b3d23319b426fd8790ce697263be39014faf55bd997bb89f1daaba190967d718`) artifacts were exercised on macOS. In a disposable `.workflow/` project under `codex sandbox -P :workspace`, 0.8.6 `task create` exited 2 (`Permission denied preparing workflow mutex workflow-craft-mutation.lock`), whereas 0.8.7 completed `task create`, `task start`, `handoff --draft`, `check`, and `resume` with exit 0 using `.workflow/local/mutation.lock` and without creating `.git/workflow-craft-mutation.lock`. Legacy `.team-workflow/` repositories and `migrate` keep the Git worktree mutex.
+
+Offline package gate `python3 scripts/check.py --package workflow-craft` passed 280 tests on Python 3.14.7 (279 passed, 1 Windows-only Job Object test skipped), including regressions for unwritable Git metadata, legacy mutex permission hints, `check` unregistered-draft guidance, `resume.next_actions_note`, and contract template hints. Skill prose across the 15 runtime Markdown files dropped from 77,325 to 37,749 bytes (-51.2%; 6 core hot-path files from 41,753 to 19,883 bytes, -52.4%) with zero broken links or anchors.
+
+Controlled natural-request sessions ran on Codex 0.172.0 (`gpt-6.2-sol` / `max`, inherited config, MCP and plugins disabled, non-login shell, neutral directory slugs, zero global-skill reads):
+
+| Scenario | 0.8.6 baseline | 0.8.7 candidate |
+| --- | --- | --- |
+| L0 README edit (`workspace-write`) | README updated, 0 task/local files, 0 Skill bytes, 7 cmds, 27.3s | README updated, 0 task/local files, 0 Skill bytes, 7 cmds, 17.2s |
+| L1 two-session plan (`workspace-write`) | Blocked on `.git/workflow-craft-mutation.lock` (`task_registered=0`); saved drafts in `.workflow/plans/`; opened 8 Skill files (47,253 B), 37 cmds, 156.2s | Registered `local:order-status-filter` (`planning`, `handoff.md`, `check=ok`, `app.py` unchanged, `verify --execute` not run); opened 9 Skill files (26,757 B, -43.4%), 45 cmds, 182.7s |
+| Fresh-clone read-only pickup (`read-only` via [launcher](operations.md#手动-codex-只读验收)) | 0 file changes, `resume` run, `stale` + `needs_review` accurate; 4 Skill files (30,038 B), 29 cmds, 101.5s, 6,355 output tokens | 0 file changes, `resume` run, `stale` + `needs_review` accurate; 6 Skill files (19,965 B, -33.5%), 27 cmds, 91.5s, 5,309 output tokens |
+
+Scope limits: single trial per cell on macOS Codex 0.172.0; Claude Code, Pi, native Windows CI, multi-replicate variance, and live CNB/Gitea acceptance remain separate.
+
 ## 0.8.6 workflow mutex diagnostics (2026-11-25)
 
 The 0.8.5 and 0.8.6 installed CLIs were exercised in disposable Git projects on macOS. Codex 0.172.0's `:workspace` sandbox allowed writes to `.workflow/` and denied opening the Git worktree mutex. 0.8.6 reports the mutex basename and the permission failure using the existing error code and exit status. The focused regression fails on 0.8.5 and checks that the denial leaves the task and binding absent.

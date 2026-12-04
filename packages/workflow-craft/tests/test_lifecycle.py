@@ -191,27 +191,61 @@ class LifecycleTests(TaskFixture):
         self.assertIn('Workspace is busy', json.loads(run.stdout)['message'])
         self.assertEqual(self.record()['execution']['state'], 'planning')
 
-    def test_mutex_permission_denial_reports_lock_without_creating_task(self):
-        mutex = self.root / self.git('rev-parse', '--git-path', 'workflow-craft-mutation.lock')
+    def test_canonical_workflow_mutation_succeeds_when_git_metadata_is_unwritable(self):
+        git_mutex = self.root / self.git('rev-parse', '--git-path', 'workflow-craft-mutation.lock')
         original_open = Path.open
 
-        def open_with_denial(path, *args, **kwargs):
-            if path == mutex:
-                raise PermissionError(errno.EACCES, 'raw filesystem detail', str(path))
+        def deny_git_mutex(path, *args, **kwargs):
+            if path == git_mutex:
+                raise PermissionError(errno.EPERM, 'git metadata read-only', str(path))
             return original_open(path, *args, **kwargs)
 
         output = StringIO()
         args = ['twc.py', '--project', str(self.root), '--session', 'one', 'task',
                 'create', '--task', 'local:one', '--contract', 'contract.json']
-        with patch.object(sys, 'argv', args), patch.object(Path, 'open', open_with_denial), redirect_stdout(output):
+        with patch.object(sys, 'argv', args), patch.object(Path, 'open', deny_git_mutex), redirect_stdout(output):
+            self.assertEqual(twc.main(), 0, output.getvalue())
+        self.assertEqual(json.loads(output.getvalue())['execution_state'], 'planning')
+        self.assertFalse(git_mutex.exists())
+        self.assertTrue((self.root / '.workflow/local/mutation.lock').is_file())
+
+    def test_mutex_permission_denial_reports_lock_without_creating_task(self):
+        local_mutex = self.root / '.workflow/local/mutation.lock'
+        original_open = Path.open
+
+        def deny(target):
+            def open_with_denial(path, *args, **kwargs):
+                if path == target:
+                    raise PermissionError(errno.EACCES, 'raw filesystem detail', str(path))
+                return original_open(path, *args, **kwargs)
+            return open_with_denial
+
+        output = StringIO()
+        args = ['twc.py', '--project', str(self.root), '--session', 'one', 'task',
+                'create', '--task', 'local:one', '--contract', 'contract.json']
+        with patch.object(sys, 'argv', args), patch.object(Path, 'open', deny(local_mutex)), redirect_stdout(output):
             self.assertEqual(twc.main(), 2)
         error = json.loads(output.getvalue())
         self.assertEqual(error['error'], 'invalid_input_or_state')
         self.assertIn('Permission denied', error['message'])
-        self.assertIn(mutex.name, error['message'])
+        self.assertIn(local_mutex.name, error['message'])
+        self.assertIn('outside .workflow/tasks/', error['message'])
         self.assertNotIn(str(self.root), error['message'])
         self.assertNotIn('raw filesystem detail', error['message'])
         self.assertFalse((self.root / '.workflow/tasks/local-one').exists())
+        self.assertIsNone(context.binding(self.root, 'one'))
+
+        (self.root / '.workflow').rename(self.root / '.team-workflow')
+        git_mutex = self.root / self.git('rev-parse', '--git-path', 'workflow-craft-mutation.lock')
+        legacy_out = StringIO()
+        with patch.object(sys, 'argv', args), patch.object(Path, 'open', deny(git_mutex)), redirect_stdout(legacy_out):
+            self.assertEqual(twc.main(), 2)
+        legacy_error = json.loads(legacy_out.getvalue())
+        self.assertEqual(legacy_error['error'], 'invalid_input_or_state')
+        self.assertIn(git_mutex.name, legacy_error['message'])
+        self.assertIn('migrate .team-workflow/', legacy_error['message'])
+        self.assertNotIn(str(self.root), legacy_error['message'])
+        self.assertFalse((self.root / '.team-workflow/tasks/local-one').exists())
         self.assertIsNone(context.binding(self.root, 'one'))
 
     def test_graph_tampering_and_session_symlinks_fail_closed(self):

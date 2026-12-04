@@ -130,28 +130,29 @@ def task_label(ref):
 
 
 def validate_contract(value, root, *, personal=False):
+    hint = ' (see assets/templates/task-contract.json)'
     if not isinstance(value, dict):
-        raise WorkflowError('Contract must be a JSON object')
+        raise WorkflowError('Contract must be a JSON object' + hint)
     allowed = {'goal', 'non_goals', 'scope', 'dependencies', 'acceptance', 'integrator',
                'contracts', 'complexity', 'risk'}
     if set(value) - allowed:
-        raise WorkflowError('Unknown contract fields; owner/status belong to the collaboration platform')
+        raise WorkflowError('Unknown contract fields; owner/status belong to the collaboration platform' + hint)
     if personal and 'integrator' not in value:
         value = dict(value, integrator='')
     for name in (('goal',) if personal else ('goal', 'integrator')):
         if not isinstance(value.get(name), str) or not value[name].strip():
-            raise WorkflowError(f'Contract requires {name}')
+            raise WorkflowError(f'Contract requires {name}' + hint)
     if not isinstance(value.get('integrator'), str):
-        raise WorkflowError('Contract integrator must be a string')
+        raise WorkflowError('Contract integrator must be a string' + hint)
     for name in ('non_goals', 'scope', 'dependencies', 'contracts'):
         items = value.get(name)
         if not isinstance(items, list) or any(not isinstance(x, str) or not x.strip() for x in items):
-            raise WorkflowError(f'Contract requires a string array: {name}')
+            raise WorkflowError(f'Contract requires a string array: {name}' + hint)
     if not isinstance(value.get('acceptance'), list):
-        raise WorkflowError('Contract requires an acceptance array')
+        raise WorkflowError('Contract requires an acceptance array' + hint)
     acceptance_items(value)
     if not value['scope'] or not value['acceptance']:
-        raise WorkflowError('Contract scope and acceptance cannot be empty')
+        raise WorkflowError('Contract scope and acceptance cannot be empty' + hint)
     for path in value['scope']:
         relative_path(root, path)
     if value.get('complexity') not in ('L0', 'L1', 'L2'):

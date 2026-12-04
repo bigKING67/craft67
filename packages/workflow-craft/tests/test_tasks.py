@@ -174,7 +174,23 @@ class TaskRecordTests(TaskFixture):
         view = self.resume()
         self.assertEqual(view['status'], 'no_task')
         self.assertTrue(view['next_actions'][0].startswith('prepare'))
+        self.assertIn('read-only', view['next_actions_note'])
         self.assertFalse((self.root / '.workflow/local').exists())
+
+    def test_check_and_contract_errors_name_the_fix_location(self):
+        draft_dir = self.root / '.workflow/tasks/local-draft'
+        draft_dir.mkdir(parents=True)
+        (draft_dir / 'plan.md').write_text('unregistered draft\n')
+        report = self.lint()
+        self.assertEqual(report['status'], 'attention_required')
+        text = json.dumps(report)
+        self.assertIn('task.json missing', text)
+        self.assertIn('outside .workflow/tasks/', text)
+        bad = self.root / 'bad-contract.json'
+        bad.write_text(json.dumps(dict(goal='x')))
+        config, sha = self.configuration()
+        with self.assertRaisesRegex(WorkflowError, 'assets/templates/task-contract.json'):
+            context.prepare(self.root, config, sha, 'pr:3', 'bad-contract.json', offline=True)
 
 
 class ReviewRegressionTests(Fixture):

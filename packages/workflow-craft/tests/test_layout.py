@@ -161,7 +161,7 @@ class LayoutTests(TaskFixture):
                 migration.migrate(self.root, True, preview['inventory_sha256'])
         self.assertTrue(old.exists())
 
-    def test_stable_mutex_blocks_other_processes_on_both_sides_of_rename(self):
+    def test_relocation_mutex_blocks_legacy_contenders_before_atomic_rename(self):
         self.legacy()
         self.prepare()
         original = migration.rename_directory
@@ -181,8 +181,11 @@ class LayoutTests(TaskFixture):
 
         with patch.object(migration, 'rename_directory', rename):
             self.apply()
-        self.assertEqual([code for code, _ in observations], [2, 2])
-        self.assertTrue(all('Workspace is busy' in row['message'] for _, row in observations))
+        # Before the atomic rename, legacy contenders share the Git mutex and fail closed.
+        # After the atomic rename, migration has no remaining writes and canonical writers use .workflow/local/mutation.lock.
+        self.assertEqual(observations[0][0], 2)
+        self.assertIn('Workspace is busy', observations[0][1]['message'])
+        self.assertEqual(observations[1][0], 0)
         self.assertEqual(self.verify()['status'], 'passed')
 
     def test_mode_change_uses_the_same_cross_process_mutex(self):
@@ -217,5 +220,10 @@ class LayoutTests(TaskFixture):
         sibling = self.root.parent / 'sibling'
         self.git('worktree', 'add', '-q', '-b', 'sibling', str(sibling))
         with sessions.workspace_lock(self.root), sessions.workspace_lock(sibling):
+            self.assertNotEqual((self.root / '.workflow/local/mutation.lock').resolve(),
+                                (sibling / '.workflow/local/mutation.lock').resolve())
+            self.assertFalse((self.root / self.git('rev-parse', '--git-path', 'workflow-craft-mutation.lock')).exists())
+        self.legacy()
+        with sessions.workspace_lock(self.root, relocating=True), sessions.workspace_lock(sibling):
             self.assertNotEqual(workspace.git(self.root, 'rev-parse', '--git-path', 'workflow-craft-mutation.lock'),
                                 workspace.git(sibling, 'rev-parse', '--git-path', 'workflow-craft-mutation.lock'))

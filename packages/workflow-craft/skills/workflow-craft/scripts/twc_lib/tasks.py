@@ -14,6 +14,7 @@ from .models import WorkflowError, acceptance_items, canonical, digest, now, rea
 from .workspace import code_identity, git, inspect, portable, succeeds
 
 PLACEHOLDER = re.compile(r'^(todo|tbd|tba|wip|fixme|n/?a|none|null|\.{2,}|…+|-+|\?+|待定|待补充|待填写?|无|略|同上)$', re.I)
+NEXT_ACTIONS_NOTE = 'advisory backlog; do not execute writes or checks during read-only inspection'
 CHECK_FIELDS = ('check', 'cwd', 'status', 'exit_code', 'reason', 'started_at', 'ended_at',
                 'duration_seconds', 'output_sha256', 'output_bytes', 'supersedes')
 
@@ -289,14 +290,17 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
             return dict(status='no_task', resolved_by=resolved_by, candidates=[], member=member,
                         session=sessions.selected(session),
                         next_actions=member_actions + ['task list', 'resume --task <existing-task>',
-                                                       'task start --task <reviewed-task> when resumption is authorized'])
+                                                       'task start --task <reviewed-task> when resumption is authorized'],
+                        next_actions_note=NEXT_ACTIONS_NOTE)
         return dict(status='no_task', resolved_by=resolved_by, candidates=candidates, member=member,
                     next_actions=member_actions + ['prepare --task local:<slug>|issue:<N>|pr:<N> [--contract <path>]' if not candidates
-                                                   else 'resume --task <one of the candidates>'])
+                                                   else 'resume --task <one of the candidates>'],
+                    next_actions_note=NEXT_ACTIONS_NOTE)
     task = load(root, ref)
     if not task:
         return dict(status='no_task_record', task_ref=ref, resolved_by=resolved_by, member=member,
-                    next_actions=member_actions + [f'prepare --task {task_label(ref)} --contract <path>'])
+                    next_actions=member_actions + [f'prepare --task {task_label(ref)} --contract <path>'],
+                    next_actions_note=NEXT_ACTIONS_NOTE)
     scope = (task.get('contract') or {}).get('scope', ())
     code = inspect(root, config['integration']['base_ref'], scope)
     states = check_states(config, ref, task, evidence(root, ref), code, policy_hash, runtime)
@@ -337,7 +341,8 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
                 last_handoff=None if not handoff else {name: handoff.get(name) for name in (
                     'created_at', 'readiness', 'done', 'remaining', 'next_steps', 'blockers', 'unknowns')},
                 handed_off_by=None if not handoff else handoff.get('actor'),
-                commits_since_handoff=since, member=member, next_actions=member_actions + actions)
+                commits_since_handoff=since, member=member, next_actions=member_actions + actions,
+                next_actions_note=NEXT_ACTIONS_NOTE)
 
 
 def _validate_record(path, value, ref, kind):
@@ -370,7 +375,7 @@ def check(root, config, explicit=None):
         try:
             task = load(root, ref)
             if not task:
-                rows.append('task.json missing')
+                rows.append('task.json missing; keep unregistered drafts outside .workflow/tasks/ and register with task create or prepare')
             else:
                 unknown = sorted({c for item in task['acceptance'] for c in item['checks']} - set(config.get('checks', {})))
                 if unknown:

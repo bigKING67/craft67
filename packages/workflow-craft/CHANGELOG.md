@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.7 — Unreleased
+
+- 标准 `.workflow/` 项目的日常写入改用工作区内的 `.workflow/local/mutation.lock`，不再要求写入 `.git/` 元数据锁，解决 Codex `:workspace` 默认沙箱下任务创建、验证与交接被拒写阻塞的问题；旧目录 `.team-workflow/` 及 `migrate` 继续保留工作树 Git 互斥锁。
+- 将未登记草稿目录报错（`check`）、只读待办说明（`resume.next_actions_note`）、契约模板指引（`validate_contract`）及互斥锁权限恢复提示直接编码进 CLI 输出，保持协议 3 兼容。
+- 按 pstack `/no-prose` 方法论对 15 份 Skill 文档执行结构化瘦身：去除代码已强校验的内部算法复述与跨文件重复，保留全部操作、授权与安全护栏；全量体积由 77,325 字节降至 37,749 字节（-51.2%），热路径 6 份核心文档由 41,753 字节降至 19,883 字节（-52.4%）。来源见 [长期设计参考](docs/upstreams.md#长期设计参考)。
+
 ## 0.8.6 — Unreleased
 
 - 准备工作流互斥锁遇到权限拒绝时，CLI 报告锁文件名和排查方向，保留原有 JSON 错误代码与退出码。回归验证覆盖写入被拒时无新增任务或会话绑定。
