@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- None yet.
+- Update `ws` to `8.23.1` and `cross-spawn` to `7.1.2` in the lockfile to
+  resolve npm audit advisories.
 
 ## 0.11.6 - 2026-12-05
 
