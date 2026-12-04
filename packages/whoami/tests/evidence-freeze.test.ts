@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { contextFor } from "../src/evidence.js";
 
 // 已发布的 evidence 版本冻结：v1 为历史样例口径，v2 随 2026-09-28 合并发布。
-// 这些 evidenceId 取自发布时的输出；任何改动若使其变化，说明破坏了旧报告与验收的可重算性。
+// FROZEN 是 Node 24.18.0/tzdata 2026b 发布时的历史身份；不能用当前运行时覆盖。
 const example = JSON.parse(readFileSync("examples/birth.json", "utf8"));
 const boundary = JSON.parse(readFileSync("examples/acceptance/boundary/birth.json", "utf8"));
 
@@ -16,8 +16,33 @@ const FROZEN = [
   { input: boundary, years: [2026, 2027, 2028], schema: "whoami.evidence.v2", granularity: "year", id: "62a5b05981632d94e34a7e8570ac4040ada41b41c5b1eb8b587b4c720ae1d016" },
 ] as const;
 
-test("已发布的 evidence v1/v2 输出保持冻结", () => {
+const CURRENT = [
+  { input: example, years: [2026], schema: "whoami.evidence.v1", granularity: "year", id: "d83ff1ca61577205964201f13623efab25b7151ac317908c1bd31e830d54fdb1" },
+  { input: example, years: [2026], schema: "whoami.evidence.v2", granularity: "year", id: "fc96f7694db12352b7e38cd5d763b15ef28a73c1839ff6ae8a58808d0492843a" },
+  { input: example, years: [2025], schema: "whoami.evidence.v2", granularity: "month", id: "4126db7804f80e3465e20c3add977bbacf4f3b767e8e6488fd7449e2bdc646f2" },
+  { input: boundary, years: [2026, 2027, 2028], schema: "whoami.evidence.v1", granularity: "year", id: "c12afe3db61c9c6d150c1c0f8b258c7f92c0a4fcb85610131a3fb4db0d8ddb95" },
+  { input: boundary, years: [2026, 2027, 2028], schema: "whoami.evidence.v2", granularity: "year", id: "1e33d67174c8c5223c19f75f1bf62805c236641b7990b1a40634b586fc72b151" },
+] as const;
+
+test("历史 evidence 身份保留，当前 Node 24.22.1/tzdata 2026e 身份另行冻结", () => {
+  assert.equal(process.versions.node, "24.22.1");
+  assert.equal(process.versions.tz, "2026e");
   for (const f of FROZEN)
+    assert.notEqual(
+      contextFor(f.input, [...f.years], f.schema, f.granularity).evidenceId,
+      f.id,
+      `${f.schema} ${f.granularity} ${f.years.join(",")} historical identity must not authenticate cross-runtime`,
+    );
+  for (const f of CURRENT)
+    assert.equal(
+      contextFor(f.input, [...f.years], f.schema, f.granularity).evidenceId,
+      f.id,
+      `${f.schema} ${f.granularity} ${f.years.join(",")}`,
+    );
+});
+
+test("当前运行时的 evidence v1/v2 输出保持冻结", () => {
+  for (const f of CURRENT)
     assert.equal(
       contextFor(f.input, [...f.years], f.schema, f.granularity).evidenceId,
       f.id,

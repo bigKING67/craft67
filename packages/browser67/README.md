@@ -95,7 +95,7 @@ See [Architecture](docs/architecture.md) and
 
 ### Prerequisites
 
-- Node.js 20 or 22.
+- Node.js 22.23.4+, 24.22.1+, or 26.12.1+ (EOL release lines are not supported).
 - Chrome or Edge with permission to load an unpacked extension.
 - A local agent client that supports MCP when using the tool servers.
 
@@ -322,7 +322,7 @@ landing page.
 
 ## Compatibility
 
-- Supported Node.js versions in CI: 20 and 22.
+- Supported Node.js versions in CI: 22.23.4 and 24.22.1.
 - Deterministic contracts run on Linux, Windows, and macOS.
 - The real-profile path targets Chrome and Edge through the unpacked extension.
 - Shared CI validates an isolated remote-CDP fixture; it does not access a

@@ -5,7 +5,7 @@
   "license": "MIT",
   "type": "module",
   "description": "可复算的八字与紫微核心，以及宿主模型驱动的个人命理解读 Skill",
-  "engines": { "node": ">=22" },
+  "engines": { "node": ">=22.23.4 <23 || >=24.22.1 <25 || >=26.12.1 <27" },
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
@@ -13,6 +13,7 @@
     "cli": "tsx src/cli.ts",
     "blind-review:adjudicate": "tsx scripts/adjudicate-bazi-timing-blind-review.ts",
     "audit:codex-runtime": "tsx scripts/audit-codex-runtime-evidence.ts",
+    "refresh:acceptance-cohort": "tsx scripts/refresh-runtime-bound-cohort.ts",
     "check": "npm run typecheck && npm test && npm run build",
     "pack:skill": "node scripts/pack-skill.mjs"
   },

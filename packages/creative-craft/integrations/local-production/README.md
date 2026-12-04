@@ -4,7 +4,7 @@
 
 ## 安装和运行
 
-Node.js >=22、FFmpeg/ffprobe、可用的独立 Chrome 渲染进程。不要在用户浏览器 Profile 上执行渲染。
+Node.js 22.23.4+、24.22.1+ 或 26.12.1+（不支持 23/25 等已停止维护的版本线）、FFmpeg/ffprobe、可用的独立 Chrome 渲染进程。不要在用户浏览器 Profile 上执行渲染。
 
 ```sh
 cd integrations/local-production

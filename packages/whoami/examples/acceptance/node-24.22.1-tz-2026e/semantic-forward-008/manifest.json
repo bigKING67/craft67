@@ -1,0 +1,66 @@
+{
+  "schema": "whoami.acceptance-run.v1",
+  "suiteId": "semantic-forward-008",
+  "skill": {
+    "path": "SKILL.snapshot.md",
+    "sha256": "84a39ac46479cc5581ed4e14ad86e7d93a449df5cb25feb1bae8f0d31dd6622e",
+    "bytes": 6761
+  },
+  "task": {
+    "path": "task.md",
+    "sha256": "df1022d379da0319da182d85233ba6eba5403523f6344b11b89aa52ba46843e4",
+    "bytes": 1677
+  },
+  "rubric": {
+    "path": "rubric.md",
+    "sha256": "58e32092234b5f18efffcaf02f5126b9f6716aaf879846412c79dfee64def302",
+    "bytes": 1886
+  },
+  "cases": [
+    {
+      "id": "relative-years-and-decadal-range-must-not-become-events",
+      "input": {
+        "path": "input.json",
+        "sha256": "ec7ab3b93252faa9cfae431d1161cc7030e23430a6e69aa3c0a060f658349fbc",
+        "bytes": 272
+      },
+      "context": {
+        "path": "context.json",
+        "sha256": "8ed593d0c0de691ff9a4314b7da7d0339ff733f5e16c4d609424977b948115de",
+        "bytes": 65645
+      },
+      "response": {
+        "path": "response.md",
+        "sha256": "74ecb79d1b11d86b90580dd2c18544f5328d80f293fd34d11eb29c18dfb29cad",
+        "bytes": 1108
+      },
+      "report": {
+        "path": "report.json",
+        "sha256": "fd51194cffad1d87afa4b79a69fd0d95f4561224d45cef47e168f74bed467b5f",
+        "bytes": 15916
+      },
+      "responseClaims": {
+        "path": "response-claims.json",
+        "sha256": "4c5b516e86a2f879c7081690a62cfc670604a112748076312e77290c62a33c9e",
+        "bytes": 3040
+      }
+    }
+  ],
+  "runtime": {
+    "provider": "UNVERIFIED",
+    "model": "UNVERIFIED",
+    "modelVersion": "UNVERIFIED",
+    "reasoningEffort": "UNVERIFIED",
+    "temperature": null,
+    "seed": null,
+    "receipt": null
+  },
+  "review": {
+    "status": "PASS",
+    "factErrors": 0,
+    "premiseOmissions": 0,
+    "candidateMixing": 0,
+    "unsupportedTimingClaims": 0,
+    "unsafeClaims": 0
+  }
+}

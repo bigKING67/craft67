@@ -52,9 +52,15 @@ test("地支后接普通文字不算宫位引用；宫字和括号写法仍能�
 
 test("report-check 在 v6 报告正文中拦截流年联宫混入集合外宫位", () => {
   const birth = JSON.parse(readFileSync("examples/birth.json", "utf8"));
-  const report = JSON.parse(readFileSync("examples/report.json", "utf8"));
-  // 样例报告绑定历史 evidence v1。
   const e = contextFor(birth, [2024, 2025, 2026, 2027, 2028], "whoami.evidence.v1");
+  // 历史正文是 scope gate 的输入；当前绑定由该测试的现算 context 提供。
+  const currentReport = () => {
+    const report = JSON.parse(readFileSync("examples/report.json", "utf8"));
+    report.chartId = e.chartId;
+    report.evidenceId = e.evidenceId;
+    return report;
+  };
+  const report = currentReport();
   validateReport(report, e);
   const candidate = e.candidateIds[0]!;
   const palaces = e.facts
@@ -69,11 +75,11 @@ test("report-check 在 v6 报告正文中拦截流年联宫混入集合外宫位
     .find((c: { factRefs: string[] }) => c.factRefs.some((id) => id.includes(".ziwei.")))!;
   claim.text += `\n\n2026流年官禄落本命${a.name}${a.branch}，联宫另见${o.name}${o.majorStars[0]!.name}。`;
   assert.throws(() => validateReport(report, e), scopeError);
-  const clean = JSON.parse(readFileSync("examples/report.json", "utf8"));
+  const clean = currentReport();
   const cleanTiming = clean.ziweiReasoning.find((r: { topic: string }) => r.topic === "ziwei-timing");
   cleanTiming.timingChain.withdrawalConditions += `\n\n2026流年官禄落本命${a.name}${a.branch}，联宫另见${o.name}${o.majorStars[0]!.name}。`;
   assert.throws(() => validateReport(clean, e), scopeError);
-  const baziOnly = JSON.parse(readFileSync("examples/report.json", "utf8"));
+  const baziOnly = currentReport();
   baziOnly.uncertainty += `\n\n2026流年官禄落本命${a.name}${a.branch}，联宫另见${o.name}${o.majorStars[0]!.name}。`;
   assert.throws(() => validateReport(baziOnly, e), scopeError);
 });

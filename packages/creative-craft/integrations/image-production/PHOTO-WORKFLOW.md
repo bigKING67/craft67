@@ -59,7 +59,7 @@ dry-run 不写文件，实际执行保存 `original.<format>`、`normalized.png`
 
 ## 准备和创建
 
-在源码 checkout 中进入 `integrations/image-production`。Node.js >=22、固定依赖和字体的首次准备见 [README 安装说明](README.md#安装与最短验证)。已准备过无需重复安装；下面的创建和渲染过程只在本地运行，不读取全局 URL/key，也不调用模型。
+在源码 checkout 中进入 `integrations/image-production`。Node.js 22.23.4+、24.22.1+ 或 26.12.1+（不支持 23/25 等已停止维护的版本线）、固定依赖和字体的首次准备见 [README 安装说明](README.md#安装与最短验证)。已准备过无需重复安装；下面的创建和渲染过程只在本地运行，不读取全局 URL/key，也不调用模型。
 
 复制 [photo-brief.json](examples/photo-brief.json)，将 `source` 改成自己的**绝对本地路径**，并替换文案。支持单帧 PNG、JPEG、WebP；每个像素都须完全不透明。源文件和路径组件不能是 symlink（文件系统根目录下的系统别名如 macOS `/tmp`、`/var` 会先解析）。工程和导出目录须是尚不存在的新目录，其父目录须已存在。
 

@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { buildChart } from "../src/chart.js";
 import { contextFor, evidenceForReport } from "../src/evidence.js";
 import { cycleRelations, pairBranchRelations, completeBranchGroups } from "../src/cycle-relations.js";
@@ -130,12 +132,28 @@ test("evidence v2 新增 cycleRelations 并由 R-bazi-timing 关联；v1 保持�
   assert.notEqual(e.evidenceId, old.evidenceId);
 });
 
-test("report-check 按报告绑定的 evidence 版本重算：v1 历史报告有效，新模板为 v2", () => {
+test("report-check 按报告绑定的 evidence 版本重算：历史运行时报告在当前环境保持过期，新模板为 v2", () => {
   const run = (args: string[]) =>
     spawnSync(process.execPath, ["--import", "tsx", "src/cli.ts", ...args], { encoding: "utf8" });
   const legacy = run(["report-check", "--input", "examples/birth.json", "--report", "examples/report.json", "--years", "2024,2025,2026,2027,2028"]);
-  assert.equal(legacy.status, 0, legacy.stderr);
-  assert.equal(JSON.parse(legacy.stdout).evidenceSchema, "whoami.evidence.v1");
+  assert.notEqual(legacy.status, 0, legacy.stdout);
+  assert.equal(JSON.parse(legacy.stderr).code, "STALE_REPORT");
+  const current = contextFor(birth, [2024, 2025, 2026, 2027, 2028], "whoami.evidence.v1");
+  const temporaryDir = mkdtempSync(join(tmpdir(), "whoami-current-v1-"));
+  const currentReportPath = join(temporaryDir, "report.json");
+  const currentReport = JSON.parse(readFileSync("examples/report.json", "utf8"));
+  currentReport.chartId = current.chartId;
+  currentReport.evidenceId = current.evidenceId;
+  writeFileSync(currentReportPath, `${JSON.stringify(currentReport, null, 2)}\n`);
+  try {
+    const accepted = run(["report-check", "--input", "examples/birth.json", "--report", currentReportPath, "--years", "2024,2025,2026,2027,2028"]);
+    assert.equal(accepted.status, 0, accepted.stderr);
+    assert.equal(JSON.parse(accepted.stdout).evidenceSchema, "whoami.evidence.v1");
+    const wrongGranularity = run(["report-check", "--input", "examples/birth.json", "--report", currentReportPath, "--years", "2024,2025,2026,2027,2028", "--granularity", "month"]);
+    assert.equal(JSON.parse(wrongGranularity.stderr).code, "GRANULARITY_MISMATCH");
+  } finally {
+    rmSync(temporaryDir, { recursive: true, force: true });
+  }
   const template = run(["report-template", "--input", "examples/birth.json", "--years", "2026"]);
   assert.equal(JSON.parse(template.stdout).evidenceId, contextFor(birth, [2026]).evidenceId);
   // 月度 v2 报告在默认 v3 下仍须按 v2 重算。
@@ -143,6 +161,4 @@ test("report-check 按报告绑定的 evidence 版本重算：v1 历史报告有
   const bound = evidenceForReport(buildChart(birth, [2025], "month"), { evidenceId: monthV2.evidenceId });
   assert.equal(bound.schema, "whoami.evidence.v2");
   assert.equal(bound.evidenceId, monthV2.evidenceId);
-  const wrongGranularity = run(["report-check", "--input", "examples/birth.json", "--report", "examples/report.json", "--years", "2024,2025,2026,2027,2028", "--granularity", "month"]);
-  assert.equal(JSON.parse(wrongGranularity.stderr).code, "GRANULARITY_MISMATCH");
 });

@@ -14,7 +14,7 @@
 
 ## 安装与最短验证
 
-Node.js >=22；无需 Chrome、FFmpeg 或 GPU。依赖固定为 Satori 0.35.0、`@resvg/resvg-js` 2.6.2、Sharp 0.35.5，依赖闭包和原生平台包由 package-lock.json 固定。
+Node.js 22.23.4+、24.22.1+ 或 26.12.1+（不支持 23/25 等已停止维护的版本线）；无需 Chrome、FFmpeg 或 GPU。依赖固定为 Satori 0.35.0、`@resvg/resvg-js` 2.6.2、Sharp 0.35.5，依赖闭包和原生平台包由 package-lock.json 固定。
 
 Provider 功能另需 Python >=3.11（版本过低时明确报错；可用环境变量 `CREATIVE_CRAFT_PYTHON` 指定解释器绝对路径，默认按 PATH 查找 `python3`），使用标准库 tomllib 读取配置，复用 canonical 合同校验/提示词编译；本地对象编辑和渲染无需 Python。Provider profiles 在模块 `providers/` 中，只供 source-checkout 的 ImageContext 使用，未增加到安装版 Skill 或根注册表。
 

@@ -140,7 +140,7 @@ test("签发请求从已复算 manifest 生成 canonical payload，拒绝错绑�
 test("签发请求把前向样例的 report 与 responseClaims 哈希纳入逐 case bindings", () => {
   const manifestPath = join(
     process.cwd(),
-    "examples/acceptance/semantic-forward-006/manifest.json",
+    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-006/manifest.json",
   );
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
   const run = {

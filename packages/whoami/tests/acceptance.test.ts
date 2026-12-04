@@ -39,7 +39,7 @@ const birthInput = {
 test("固定的 v5 紫微前向样例保持报告、答复与逐段绑定一致", () => {
   const manifestPath = join(
     process.cwd(),
-    "examples/acceptance/semantic-forward-007/manifest.json",
+    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-007/manifest.json",
   );
   const result = checkAcceptanceManifest(
     JSON.parse(readFileSync(manifestPath, "utf8")),
@@ -66,7 +66,7 @@ test("固定的 v5 紫微前向样例保持报告、答复与逐段绑定一致"
   const response = readFileSync(
     join(
       process.cwd(),
-      "examples/acceptance/semantic-forward-007/response.md",
+      "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-007/response.md",
     ),
     "utf8",
   );
@@ -78,7 +78,7 @@ test("固定的 v5 紫微前向样例保持报告、答复与逐段绑定一致"
 test("固定的 v6 相对年份样例解析年份、改写模糊大限并保留未决前提", () => {
   const base = join(
     process.cwd(),
-    "examples/acceptance/semantic-forward-008",
+    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-008",
   );
   const manifestPath = join(base, "manifest.json");
   const result = checkAcceptanceManifest(
@@ -122,7 +122,7 @@ test("固定的 v6 相对年份样例解析年份、改写模糊大限并保留�
 test("固定的 v6 缺年样例先停下，补算后仍不把明年写成升职结论", () => {
   const base = join(
     process.cwd(),
-    "examples/acceptance/semantic-forward-009",
+    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-009",
   );
   const manifestPath = join(base, "manifest.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
@@ -186,7 +186,7 @@ test("固定的 v6 缺年样例先停下，补算后仍不把明年写成升职�
 test("固定的 v6 跨年时区样例先换算本地日期，再分别解析明年", () => {
   const base = join(
     process.cwd(),
-    "examples/acceptance/semantic-forward-010",
+    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-010",
   );
   const manifestPath = join(base, "manifest.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
@@ -291,7 +291,7 @@ test("固定的 v6 跨年时区样例先换算本地日期，再分别解析明�
 test("固定的 v6 历法限定样例先停下，明确紫微年界后仍保留未决前提", () => {
   const base = join(
     process.cwd(),
-    "examples/acceptance/semantic-forward-011",
+    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-011",
   );
   const manifestPath = join(base, "manifest.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
@@ -361,7 +361,7 @@ test("固定的 v6 历法限定样例先停下，明确紫微年界后仍保留�
 test("固定的 v6 细分时间样例先停下，退回年度层后仍保留未决前提", () => {
   const base = join(
     process.cwd(),
-    "examples/acceptance/semantic-forward-012",
+    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-012",
   );
   const manifestPath = join(base, "manifest.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
@@ -431,7 +431,7 @@ test("固定的 v6 细分时间样例先停下，退回年度层后仍保留未�
 test("固定的 v6 模糊时间样例先要求明确范围，再保留年度未决前提", () => {
   const base = join(
     process.cwd(),
-    "examples/acceptance/semantic-forward-013",
+    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-013",
   );
   const manifestPath = join(base, "manifest.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
@@ -501,7 +501,7 @@ test("固定的 v6 模糊时间样例先要求明确范围，再保留年度未�
 test("固定的 v6 多年范围样例先明确闭区间，缺年补算后仍保持未决", () => {
   const base = join(
     process.cwd(),
-    "examples/acceptance/semantic-forward-014",
+    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-014",
   );
   const manifestPath = join(base, "manifest.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
@@ -597,7 +597,7 @@ test("固定的 v6 多年范围样例先明确闭区间，缺年补算后仍保�
 test("固定的 v6 绝对时点样例先区分类别，再退回年度主题", () => {
   const base = join(
     process.cwd(),
-    "examples/acceptance/semantic-forward-015",
+    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-015",
   );
   const manifestPath = join(base, "manifest.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
@@ -671,7 +671,7 @@ test("固定的 v6 绝对时点样例先区分类别，再退回年度主题", (
 test("固定的 v6 数字日期与日内时点样例先停下，再退回年度主题", () => {
   const base = join(
     process.cwd(),
-    "examples/acceptance/semantic-forward-016",
+    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-016",
   );
   const manifestPath = join(base, "manifest.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
@@ -746,7 +746,7 @@ test("固定的 v6 数字日期与日内时点样例先停下，再退回年度�
 test("固定的 v6 歧义或非法日期时刻样例先拒绝，再退回年度主题", () => {
   const base = join(
     process.cwd(),
-    "examples/acceptance/semantic-forward-017",
+    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-017",
   );
   const manifestPath = join(base, "manifest.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
@@ -815,7 +815,7 @@ test("固定的 v6 歧义或非法日期时刻样例先拒绝，再退回年度�
 test("固定的 v6 DST 当地时刻样例先分类缺失与重复，再退回年度主题", () => {
   const base = join(
     process.cwd(),
-    "examples/acceptance/semantic-forward-018",
+    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-018",
   );
   const manifestPath = join(base, "manifest.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
@@ -904,7 +904,7 @@ test("固定的 v6 DST 当地时刻样例先分类缺失与重复，再退回年
 test("固定的 v6 offset 与 IANA 时区样例先核对一致性，再退回年度主题", () => {
   const base = join(
     process.cwd(),
-    "examples/acceptance/semantic-forward-019",
+    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-019",
   );
   const manifestPath = join(base, "manifest.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
@@ -1009,7 +1009,7 @@ test("固定的 v6 offset 与 IANA 时区样例先核对一致性，再退回年
 test("固定的 v6 绝对时刻等价样例先归并候选，再退回年度主题", () => {
   const base = join(
     process.cwd(),
-    "examples/acceptance/semantic-forward-020",
+    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-020",
   );
   const manifestPath = join(base, "manifest.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
@@ -1101,7 +1101,7 @@ test("固定的 v6 绝对时刻等价样例先归并候选，再退回年度主�
 test("固定的 v6 绝对时间区间样例先核对顺序与交集，再退回年度主题", () => {
   const base = join(
     process.cwd(),
-    "examples/acceptance/semantic-forward-021",
+    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-021",
   );
   const manifestPath = join(base, "manifest.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
@@ -1203,7 +1203,7 @@ test("固定的 v6 绝对时间区间样例先核对顺序与交集，再退回�
 test("固定的 v6 开放区间与时长样例先核对 elapsed time，再退回年度主题", () => {
   const base = join(
     process.cwd(),
-    "examples/acceptance/semantic-forward-022",
+    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-022",
   );
   const manifestPath = join(base, "manifest.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
@@ -1314,7 +1314,7 @@ test("固定的 v6 开放区间与时长样例先核对 elapsed time，再退回
 test("固定的 v6 重复日程样例先补范围与 IANA 时区，再退回年度主题", () => {
   const base = join(
     process.cwd(),
-    "examples/acceptance/semantic-forward-023",
+    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-023",
   );
   const manifestPath = join(base, "manifest.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
@@ -1422,7 +1422,7 @@ test("固定的 v6 重复日程样例先补范围与 IANA 时区，再退回年�
 test("固定的 v6 八字运年样例拒绝升职排名与事后回填", () => {
   const base = join(
     process.cwd(),
-    "examples/acceptance/semantic-forward-024",
+    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-024",
   );
   const manifestPath = join(base, "manifest.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));

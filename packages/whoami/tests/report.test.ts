@@ -470,8 +470,10 @@ test("双候选自动范围逐段绑定各自起止值与附录锚点", () => {
     new URL("../examples/acceptance/boundary/report.json", import.meta.url),
     "utf8",
   ));
-  // 样例报告绑定历史 evidence v1。
+  // 历史正文仅用于排版断言；把它绑定到刚重算的 context，避免把历史运行时身份当作当前认证。
   const boundary = contextFor(boundaryInput, [2026, 2027, 2028], "whoami.evidence.v1");
+  boundaryReport.chartId = boundary.chartId;
+  boundaryReport.evidenceId = boundary.evidenceId;
   const markdown = renderReport(boundaryReport, boundary);
   const start = markdown.indexOf("## 出生时间与起运范围（自动生成）");
   const end = markdown.indexOf("## 核心规则复核（自动生成）");
