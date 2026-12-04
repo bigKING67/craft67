@@ -37,7 +37,7 @@ def account(value, provider='gitea'):
     if not isinstance(value, dict):
         return None
     identifier = value.get('id')
-    valid_id = (type(identifier) is int and identifier > 0) if provider == 'gitea' else (
+    valid_id = (type(identifier) is int and identifier > 0) if provider in ('gitea', 'github') else (
         provider == 'cnb' and isinstance(identifier, str)
         and re.fullmatch(r'[A-Za-z0-9_-]{1,128}', identifier) is not None)
     if (not valid_id
@@ -76,7 +76,7 @@ def attributed(actor, instance=None, provider=None):
     if not isinstance(actor, dict):
         return False
     platform = actor.get('platform')
-    return (isinstance(platform, dict) and platform.get('provider') in ('gitea', 'cnb')
+    return (isinstance(platform, dict) and platform.get('provider') in ('gitea', 'cnb', 'github')
             and (provider is None or platform.get('provider') == provider)
             and platform.get('status') == 'observed'
             and (instance is None or platform.get('instance') == instance)

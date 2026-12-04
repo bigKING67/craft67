@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.8.9 — Unreleased
+
+- 新增 `contract init [--dry-run/--apply]` 契约脚手架命令：在单条 CLI 中校验目标、范围、自动检查映射（`--checked-acceptance "<checks>:<text>"`，核对已配置的检查名）与人工验收（`--acceptance "<text>"`），默认预览，`--apply` 以 UTF-8/LF 原子写入 `.workflow/tasks/` 与 `.workflow/local/` 之外的新 `.json` 文件，拒绝占位文本、软链接、Git 忽略路径和覆盖已有文件；减少 L1 任务登记的手工拼 JSON 与源码摸索成本。协议保持 3。
+
+## 0.8.8 — Unreleased
+
+- 新增只读 `workspace audit [--base-ref …]`：通过 `git worktree list --porcelain -z` 盘点所有工作树，按主工作树、活跃会话绑定（`in_use_session`）、未提交跟踪改动（`wip_uncommitted`）、仅未跟踪文件（`untracked_only`）、未合入基线（`unmerged`）、锁定、缺失与可清理候选（`safe_to_prune_candidate`）确定性分类；永不修改或删除文件。
+- 新增 GitHub.com 只读 provider（`--provider github`、`TWC_GITHUB_TOKEN`，固定官方 `https://api.github.com`，支持身份、仓库、Issue/PR、PR 审查与 commit statuses 只读，并在验证子进程移除 `TWC_GITHUB_TOKEN`）；同步更新交换 Schema、`references/github.md` 与本地 HTTP 契约回归。
+- 在 `references/handoff.md` 补充中途暂停与上下文收尾的“安全暂停”指引，并精简 `README.md` 开头冗长的历史验收段落（完整记录仍保留在 `docs/compatibility.md`）。协议保持 3。
+
+## 0.8.7 — Unreleased
+
+- 标准 `.workflow/` 项目的日常写入改用工作区内的 `.workflow/local/mutation.lock`，不再要求写入 `.git/` 元数据锁，解决 Codex `:workspace` 默认沙箱下任务创建、验证与交接被拒写阻塞的问题；旧目录 `.team-workflow/` 及 `migrate` 继续保留工作树 Git 互斥锁。
+- 将未登记草稿目录报错（`check`）、只读待办说明（`resume.next_actions_note`）、契约模板指引（`validate_contract`）及互斥锁权限恢复提示直接编码进 CLI 输出，保持协议 3 兼容。
+- 按 pstack `/no-prose` 方法论对 15 份 Skill 文档执行结构化瘦身：去除代码已强校验的内部算法复述与跨文件重复，保留全部操作、授权与安全护栏；全量体积由 77,325 字节降至 37,749 字节（-51.2%），热路径 6 份核心文档由 41,753 字节降至 19,883 字节（-52.4%）。来源见 [长期设计参考](docs/upstreams.md#长期设计参考)。
+
 ## 0.8.6 — Unreleased
 
 - 准备工作流互斥锁遇到权限拒绝时，CLI 报告锁文件名和排查方向，保留原有 JSON 错误代码与退出码。回归验证覆盖写入被拒时无新增任务或会话绑定。

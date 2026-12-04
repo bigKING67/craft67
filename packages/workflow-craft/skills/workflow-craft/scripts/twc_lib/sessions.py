@@ -87,8 +87,12 @@ def file_lock(target):
             stream = files.enter_context(target.open('a+b'))
             os.chmod(target, 0o600)
         except PermissionError as exc:
+            hint = (' Run with Git metadata write permission or migrate .team-workflow/ to .workflow/.'
+                    if target.name == 'workflow-craft-mutation.lock'
+                    else ' Check host and filesystem permissions.')
             raise _MutexPermissionError(
-                f'Permission denied preparing workflow mutex {target.name}. Check host and filesystem permissions.'
+                f'Permission denied preparing workflow mutex {target.name}.{hint} '
+                'Use resume to inspect state and keep unregistered drafts outside .workflow/tasks/.'
             ) from exc
         try:
             lock(stream)
@@ -104,17 +108,21 @@ def file_lock(target):
 
 @contextmanager
 def workspace_lock(root, *, relocating=False):
-    """The worktree Git mutex survives relocation; also respect older runtime locks."""
+    """Canonical .workflow locks inside the workspace; legacy .team-workflow and migrate also use the Git mutex."""
     key = str(root.resolve())
     held = getattr(_held, 'roots', set())
     if key in held:
         yield
         return
-    from .workspace import git
-    target = Path(os.fsdecode(git(root, 'rev-parse', '--git-path', 'workflow-craft-mutation.lock')).strip())
-    if not target.is_absolute():
-        target = root / target
-    with file_lock(target):
+    state = layout.directory(root)
+    use_git_mutex = relocating or state.name != layout.CURRENT
+    with ExitStack() as stack:
+        if use_git_mutex:
+            from .workspace import git
+            target = Path(os.fsdecode(git(root, 'rev-parse', '--git-path', 'workflow-craft-mutation.lock')).strip())
+            if not target.is_absolute():
+                target = root / target
+            stack.enter_context(file_lock(target))
         local = (layout.directory(root) / 'local/mutation.lock' if relocating
                  else local_target(root, '', 'mutation.lock'))
         if layout.unsafe(local.parent):

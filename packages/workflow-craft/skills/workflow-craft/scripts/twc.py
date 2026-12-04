@@ -35,7 +35,7 @@ def parser():
     init = commands.add_parser('init', help='Preview a minimal project configuration; no host rule edits')
     init.add_argument('--mode', choices=('personal', 'team'), help='Required explicit project choice; no implicit default')
     init.add_argument('--base-url')
-    init.add_argument('--provider', choices=('gitea', 'cnb'), default='gitea')
+    init.add_argument('--provider', choices=('gitea', 'cnb', 'github'), default='gitea')
     init.add_argument('--repository')
     init.add_argument('--base-ref', help='Local verification base; defaults to the current commit for local work')
     init.add_argument('--workflow-owner', choices=('workflow-craft', 'trellis'), default='workflow-craft')
@@ -47,13 +47,33 @@ def parser():
     relocate.add_argument('--approved-inventory', help='Exact inventory hash from the migration preview')
     mode = commands.add_parser('mode', help='Read the project mode or preview an explicit mode change')
     mode.add_argument('--set', choices=('personal', 'team'), dest='selected_mode')
-    mode.add_argument('--provider', choices=('gitea', 'cnb'))
+    mode.add_argument('--provider', choices=('gitea', 'cnb', 'github'))
     mode.add_argument('--base-url')
     mode.add_argument('--repository')
     mutation = mode.add_mutually_exclusive_group()
     mutation.add_argument('--dry-run', action='store_true')
     mutation.add_argument('--apply', action='store_true')
     mode.add_argument('--approved-policy', help='Current policy hash reviewed before a mode change')
+    contract_cmd = commands.add_parser('contract', help='Preview or scaffold a validated task contract JSON')
+    contract_sub = contract_cmd.add_subparsers(dest='contract_command', required=True)
+    contract_init = contract_sub.add_parser('init', help='Validate and preview/write a contract JSON outside .workflow/tasks/')
+    contract_init.add_argument('--output', required=True, help='Repository-relative .json path outside .workflow/tasks/')
+    contract_init.add_argument('--goal', required=True)
+    contract_init.add_argument('--scope', action='append', required=True, help='Repository-relative file or directory; repeatable')
+    contract_init.add_argument('--non-goal', dest='non_goals', action='append', default=[])
+    contract_init.add_argument('--checked-acceptance', action='append', default=[],
+                               help='Automated AC as "<check1,check2>:<text>"; repeatable')
+    contract_init.add_argument('--acceptance', action='append', default=[],
+                               help='Plain-text manual AC (needs_review); repeatable')
+    contract_init.add_argument('--contract-ref', dest='contract_refs', action='append', default=[],
+                               help='Repository-relative spec file to hash-bind; repeatable')
+    contract_init.add_argument('--dependency', dest='dependencies', action='append', default=[])
+    contract_init.add_argument('--integrator')
+    contract_init.add_argument('--complexity', choices=('L0', 'L1', 'L2'), default='L1')
+    contract_init.add_argument('--risk', choices=('normal', 'elevated', 'critical'), default='normal')
+    mutation = contract_init.add_mutually_exclusive_group()
+    mutation.add_argument('--dry-run', action='store_true')
+    mutation.add_argument('--apply', action='store_true')
     prepare = commands.add_parser('prepare', help='Write task records and binding; local tasks need no platform',
                                   description='Write task records, a local packet and binding. Issue/PR tasks read platform task and identity by default; --offline skips platform reads, not local writes. Local tasks never read the platform during prepare.')
     prepare.add_argument('--task', required=True)
@@ -81,10 +101,12 @@ def parser():
         if name == 'complete':
             command.add_argument('--reviewed', action='append', default=[], help='Explicitly attested text-only acceptance ID; does not override failed checks')
             command.add_argument('--review-evidence', action='append', default=[], help='Repository-relative actual review evidence; a local observation, not authenticated approval')
-    ws = commands.add_parser('workspace', help='Inspect or explicitly create an isolated worktree')
+    ws = commands.add_parser('workspace', help='Inspect, audit or explicitly create an isolated worktree')
     ws_commands = ws.add_subparsers(dest='workspace_command', required=True)
     inspect = ws_commands.add_parser('inspect')
     inspect.add_argument('--scope', action='append', default=[])
+    audit = ws_commands.add_parser('audit', help='Read-only classification of all Git worktrees and workflow bindings')
+    audit.add_argument('--base-ref', help='Base ref for merged checks; defaults to integration.base_ref')
     create = ws_commands.add_parser('create')
     create.add_argument('--path', required=True)
     create.add_argument('--branch', required=True)
@@ -240,7 +262,7 @@ def doctor(root, config, policy_hash, online, session=None):
                 platform[key]['data'] = {field: platform[key]['data'].get(field) for field in fields}
         report['platform'] = platform
         if any(row['status'] != 'observed' for key, row in platform.items()
-               if not (key == 'version' and config['coordination']['provider'] == 'cnb'
+               if not (key == 'version' and config['coordination']['provider'] in ('cnb', 'github')
                        and row['status'] == 'unsupported')):
             report['status'] = 'attention_required'
     return report
@@ -287,7 +309,15 @@ def run(args):
     if args.command == 'workspace':
         if args.workspace_command == 'inspect':
             return dict(**workspace.inspect(root, config['integration']['base_ref'], args.scope), binding=context.binding(root, session))
+        if args.workspace_command == 'audit':
+            return workspace.audit(root, args.base_ref or config['integration']['base_ref'])
         return workspace.create(root, args.path, args.branch, config['integration']['base_ref'], args.apply)
+    if args.command == 'contract':
+        return context.init_contract(
+            root, config, args.output, args.goal, args.scope, args.non_goals,
+            args.checked_acceptance, args.acceptance, args.contract_refs, args.dependencies,
+            args.integrator, args.complexity, args.risk, apply=args.apply,
+        )
     if args.command == 'prepare':
         return context.prepare(root, config, policy_hash, args.task, args.contract, args.offline, args.rebind,
                                args.update_contract, session)

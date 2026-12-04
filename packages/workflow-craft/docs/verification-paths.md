@@ -6,7 +6,9 @@
 | --- | --- | --- |
 | 首次启用 | 未配置项目 → doctor/resume 要求选择 → 显式 init personal → 子目录复用；另一个项目重新选择 | `test_modes.py`：没有选择不写配置；名字可复用，不要求邮箱。脚本返回 selection_required 不等于模型实际主动询问 |
 | JSON 输入边界 | 深层工具链锁 → 预检报告 invalid 且不写入；深层契约/任务/验证/交接/绑定 → CLI 返回受控 JSON 错误 | `test_local_doctor.py`、`test_task_boundaries.py`：真实子进程，覆盖 Python 3.11 解码深度异常，不回显内容、不改损坏记录；较新 Python 的错误类型不同，仍保留相同拒绝结果 |
-| 平台 JSON 边界 | 深层截断响应或超长整数 → Gitea/CNB 返回受控 invalid_response，不回显响应/凭据 | `test_gitea.py`、`test_cnb.py`：本地 HTTP 实际响应，覆盖最低 Python 的 RecursionError 及整数 ValueError，不接真实平台 |
+| 平台 JSON 边界 | 深层截断响应或超长整数 → Gitea/CNB/GitHub 返回受控 invalid_response，不回显响应/凭据 | `test_gitea.py`、`test_cnb.py`、`test_github.py`：本地 HTTP 实际响应，覆盖最低 Python 的 RecursionError 及整数 ValueError，不接真实平台 |
+| 契约脚手架 | `contract init` 预览不写文件 → `--apply` 在 `.workflow/tasks/` 外写入 UTF-8/LF 契约 → 直接供 `task create` 与 `check` 通过 | `test_contract_init.py`：拒绝未知检查名、占位文本、覆盖已有文件、软链接、忽略路径及 `.workflow/tasks/` 内路径；验证 `.git/` 不可写时正常工作 |
+| 工作树只读审计 | `workspace audit` 盘点主/子 worktree → 区分已合并、未合并、跟踪 WIP、仅未跟踪、锁住、缺失及活跃会话绑定 | `test_workspace_audit.py`：真实 Git worktree 与只读快照，验证 `deletes_nothing=true` 且不改任何目录或锁 |
 | 证据先后与冲突 | clone 接手后时钟回拨 → 新失败阻止完成 → 时间再次回拨的成功重验可完成；独立分支或旧记录冲突须重验 | `test_evidence_ordering.py`：实际检查和公开 CLI，前驱哈希按检查绑定；部分重验及前序失败后未尝试的检查不覆盖其他证据，历史字节保持 |
 | 个人本地任务 | prepare local → verify 预览/执行 → handoff → resume；修改代码后旧证据 stale | `test_modes.py`：无平台/邮箱也可本地接续；local_task 就绪不等于平台审批；纯文字 AC 保持 needs_review |
 | 团队及切换 | 预览模式切换 → 当前策略哈希应用 → 旧证据失效 → 重验；历史任务/署名/集成要求保留 | `test_modes.py`：并发改配置拒绝覆盖；已有团队任务切到个人仍需原评审，不因模式名绕过 |

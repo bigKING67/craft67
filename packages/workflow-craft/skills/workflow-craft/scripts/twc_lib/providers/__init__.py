@@ -2,8 +2,9 @@
 
 from .gitea import Gitea, ProviderError
 from .cnb import CNB
+from .github import GitHub
 
-PROVIDERS = {'gitea': Gitea, 'cnb': CNB}
+PROVIDERS = {'gitea': Gitea, 'cnb': CNB, 'github': GitHub}
 
 
 def from_config(config):
@@ -16,4 +17,4 @@ def from_config(config):
                            source.get('token_env', f'TWC_{kind.upper()}_TOKEN'), **options)
 
 
-__all__ = ["Gitea", "CNB", "ProviderError", "from_config"]
+__all__ = ["Gitea", "CNB", "GitHub", "ProviderError", "from_config"]

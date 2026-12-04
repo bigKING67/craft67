@@ -38,7 +38,7 @@ TaskRecord 增加可选 execution v1：状态、唯一 parent 引用、转换历
 - VerificationRecord（`evidence/*.json`，提交）：上项的可提交摘要，命令用 `command_sha256` 绑定 canonical `{argv,cwd}`，完整 argv 留在 local；不含本地命令路径、remote 或输出。
 - Handoff（`handoff.json/md`，提交）：TaskRef、契约版本、代码、done/remaining/next_steps、每条验收条件和每项检查的状态、blockers/unknowns/readiness；`merge_authorized=false`、`published=false`。
 
-摘要状态固定为 `passed / failed / not_run / incomplete`；交接为 `not_ready / advisory_ready / unknown`。CNB 与 Gitea 是两个实际只读 provider；共用有界 GET 传输、失败分类和安全约束，分别实现端点、认证、分页及数据语义。不预留自动写入平台接口或远程任务调度引擎。
+摘要状态固定为 `passed / failed / not_run / incomplete`；交接为 `not_ready / advisory_ready / unknown`。CNB、Gitea 与 GitHub 是三个实际只读 provider；共用有界 GET 传输、失败分类和安全约束，分别实现端点、认证、分页及数据语义。不预留自动写入平台接口或远程任务调度引擎。
 
 历史 v0.1.1 在快照、证据、交接中增加可选的 `actor` 观察字段，当时保持 schema v1 兼容。当前运行时只读 v2；兼容的旧 v2 记录缺身份时记未知。平台实例/账号 ID/login 与 Git 的有效 author/committer 分开保存，每次操作重新采集；交接另保留 `prepared_by`、每份证据的 actor 和契约 integrator。这些观察不创建成员目录、不改变任务分配，也不认证实际 push/merge 身份。具体使用见 [成员身份](../skills/workflow-craft/references/identity.md)。
 
@@ -54,4 +54,4 @@ TaskRecord 增加可选 execution v1：状态、唯一 parent 引用、转换历
 
 验证默认不保留原始输出，仅哈希/字节数；不能用这一摘要诊断完整报错，必要时转受控 CI 的去敏日志。执行子进程仍有宿主权限，TWC 不是沙箱；审批哈希只是防止无意执行变更后的配置。
 
-项目数据目录由唯一解析器选定：新项目 `.workflow/`，旧项目 `.team-workflow/`。双目录、链接或重解析点拒绝选路；迁移不重写记录。旧记录内的 `.team-workflow/` 相对引用在单一新目录上解析，原始哈希照常校验。工作树专属 Git 元数据中的互斥锁不随目录移动，并兼容旧本地锁；迁移要求当前版本锁，确认旧写入已结束后关闭旧锁再重命名，兼容 Windows 的文件句柄限制。
+项目数据目录由唯一解析器选定：新项目 `.workflow/`，旧项目 `.team-workflow/`。双目录、链接或重解析点拒绝选路；迁移不重写记录。旧记录内的 `.team-workflow/` 相对引用在单一新目录上解析，原始哈希照常校验。标准 `.workflow/` 项目的日常写入使用工作区内忽略文件 `.workflow/local/mutation.lock`（兼容拒写 `.git/` 的默认工作区沙箱，同时与旧 0.8.x 运行时共享同一本地锁）；旧目录 `.team-workflow/` 及 `migrate` 继续使用工作树专属 Git 元数据互斥锁以覆盖原子目录重命名，兼容 Windows 的文件句柄限制。

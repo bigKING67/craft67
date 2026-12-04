@@ -1,4 +1,4 @@
-"""Bounded GET-only transport shared by the two supported platforms."""
+"""Bounded GET-only transport shared by supported collaboration platforms."""
 
 from __future__ import annotations
 
@@ -49,6 +49,7 @@ class ReadOnlyAPI:
     auth_scheme = "Bearer"
     accept = "application/json"
     page_size_parameter = "page_size"
+    extra_headers: Mapping[str, str] = {}
 
     def __init__(
         self,
@@ -198,6 +199,7 @@ class ReadOnlyAPI:
             "Accept": self.accept,
             "Authorization": f"{self.auth_scheme} {token}",
             "User-Agent": "workflow-craft",
+            **self.extra_headers,
         }
         req = request.Request(url, headers=headers, method="GET")
 

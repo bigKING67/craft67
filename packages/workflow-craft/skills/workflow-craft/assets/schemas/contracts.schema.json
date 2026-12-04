@@ -18,7 +18,8 @@
             "provider": {
               "enum": [
                 "gitea",
-                "cnb"
+                "cnb",
+                "github"
               ]
             },
             "instance": {
@@ -550,7 +551,8 @@
                 "provider": {
                   "enum": [
                     "gitea",
-                    "cnb"
+                    "cnb",
+                    "github"
                   ]
                 },
                 "instance": {

@@ -129,7 +129,7 @@ def validate_config(config):
 def validate_coordination(source):
     strict_keys(source, ('provider', 'instance_alias', 'base_url', 'repository', 'assignment', 'token_env', 'identity_token_env'), 'coordination')
     if source.get('provider') not in PROVIDERS or source.get('assignment') != 'human-confirmed':
-        raise WorkflowError('Supported providers are Gitea/CNB with human-confirmed assignment')
+        raise WorkflowError('Supported providers are Gitea/CNB/GitHub with human-confirmed assignment')
     for name in ('base_url', 'repository', 'instance_alias'):
         if not isinstance(source.get(name), str) or not source[name].strip():
             raise WorkflowError(f'Missing coordination.{name}')

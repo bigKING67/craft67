@@ -225,3 +225,131 @@ def create(root, destination, branch, base_ref, apply=False):
         git(root, 'worktree', 'add', '-b', branch, str(destination), base)
         plan['applied'] = True
     return plan
+
+
+def _parse_worktrees(raw):
+    entries, current = [], {}
+    for token in raw.split(b'\0'):
+        if not token:
+            if current:
+                entries.append(current)
+                current = {}
+            continue
+        text = os.fsdecode(token)
+        key, _, value = text.partition(' ')
+        if key == 'worktree':
+            if current:
+                entries.append(current)
+            current = dict(path=value, head=None, branch=None, detached=False, bare=False, locked=False, prunable=False)
+        elif key == 'HEAD':
+            current['head'] = value
+        elif key == 'branch':
+            current['branch'] = value.removeprefix('refs/heads/')
+        elif key in ('detached', 'bare', 'locked', 'prunable'):
+            current[key] = True
+    if current:
+        entries.append(current)
+    return entries
+
+
+def _worktree_bindings(wt_path):
+    """Read active workflow bindings inside a worktree without creating or modifying files."""
+    from .models import read_json, task_label
+    found = [wt_path / name for name in layout.NAMES if os.path.lexists(wt_path / name)]
+    if not found:
+        return dict(active_sessions=0, has_workspace_binding=False, tasks=[], status='none')
+    if len(found) > 1 or layout.unsafe(found[0]) or not found[0].is_dir():
+        return dict(active_sessions=0, has_workspace_binding=False, tasks=[], status='unsafe')
+    local = found[0] / 'local'
+    if not os.path.lexists(local):
+        return dict(active_sessions=0, has_workspace_binding=False, tasks=[], status='none')
+    if layout.unsafe(local) or not local.is_dir():
+        return dict(active_sessions=0, has_workspace_binding=False, tasks=[], status='unsafe')
+    active_sessions = 0
+    has_binding = False
+    bound_tasks = set()
+    try:
+        binding_file = local / 'binding.json'
+        if os.path.lexists(binding_file):
+            if layout.unsafe(binding_file) or not binding_file.is_file():
+                return dict(active_sessions=0, has_workspace_binding=False, tasks=[], status='unsafe')
+            data = read_json(binding_file)
+            if isinstance(data, dict) and data.get('cleared') is not True:
+                has_binding = True
+                if data.get('task_ref'):
+                    bound_tasks.add(task_label(data['task_ref']))
+        sessions_dir = local / 'sessions'
+        if os.path.lexists(sessions_dir):
+            if layout.unsafe(sessions_dir) or not sessions_dir.is_dir():
+                return dict(active_sessions=0, has_workspace_binding=False, tasks=[], status='unsafe')
+            for item in sorted(sessions_dir.glob('*.json')):
+                if layout.unsafe(item) or not item.is_file():
+                    return dict(active_sessions=0, has_workspace_binding=False, tasks=[], status='unsafe')
+                data = read_json(item)
+                if isinstance(data, dict) and data.get('cleared') is not True:
+                    active_sessions += 1
+                    if data.get('task_ref'):
+                        bound_tasks.add(task_label(data['task_ref']))
+    except (WorkflowError, OSError):
+        return dict(active_sessions=0, has_workspace_binding=False, tasks=[], status='unreadable')
+    return dict(active_sessions=active_sessions, has_workspace_binding=has_binding,
+                tasks=sorted(bound_tasks), status='ok')
+
+
+def audit(root, base_ref):
+    """Read-only inventory and cleanup classification for all Git worktrees."""
+    base, resolved_ref = resolve_base(root, base_ref)
+    raw = git(root, 'worktree', 'list', '--porcelain', '-z')
+    entries = _parse_worktrees(raw)
+    status_args = ('status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=none')
+    rows, counts = [], {}
+    for index, entry in enumerate(entries):
+        wt_path = Path(entry['path'])
+        is_main = index == 0
+        exists = wt_path.exists()
+        unsafe_path = layout.unsafe(wt_path) or (exists and not wt_path.is_dir())
+        wip_count = None
+        untracked_count = None
+        merged = None
+        bindings = dict(active_sessions=0, has_workspace_binding=False, tasks=[], status='not_checked')
+        if exists and not unsafe_path and not entry['bare'] and not entry['prunable']:
+            bindings = _worktree_bindings(wt_path)
+            try:
+                changes = paths_from_status(git(wt_path, *status_args))
+                untracked_count = sum(1 for item in changes if item['status'] == '??')
+                wip_count = len(changes) - untracked_count
+            except WorkflowError:
+                wip_count = untracked_count = None
+            head = entry.get('head')
+            if head and re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', head):
+                merged = succeeds(root, 'merge-base', '--is-ancestor', '--end-of-options', head, base)
+        if is_main:
+            bucket = 'main_worktree'
+        elif entry['prunable'] or not exists:
+            bucket = 'prunable_missing'
+        elif entry['locked']:
+            bucket = 'locked'
+        elif entry['bare'] or unsafe_path or wip_count is None or bindings['status'] in ('unsafe', 'unreadable'):
+            bucket = 'unknown'
+        elif bindings['active_sessions'] > 0 or bindings['has_workspace_binding']:
+            bucket = 'in_use_session'
+        elif wip_count > 0:
+            bucket = 'wip_uncommitted'
+        elif untracked_count > 0:
+            bucket = 'untracked_only'
+        elif merged is not True:
+            bucket = 'unmerged'
+        else:
+            bucket = 'safe_to_prune_candidate'
+        counts[bucket] = counts.get(bucket, 0) + 1
+        rows.append(dict(path=entry['path'], is_main=is_main, branch=entry['branch'], head=entry['head'],
+                         detached=entry['detached'], bare=entry['bare'], locked=entry['locked'],
+                         prunable=entry['prunable'], exists=exists, wip_count=wip_count,
+                         untracked_count=untracked_count, merged_into_base=merged,
+                         active_sessions=bindings['active_sessions'],
+                         has_workspace_binding=bindings['has_workspace_binding'],
+                         bound_tasks=bindings['tasks'], bucket=bucket))
+    return dict(action='audit_worktrees', status='ok', base_ref=base_ref, base_ref_resolved=resolved_ref,
+                base=base, total=len(rows), by_bucket=dict(sorted(counts.items())), worktrees=rows,
+                advisory_only=True, deletes_nothing=True,
+                note='advisory only; verify active host sessions/chats and uncommitted files before running git worktree remove')
