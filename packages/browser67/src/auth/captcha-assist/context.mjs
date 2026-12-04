@@ -80,7 +80,7 @@ function isSupportedWindowsBrowserProcess(raw) {
 
 async function inspectCaptchaAssistPage(args, options = {}) {
   const result = await executeBrowserScript(
-    args,
+    { ...(args ?? {}), no_monitor: true },
     buildCaptchaAssistInspectorJs(MANUAL_CHALLENGE_DETECTOR_JS),
     {},
     options,

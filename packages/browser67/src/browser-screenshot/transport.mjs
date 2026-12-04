@@ -346,7 +346,7 @@ async function runTmwdViewportScreenshotBatch(
     };
   }
   const tmwd = await executeTmwdJsWithFallback(
-    args ?? {},
+    { ...(args ?? {}), no_monitor: true },
     preferred.context,
     plan.command,
     runtimeOptions,
@@ -364,7 +364,12 @@ async function runTmwdViewportScreenshotBatch(
 
 async function evaluatePageScript(args, preferred, script, runtimeOptions = {}) {
   if (isTmwdTransport(preferred)) {
-    const tmwd = await executeTmwdJsWithFallback(args ?? {}, preferred.context, script, runtimeOptions);
+    const tmwd = await executeTmwdJsWithFallback(
+      { ...(args ?? {}), no_monitor: true },
+      preferred.context,
+      script,
+      runtimeOptions,
+    );
     assertTmwdExecutionSucceeded(tmwd.executed, "TMWD page script failed");
     return {
       value: unwrapJsValue(tmwd.executed.value),
@@ -389,7 +394,7 @@ async function evaluatePageScript(args, preferred, script, runtimeOptions = {}) 
 
 async function runCdpScreenshot(args, preferred, params, runtimeOptions = {}) {
   if (isTmwdTransport(preferred)) {
-    const tmwd = await executeTmwdJsWithFallback(args ?? {}, preferred.context, {
+    const tmwd = await executeTmwdJsWithFallback({ ...(args ?? {}), no_monitor: true }, preferred.context, {
       cmd: "cdp",
       method: "Page.captureScreenshot",
       params,
@@ -418,7 +423,7 @@ async function runCdpScreenshot(args, preferred, params, runtimeOptions = {}) {
 
 async function runCdpBrowserCommand(args, preferred, method, params = {}, runtimeOptions = {}) {
   if (isTmwdTransport(preferred)) {
-    const tmwd = await executeTmwdJsWithFallback(args ?? {}, preferred.context, {
+    const tmwd = await executeTmwdJsWithFallback({ ...(args ?? {}), no_monitor: true }, preferred.context, {
       cmd: "cdp",
       method,
       params,

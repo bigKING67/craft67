@@ -198,7 +198,7 @@ async function executeBrowserScript(args, body, input = {}, options = {}) {
 }
 
 async function inspectCurrentPage(args, profile = null, options = {}) {
-  const result = await executeBrowserScript(args, `
+  const result = await executeBrowserScript({ ...(args ?? {}), no_monitor: true }, `
     const profile = input.profile || {};
     const hasSelector = (selector) => {
       if (!selector) return false;
@@ -244,7 +244,7 @@ async function inspectCurrentPage(args, profile = null, options = {}) {
 }
 
 async function suggestProfileFromCurrentPage(args, options = {}) {
-  const result = await executeBrowserScript(args, `
+  const result = await executeBrowserScript({ ...(args ?? {}), no_monitor: true }, `
     const cssEscape = (value) => {
       if (globalThis.CSS && typeof CSS.escape === "function") {
         return CSS.escape(String(value));

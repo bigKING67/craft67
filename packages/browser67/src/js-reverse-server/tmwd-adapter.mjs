@@ -26,7 +26,11 @@ async function pageEval(args, body, input = {}, runtimeOptions = {}) {
   const callArgs = browserArgs(args);
   const preferred = runtimeOptions.preferred ?? await resolveTmwd(callArgs);
   const code = `return await (async (input) => {\n${body}\n})(${JSON.stringify(input)});`;
-  const result = await executeTmwdJsWithFallback(callArgs, preferred.context, code);
+  const result = await executeTmwdJsWithFallback(
+    { ...callArgs, no_monitor: callArgs.no_monitor ?? true },
+    preferred.context,
+    code,
+  );
   return {
     value: result.executed.value,
     raw: result.executed.raw,
@@ -46,7 +50,11 @@ async function pageEval(args, body, input = {}, runtimeOptions = {}) {
 async function bridgeCommand(args, command) {
   const callArgs = browserArgs(args);
   const preferred = await resolveTmwd(callArgs);
-  const result = await executeTmwdJsWithFallback(callArgs, preferred.context, command);
+  const result = await executeTmwdJsWithFallback(
+    { ...callArgs, no_monitor: callArgs.no_monitor ?? true },
+    preferred.context,
+    command,
+  );
   if (result.executed?.raw?.ok === false) {
     throw createToolError(
       String(result.executed.raw.errorCode || "EXECUTION_ERROR"),

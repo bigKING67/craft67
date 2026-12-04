@@ -122,6 +122,11 @@ function patchWebSocketLifecycle(source) {
     "    if (ws !== socket) return;",
   ].join("\n"));
   next = replaceRequired(next, "console.error('[TMWD-WS] message parse error', e);", "console.error('[TMWD-WS] Message failed', e);");
+  next = replaceRequired(
+    next,
+    "return { ok: true, data: { id: tab.id, url: tab.url, title: tab.title } };",
+    "return { ok: true, data: { id: tab.id, url: tab.url, title: tab.title, windowId: tab.windowId } };",
+  );
   next = replaceRequired(next, tabsUpdateAnchor, tabsUpdate);
   const executionStart = next.indexOf("async function handleWsExec(data, socket) {");
   if (/\bws\.send\b/.test(next.slice(executionStart))) {

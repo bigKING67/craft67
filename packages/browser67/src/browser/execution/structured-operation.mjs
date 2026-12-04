@@ -190,6 +190,7 @@ async function executeStructuredNodeOperation(args = {}, runtimeOptions = {}) {
   }
   const routeArgs = {
     ...args,
+    no_monitor: args.no_monitor ?? operation !== "click",
     tab_id: snapshot.tab_id,
     switch_tab_id: snapshot.tab_id,
     session_id: snapshot.tab_id,

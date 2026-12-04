@@ -30,6 +30,7 @@ const registryPathIsExplicit = Boolean(
 let registryLoaded = false;
 let registryLoadPromise = null;
 let registryDiskFingerprint = "";
+let registryParentEnsured = false;
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -61,29 +62,34 @@ async function attemptRegistryLock(lockPath, startedAt) {
     if (Date.now() - startedAt > REGISTRY_LOCK_TIMEOUT_MS) {
       throw new Error(`managed tab registry lock timeout: ${lockPath}`);
     }
-    await sleep(50);
+    await sleep(15);
     return attemptRegistryLock(lockPath, startedAt);
   }
 }
 
-async function ensureRegistryParent() {
+async function ensureRegistryParent(force = false) {
   const parent = dirname(registryPath);
+  if (registryParentEnsured && !force) return parent;
   await fs.mkdir(parent, { recursive: true, mode: 0o700 });
   if (!registryPathIsExplicit) await fs.chmod(parent, 0o700);
+  registryParentEnsured = true;
   return parent;
 }
 
 async function writeRegistryPayload(payload) {
   await ensureRegistryParent();
   const tempPath = `${registryPath}.${process.pid}.tmp`;
+  const encoded = `${JSON.stringify(payload, null, 2)}\n`;
   try {
-    await fs.writeFile(tempPath, `${JSON.stringify(payload, null, 2)}\n`, {
-      encoding: "utf8",
-      mode: 0o600,
-    });
+    try {
+      await fs.writeFile(tempPath, encoded, { encoding: "utf8", mode: 0o600 });
+    } catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+      await ensureRegistryParent(true);
+      await fs.writeFile(tempPath, encoded, { encoding: "utf8", mode: 0o600 });
+    }
     await fs.chmod(tempPath, 0o600);
     await fs.rename(tempPath, registryPath);
-    await fs.chmod(registryPath, 0o600);
   } catch (error) {
     await fs.unlink(tempPath).catch(() => {});
     throw error;

@@ -5,6 +5,7 @@ import { createToolError } from "../runtime/tool-errors.mjs";
 import { defaultSessionRegistry } from "../runtime/sessions/registry.mjs";
 import {
   assertManagedTabCapacity,
+  buildManagedRecord,
   deleteManagedTab,
   extractCreatedTabId,
   findReusableManagedTab,
@@ -141,7 +142,7 @@ async function createManagedTab(args, options = {}, runtimeOptions = {}) {
   }
   const visible = await waitForManagedTabVisible(instanceArgs, preferred, tabId, { url, title }, runtimeOptions);
   const visibleTab = visible.tab;
-  let record = await recordManagedTab({
+  const draftRecord = buildManagedRecord({
     ...args,
     ...managedWindowRecordFields(presentation, agentWindow, createdTab),
     tab_id: tabId,
@@ -157,13 +158,13 @@ async function createManagedTab(args, options = {}, runtimeOptions = {}) {
     management_policy: normalizeManagementPolicy(args?.policy),
   });
   let policyApplication;
+  let policyFields;
   try {
-    policyApplication = await applyManagedTabPolicy(instanceArgs, preferred, record, runtimeOptions);
-    record = await updateManagedTab(record.tab_id, {
+    policyApplication = await applyManagedTabPolicy(instanceArgs, preferred, draftRecord, runtimeOptions);
+    policyFields = {
       management_policy_applied: policyApplication.applied === true,
       management_policy_status: policyApplication.status,
-      touch: false,
-    }, record.browser_instance_id) ?? record;
+    };
   } catch (error) {
     policyApplication = {
       status: "unavailable",
@@ -171,12 +172,15 @@ async function createManagedTab(args, options = {}, runtimeOptions = {}) {
       error: String(error?.message ?? error),
       next_step: "Install and reload the browser67 v0.3 extension overlay.",
     };
-    record = await updateManagedTab(record.tab_id, {
+    policyFields = {
       management_policy_applied: false,
       management_policy_status: "unavailable",
-      touch: false,
-    }, record.browser_instance_id) ?? record;
+    };
   }
+  const record = await recordManagedTab({
+    ...draftRecord,
+    ...policyFields,
+  });
   const focusTransition = await foregroundManagedTab(
     presentation,
     instanceArgs,

@@ -21,6 +21,7 @@ export {
   normalizeWorkspaceKey,
 } from "./policy.mjs";
 export {
+  buildManagedRecord,
   managedTabFinalizeHint,
   managedTabPayload,
   planManagedTab,

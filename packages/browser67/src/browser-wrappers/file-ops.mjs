@@ -121,7 +121,7 @@ async function setInputFilesViaTmwd(args, selector, files, options = {}) {
 
 async function handleInspectInputs(args, options = {}) {
   const selector = String(args?.selector ?? "input[type=file]").trim() || "input[type=file]";
-  const result = await executeBrowserScript(args, `
+  const result = await executeBrowserScript({ ...(args ?? {}), no_monitor: true }, `
     const selector = input.selector || 'input[type=file]';
     return Array.from(document.querySelectorAll(selector)).slice(0, 100).map((el, index) => {
       const rect = el.getBoundingClientRect();
@@ -185,7 +185,7 @@ async function handleUploadViaDataTransfer(args, options = {}) {
   if (rawLength > 3_000_000) {
     throw createToolError("INVALID_ARGUMENT", "DataTransfer upload payload is too large; use set_input_files with local files");
   }
-  const result = await executeBrowserScript(args, `
+  const result = await executeBrowserScript({ ...(args ?? {}), no_monitor: true }, `
     const el = document.querySelector(input.selector);
     if (!el) return { ok: false, error: "file input not found: " + input.selector };
     if (el.type !== "file") return { ok: false, error: "selector does not target an input[type=file]" };

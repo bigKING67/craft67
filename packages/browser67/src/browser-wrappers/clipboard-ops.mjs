@@ -20,7 +20,7 @@ async function writeClipboardText(args, options = {}) {
       next_step: "Call without dry_run to write text through navigator.clipboard in the active browser page.",
     };
   }
-  const result = await executeBrowserScript(args, `
+  const result = await executeBrowserScript({ ...(args ?? {}), no_monitor: true }, `
     if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") {
       return { ok: false, error: "navigator.clipboard.writeText is unavailable" };
     }
@@ -48,7 +48,7 @@ async function pasteClipboardText(args, options = {}) {
   }
   const selector = String(args?.selector ?? "").trim();
   if (selector && args?.real_paste !== true) {
-    const result = await executeBrowserScript(args, `
+    const result = await executeBrowserScript({ ...(args ?? {}), no_monitor: true }, `
       const el = document.querySelector(input.selector);
       if (!el) return { ok: false, error: "target not found: " + input.selector };
       const previous = "value" in el ? String(el.value ?? "") : String(el.textContent ?? "");
