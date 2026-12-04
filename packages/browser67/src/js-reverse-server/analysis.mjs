@@ -9,22 +9,55 @@ import {
   handleGetDomStructure,
   handleListNetworkRequests,
 } from "./network.mjs";
-import { bridgeCommand, pageEval } from "./tmwd-adapter.mjs";
+import { bridgeCommand, pageEval, resolveTmwd } from "./tmwd-adapter.mjs";
 import {
   COMMON_KEYWORDS,
   hashText,
 } from "./utils.mjs";
 
+const PRIORITY_REQUEST_PATTERN = /sign|token|nonce|h5st|x-bogus|msToken|signature/i;
+const COMMON_KEYWORD_PATTERNS = COMMON_KEYWORDS.map((keyword) => [
+  keyword,
+  new RegExp(keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"),
+]);
+const CRYPTO_PATTERNS = Object.entries({
+  md5: /md5/i,
+  sha: /sha(?:1|256|512)?/i,
+  hmac: /hmac/i,
+  aes: /\bAES\b|CryptoJS\.AES/i,
+  rsa: /\bRSA\b|JSEncrypt/i,
+  base64: /atob|btoa|base64/i,
+  webcrypto: /crypto\.subtle|SubtleCrypto/i,
+  x_bogus: /x-bogus|xbogus/i,
+  h5st: /h5st/i,
+});
+const ENV_CANDIDATE_PATTERNS = [
+  "window",
+  "document",
+  "navigator",
+  "location",
+  "localStorage",
+  "sessionStorage",
+  "crypto",
+  "TextEncoder",
+  "atob",
+  "btoa",
+  "fetch",
+  "XMLHttpRequest",
+].map((name) => [name, new RegExp(name, "i")]);
+
 async function handleAnalyzeTarget(args) {
+  const preferred = await resolveTmwd(args);
+  const sharedOptions = { preferred };
   const [scripts, network, dom, search, microfrontends] = await Promise.all([
-    handleListScripts(args),
-    handleListNetworkRequests(args),
-    handleGetDomStructure(args),
-    handleSearchInScripts({ ...args, keywords: args?.keywords ?? COMMON_KEYWORDS, max_records: 80 }),
-    handleDetectMicrofrontends(args),
+    handleListScripts(args, sharedOptions),
+    handleListNetworkRequests(args, sharedOptions),
+    handleGetDomStructure(args, sharedOptions),
+    handleSearchInScripts({ ...args, keywords: args?.keywords ?? COMMON_KEYWORDS, max_records: 80 }, sharedOptions),
+    handleDetectMicrofrontends(args, sharedOptions),
   ]);
   const priorityTargets = network.requests
-    .filter((item) => /sign|token|nonce|h5st|x-bogus|msToken|signature/i.test(JSON.stringify(item)))
+    .filter((item) => PRIORITY_REQUEST_PATTERN.test(JSON.stringify(item)))
     .slice(0, 20);
   return {
     ok: true,
@@ -65,7 +98,7 @@ function handleUnderstandCode(args) {
     fingerprint: hashText(code),
     length: code.length,
     functions: Array.from(code.matchAll(/(?:function\s+([\w$]+)|(?:const|let|var)\s+([\w$]+)\s*=\s*(?:async\s*)?\(?[^=]*=>)/g)).slice(0, 80).map((match) => match[1] || match[2]),
-    suspicious_keywords: COMMON_KEYWORDS.filter((keyword) => new RegExp(keyword, "i").test(code)),
+    suspicious_keywords: COMMON_KEYWORD_PATTERNS.filter(([, pattern]) => pattern.test(code)).map(([keyword]) => keyword),
     notes: [
       /eval|Function\(/.test(code) ? "dynamic evaluation detected" : null,
       /atob|btoa|TextEncoder|crypto/.test(code) ? "encoding/crypto APIs detected" : null,
@@ -94,32 +127,25 @@ function handleDeobfuscateCode(args) {
 
 function handleDetectCrypto(args) {
   const code = String(args?.code ?? "");
-  const patterns = {
-    md5: /md5/i,
-    sha: /sha(?:1|256|512)?/i,
-    hmac: /hmac/i,
-    aes: /\bAES\b|CryptoJS\.AES/i,
-    rsa: /\bRSA\b|JSEncrypt/i,
-    base64: /atob|btoa|base64/i,
-    webcrypto: /crypto\.subtle|SubtleCrypto/i,
-    x_bogus: /x-bogus|xbogus/i,
-    h5st: /h5st/i,
-  };
   return {
     ok: true,
-    detected: Object.entries(patterns).filter(([, regex]) => regex.test(code)).map(([name]) => name),
+    detected: CRYPTO_PATTERNS.filter(([, regex]) => regex.test(code)).map(([name]) => name),
     source_hash: hashText(code),
   };
 }
 
 function handleSummarizeCode(args) {
   const code = String(args?.code ?? "");
+  const keywordHits = COMMON_KEYWORD_PATTERNS.reduce(
+    (count, [, pattern]) => count + (pattern.test(code) ? 1 : 0),
+    0,
+  );
   return {
     ok: true,
     source_hash: hashText(code),
     lines: code.split(/\r?\n/).length,
     bytes: Buffer.byteLength(code),
-    summary: `Code has ${String(code.length)} characters, ${String((code.match(/function|=>/g) || []).length)} function-like constructs, and ${String(COMMON_KEYWORDS.filter((keyword) => new RegExp(keyword, "i").test(code)).length)} reverse-keyword hits.`,
+    summary: `Code has ${String(code.length)} characters, ${String((code.match(/function|=>/g) || []).length)} function-like constructs, and ${String(keywordHits)} reverse-keyword hits.`,
   };
 }
 
@@ -136,7 +162,7 @@ function handleRiskPanel(args) {
   };
 }
 
-async function handleDetectMicrofrontends(args) {
+async function handleDetectMicrofrontends(args, runtimeOptions = {}) {
   const result = await pageEval(args, `
     const hasOwn = (name) => Object.prototype.hasOwnProperty.call(window, name);
     const globalSignals = [
@@ -212,16 +238,15 @@ async function handleDetectMicrofrontends(args) {
         'Closed shadow DOM and sandboxed subapps may require a dedicated frame or extension-level hook.'
       ]
     };
-  `);
+  `, {}, runtimeOptions);
   return { ok: true, transport: result.transport, page: result.page, ...result.value };
 }
 
 function handleDiffEnvRequirements(args) {
   const text = JSON.stringify(args?.data ?? args ?? {});
-  const candidates = ["window", "document", "navigator", "location", "localStorage", "sessionStorage", "crypto", "TextEncoder", "atob", "btoa", "fetch", "XMLHttpRequest"];
   return {
     ok: true,
-    likely_requirements: candidates.filter((name) => new RegExp(name, "i").test(text)),
+    likely_requirements: ENV_CANDIDATE_PATTERNS.filter(([, pattern]) => pattern.test(text)).map(([name]) => name),
     recommendation: "Patch the first missing API shown in the local proxy/env log, then rerun. Do not batch-patch multiple environment gaps.",
   };
 }

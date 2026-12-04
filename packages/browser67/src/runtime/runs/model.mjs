@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readFile, stat } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 
 import { resolveBrowser67HomePath } from "../paths/home.mjs";
@@ -70,17 +70,66 @@ async function directoryUpdatedAt(directory) {
   return info?.mtime?.toISOString?.() ?? "";
 }
 
+async function readCachedIndexMeta(cache, group, metaPath) {
+  const cached = cache.get(group);
+  if (cached) {
+    const info = await stat(metaPath, { bigint: true }).catch(() => null);
+    if (info && info.mtimeNs === cached.mtimeNs && info.size === cached.size) {
+      return cached.meta;
+    }
+    cache.delete(group);
+  }
+  const meta = await readJsonIfExists(metaPath);
+  if (meta?.schema_version === RUN_INDEX_META_SCHEMA_VERSION) {
+    const info = await stat(metaPath, { bigint: true }).catch(() => null);
+    if (info) cache.set(group, { meta, mtimeNs: info.mtimeNs, size: info.size });
+  }
+  return meta;
+}
+
+async function storeCachedIndexMeta(cache, group, metaPath, meta) {
+  const info = await stat(metaPath, { bigint: true }).catch(() => null);
+  if (info) cache.set(group, { meta, mtimeNs: info.mtimeNs, size: info.size });
+  else cache.delete(group);
+}
+
+async function isRunLikeDirectory(runDir) {
+  const entries = await readdir(runDir, { withFileTypes: true }).catch((error) => {
+    if (error?.code === "ENOENT" || error?.code === "EACCES") return [];
+    throw error;
+  });
+  const names = new Set(entries.map((entry) => entry.name));
+  return names.has("artifacts")
+    || names.has("events.ndjson")
+    || names.has("jobs")
+    || names.has("logs");
+}
+
+function addStorageUsage(storage, usage, kind) {
+  storage.bytes += usage.bytes;
+  storage.entries += usage.entries;
+  storage.files += usage.files;
+  storage.directories += usage.directories;
+  storage.unreadable_count += usage.unreadable_count;
+  if (kind === "untracked") storage.untracked_run_bytes += usage.bytes;
+  else storage.indexed_run_bytes += usage.bytes;
+}
+
 export {
   DEFAULT_RUN_ROOT,
   RUN_INDEX_META_SCHEMA_VERSION,
   RUN_INDEX_SCHEMA_VERSION,
   RUN_SCHEMA_VERSION,
+  addStorageUsage,
   compactIndexRecord,
   configuredRunRoot,
   directoryUpdatedAt,
   indexRecord,
+  isRunLikeDirectory,
   makeRunId,
+  readCachedIndexMeta,
   readJsonIfExists,
   resolveRunGroup,
   safeSegment,
+  storeCachedIndexMeta,
 };

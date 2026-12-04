@@ -7,6 +7,7 @@ import {
   updateExtensionIdentity,
 } from "./extension-identity.mjs";
 import {
+  broadcastSessionsUpdate,
   clearPendingByControllerSocket,
   clearPendingExec,
   handleControllerRequest,
@@ -31,6 +32,7 @@ function handleSocketMessage(hub, config, socket, raw) {
 
   const type = String(message.type ?? "").trim();
   if (type === "ext_ready") {
+    hub.controllerSockets?.delete(socket);
     const browserInstanceId = String(message.browser_instance_id ?? "").trim();
     const record = registerExtensionHandshake(hub, browserInstanceId, socket, message.extension_identity);
     if (!record || record.identity_status !== "valid") {
@@ -43,6 +45,7 @@ function handleSocketMessage(hub, config, socket, raw) {
       return;
     }
     registerTabs(hub, browserInstanceId, message.tabs ?? [], config.sessionTtlMs);
+    broadcastSessionsUpdate(hub, config);
     return;
   }
 
@@ -54,6 +57,7 @@ function handleSocketMessage(hub, config, socket, raw) {
       updateExtensionIdentity(hub, browserInstanceId, message.extension_identity);
     }
     registerTabs(hub, browserInstanceId, message.tabs ?? [], config.sessionTtlMs);
+    broadcastSessionsUpdate(hub, config);
     return;
   }
 
@@ -86,12 +90,14 @@ function createWsHubServer(hub, config) {
     });
     socket.on("close", () => {
       hub.clientSockets.delete(socket);
+      hub.controllerSockets?.delete(socket);
       clearPendingByControllerSocket(hub, socket, "tmwd controller websocket closed");
       const browserInstanceId = hub.socketBrowserInstances.get(socket);
       if (browserInstanceId) {
         markExtensionDisconnected(hub, browserInstanceId, socket);
         markBrowserInstanceSessionsDisconnected(hub, browserInstanceId);
         clearPendingExec(hub, "tmwd extension websocket closed", browserInstanceId);
+        broadcastSessionsUpdate(hub, config);
       }
     });
     socket.on("error", () => {

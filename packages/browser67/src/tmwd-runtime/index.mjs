@@ -1,4 +1,4 @@
-export { disposeTmwdRuntime } from "./ws.mjs";
+export { defaultTmwdWsRuntime, disposeTmwdRuntime } from "./ws.mjs";
 export { executeTmwdJs, executeTmwdJsWithFallback } from "./execute.mjs";
 export { normalizeTmwdSessions } from "./session-normalization.mjs";
 export {

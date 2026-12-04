@@ -3,11 +3,11 @@
 import { createInterface } from "node:readline";
 
 import {
+  disposeLoadedJsReverseRuntime,
   handleRequest,
   sendError,
 } from "../../js-reverse-server/protocol.mjs";
 import { applyPrivateProcessUmask } from "../../runtime/storage/private-path.mjs";
-import { disposeJsReverseRuntime } from "./tool-registry.mjs";
 
 applyPrivateProcessUmask();
 
@@ -24,7 +24,7 @@ rl.on("line", (line) => {
 });
 
 rl.on("close", () => {
-  disposeJsReverseRuntime().catch((error) => {
+  disposeLoadedJsReverseRuntime().catch((error) => {
     process.stderr.write(`js-reverse runtime dispose failed: ${String(error)}\n`);
   });
 });

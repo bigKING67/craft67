@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 
+import { createTmwdWsRuntime } from "../../src/tmwd-runtime/ws.mjs";
 import { compareExtensionRuntimeIdentity } from "../browser67-live-doctor/extension-identity.mjs";
 import { sleep } from "./ports.mjs";
 import {
@@ -434,7 +435,27 @@ async function runNewTabMonitoringRelayCase(extensionWs, controllerWs, linkUrl) 
 
 async function runMultiBrowserInstanceRelayCase(extensionWs, controllerWs, linkUrl, wsUrl) {
   const secondExtensionWs = await openWs(wsUrl);
+  const cachedControllerRuntime = createTmwdWsRuntime();
   try {
+    const singleInstanceInitial = await cachedControllerRuntime.listSessionsWithMeta({
+      tmwd_ws_endpoint: wsUrl,
+      session_id: "123",
+      timeout_ms: 2_000,
+    });
+    assert.equal(singleInstanceInitial.cache.hit, false);
+    assert.equal(singleInstanceInitial.tabs[0]?.browser_instance_id, browserInstanceId);
+    const singleInstanceCached = await cachedControllerRuntime.listSessionsWithMeta({
+      tmwd_ws_endpoint: wsUrl,
+      session_id: "123",
+      timeout_ms: 2_000,
+    });
+    assert.equal(singleInstanceCached.cache.hit, true);
+    assert.equal(singleInstanceCached.tabs[0]?.browser_instance_id, browserInstanceId);
+
+    const pushOnSecondInstance = cachedControllerRuntime.waitForTabUpdate(
+      (tabs) => tabs.some((tab) => tab.browser_instance_id === secondBrowserInstanceId),
+      2_000,
+    );
     secondExtensionWs.send(JSON.stringify({
       type: "ext_ready",
       browser_instance_id: secondBrowserInstanceId,
@@ -443,6 +464,15 @@ async function runMultiBrowserInstanceRelayCase(extensionWs, controllerWs, linkU
         { id: 123, url: "http://127.0.0.1/profile-b", title: "Profile B Tab" },
       ],
     }));
+    assert.equal(await pushOnSecondInstance, true);
+    await assert.rejects(
+      () => cachedControllerRuntime.listSessionsWithMeta({
+        tmwd_ws_endpoint: wsUrl,
+        session_id: "123",
+        timeout_ms: 2_000,
+      }),
+      (error) => error?.errorCode === "AMBIGUOUS_TARGET",
+    );
     await waitForBrowserInstanceStates(linkUrl, [
       { browser_instance_id: browserInstanceId, active: true, tab_count: 1 },
       { browser_instance_id: secondBrowserInstanceId, active: true, tab_count: 1 },
@@ -655,11 +685,26 @@ async function runMultiBrowserInstanceRelayCase(extensionWs, controllerWs, linkU
     assert.equal(correctResponse?.result?.value, "correct-instance");
     assert.equal(correctResponse?.browser_instance_id, browserInstanceId);
 
+    const pushOnSetDefault = cachedControllerRuntime.waitForTabUpdate(
+      (_tabs, _source, meta) => meta?.defaultBrowserInstanceId === browserInstanceId,
+      2_000,
+    );
     const setDefault = await readBrowserInstanceInventory(linkUrl, {
       action: "set_default",
       browser_instance_id: browserInstanceId,
     });
     assert.equal(setDefault.default_browser_instance_id, browserInstanceId);
+    assert.equal(await pushOnSetDefault, true);
+    const defaultCached = await cachedControllerRuntime.listSessionsWithMeta({
+      tmwd_ws_endpoint: wsUrl,
+      session_id: "123",
+      timeout_ms: 2_000,
+    });
+    assert.equal(defaultCached.cache.hit, true);
+    assert.deepEqual(
+      defaultCached.tabs.map((tab) => `${tab.browser_instance_id}:${tab.tab_id}`),
+      [`${browserInstanceId}:123`],
+    );
     const defaultLinkSessions = await sendLinkCommand(linkUrl, { cmd: "get_all_sessions" });
     assert.deepEqual(
       defaultLinkSessions?.r?.map((session) => `${session.browser_instance_id}:${session.tab_id}`),
@@ -703,7 +748,20 @@ async function runMultiBrowserInstanceRelayCase(extensionWs, controllerWs, linkU
     }));
     await defaultResponsePromise;
 
+    const pushOnDefaultDisconnect = cachedControllerRuntime.waitForTabUpdate(
+      (tabs) => !tabs.some((tab) => tab.browser_instance_id === browserInstanceId),
+      2_000,
+    );
     extensionWs.close();
+    assert.equal(await pushOnDefaultDisconnect, true);
+    await assert.rejects(
+      () => cachedControllerRuntime.listSessionsWithMeta({
+        tmwd_ws_endpoint: wsUrl,
+        session_id: "123",
+        timeout_ms: 2_000,
+      }),
+      (error) => error?.errorCode === "BROWSER_INSTANCE_UNAVAILABLE",
+    );
     await waitForBrowserInstanceStates(linkUrl, [
       { browser_instance_id: browserInstanceId, active: false, tab_count: 0 },
       { browser_instance_id: secondBrowserInstanceId, active: true, tab_count: 1 },
@@ -760,6 +818,7 @@ async function runMultiBrowserInstanceRelayCase(extensionWs, controllerWs, linkU
       resultValue: "b-still-active",
     });
   } finally {
+    await cachedControllerRuntime.dispose({ reason: "hub relay contract cleanup", timeout_ms: 500 });
     closeWs(secondExtensionWs);
   }
 }

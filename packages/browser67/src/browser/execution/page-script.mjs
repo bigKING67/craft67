@@ -1,5 +1,60 @@
 function buildExecScript(code, errorHandler) {
   return `(async () => {
+    function sanitizeJson(value, seen) {
+      if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
+      if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+      if (typeof value === 'bigint') throw new TypeError('Do not know how to serialize a BigInt');
+      if (typeof value !== 'object') return undefined;
+      if (value.nodeType === 1) return value.outerHTML;
+      if (value === window || value === document) return '[Object]';
+      try { if (value.window === value && value.document) return '[Window]'; } catch(_){}
+      if (typeof value.toJSON === 'function') return sanitizeJson(value.toJSON(), seen);
+      if (seen.has(value)) throw new TypeError('Converting circular structure to JSON');
+      seen.add(value);
+      try {
+        if (Array.isArray(value)) {
+          let changed = false;
+          let copy = null;
+          for (let i = 0; i < value.length; i += 1) {
+            const rawItem = value[i];
+            const cleanItem = sanitizeJson(rawItem, seen);
+            const normalized = cleanItem === undefined ? null : cleanItem;
+            if (!changed && normalized !== rawItem) {
+              changed = true;
+              copy = value.slice(0, i);
+            }
+            if (changed) copy.push(normalized);
+          }
+          return changed ? copy : value;
+        }
+        const proto = Object.getPrototypeOf(value);
+        let changed = proto !== Object.prototype && proto !== null;
+        let copy = changed ? {} : null;
+        const keys = Object.keys(value);
+        for (let i = 0; i < keys.length; i += 1) {
+          const k = keys[i];
+          const rawVal = value[k];
+          const cleanVal = sanitizeJson(rawVal, seen);
+          if (cleanVal === undefined) {
+            if (!changed) {
+              changed = true;
+              copy = {};
+              for (let j = 0; j < i; j += 1) copy[keys[j]] = value[keys[j]];
+            }
+            continue;
+          }
+          if (!changed && cleanVal !== rawVal) {
+            changed = true;
+            copy = {};
+            for (let j = 0; j < i; j += 1) copy[keys[j]] = value[keys[j]];
+          }
+          if (changed) copy[k] = cleanVal;
+        }
+        return changed ? copy : value;
+      } finally {
+        seen.delete(value);
+      }
+    }
     function smartProcessResult(result) {
       if (result === null || result === undefined || typeof result !== 'object') return result;
       try { if (result.window === result && result.document) return '[Window: ' + (result.location?.href || 'about:blank') + ']'; } catch(_){}
@@ -17,7 +72,7 @@ function buildExecScript(code, errorHandler) {
           for (let i = 0; i < length; i++) { const elem = result[i]; if (elem && elem.nodeType === 1) elements.push(elem.outerHTML); } return elements;
         }
       }
-      try { return JSON.parse(JSON.stringify(result, function(key, value) { if (typeof value === 'object' && value !== null) { if (value.nodeType === 1) return value.outerHTML; if (value === window || value === document) return '[Object]'; try { if (value.window === value && value.document) return '[Window]'; } catch(_){} } return value; })); } catch (e) { return '[无法序列化: ' + e.message + ']'; }
+      try { return sanitizeJson(result, new Set()); } catch (e) { return '[无法序列化: ' + e.message + ']'; }
     }
     try {
       const jsCode = ${JSON.stringify(code)}.trim();

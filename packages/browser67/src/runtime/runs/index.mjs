@@ -1,19 +1,23 @@
-import { readdir, stat } from "node:fs/promises";
+import { appendFile, chmod, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 
 import { atomicWriteFile, atomicWriteJson } from "../storage/atomic-file.mjs";
-import { appendPrivateFile, ensurePrivateDirectory } from "../storage/private-path.mjs";
+import { PRIVATE_FILE_MODE, ensurePrivateDirectory } from "../storage/private-path.mjs";
 import { directorySizeAndNewestMtime } from "../storage/directory-usage.mjs";
 import { scanNdjsonBackwards } from "../storage/ndjson.mjs";
 import {
   RUN_INDEX_META_SCHEMA_VERSION,
   RUN_INDEX_SCHEMA_VERSION,
   RUN_SCHEMA_VERSION,
+  addStorageUsage,
   compactIndexRecord,
   indexRecord,
+  isRunLikeDirectory,
+  readCachedIndexMeta,
   readJsonIfExists,
   resolveRunGroup,
   safeSegment,
+  storeCachedIndexMeta,
 } from "./model.mjs";
 
 const INDEX_COMPACT_MIN_ENTRIES = 128;
@@ -53,34 +57,55 @@ function isTerminalRunStatus(status) {
   return TERMINAL_RUN_STATUSES.has(status) || status.startsWith("completed_");
 }
 
-async function isRunLikeDirectory(runDir) {
-  const entries = await readdir(runDir, { withFileTypes: true }).catch((error) => {
-    if (error?.code === "ENOENT" || error?.code === "EACCES") return [];
-    throw error;
-  });
-  const names = new Set(entries.map((entry) => entry.name));
-  return names.has("artifacts")
-    || names.has("events.ndjson")
-    || names.has("jobs")
-    || names.has("logs");
-}
-
-function addStorageUsage(storage, usage, kind) {
-  storage.bytes += usage.bytes;
-  storage.entries += usage.entries;
-  storage.files += usage.files;
-  storage.directories += usage.directories;
-  storage.unreadable_count += usage.unreadable_count;
-  if (kind === "untracked") storage.untracked_run_bytes += usage.bytes;
-  else storage.indexed_run_bytes += usage.bytes;
-}
-
 class RunIndex {
   constructor(options = {}) {
     this.root = path.resolve(options.root);
     this.clock = options.clock;
     this.latestRuns = options.latest_runs;
     this.withLock = options.with_lock;
+    this.ensuredDirs = new Set();
+    this.ensuredIndexFiles = new Set();
+    this.metaCache = new Map();
+  }
+
+  clearCaches() {
+    this.ensuredDirs.clear();
+    this.ensuredIndexFiles.clear();
+    this.metaCache.clear();
+  }
+
+  async ensureDir(dir) {
+    if (this.ensuredDirs.has(dir)) return dir;
+    await ensurePrivateDirectory(dir);
+    this.ensuredDirs.add(dir);
+    return dir;
+  }
+
+  readCachedMeta(group) {
+    return readCachedIndexMeta(this.metaCache, group, this.indexMetaPath(group));
+  }
+
+  cacheWrittenMeta(group, meta) {
+    return storeCachedIndexMeta(this.metaCache, group, this.indexMetaPath(group), meta);
+  }
+
+  async appendIndexLine(group, line) {
+    const groupDir = this.groupDir(group);
+    const idxPath = this.indexPath(group);
+    await this.ensureDir(groupDir);
+    try {
+      await appendFile(idxPath, line, { encoding: "utf8", mode: PRIVATE_FILE_MODE });
+    } catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+      this.ensuredDirs.delete(groupDir);
+      this.ensuredIndexFiles.delete(idxPath);
+      await this.ensureDir(groupDir);
+      await appendFile(idxPath, line, { encoding: "utf8", mode: PRIVATE_FILE_MODE });
+    }
+    if (!this.ensuredIndexFiles.has(idxPath)) {
+      await chmod(idxPath, PRIVATE_FILE_MODE);
+      this.ensuredIndexFiles.add(idxPath);
+    }
   }
 
   groupDir(group) {
@@ -100,7 +125,7 @@ class RunIndex {
   }
 
   async ensure(group) {
-    const meta = await readJsonIfExists(this.indexMetaPath(group));
+    const meta = await this.readCachedMeta(group);
     if (meta?.schema_version === RUN_INDEX_META_SCHEMA_VERSION) return meta;
     const groupInfo = await stat(this.groupDir(group)).catch((error) => {
       if (error?.code === "ENOENT") return null;
@@ -124,16 +149,16 @@ class RunIndex {
   async append(run, { is_new = false } = {}) {
     const group = safeSegment(run.group);
     return this.withLock(`index:${group}`, async () => {
-      await ensurePrivateDirectory(this.root);
-      await ensurePrivateDirectory(this.groupDir(group));
-      let meta = await readJsonIfExists(this.indexMetaPath(group));
+      await this.ensureDir(this.root);
+      await this.ensureDir(this.groupDir(group));
+      let meta = await this.readCachedMeta(group);
       let rebuilt = false;
       if (meta?.schema_version !== RUN_INDEX_META_SCHEMA_VERSION) {
         meta = await this.compactGroupUnlocked(group);
         rebuilt = true;
       }
       const revision = Number(meta.revision ?? 0) + 1;
-      await appendPrivateFile(this.indexPath(group), `${JSON.stringify(indexRecord(run, revision))}\n`, "utf8");
+      await this.appendIndexLine(group, `${JSON.stringify(indexRecord(run, revision))}\n`);
       const nextMeta = {
         schema_version: RUN_INDEX_META_SCHEMA_VERSION,
         group,
@@ -144,6 +169,7 @@ class RunIndex {
         compacted_at: meta.compacted_at ?? null,
       };
       await atomicWriteJson(this.indexMetaPath(group), nextMeta);
+      await this.cacheWrittenMeta(group, nextMeta);
       const compactThreshold = Math.max(
         INDEX_COMPACT_MIN_ENTRIES,
         Number(nextMeta.unique_count ?? 0) * INDEX_COMPACT_RATIO,
@@ -220,6 +246,7 @@ class RunIndex {
     const now = this.clock().toISOString();
     const lines = runs.map((run, index) => JSON.stringify(indexRecord(run, index + 1)));
     await atomicWriteFile(this.indexPath(normalizedGroup), lines.length ? `${lines.join("\n")}\n` : "", "utf8");
+    this.ensuredIndexFiles.add(this.indexPath(normalizedGroup));
     const meta = {
       schema_version: RUN_INDEX_META_SCHEMA_VERSION,
       group: normalizedGroup,
@@ -230,6 +257,7 @@ class RunIndex {
       compacted_at: now,
     };
     await atomicWriteJson(this.indexMetaPath(normalizedGroup), meta);
+    await this.cacheWrittenMeta(normalizedGroup, meta);
     return meta;
   }
 

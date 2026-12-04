@@ -47,25 +47,55 @@ function bytesPerPixel(colorType) {
 }
 
 function applyFilter(filter, row, previous, bpp) {
-  for (let index = 0; index < row.length; index += 1) {
-    const left = index >= bpp ? row[index - bpp] : 0;
-    const above = previous ? previous[index] : 0;
-    const upperLeft = previous && index >= bpp ? previous[index - bpp] : 0;
-    let delta = 0;
-    if (filter === 1) {
-      delta = left;
-    } else if (filter === 2) {
-      delta = above;
-    } else if (filter === 3) {
-      delta = Math.floor((left + above) / 2);
-    } else if (filter === 4) {
-      delta = paethPredictor(left, above, upperLeft);
-    } else if (filter !== 0) {
-      throw new Error(`unsupported PNG filter: ${String(filter)}`);
-    }
-    row[index] = (row[index] + delta) & 0xff;
+  const length = row.length;
+  if (filter === 0) {
+    return row;
   }
-  return row;
+  if (filter === 1) {
+    for (let index = bpp; index < length; index += 1) {
+      row[index] = (row[index] + row[index - bpp]) & 0xff;
+    }
+    return row;
+  }
+  if (filter === 2) {
+    if (previous) {
+      for (let index = 0; index < length; index += 1) {
+        row[index] = (row[index] + previous[index]) & 0xff;
+      }
+    }
+    return row;
+  }
+  if (filter === 3) {
+    if (previous) {
+      for (let index = 0; index < bpp; index += 1) {
+        row[index] = (row[index] + (previous[index] >> 1)) & 0xff;
+      }
+      for (let index = bpp; index < length; index += 1) {
+        row[index] = (row[index] + ((row[index - bpp] + previous[index]) >> 1)) & 0xff;
+      }
+    } else {
+      for (let index = bpp; index < length; index += 1) {
+        row[index] = (row[index] + (row[index - bpp] >> 1)) & 0xff;
+      }
+    }
+    return row;
+  }
+  if (filter === 4) {
+    if (previous) {
+      for (let index = 0; index < bpp; index += 1) {
+        row[index] = (row[index] + previous[index]) & 0xff;
+      }
+      for (let index = bpp; index < length; index += 1) {
+        row[index] = (row[index] + paethPredictor(row[index - bpp], previous[index], previous[index - bpp])) & 0xff;
+      }
+    } else {
+      for (let index = bpp; index < length; index += 1) {
+        row[index] = (row[index] + row[index - bpp]) & 0xff;
+      }
+    }
+    return row;
+  }
+  throw new Error(`unsupported PNG filter: ${String(filter)}`);
 }
 
 function decodePng(buffer) {
@@ -99,31 +129,38 @@ function decodePng(buffer) {
   }
   const bpp = bytesPerPixel(colorType);
   const rowBytes = width * bpp;
-  const inflated = inflateSync(Buffer.concat(idatChunks));
+  const compressed = idatChunks.length === 1 ? idatChunks[0] : Buffer.concat(idatChunks);
+  const inflated = inflateSync(compressed);
   const pixels = new Uint8ClampedArray(width * height * 4);
+  const rowStride = width * 4;
   let inputOffset = 0;
   let previous = null;
   for (let y = 0; y < height; y += 1) {
     const filter = inflated[inputOffset];
     inputOffset += 1;
-    const row = Uint8Array.from(inflated.subarray(inputOffset, inputOffset + rowBytes));
+    const row = inflated.subarray(inputOffset, inputOffset + rowBytes);
     inputOffset += rowBytes;
     applyFilter(filter, row, previous, bpp);
     previous = row;
-    for (let x = 0; x < width; x += 1) {
-      const source = x * bpp;
-      const target = (y * width + x) * 4;
-      if (colorType === 0) {
+    let target = y * rowStride;
+    if (colorType === 6) {
+      pixels.set(row, target);
+    } else if (colorType === 2) {
+      for (let source = 0; source < rowBytes; source += 3) {
+        pixels[target] = row[source];
+        pixels[target + 1] = row[source + 1];
+        pixels[target + 2] = row[source + 2];
+        pixels[target + 3] = 255;
+        target += 4;
+      }
+    } else {
+      for (let source = 0; source < rowBytes; source += 1) {
         const value = row[source];
         pixels[target] = value;
         pixels[target + 1] = value;
         pixels[target + 2] = value;
         pixels[target + 3] = 255;
-      } else {
-        pixels[target] = row[source];
-        pixels[target + 1] = row[source + 1];
-        pixels[target + 2] = row[source + 2];
-        pixels[target + 3] = colorType === 6 ? row[source + 3] : 255;
+        target += 4;
       }
     }
   }

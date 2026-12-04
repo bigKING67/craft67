@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { readdirSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -28,22 +29,48 @@ function listMjsFiles(rootDir) {
   return rows.sort();
 }
 
-function run() {
+function checkFileSyntax(file) {
+  return new Promise((resolvePromise) => {
+    execFile(
+      process.execPath,
+      ["--check", file],
+      { cwd: repoRoot, encoding: "utf8" },
+      (error, stdout, stderr) => {
+        if (!error) {
+          resolvePromise(null);
+          return;
+        }
+        resolvePromise({
+          file: relative(repoRoot, file),
+          stdout: String(stdout ?? "").trim(),
+          stderr: String(stderr ?? "").trim(),
+        });
+      },
+    );
+  });
+}
+
+async function run() {
   const files = listMjsFiles(repoRoot);
+  const concurrency = Math.min(16, Math.max(4, availableParallelism()));
   const failures = [];
-  for (const file of files) {
-    const result = spawnSync(process.execPath, ["--check", file], {
-      cwd: repoRoot,
-      encoding: "utf8",
-    });
-    if (result.status !== 0) {
-      failures.push({
-        file: relative(repoRoot, file),
-        stdout: String(result.stdout ?? "").trim(),
-        stderr: String(result.stderr ?? "").trim(),
-      });
+  let cursor = 0;
+
+  async function worker() {
+    while (cursor < files.length) {
+      const index = cursor;
+      cursor += 1;
+      const failure = await checkFileSyntax(files[index]);
+      if (failure) {
+        failures.push(failure);
+      }
     }
   }
+
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, files.length) }, () => worker()),
+  );
+  failures.sort((left, right) => left.file.localeCompare(right.file));
   const payload = {
     ok: failures.length === 0,
     checked: files.length,
@@ -54,7 +81,7 @@ function run() {
 }
 
 try {
-  process.exitCode = run();
+  process.exitCode = await run();
 } catch (error) {
   process.stderr.write(`syntax-check failed: ${String(error?.message ?? error)}\n`);
   process.exitCode = 1;

@@ -1,7 +1,7 @@
 import { runtimeScript } from "./runtime-script.mjs";
 import { pageEval } from "./tmwd-adapter.mjs";
 
-async function handleListNetworkRequests(args) {
+async function handleListNetworkRequests(args, runtimeOptions = {}) {
   const result = await pageEval(args, `
     ${runtimeScript()}
     const perf = performance.getEntriesByType('resource').map((entry, index) => ({
@@ -17,7 +17,7 @@ async function handleListNetworkRequests(args) {
       .filter((record) => ['fetch', 'xhr'].includes(record.kind))
       .map((record) => ({ id: record.id, source: 'hook', kind: record.kind, ts: record.ts, url: record.data?.request?.url || record.data?.response?.responseURL || record.url, data: record.data }));
     return { performance: perf, hooks, combined: [...hooks, ...perf] };
-  `);
+  `, {}, runtimeOptions);
   return {
     ok: true,
     transport: result.transport,
@@ -68,7 +68,7 @@ async function handleGetWebSocketMessages(args) {
   return { ok: true, messages: rows.messages };
 }
 
-async function handleGetDomStructure(args) {
+async function handleGetDomStructure(args, runtimeOptions = {}) {
   const result = await pageEval(args, `
     const walk = (node, depth = 0) => {
       if (!node || depth > 4) return null;
@@ -82,7 +82,7 @@ async function handleGetDomStructure(args) {
       };
     };
     return { url: location.href, title: document.title, root: walk(document.body || document.documentElement) };
-  `);
+  `, {}, runtimeOptions);
   return { ok: true, transport: result.transport, page: result.page, dom: result.value };
 }
 

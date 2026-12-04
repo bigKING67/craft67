@@ -1,8 +1,19 @@
-import {
-  dispatchJsReverseTool,
-  listJsReverseTools,
-} from "../mcp/js-reverse/tool-registry.mjs";
-import { VERSION } from "./tool-schemas.mjs";
+const VERSION = "0.5.0";
+
+let registryPromise = null;
+
+function loadRegistry() {
+  if (!registryPromise) {
+    registryPromise = import("../mcp/js-reverse/tool-registry.mjs");
+  }
+  return registryPromise;
+}
+
+async function disposeLoadedJsReverseRuntime() {
+  if (!registryPromise) return null;
+  const registry = await registryPromise;
+  return registry.disposeJsReverseRuntime();
+}
 
 function sendResponse(id, result) {
   process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id, result })}\n`);
@@ -27,7 +38,9 @@ function handleRequest(request) {
     return;
   }
   if (method === "tools/list") {
-    sendResponse(id, { tools: listJsReverseTools() });
+    loadRegistry()
+      .then(({ listJsReverseTools }) => sendResponse(id, { tools: listJsReverseTools() }))
+      .catch((error) => sendError(id ?? null, -32603, String(error?.message ?? error)));
     return;
   }
   if (method === "tools/call") {
@@ -37,16 +50,21 @@ function handleRequest(request) {
       sendError(id ?? null, -32602, "tools/call requires string params.name");
       return;
     }
-    dispatchJsReverseTool(toolName, args)
+    loadRegistry()
+      .then(({ dispatchJsReverseTool }) => dispatchJsReverseTool(toolName, args))
       .then((result) => sendResponse(id, result))
       .catch((error) => sendError(id ?? null, -32603, String(error?.message ?? error)));
     return;
   }
-  if (method === "notifications/initialized") return;
+  if (method === "notifications/initialized") {
+    void loadRegistry().catch(() => {});
+    return;
+  }
   sendError(id ?? null, -32601, `method not found: ${method}`);
 }
 
 export {
+  disposeLoadedJsReverseRuntime,
   handleRequest,
   sendError,
   sendResponse,

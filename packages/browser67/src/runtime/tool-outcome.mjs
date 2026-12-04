@@ -8,7 +8,7 @@ function completedOutcome(data, options = {}) {
     schema: TOOL_OUTCOME_SCHEMA,
     ok: true,
     status: options.status === "partial" ? "partial" : "completed",
-    page: redactBrowserValue(options.page ?? null),
+    page: options.page ? redactBrowserValue(options.page) : null,
     data: redactBrowserValue(data ?? {}),
     meta: redactBrowserValue({
       request_id: options.request_id,
@@ -17,8 +17,12 @@ function completedOutcome(data, options = {}) {
       completed_at: options.completed_at ?? nowIso(),
       ...options.meta,
     }),
-    warnings: redactBrowserValue(Array.isArray(options.warnings) ? options.warnings : []),
-    artifacts: redactBrowserValue(Array.isArray(options.artifacts) ? options.artifacts : []),
+    warnings: Array.isArray(options.warnings) && options.warnings.length > 0
+      ? redactBrowserValue(options.warnings)
+      : [],
+    artifacts: Array.isArray(options.artifacts) && options.artifacts.length > 0
+      ? redactBrowserValue(options.artifacts)
+      : [],
   };
 }
 
@@ -28,7 +32,7 @@ function failedOutcome(error, options = {}) {
     schema: TOOL_OUTCOME_SCHEMA,
     ok: false,
     status: "failed",
-    page: redactBrowserValue(options.page ?? null),
+    page: options.page ? redactBrowserValue(options.page) : null,
     error: redactBrowserValue({
       code,
       message: String(options.message || error?.message || error || "tool execution failed"),
@@ -42,8 +46,12 @@ function failedOutcome(error, options = {}) {
       completed_at: options.completed_at ?? nowIso(),
       ...options.meta,
     }),
-    warnings: redactBrowserValue(Array.isArray(options.warnings) ? options.warnings : []),
-    artifacts: redactBrowserValue(Array.isArray(options.artifacts) ? options.artifacts : []),
+    warnings: Array.isArray(options.warnings) && options.warnings.length > 0
+      ? redactBrowserValue(options.warnings)
+      : [],
+    artifacts: Array.isArray(options.artifacts) && options.artifacts.length > 0
+      ? redactBrowserValue(options.artifacts)
+      : [],
   };
 }
 

@@ -4,14 +4,25 @@ import { createInterface } from "node:readline";
 
 import { applyPrivateProcessUmask } from "../../runtime/storage/private-path.mjs";
 import { createRequestHandler, sendError } from "../../server/protocol.mjs";
-import { createBrowserToolDispatcher } from "./tool-registry.mjs";
 
 applyPrivateProcessUmask();
 
-const tools = createBrowserToolDispatcher();
+let toolsPromise = null;
+
+function getTools() {
+  if (!toolsPromise) {
+    toolsPromise = import("./tool-registry.mjs")
+      .then(({ createBrowserToolDispatcher }) => createBrowserToolDispatcher());
+  }
+  return toolsPromise;
+}
+
 const handleRequest = createRequestHandler({
-  dispatchTool: tools.dispatch,
-  listTools: tools.listTools,
+  dispatchTool: async (name, args, context) => (await getTools()).dispatch(name, args, context),
+  listTools: async () => (await getTools()).listTools(),
+  onInitialized: () => {
+    void getTools().catch(() => {});
+  },
 });
 
 const rl = createInterface({
@@ -32,7 +43,12 @@ rl.on("line", (line) => {
 });
 
 rl.on("close", () => {
-  tools.dispose().catch((error) => {
-    process.stderr.write(`browser runtime dispose failed: ${String(error)}\n`);
-  });
+  if (!toolsPromise) {
+    return;
+  }
+  toolsPromise
+    .then((tools) => tools.dispose())
+    .catch((error) => {
+      process.stderr.write(`browser runtime dispose failed: ${String(error)}\n`);
+    });
 });

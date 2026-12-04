@@ -10,6 +10,7 @@ import {
 import { createToolError } from "../runtime/tool-errors.mjs";
 import { defaultSessionRegistry } from "../runtime/sessions/registry.mjs";
 import {
+  defaultTmwdWsRuntime,
   executeTmwdJsWithFallback,
   resolvePreferredBrowserContext,
 } from "../tmwd-runtime/index.mjs";
@@ -294,7 +295,7 @@ async function readBrowserTabById(args, preferred, tabId, runtimeOptions = {}) {
   }
 }
 
-async function readRoutableBrowserTabById(args, tabId, runtimeOptions = {}) {
+async function readRoutableBrowserTabById(args, tabId, runtimeOptions = {}, { refreshSessions = true } = {}) {
   const normalizedTabId = String(tabId ?? "").trim();
   if (!normalizedTabId) {
     return null;
@@ -305,7 +306,7 @@ async function readRoutableBrowserTabById(args, tabId, runtimeOptions = {}) {
       tab_id: normalizedTabId,
       switch_tab_id: normalizedTabId,
       session_id: normalizedTabId,
-      refresh_sessions: true,
+      refresh_sessions: refreshSessions,
     }, runtimeOptions);
     const target = preferred.context?.target;
     return browserTabIdFrom(target) === normalizedTabId
@@ -316,40 +317,63 @@ async function readRoutableBrowserTabById(args, tabId, runtimeOptions = {}) {
   }
 }
 
+const VISIBLE_POLL_BACKOFF_MS = [20, 35, 60];
+
+function tabListHasRoutableTab(tabs, tabId, browserInstanceId, expectedUrl, previousUrl) {
+  const normalizedTabId = String(tabId || "").trim();
+  const compositeId = browserInstanceId ? `${browserInstanceId}:${normalizedTabId}` : "";
+  return tabs.some((tab) => {
+    if (!tab) return false;
+    const sameInstance = !browserInstanceId || !tab.browser_instance_id || tab.browser_instance_id === browserInstanceId;
+    const sameTab = String(tab.tab_id || "") === normalizedTabId
+      || String(tab.id || "") === normalizedTabId
+      || (Boolean(compositeId) && String(tab.id || "") === compositeId);
+    const routedUrl = String(tab.url || "").trim();
+    const urlMatched = Boolean(routedUrl)
+      && (!expectedUrl || routedUrl === expectedUrl || (Boolean(previousUrl) && routedUrl !== previousUrl));
+    return sameInstance && sameTab && urlMatched;
+  });
+}
+
+function buildNotReadyResult(waitOptions, startedAt, latestTab, fallback) {
+  const readiness = latestTab ? "routable through the runtime session list" : "visible to the extension";
+  return {
+    ...waitOptions,
+    ready: false,
+    ready_after_ms: Date.now() - startedAt,
+    tab: latestTab,
+    ready_warning: `created tab was not ${readiness} before timeout (${String(waitOptions.wait_timeout_ms)}ms)`,
+    fallback_url: fallback.url,
+    fallback_title: fallback.title,
+  };
+}
+
 async function waitForManagedTabVisible(args, preferred, tabId, fallback = {}, runtimeOptions = {}) {
   const waitOptions = normalizeWaitOptions(args ?? {});
   const startedAt = Date.now();
   if (waitOptions.wait_until === "none") {
-    return {
-      ...waitOptions,
-      ready: false,
-      ready_after_ms: 0,
-      tab: null,
-    };
+    return { ...waitOptions, ready: false, ready_after_ms: 0, tab: null };
   }
-  const poll = async (latestTab = null) => {
+  const expectedUrl = String(fallback.expected_url || "").trim();
+  const previousUrl = String(fallback.previous_url || "").trim();
+  const browserInstanceId = normalizeBrowserInstanceId(
+    args?.browser_instance_id || preferred?.context?.target?.browser_instance_id,
+  );
+  const wsRuntime = runtimeOptions.runtime?.tmwdWsRuntime || runtimeOptions.tmwdWsRuntime || defaultTmwdWsRuntime;
+  const poll = async (latestTab = null, attempt = 0, justPushed = false) => {
     if (Date.now() - startedAt > waitOptions.wait_timeout_ms) {
-      const readiness = latestTab ? "routable through the runtime session list" : "visible to the extension";
-      return {
-        ...waitOptions,
-        ready: false,
-        ready_after_ms: Date.now() - startedAt,
-        tab: latestTab,
-        ready_warning: `created tab was not ${readiness} before timeout (${String(waitOptions.wait_timeout_ms)}ms)`,
-        fallback_url: fallback.url,
-        fallback_title: fallback.title,
-      };
+      return buildNotReadyResult(waitOptions, startedAt, latestTab, fallback);
     }
     const tab = await readBrowserTabById(args, preferred, tabId, runtimeOptions);
     if (tab) {
-      if (String(tab.url ?? "").trim().length > 0) {
-        const routableTab = await readRoutableBrowserTabById(args, tabId, runtimeOptions);
-        const expectedUrl = String(fallback.expected_url ?? "").trim();
-        const previousUrl = String(fallback.previous_url ?? "").trim();
-        const routedUrl = String(routableTab?.url ?? "").trim();
+      if (String(tab.url || "").trim().length > 0) {
+        const routableTab = await readRoutableBrowserTabById(args, tabId, runtimeOptions, {
+          refreshSessions: !justPushed,
+        });
+        const routedUrl = String(routableTab?.url || "").trim();
         const navigationObserved = !expectedUrl
           || routedUrl === expectedUrl
-          || (previousUrl && routedUrl && routedUrl !== previousUrl);
+          || (Boolean(previousUrl) && Boolean(routedUrl) && routedUrl !== previousUrl);
         if (routableTab && navigationObserved) {
           return {
             ...waitOptions,
@@ -368,19 +392,24 @@ async function waitForManagedTabVisible(args, preferred, tabId, fallback = {}, r
       latestTab = tab;
     }
     if (waitOptions.wait_timeout_ms === 0) {
-      const readiness = latestTab ? "routable through the runtime session list" : "visible to the extension";
-      return {
-        ...waitOptions,
-        ready: false,
-        ready_after_ms: Date.now() - startedAt,
-        tab: latestTab,
-        ready_warning: `created tab was not ${readiness} before timeout (${String(waitOptions.wait_timeout_ms)}ms)`,
-        fallback_url: fallback.url,
-        fallback_title: fallback.title,
-      };
+      return buildNotReadyResult(waitOptions, startedAt, latestTab, fallback);
     }
-    await sleep(Math.min(waitOptions.wait_poll_ms, Math.max(0, waitOptions.wait_timeout_ms - (Date.now() - startedAt))));
-    return poll(latestTab);
+    const remainingMs = Math.max(0, waitOptions.wait_timeout_ms - (Date.now() - startedAt));
+    const stepMs = Math.min(
+      VISIBLE_POLL_BACKOFF_MS[attempt] || waitOptions.wait_poll_ms,
+      waitOptions.wait_poll_ms,
+      remainingMs,
+    );
+    let pushed = false;
+    if (preferred?.transport === "tmwd_ws" && typeof wsRuntime?.waitForTabUpdate === "function" && stepMs > 0) {
+      pushed = await wsRuntime.waitForTabUpdate(
+        (tabs) => tabListHasRoutableTab(tabs, tabId, browserInstanceId, expectedUrl, previousUrl),
+        stepMs,
+      );
+    } else {
+      await sleep(stepMs);
+    }
+    return poll(latestTab, attempt + 1, pushed);
   };
   return poll();
 }

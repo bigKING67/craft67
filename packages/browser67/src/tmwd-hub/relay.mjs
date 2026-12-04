@@ -2,7 +2,12 @@ import { randomUUID } from "node:crypto";
 
 import { extensionRuntimeInfo } from "./extension-identity.mjs";
 import { browserInstanceError, normalizeBrowserInstanceId } from "./browser-instance.mjs";
-import { listActiveSessions, pickSession, resolveBrowserInstance } from "./sessions.mjs";
+import {
+  activeBrowserInstanceIds,
+  listActiveSessions,
+  pickSession,
+  resolveBrowserInstance,
+} from "./sessions.mjs";
 import { isSocketOpen, sendWsPayload, toSerializableError } from "./socket-utils.mjs";
 
 function extensionSocketFor(hub, browserInstanceId) {
@@ -126,9 +131,33 @@ function settlePendingFromExtension(hub, socket, message) {
   pending.resolve(payload);
 }
 
+function broadcastSessionsUpdate(hub, config) {
+  if (!hub.controllerSockets || hub.controllerSockets.size === 0) return;
+  const encoded = JSON.stringify({
+    type: "tabs_update",
+    active_browser_instance_ids: activeBrowserInstanceIds(hub),
+    default_browser_instance_id: hub.defaultBrowserInstanceId || null,
+    tabs: listActiveSessions(hub, config.sessionTtlMs),
+  });
+  for (const socket of hub.controllerSockets) {
+    if (!isSocketOpen(socket) || hub.socketBrowserInstances.has(socket)) {
+      hub.controllerSockets.delete(socket);
+      continue;
+    }
+    try {
+      socket.send(encoded);
+    } catch {
+      hub.controllerSockets.delete(socket);
+    }
+  }
+}
+
 function handleControllerRequest(hub, config, socket, message) {
   const requestId = String(message.id ?? "").trim();
   if (!requestId) return;
+  if (hub.controllerSockets && !hub.socketBrowserInstances.has(socket)) {
+    hub.controllerSockets.add(socket);
+  }
   const code = message?.code;
   const bridgeCmd = code && typeof code === "object" ? String(code.cmd ?? "").trim() : "";
   const bridgeMethod = code && typeof code === "object"
@@ -144,6 +173,8 @@ function handleControllerRequest(hub, config, socket, message) {
         id: requestId,
         success: true,
         browser_instance_id: browserInstanceId,
+        active_browser_instance_ids: activeBrowserInstanceIds(hub),
+        default_browser_instance_id: hub.defaultBrowserInstanceId || null,
         result: listActiveSessions(hub, config.sessionTtlMs).filter((session) => (
           session.browser_instance_id === browserInstanceId
         )),
@@ -207,6 +238,7 @@ function handleControllerRequest(hub, config, socket, message) {
 }
 
 export {
+  broadcastSessionsUpdate,
   clearPendingByControllerSocket,
   clearPendingExec,
   handleControllerRequest,

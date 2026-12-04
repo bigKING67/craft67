@@ -175,36 +175,73 @@ class ToolJournal {
     this.errorCount = 0;
     this.lastError = "";
     this.disposed = false;
+    this.dirEnsured = false;
+    this.fileModeEnsured = false;
+    this.currentBytes = null;
+  }
+
+  async ensureDirectory() {
+    if (this.dirEnsured) return;
+    await mkdir(path.dirname(this.path), { recursive: true, mode: 0o700 });
+    await chmod(path.dirname(this.path), 0o700);
+    this.dirEnsured = true;
   }
 
   async rotateIfNeeded() {
-    const info = await stat(this.path).catch((error) => {
-      if (error?.code === "ENOENT") return null;
-      throw error;
-    });
-    if (!info || info.size < this.maxBytes) return;
+    if (this.currentBytes === null) {
+      const info = await stat(this.path).catch((error) => {
+        if (error?.code === "ENOENT") return null;
+        throw error;
+      });
+      this.currentBytes = info ? info.size : 0;
+      if (!info) this.fileModeEnsured = false;
+    }
+    if (this.currentBytes < this.maxBytes) return;
     await rm(this.rotatedPath, { force: true });
     try {
       await rename(this.path, this.rotatedPath);
       await chmod(this.rotatedPath, 0o600);
       this.rotationCount += 1;
+      this.currentBytes = 0;
+      this.fileModeEnsured = false;
     } catch (error) {
-      if (error?.code !== "ENOENT") throw error;
+      if (error?.code === "ENOENT") {
+        this.currentBytes = 0;
+        this.fileModeEnsured = false;
+        return;
+      }
+      throw error;
     }
   }
 
   async record(entry = {}) {
     if (!this.enabled || this.disposed) return { recorded: false, reason: "disabled" };
     const payload = normalizedToolEvent(entry, this.clock);
+    const line = `${JSON.stringify(payload)}\n`;
+    const lineBytes = Buffer.byteLength(line, "utf8");
     this.pending = this.pending.then(async () => {
-      await mkdir(path.dirname(this.path), { recursive: true, mode: 0o700 });
-      await chmod(path.dirname(this.path), 0o700);
+      await this.ensureDirectory();
       await this.rotateIfNeeded();
-      await appendFile(this.path, `${JSON.stringify(payload)}\n`, {
-        encoding: "utf8",
-        mode: 0o600,
-      });
-      await chmod(this.path, 0o600);
+      try {
+        await appendFile(this.path, line, {
+          encoding: "utf8",
+          mode: 0o600,
+        });
+      } catch (error) {
+        if (error?.code !== "ENOENT") throw error;
+        this.dirEnsured = false;
+        this.fileModeEnsured = false;
+        await this.ensureDirectory();
+        await appendFile(this.path, line, {
+          encoding: "utf8",
+          mode: 0o600,
+        });
+      }
+      if (!this.fileModeEnsured) {
+        await chmod(this.path, 0o600);
+        this.fileModeEnsured = true;
+      }
+      this.currentBytes = (this.currentBytes ?? 0) + lineBytes;
       this.writeCount += 1;
       this.lastError = "";
     }).catch((error) => {

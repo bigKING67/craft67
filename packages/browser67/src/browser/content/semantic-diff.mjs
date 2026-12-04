@@ -13,59 +13,168 @@ const DIFF_FIELDS = [
   "accessible_name",
 ];
 
+function isFiniteRect(value) {
+  return value !== null
+    && typeof value === "object"
+    && !Array.isArray(value)
+    && Number.isFinite(value.x)
+    && Number.isFinite(value.y)
+    && Number.isFinite(value.width)
+    && Number.isFinite(value.height)
+    && Object.keys(value).length === 4;
+}
+
+function isRedactedValueObject(value) {
+  return value !== null
+    && typeof value === "object"
+    && !Array.isArray(value)
+    && typeof value.present === "boolean"
+    && typeof value.length === "number"
+    && typeof value.redacted === "boolean"
+    && typeof value.reason === "string"
+    && Object.keys(value).length === 4;
+}
+
 function equalValue(left, right) {
+  if (left === right) return true;
+  const leftType = typeof left;
+  const rightType = typeof right;
+  if (left === null || right === null || leftType !== "object" || rightType !== "object") {
+    if ((leftType === "number" && !Number.isFinite(left)) || (rightType === "number" && !Number.isFinite(right))) {
+      return JSON.stringify(left) === JSON.stringify(right);
+    }
+    return false;
+  }
+  if (isFiniteRect(left) && isFiniteRect(right)) {
+    return left.x === right.x
+      && left.y === right.y
+      && left.width === right.width
+      && left.height === right.height;
+  }
+  if (isRedactedValueObject(left) && isRedactedValueObject(right)) {
+    return left.present === right.present
+      && left.length === right.length
+      && left.redacted === right.redacted
+      && left.reason === right.reason;
+  }
+  if (Array.isArray(left) && Array.isArray(right)) {
+    if (left.length === 0 && right.length === 0) return true;
+    if (left.length !== right.length) return false;
+  }
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
+function isStableIdentityType(type) {
+  return type === "marker" || type === "id" || type === "testid" || type === "name";
+}
+
 function identityCandidates(node) {
-  return (node.locator_candidates ?? [])
-    .filter((item) => ["marker", "id", "testid", "name"].includes(item.type))
-    .map((item) => `${item.type}:${item.value}`);
+  const locators = node.locator_candidates;
+  if (!Array.isArray(locators) || locators.length === 0) return [];
+  const result = [];
+  for (let i = 0; i < locators.length; i += 1) {
+    const item = locators[i];
+    if (isStableIdentityType(item?.type)) {
+      result.push(`${item.type}:${item.value}`);
+    }
+  }
+  return result;
 }
 
 function semanticIdentity(node) {
-  return `${(node.frame_path ?? []).join("/")}|${node.tag}|${node.role}|${node.accessible_name}`;
+  const framePath = node.frame_path;
+  const framePrefix = Array.isArray(framePath) && framePath.length > 0 ? framePath.join("/") : "";
+  return `${framePrefix}|${node.tag}|${node.role}|${node.accessible_name}`;
+}
+
+function addBucket(index, key, candidateIndex) {
+  const existing = index.get(key);
+  if (existing === undefined) {
+    index.set(key, candidateIndex);
+  } else if (typeof existing === "number") {
+    if (existing !== candidateIndex) index.set(key, [existing, candidateIndex]);
+  } else if (existing[existing.length - 1] !== candidateIndex) {
+    existing.push(candidateIndex);
+  }
+}
+
+function removeFromBucket(index, key, candidateIndex) {
+  const existing = index.get(key);
+  if (existing === undefined) return;
+  if (typeof existing === "number") {
+    if (existing === candidateIndex) index.delete(key);
+    return;
+  }
+  const pos = existing.indexOf(candidateIndex);
+  if (pos < 0) return;
+  if (existing.length === 2) {
+    index.set(key, existing[pos === 0 ? 1 : 0]);
+  } else if (existing.length <= 1) {
+    index.delete(key);
+  } else {
+    existing.splice(pos, 1);
+  }
 }
 
 function matchNodes(beforeNodes, afterNodes) {
-  const unmatchedAfter = new Set(afterNodes.map((_item, index) => index));
-  const stableIdentities = afterNodes.map(identityCandidates);
-  const semanticIdentities = afterNodes.map(semanticIdentity);
+  const afterCount = afterNodes.length;
+  const matchedAfter = new Uint8Array(afterCount);
+  const stableIdentities = new Array(afterCount);
+  const semanticIdentities = new Array(afterCount);
   const stableIndex = new Map();
   const semanticIndex = new Map();
-  function addCandidate(index, key, candidateIndex) {
-    if (!index.has(key)) index.set(key, new Set());
-    index.get(key).add(candidateIndex);
+  for (let index = 0; index < afterCount; index += 1) {
+    const afterNode = afterNodes[index];
+    const identities = identityCandidates(afterNode);
+    const semantic = semanticIdentity(afterNode);
+    stableIdentities[index] = identities;
+    semanticIdentities[index] = semantic;
+    for (let j = 0; j < identities.length; j += 1) {
+      addBucket(stableIndex, identities[j], index);
+    }
+    addBucket(semanticIndex, semantic, index);
   }
-  for (const [index, identities] of stableIdentities.entries()) {
-    for (const identity of identities) addCandidate(stableIndex, identity, index);
-    addCandidate(semanticIndex, semanticIdentities[index], index);
-  }
-  const matches = [];
-  for (const before of beforeNodes) {
+  const matches = new Array(beforeNodes.length);
+  for (let b = 0; b < beforeNodes.length; b += 1) {
+    const before = beforeNodes[b];
     let index = -1;
     let confidence = "low";
-    const stable = new Set(identityCandidates(before));
-    for (const identity of stable) {
-      const candidate = stableIndex.get(identity)?.values().next().value;
-      if (candidate !== undefined && (index < 0 || candidate < index)) index = candidate;
+    const locators = before.locator_candidates;
+    if (Array.isArray(locators)) {
+      for (let j = 0; j < locators.length; j += 1) {
+        const item = locators[j];
+        if (!isStableIdentityType(item?.type)) continue;
+        const bucket = stableIndex.get(`${item.type}:${item.value}`);
+        if (bucket === undefined) continue;
+        const candidate = typeof bucket === "number" ? bucket : bucket[0];
+        if (candidate !== undefined && (index < 0 || candidate < index)) {
+          index = candidate;
+        }
+      }
     }
     if (index >= 0) confidence = "high";
     if (index < 0) {
-      const candidates = semanticIndex.get(semanticIdentity(before));
-      if (candidates?.size === 1) {
-        index = candidates.values().next().value;
+      const bucket = semanticIndex.get(semanticIdentity(before));
+      if (typeof bucket === "number") {
+        index = bucket;
         confidence = "medium";
       }
     }
     if (index >= 0) {
-      unmatchedAfter.delete(index);
-      for (const identity of stableIdentities[index]) stableIndex.get(identity).delete(index);
-      semanticIndex.get(semanticIdentities[index]).delete(index);
-      matches.push({ before, after: afterNodes[index], confidence });
+      matchedAfter[index] = 1;
+      const matchedIdentities = stableIdentities[index];
+      for (let j = 0; j < matchedIdentities.length; j += 1) {
+        removeFromBucket(stableIndex, matchedIdentities[j], index);
+      }
+      removeFromBucket(semanticIndex, semanticIdentities[index], index);
+      matches[b] = { before, after: afterNodes[index], confidence };
     } else {
-      matches.push({ before, after: null, confidence: "none" });
+      matches[b] = { before, after: null, confidence: "none" };
     }
+  }
+  const unmatchedAfter = [];
+  for (let index = 0; index < afterCount; index += 1) {
+    if (matchedAfter[index] === 0) unmatchedAfter.push(index);
   }
   return { matches, unmatchedAfter };
 }
@@ -74,21 +183,28 @@ function semanticDiffSnapshots(before, after) {
   if (!before || !after) {
     throw createToolError("INVALID_ARGUMENT", "semantic diff requires two snapshots", { retryable: false });
   }
-  const { matches, unmatchedAfter } = matchNodes(before.nodes ?? [], after.nodes ?? []);
-  const removedNodes = matches
-    .filter((match) => !match.after)
-    .map((match) => match.before);
-  const addedNodes = [...unmatchedAfter].map((index) => after.nodes[index]);
+  const beforeNodes = before.nodes ?? [];
+  const afterNodes = after.nodes ?? [];
+  const { matches, unmatchedAfter } = matchNodes(beforeNodes, afterNodes);
+  const removedNodes = [];
   const changedNodes = [];
-  for (const match of matches) {
-    if (!match.after) continue;
-    const changes = {};
-    for (const field of DIFF_FIELDS) {
-      if (!equalValue(match.before[field], match.after[field])) {
-        changes[field] = { before: match.before[field], after: match.after[field] };
+  for (let i = 0; i < matches.length; i += 1) {
+    const match = matches[i];
+    if (!match.after) {
+      removedNodes.push(match.before);
+      continue;
+    }
+    let changes = null;
+    for (let f = 0; f < DIFF_FIELDS.length; f += 1) {
+      const field = DIFF_FIELDS[f];
+      const beforeVal = match.before[field];
+      const afterVal = match.after[field];
+      if (!equalValue(beforeVal, afterVal)) {
+        if (!changes) changes = {};
+        changes[field] = { before: beforeVal, after: afterVal };
       }
     }
-    if (Object.keys(changes).length > 0) {
+    if (changes !== null) {
       changedNodes.push({
         node_id: match.after.node_id,
         before_node_id: match.before.node_id,
@@ -97,10 +213,16 @@ function semanticDiffSnapshots(before, after) {
       });
     }
   }
+  const addedNodes = new Array(unmatchedAfter.length);
+  for (let i = 0; i < unmatchedAfter.length; i += 1) {
+    addedNodes[i] = afterNodes[unmatchedAfter[i]];
+  }
+  const beforeTransients = before.transients ?? [];
+  const afterTransients = after.transients ?? [];
   const transientChanges = {
-    before: before.transients ?? [],
-    after: after.transients ?? [],
-    changed: !equalValue(before.transients ?? [], after.transients ?? []),
+    before: beforeTransients,
+    after: afterTransients,
+    changed: !equalValue(beforeTransients, afterTransients),
   };
   const documentChanged = before.document_id !== after.document_id;
   return {
@@ -117,8 +239,8 @@ function semanticDiffSnapshots(before, after) {
       added_count: addedNodes.length,
       removed_count: removedNodes.length,
       changed_count: changedNodes.length,
-      before_node_count: before.nodes?.length ?? 0,
-      after_node_count: after.nodes?.length ?? 0,
+      before_node_count: beforeNodes.length,
+      after_node_count: afterNodes.length,
     },
   };
 }

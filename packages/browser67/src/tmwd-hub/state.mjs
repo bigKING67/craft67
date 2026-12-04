@@ -6,6 +6,7 @@ function createHubState() {
     sessions: new Map(),
     pendingExec: new Map(),
     clientSockets: new Set(),
+    controllerSockets: new Set(),
     browserInstances: new Map(),
     socketBrowserInstances: new Map(),
   };

@@ -4,34 +4,45 @@ import { getManagedTab } from "../../tab-workspace/index.mjs";
 import { resolvePreferredBrowserContext } from "../../tmwd-runtime/index.mjs";
 import { executeBrowserScript } from "../../browser-wrappers/shared.mjs";
 import { assertManagedExecutionContext } from "../execution/managed-context.mjs";
+import { unpackWireSnapshot } from "./actionable-snapshot-wire.mjs";
 import { browserSnapshotStore } from "./snapshot-store.mjs";
 
 const ACTIONABLE_SNAPSHOT_BODY = `
 const limit = Math.max(1, Math.min(5000, Number(input.limit || 1000)));
+const compactWire = input.compact_wire === true;
 const markerAttribute = 'data-browser67-node-id';
 const actionableRoles = new Set(['button', 'link', 'checkbox', 'radio', 'textbox', 'combobox', 'menuitem', 'tab', 'switch', 'option']);
 const actionableTags = new Set(['a', 'button', 'input', 'select', 'textarea', 'summary']);
+const buttonInputTypes = new Set(['button', 'submit', 'reset', 'image']);
+const nonTextboxInputTypes = new Set(['button', 'submit', 'reset', 'checkbox', 'radio', 'hidden']);
+const testAttributes = ['data-testid', 'data-test', 'data-qa'];
 const nodes = [];
 const transients = [];
+const pendingMarkers = [];
 const limitations = ['closed_shadow_roots_unobservable'];
 const markerState = globalThis.__browser67NodeMarkerState || { sequence: 0 };
 globalThis.__browser67NodeMarkerState = markerState;
 let mutationCount = 0;
 const observer = new MutationObserver((records) => {
-  mutationCount += records.filter((record) => !(record.type === 'attributes' && record.attributeName === markerAttribute)).length;
+  for (let i = 0; i < records.length; i += 1) {
+    const record = records[i];
+    if (!(record.type === 'attributes' && record.attributeName === markerAttribute)) {
+      mutationCount += 1;
+    }
+  }
 });
 observer.observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true });
 
 function textOf(element) {
-  return String(element.innerText || element.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+  return String(element.innerText || element.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 500);
 }
 function cssEscape(value) {
-  return globalThis.CSS?.escape ? CSS.escape(String(value)) : String(value).replace(/[^a-zA-Z0-9_-]/g, '\\$&');
+  return globalThis.CSS?.escape ? CSS.escape(String(value)) : String(value).replace(/[^a-zA-Z0-9_-]/g, '\\\\$&');
 }
-function accessibleName(element) {
+function accessibleName(element, getElementText) {
   const labelledBy = element.getAttribute('aria-labelledby');
   if (labelledBy) {
-    const labelled = labelledBy.split(/\s+/).map((id) => document.getElementById(id)?.textContent || '').join(' ').trim();
+    const labelled = labelledBy.split(/\\s+/).map((id) => document.getElementById(id)?.textContent || '').join(' ').trim();
     if (labelled) return labelled.slice(0, 300);
   }
   const aria = element.getAttribute('aria-label');
@@ -40,24 +51,25 @@ function accessibleName(element) {
     const label = Array.from(element.labels).map((item) => textOf(item)).join(' ').trim();
     if (label) return label.slice(0, 300);
   }
-  return String(element.getAttribute('alt') || element.getAttribute('title') || element.getAttribute('placeholder') || textOf(element)).slice(0, 300);
+  const fallbackAttr = element.getAttribute('alt') || element.getAttribute('title') || element.getAttribute('placeholder');
+  return String(fallbackAttr || (getElementText ? getElementText() : textOf(element))).slice(0, 300);
 }
-function roleOf(element) {
+function roleOf(element, tag) {
   const explicit = String(element.getAttribute('role') || '').trim().toLowerCase();
   if (explicit) return explicit;
-  const tag = element.tagName.toLowerCase();
   if (tag === 'a' && element.hasAttribute('href')) return 'link';
-  if (tag === 'button' || (tag === 'input' && ['button', 'submit', 'reset', 'image'].includes(element.type))) return 'button';
+  if (tag === 'button' || (tag === 'input' && buttonInputTypes.has(element.type))) return 'button';
   if (tag === 'select') return element.multiple ? 'listbox' : 'combobox';
-  if (tag === 'textarea' || (tag === 'input' && !['button', 'submit', 'reset', 'checkbox', 'radio', 'hidden'].includes(element.type))) return 'textbox';
+  if (tag === 'textarea' || (tag === 'input' && !nonTextboxInputTypes.has(element.type))) return 'textbox';
   if (tag === 'input' && element.type === 'checkbox') return 'checkbox';
   if (tag === 'input' && element.type === 'radio') return 'radio';
   return '';
 }
-function visibleOf(element) {
-  const rect = element.getBoundingClientRect();
+function visibleOf(element, rect) {
+  const box = rect || element.getBoundingClientRect();
+  if (!(box.width > 0 && box.height > 0)) return false;
   const style = element.ownerDocument?.defaultView?.getComputedStyle(element) || getComputedStyle(element);
-  return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden' && Number(style.opacity || 1) > 0;
+  return style.display !== 'none' && style.visibility !== 'hidden' && Number(style.opacity || 1) > 0;
 }
 function sensitiveReason(element) {
   const signature = [element.type, element.name, element.id, element.autocomplete, element.getAttribute('aria-label')].join(' ').toLowerCase();
@@ -67,55 +79,109 @@ function sensitiveReason(element) {
   if (element.type === 'email' || element.type === 'tel') return 'personal_identifier_field';
   return '';
 }
-function cssPath(element) {
+function incCount(map, key) {
+  map.set(key, (map.get(key) || 0) + 1);
+}
+function buildRootIndex(elements) {
+  const idCounts = new Map();
+  const nameCounts = new Map();
+  const testCounts = new Map();
+  const topTagCounts = new Map();
+  for (let i = 0; i < elements.length; i += 1) {
+    const el = elements[i];
+    if (el.id) incCount(idCounts, el.id);
+    const nameAttr = el.getAttribute('name');
+    if (nameAttr) incCount(nameCounts, nameAttr);
+    for (let a = 0; a < testAttributes.length; a += 1) {
+      const attr = testAttributes[a];
+      const val = el.getAttribute(attr);
+      if (val) incCount(testCounts, attr + '\\0' + val);
+    }
+    if (!el.parentElement) incCount(topTagCounts, el.tagName);
+  }
+  return { idCounts, nameCounts, testCounts, topTagCounts };
+}
+function cssPath(element, rootIndex) {
   const segments = [];
   let current = element;
+  let guaranteedUnique = false;
   while (current && current.nodeType === Node.ELEMENT_NODE && segments.length < 6) {
     let segment = current.tagName.toLowerCase();
     if (current.id) {
       segment += '#' + cssEscape(current.id);
       segments.unshift(segment);
+      if (rootIndex && rootIndex.idCounts.get(current.id) === 1) {
+        guaranteedUnique = true;
+      }
       break;
     }
     const parent = current.parentElement;
     if (parent) {
-      const same = Array.from(parent.children).filter((child) => child.tagName === current.tagName);
-      if (same.length > 1) segment += ':nth-of-type(' + String(same.indexOf(current) + 1) + ')';
+      const children = parent.children;
+      const tagName = current.tagName;
+      let sameCount = 0;
+      let nth = 0;
+      for (let i = 0; i < children.length; i += 1) {
+        if (children[i].tagName === tagName) {
+          sameCount += 1;
+          if (children[i] === current) nth = sameCount;
+        }
+      }
+      if (sameCount > 1) segment += ':nth-of-type(' + String(nth) + ')';
+    } else if (rootIndex && rootIndex.topTagCounts.get(current.tagName) === 1) {
+      guaranteedUnique = true;
     }
     segments.unshift(segment);
     current = parent;
   }
-  return segments.join(' > ');
+  return { path: segments.join(' > '), guaranteedUnique };
 }
 function uniqueSelector(selector, root = document) {
   if (!selector) return false;
   try { return root.querySelectorAll(selector).length === 1; } catch { return false; }
 }
-function locatorCandidates(element, role, name, root) {
+function isUniqueAttrValue(count, selector, value, root) {
+  if (count !== 1) return false;
+  if (/[\\\\\\r\\n]/.test(value)) return uniqueSelector(selector, root);
+  return true;
+}
+function pushLocator(candidates, code, type, value) {
+  candidates.push(compactWire ? code : { type, value });
+  if (compactWire) candidates.push(value);
+}
+function locatorCandidates(element, role, name, root, rootIndex) {
   const candidates = [];
   if (element.id) {
     const selector = '#' + cssEscape(element.id);
-    if (uniqueSelector(selector, root)) candidates.push({ type: 'id', value: selector });
+    if (rootIndex.idCounts.get(element.id) === 1) pushLocator(candidates, 0, 'id', selector);
   }
-  for (const attribute of ['data-testid', 'data-test', 'data-qa']) {
+  for (let a = 0; a < testAttributes.length; a += 1) {
+    const attribute = testAttributes[a];
     const value = element.getAttribute(attribute);
     if (!value) continue;
-    const selector = '[' + attribute + '="' + String(value).replace(/"/g, '\\"') + '"]';
-    if (uniqueSelector(selector, root)) candidates.push({ type: 'testid', value: selector });
+    const selector = '[' + attribute + '="' + String(value).replace(/"/g, '\\\\"') + '"]';
+    if (isUniqueAttrValue(rootIndex.testCounts.get(attribute + '\\0' + value), selector, value, root)) {
+      pushLocator(candidates, 1, 'testid', selector);
+    }
   }
-  if (element.getAttribute('name')) {
-    const selector = '[name="' + String(element.getAttribute('name')).replace(/"/g, '\\"') + '"]';
-    if (uniqueSelector(selector, root)) candidates.push({ type: 'name', value: selector });
+  const nameAttr = element.getAttribute('name');
+  if (nameAttr) {
+    const selector = '[name="' + String(nameAttr).replace(/"/g, '\\\\"') + '"]';
+    if (isUniqueAttrValue(rootIndex.nameCounts.get(nameAttr), selector, nameAttr, root)) {
+      pushLocator(candidates, 2, 'name', selector);
+    }
   }
-  if (role && name) candidates.push({ type: 'role_name', role, name });
-  const path = cssPath(element);
-  if (path && uniqueSelector(path, root)) candidates.push({ type: 'css', value: path });
+  if (!compactWire && role && name) candidates.push({ type: 'role_name', role, name });
+  const pathInfo = cssPath(element, rootIndex);
+  if (pathInfo.path && (pathInfo.guaranteedUnique || uniqueSelector(pathInfo.path, root))) {
+    pushLocator(candidates, 3, 'css', pathInfo.path);
+  }
   return candidates;
 }
-function recordElement(element, framePath, shadowPath, root) {
+function recordElement(element, framePath, shadowPath, root, rootIndex) {
   if (nodes.length >= limit || element?.nodeType !== 1) return;
   const tag = element.tagName.toLowerCase();
-  const role = roleOf(element);
+  const role = roleOf(element, tag);
   const isActionable = actionableTags.has(tag)
     || actionableRoles.has(role)
     || element.isContentEditable
@@ -124,34 +190,61 @@ function recordElement(element, framePath, shadowPath, root) {
     || Number(element.tabIndex) >= 0;
   if (isActionable) {
     const rect = element.getBoundingClientRect();
-    const name = accessibleName(element);
+    let cachedText = null;
+    const getElementText = () => (cachedText === null ? (cachedText = textOf(element)) : cachedText);
+    const name = accessibleName(element, getElementText);
     const sensitivity = sensitiveReason(element);
     const existingMarker = element.getAttribute(markerAttribute);
     const marker = existingMarker || ('node_' + (++markerState.sequence).toString(36));
-    if (!existingMarker) element.setAttribute(markerAttribute, marker);
-    const candidates = locatorCandidates(element, role, name, root);
-    candidates.unshift({ type: 'marker', value: '[' + markerAttribute + '="' + marker + '"]' });
-    nodes.push({
-      node_id: marker,
-      tag,
-      role,
-      accessible_name: name,
-      text: textOf(element),
-      value: sensitivity ? { present: Boolean(element.value), length: String(element.value || '').length, redacted: true, reason: sensitivity } : String(element.value ?? '').slice(0, 500),
-      visible: visibleOf(element),
-      enabled: !element.disabled && element.getAttribute('aria-disabled') !== 'true',
-      checked: typeof element.checked === 'boolean' ? element.checked : undefined,
-      selected: typeof element.selected === 'boolean' ? element.selected : undefined,
-      rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
-      frame_path: framePath,
-      shadow_path: shadowPath,
-      sensitivity: sensitivity || 'none',
-      locator_candidates: candidates,
-    });
+    if (!existingMarker) pendingMarkers.push([element, marker]);
+    const candidates = locatorCandidates(element, role, name, root, rootIndex);
+    const textVal = getElementText();
+    const visible = visibleOf(element, rect);
+    const enabled = !element.disabled && element.getAttribute('aria-disabled') !== 'true';
+    const hasChecked = typeof element.checked === 'boolean';
+    const hasSelected = typeof element.selected === 'boolean';
+    if (compactWire) {
+      const flags = Number(visible)
+        | (Number(enabled) << 1)
+        | (Number(hasChecked) << 2)
+        | (Number(hasChecked && element.checked) << 3)
+        | (Number(hasSelected) << 4)
+        | (Number(hasSelected && element.selected) << 5);
+      const val = sensitivity
+        ? [Number(Boolean(element.value)), String(element.value || '').length]
+        : String(element.value ?? '').slice(0, 500);
+      nodes.push([
+        marker, tag, role, name === textVal ? 0 : name, textVal, val, flags,
+        rect.x, rect.y, rect.width, rect.height,
+        framePath.length > 0 ? framePath : 0,
+        shadowPath.length > 0 ? shadowPath : 0,
+        sensitivity || 0,
+        candidates,
+      ]);
+    } else {
+      candidates.unshift({ type: 'marker', value: '[' + markerAttribute + '="' + marker + '"]' });
+      nodes.push({
+        node_id: marker,
+        tag,
+        role,
+        accessible_name: name,
+        text: textVal,
+        value: sensitivity ? { present: Boolean(element.value), length: String(element.value || '').length, redacted: true, reason: sensitivity } : String(element.value ?? '').slice(0, 500),
+        visible,
+        enabled,
+        checked: hasChecked ? element.checked : undefined,
+        selected: hasSelected ? element.selected : undefined,
+        rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+        frame_path: framePath,
+        shadow_path: shadowPath,
+        sensitivity: sensitivity || 'none',
+        locator_candidates: candidates,
+      });
+    }
   }
-  if (element.shadowRoot) walkRoot(element.shadowRoot, framePath, shadowPath.concat([cssPath(element) || tag]));
+  if (element.shadowRoot) walkRoot(element.shadowRoot, framePath, shadowPath.concat([cssPath(element, rootIndex).path || tag]));
   if (tag === 'iframe') {
-    const nextFramePath = framePath.concat([cssPath(element) || 'iframe']);
+    const nextFramePath = framePath.concat([cssPath(element, rootIndex).path || 'iframe']);
     try {
       if (element.contentDocument?.documentElement) walkRoot(element.contentDocument, nextFramePath, shadowPath);
       else {
@@ -170,21 +263,27 @@ function recordElement(element, framePath, shadowPath, root) {
   }
 }
 function walkRoot(root, framePath, shadowPath) {
-  const elements = Array.from(root.querySelectorAll('*'));
-  for (const element of elements) {
-    recordElement(element, framePath, shadowPath, root);
+  const elements = root.querySelectorAll('*');
+  const rootIndex = buildRootIndex(elements);
+  for (let i = 0; i < elements.length; i += 1) {
+    recordElement(elements[i], framePath, shadowPath, root, rootIndex);
     if (nodes.length >= limit) break;
   }
 }
 walkRoot(document, [], []);
-for (const element of document.querySelectorAll('[role="alert"], [role="status"], [aria-live], .toast, .notification, [popover], [aria-busy="true"]')) {
+const transientElements = document.querySelectorAll('[role="alert"], [role="status"], [aria-live], .toast, .notification, [popover], [aria-busy="true"]');
+for (let i = 0; i < transientElements.length; i += 1) {
+  const element = transientElements[i];
   const text = textOf(element);
   if (text) transients.push({ type: element.getAttribute('role') || (element.matches('[aria-busy="true"]') ? 'loading' : 'transient'), text, visible: visibleOf(element) });
   if (transients.length >= 50) break;
 }
+for (let i = 0; i < pendingMarkers.length; i += 1) {
+  pendingMarkers[i][0].setAttribute(markerAttribute, pendingMarkers[i][1]);
+}
 await Promise.resolve();
 observer.disconnect();
-return {
+const payload = {
   url: location.href,
   title: document.title,
   navigation_start: performance.timeOrigin || performance.timing?.navigationStart || 0,
@@ -194,7 +293,8 @@ return {
   transients,
   limitations,
   consistency: { status: mutationCount > 0 ? 'changed_during_capture' : 'stable', mutation_count: mutationCount },
-};`;
+};
+return compactWire ? JSON.stringify({ __b67_snap_wire: 1, ...payload }) : payload;`;
 
 function snapshotFingerprint(nodes, fields) {
   return hashText(JSON.stringify(nodes.map((node) => fields.map((field) => node[field]))));
@@ -211,7 +311,9 @@ async function captureActionableSnapshot(args = {}, runtimeOptions = {}) {
   }
   const preferred = await resolvePreferredBrowserContext(args, runtimeOptions);
   const tabId = String(preferred.context?.target?.id ?? "").trim();
-  const managed = await getManagedTab(tabId);
+  const rawTabId = String(preferred.context?.target?.tab_id ?? tabId).trim();
+  const browserInstanceId = String(preferred.context?.target?.browser_instance_id ?? "").trim();
+  const managed = await getManagedTab(tabId, browserInstanceId);
   if (!managed) {
     throw createToolError("TAB_NOT_MANAGED", "browser_extract requires an agent-created or user-adopted tab", {
       retryable: false,
@@ -223,7 +325,20 @@ async function captureActionableSnapshot(args = {}, runtimeOptions = {}) {
       retryable: false,
     });
   }
-  await assertManagedExecutionContext(preferred, args, runtimeOptions);
+  const guardOptions = runtimeOptions.get_managed_tab
+    ? runtimeOptions
+    : {
+      ...runtimeOptions,
+      get_managed_tab: async (lookupTabId, lookupInstanceId) => {
+        const token = String(lookupTabId ?? "").trim();
+        const inst = String(lookupInstanceId ?? "").trim();
+        if ((token === rawTabId || token === tabId) && (!inst || inst === browserInstanceId)) {
+          return managed;
+        }
+        return getManagedTab(lookupTabId, lookupInstanceId);
+      },
+    };
+  await assertManagedExecutionContext(preferred, args, guardOptions);
   const limitRaw = Number(args.selector_limit ?? 1000);
   const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(5000, Math.floor(limitRaw))) : 1000;
   const executed = await executeBrowserScript({
@@ -232,8 +347,9 @@ async function captureActionableSnapshot(args = {}, runtimeOptions = {}) {
     tab_id: tabId,
     switch_tab_id: tabId,
     session_id: tabId,
-  }, ACTIONABLE_SNAPSHOT_BODY, { limit }, { ...runtimeOptions, preferred });
-  const value = executed.value && typeof executed.value === "object" ? executed.value : {};
+  }, ACTIONABLE_SNAPSHOT_BODY, { limit, compact_wire: true }, { ...runtimeOptions, preferred });
+  const unpacked = unpackWireSnapshot(executed.value);
+  const value = unpacked && typeof unpacked === "object" ? unpacked : {};
   const documentId = hashText(`${tabId}|${value.url}|${value.navigation_start}`);
   const snapshot = snapshotStore.put({
     tab_id: tabId,

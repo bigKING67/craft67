@@ -1,3 +1,5 @@
+import { performance } from "node:perf_hooks";
+
 import Ajv from "ajv";
 
 import { createBrowserRuntime } from "../../runtime/browser-runtime.mjs";
@@ -28,17 +30,33 @@ function validationErrors(errors = []) {
 }
 
 function createJsReverseToolRegistry() {
-  const ajv = new Ajv({ allErrors: true, strict: false, useDefaults: false });
+  let ajv = null;
+  const getAjv = () => {
+    if (!ajv) {
+      ajv = new Ajv({ allErrors: true, strict: false, useDefaults: false });
+    }
+    return ajv;
+  };
   const registry = {};
   for (const [name, schema] of Object.entries(TOOL_SCHEMAS)) {
     const handler = JS_REVERSE_HANDLERS[name];
     if (typeof handler !== "function") throw new Error(`js-reverse registry missing handler: ${name}`);
     const inputSchema = topLevelClosedSchema(schema.inputSchema);
+    let compiledValidator = null;
+    const validate = (args) => {
+      if (!compiledValidator) {
+        compiledValidator = getAjv().compile(inputSchema);
+      }
+      const valid = compiledValidator(args);
+      validate.errors = compiledValidator.errors ?? null;
+      return valid;
+    };
+    validate.errors = null;
     registry[name] = Object.freeze({
       name,
       description: schema.description,
       inputSchema,
-      validate: ajv.compile(inputSchema),
+      validate,
       handler,
       concurrencyKey: (args = {}) => String(args.page_id || args.session_id || "js-reverse-runtime"),
     });
@@ -47,7 +65,14 @@ function createJsReverseToolRegistry() {
 }
 
 const JS_REVERSE_TOOL_REGISTRY = createJsReverseToolRegistry();
-const JS_REVERSE_RUNTIME = createBrowserRuntime();
+let jsReverseRuntime = null;
+
+function getJsReverseRuntime() {
+  if (!jsReverseRuntime) {
+    jsReverseRuntime = createBrowserRuntime();
+  }
+  return jsReverseRuntime;
+}
 
 function listJsReverseTools() {
   return Object.values(JS_REVERSE_TOOL_REGISTRY).map((tool) => ({
@@ -60,8 +85,9 @@ function listJsReverseTools() {
 async function dispatchJsReverseTool(name, args = {}) {
   const startedAt = performance.now();
   const requestId = randomId("js_reverse_tool");
-  const journal = async (entry = {}) => JS_REVERSE_RUNTIME.toolJournal?.record?.({
-    runtime_id: JS_REVERSE_RUNTIME.runtime_id,
+  const runtime = getJsReverseRuntime();
+  const journal = async (entry = {}) => runtime.toolJournal?.record?.({
+    runtime_id: runtime.runtime_id,
     request_id: requestId,
     surface: "js-reverse",
     tool: String(name),
@@ -89,7 +115,7 @@ async function dispatchJsReverseTool(name, args = {}) {
     }));
   }
   try {
-    const data = await JS_REVERSE_RUNTIME.runForTab(tool.concurrencyKey(args), () => tool.handler(args));
+    const data = await runtime.runForTab(tool.concurrencyKey(args), () => tool.handler(args));
     const durationMs = Number((performance.now() - startedAt).toFixed(2));
     await journal({ status: "success", duration_ms: durationMs, result: data });
     return formatMcpOutcome(completedOutcome(data, {
@@ -118,7 +144,10 @@ async function dispatchJsReverseTool(name, args = {}) {
 
 async function disposeJsReverseRuntime() {
   try {
-    return await JS_REVERSE_RUNTIME.dispose();
+    if (!jsReverseRuntime) {
+      return await createBrowserRuntime({ adoption: { start_timer: false } }).dispose();
+    }
+    return await jsReverseRuntime.dispose();
   } finally {
     disposeJsReverseState();
   }

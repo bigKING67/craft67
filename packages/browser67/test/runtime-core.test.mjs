@@ -180,6 +180,41 @@ test("page script serializes DOM-like and error results", async () => {
   )).data, 11);
   const circular = await vm.runInContext(buildCdpScript("(() => { const value = {}; value.self = value; return value; })()"), context);
   assert.match(circular.data, /^\[无法序列化:/);
+  const bigintErr = await vm.runInContext(buildCdpScript("({ n: 1n })"), context);
+  assert.match(bigintErr.data, /^\[无法序列化:/);
+  const nestedSpecial = await vm.runInContext(buildCdpScript(`(() => {
+    const shared = { ok: true, count: 2 };
+    const crossFrame = { document: {} };
+    crossFrame.window = crossFrame;
+    return {
+      plain: shared,
+      reused: shared,
+      el: { nodeType: 1, outerHTML: "<span>hi</span>" },
+      win: window,
+      doc: document,
+      frame: crossFrame,
+      date: new Date("2026-01-02T03:04:05.000Z"),
+      dropped: undefined,
+      fn: () => 1,
+      nanVal: NaN,
+      arr: [1, undefined, Infinity, { nodeType: 1, outerHTML: "<b>b</b>" }],
+      map: new Map([["a", 1]]),
+    };
+  })()`), context);
+  assert.deepEqual(JSON.parse(JSON.stringify(nestedSpecial.data)), {
+    plain: { ok: true, count: 2 },
+    reused: { ok: true, count: 2 },
+    el: "<span>hi</span>",
+    win: "[Object]",
+    doc: "[Object]",
+    frame: "[Window]",
+    date: "2026-01-02T03:04:05.000Z",
+    nanVal: null,
+    arr: [1, null, null, "<b>b</b>"],
+    map: {},
+  });
+  assert.equal("dropped" in nestedSpecial.data, false);
+  assert.equal("fn" in nestedSpecial.data, false);
   const csp = await vm.runInContext(
     buildPageScript("throw new Error('Refused to evaluate because unsafe-eval is disabled')"),
     context,

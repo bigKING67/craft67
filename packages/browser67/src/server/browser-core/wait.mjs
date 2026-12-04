@@ -26,14 +26,13 @@ return await (async (input) => {
   const started = Date.now();
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const deadline = started + input.timeout_ms;
+  let compiledPredicate = null;
   const isVisible = (node) => {
     if (!node) return false;
-    const style = getComputedStyle(node);
     const rect = node.getBoundingClientRect();
-    return style.visibility !== "hidden"
-      && style.display !== "none"
-      && Number(rect.width) > 0
-      && Number(rect.height) > 0;
+    if (!(Number(rect.width) > 0 && Number(rect.height) > 0)) return false;
+    const style = getComputedStyle(node);
+    return style.visibility !== "hidden" && style.display !== "none";
   };
   const pass = async () => {
     if (input.type === "selector") {
@@ -53,8 +52,10 @@ return await (async (input) => {
       return { ok: input.text.length > 0 && bodyText.includes(input.text), detail: { text: input.text } };
     }
     if (input.type === "function") {
-      const fn = Function("return (" + input.predicate + ")")();
-      const value = await fn();
+      if (!compiledPredicate) {
+        compiledPredicate = Function("return (" + input.predicate + ")")();
+      }
+      const value = await compiledPredicate();
       return { ok: Boolean(value), detail: { value } };
     }
     if (input.type === "dom_stable") {
@@ -64,17 +65,29 @@ return await (async (input) => {
       let relevantMutations = 0;
       let ignoredMutations = 0;
       let mutationsSinceReset = 0;
-      const ignoredBySelector = (node) => input.ignore_selectors.some((selector) => {
+      const ignoreAttrSet = new Set(input.ignore_attributes);
+      const validIgnoreSelectors = [];
+      for (const selector of input.ignore_selectors) {
+        if (!selector) continue;
         try {
-          const element = node?.nodeType === 1 ? node : node?.parentElement;
-          return Boolean(element?.matches?.(selector) || element?.closest?.(selector));
-        } catch { return false; }
-      });
+          document.createDocumentFragment().querySelector(selector);
+          validIgnoreSelectors.push(selector);
+        } catch {}
+      }
+      const combinedIgnoreSelector = validIgnoreSelectors.join(", ");
+      const ignoredBySelector = combinedIgnoreSelector
+        ? (node) => {
+          try {
+            const element = node?.nodeType === 1 ? node : node?.parentElement;
+            return Boolean(element?.matches?.(combinedIgnoreSelector) || element?.closest?.(combinedIgnoreSelector));
+          } catch { return false; }
+        }
+        : () => false;
       const observer = new MutationObserver((records) => {
         for (const record of records) {
           if (
             ignoredBySelector(record.target)
-            || (record.type === "attributes" && input.ignore_attributes.includes(record.attributeName || ""))
+            || (record.type === "attributes" && ignoreAttrSet.has(record.attributeName || ""))
           ) {
             ignoredMutations += 1;
             continue;
@@ -90,7 +103,9 @@ return await (async (input) => {
       observer.observe(root, { childList: true, subtree: true, attributes: true, characterData: true });
       try {
         while (Date.now() < deadline) {
-          if (Date.now() - lastChange >= input.stable_ms) {
+          const now = Date.now();
+          const elapsedStable = now - lastChange;
+          if (elapsedStable >= input.stable_ms) {
             return { ok: true, detail: {
               stable_ms: input.stable_ms,
               root_selector: input.root_selector || null,
@@ -99,7 +114,9 @@ return await (async (input) => {
               ignored_mutations: ignoredMutations
             } };
           }
-          await sleep(input.interval_ms);
+          const remainingStable = input.stable_ms - elapsedStable;
+          const remainingDeadline = deadline - now;
+          await sleep(Math.max(1, Math.min(input.interval_ms, remainingStable, remainingDeadline)));
         }
         return { ok: false, detail: {
           stable_ms: input.stable_ms,
@@ -117,7 +134,10 @@ return await (async (input) => {
       let lastCount = performance.getEntriesByType("resource").length;
       let stableSince = Date.now();
       while (Date.now() < deadline) {
-        await sleep(input.interval_ms);
+        const now = Date.now();
+        const remainingStable = input.stable_ms - (now - stableSince);
+        const remainingDeadline = deadline - now;
+        await sleep(Math.max(1, Math.min(input.interval_ms, remainingStable, remainingDeadline)));
         const count = performance.getEntriesByType("resource").length;
         if (count !== lastCount) {
           lastCount = count;
@@ -132,16 +152,73 @@ return await (async (input) => {
     return { ok: false, detail: { error: "unsupported wait type: " + input.type } };
   };
   let last = null;
-  while (Date.now() < deadline) {
-    try {
-      last = await pass();
-    } catch (error) {
-      last = { ok: false, detail: { error: String(error?.message || error) } };
+  let lastCheckFinishedAt = started;
+  let pendingWake = null;
+  let wakeObserver = null;
+  const triggerWake = () => {
+    const wake = pendingWake;
+    if (wake) wake();
+  };
+  const useEventWake = input.type === "selector" || input.type === "text" || input.type === "function" || input.type === "dom_stable";
+  const minGapMs = Math.min(8, input.interval_ms);
+  const ensureWakeObserver = () => {
+    if (!useEventWake || wakeObserver || typeof MutationObserver !== "function") return;
+    const target = document.documentElement || document;
+    if (!target) return;
+    wakeObserver = new MutationObserver(triggerWake);
+    wakeObserver.observe(target, { childList: true, subtree: true, attributes: true, characterData: true });
+    if (document.readyState !== "complete") {
+      window.addEventListener("load", triggerWake, { once: true });
+      document.addEventListener("DOMContentLoaded", triggerWake, { once: true });
     }
-    if (last?.ok) {
-      return { status: "passed", elapsed_ms: Date.now() - started, type: input.type, detail: last.detail };
+  };
+  const waitForNextCheck = () => new Promise((resolve) => {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      resolve();
+      return;
     }
-    await sleep(input.interval_ms);
+    ensureWakeObserver();
+    const waitMs = Math.max(1, Math.min(input.interval_ms, remaining));
+    let settled = false;
+    let coalesceTimer = null;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(fallbackTimer);
+      if (coalesceTimer !== null) clearTimeout(coalesceTimer);
+      pendingWake = null;
+      resolve();
+    };
+    const fallbackTimer = setTimeout(done, waitMs);
+    pendingWake = () => {
+      const sinceLast = Date.now() - lastCheckFinishedAt;
+      if (sinceLast >= minGapMs) {
+        Promise.resolve().then(done);
+      } else if (coalesceTimer === null) {
+        coalesceTimer = setTimeout(done, Math.max(1, minGapMs - sinceLast));
+      }
+    };
+  });
+  try {
+    while (Date.now() < deadline) {
+      try {
+        last = await pass();
+      } catch (error) {
+        last = { ok: false, detail: { error: String(error?.message || error) } };
+      }
+      lastCheckFinishedAt = Date.now();
+      if (last?.ok) {
+        return { status: "passed", elapsed_ms: Date.now() - started, type: input.type, detail: last.detail };
+      }
+      if (Date.now() >= deadline) break;
+      await waitForNextCheck();
+    }
+  } finally {
+    pendingWake = null;
+    if (wakeObserver) wakeObserver.disconnect();
+    window.removeEventListener("load", triggerWake);
+    document.removeEventListener("DOMContentLoaded", triggerWake);
   }
   return { status: "timeout", elapsed_ms: Date.now() - started, type: input.type, detail: last?.detail || null };
 })(${JSON.stringify(input)});

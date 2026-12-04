@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 
 import { extensionRuntimeInfo } from "./extension-identity.mjs";
-import { relayExecToExtension } from "./relay.mjs";
+import { broadcastSessionsUpdate, relayExecToExtension } from "./relay.mjs";
 import {
   clearDefaultBrowserInstance,
   findSessions,
@@ -104,8 +104,10 @@ async function handleLinkCommand(hub, config, res, chunks) {
     const action = String(payload.action ?? "list").trim();
     if (action === "set_default") {
       setDefaultBrowserInstance(hub, payload.browser_instance_id);
+      broadcastSessionsUpdate(hub, config);
     } else if (action === "clear_default") {
       clearDefaultBrowserInstance(hub);
+      broadcastSessionsUpdate(hub, config);
     } else if (action !== "list") {
       respondJson(res, 200, { r: { ok: false, error: `unknown browser instance action: ${action}` } });
       return;

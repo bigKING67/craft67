@@ -270,19 +270,27 @@ async function handleBrowserExecuteJs(args, options = {}) {
         if (newTabs.length > 0) {
           sessionStore.sync(newTabSessionTargets(newTabs));
         }
-        try {
-          const refreshed = await resolveTmwdContext(
-            {
-              ...args,
-              tmwd_transport: tmwdExecution.context.tmwd_transport,
-              session_id: tabId,
-            },
-            { ...options, probe: false, refresh: newTabWaitMs > 0 },
-          );
-          afterTargets = refreshed.targets;
-          selection = refreshed.selection;
-        } catch {
+        const skipPostRefresh = args?.no_monitor === true
+          && newTabs.length === 0
+          && tabId === preferred.context.target.id;
+        if (skipPostRefresh) {
           afterTargets = beforeTargets;
+        } else {
+          try {
+            const refreshed = await resolveTmwdContext(
+              {
+                ...args,
+                browser_instance_id: tmwdExecution.context.target.browser_instance_id ?? args?.browser_instance_id,
+                tmwd_transport: tmwdExecution.context.tmwd_transport,
+                session_id: tabId,
+              },
+              { ...options, probe: false, refresh: newTabWaitMs > 0 },
+            );
+            afterTargets = refreshed.targets;
+            selection = refreshed.selection;
+          } catch {
+            afterTargets = beforeTargets;
+          }
         }
       } else if (command) {
         const commandResult = await runBridgeCommand(command, args, options);

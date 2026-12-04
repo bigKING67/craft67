@@ -6,7 +6,12 @@ import {
 import { normalizeTimeoutMs } from "../runtime/config/limits.mjs";
 import { randomId } from "../runtime/identity.mjs";
 import { defaultSessionRegistry } from "../runtime/sessions/registry.mjs";
-import { normalizeTmwdTabsPayload } from "./session-normalization.mjs";
+import {
+  cachedTabsCanSatisfySelection,
+  normalizeSessionCacheTtlMs,
+  normalizeTmwdTabsPayload,
+  selectCachedTabs,
+} from "./session-normalization.mjs";
 
 const MAX_TMWD_PENDING_REQUESTS = 256;
 
@@ -14,27 +19,6 @@ function clampDisposeTimeoutMs(raw) {
   const parsed = Number(raw ?? 1_000);
   if (!Number.isFinite(parsed)) return 1_000;
   return Math.max(100, Math.min(10_000, Math.floor(parsed)));
-}
-
-function normalizeSessionCacheTtlMs(raw) {
-  const value = Number(raw ?? process.env.BROWSER_STRUCTURED_TMWD_SESSION_CACHE_TTL_MS ?? 1_500);
-  return Number.isFinite(value) ? Math.max(0, Math.min(10_000, Math.floor(value))) : 1_500;
-}
-
-function cachedTabsCanSatisfySelection(args, tabs) {
-  const sessionId = String(args?.session_id ?? args?.sessionId ?? args?.switch_tab_id ?? "").trim();
-  const browserInstanceId = String(args?.browser_instance_id ?? args?.browserInstanceId ?? "").trim();
-  if (!browserInstanceId) return false;
-  if (browserInstanceId && !tabs.some((tab) => tab.browser_instance_id === browserInstanceId)) return false;
-  if (sessionId && !tabs.some((tab) => String(tab.id) === sessionId || String(tab.tab_id) === sessionId)) return false;
-  const urlPattern = String(args?.session_url_pattern ?? args?.url_pattern ?? "").trim();
-  if (!urlPattern) return true;
-  try {
-    const expression = new RegExp(urlPattern);
-    return tabs.some((tab) => expression.test(String(tab.url ?? "")));
-  } catch {
-    return tabs.some((tab) => String(tab.url ?? "").includes(urlPattern));
-  }
 }
 
 function createTmwdWsRuntime(options = {}) {
@@ -48,9 +32,12 @@ function createTmwdWsRuntime(options = {}) {
     connectPromise: null,
     cancelConnect: null,
     pending: new Map(),
+    tabUpdateListeners: new Set(),
     lastTabs: [],
     lastTabsUpdatedAtMs: 0,
     lastTabsSource: "none",
+    activeBrowserInstanceIds: null,
+    defaultBrowserInstanceId: null,
     connectionGeneration: 0,
     disposed: false,
   };
@@ -59,17 +46,40 @@ function createTmwdWsRuntime(options = {}) {
     if (state.disposed) throw new Error("tmwd ws runtime is disposed");
   }
 
+  function notifyTabUpdateListeners(tabs, source) {
+    if (state.tabUpdateListeners.size === 0) return;
+    const meta = {
+      activeBrowserInstanceIds: state.activeBrowserInstanceIds ? [...state.activeBrowserInstanceIds] : null,
+      defaultBrowserInstanceId: state.defaultBrowserInstanceId,
+    };
+    for (const listener of [...state.tabUpdateListeners]) {
+      try {
+        listener(tabs, source, meta);
+      } catch {
+        // Ignore listener errors so cache notifications never break WS reception.
+      }
+    }
+  }
+
   function resetSessionCache() {
     state.lastTabs = [];
     state.lastTabsUpdatedAtMs = 0;
     state.lastTabsSource = "none";
+    state.activeBrowserInstanceIds = null;
+    state.defaultBrowserInstanceId = null;
   }
 
-  function updateSessionCache(tabs, source) {
+  function updateSessionCache(tabs, source, instanceMeta = null) {
     state.lastTabs = [...tabs];
     state.lastTabsUpdatedAtMs = Date.now();
     state.lastTabsSource = source;
+    if (Array.isArray(instanceMeta?.activeBrowserInstanceIds)) {
+      state.activeBrowserInstanceIds = [...instanceMeta.activeBrowserInstanceIds];
+      const defaultId = String(instanceMeta.defaultBrowserInstanceId ?? "").trim();
+      state.defaultBrowserInstanceId = defaultId || null;
+    }
     sessionStore.sync(tabs);
+    notifyTabUpdateListeners(state.lastTabs, source);
   }
 
   function clearPending(errorMessage) {
@@ -89,6 +99,7 @@ function createTmwdWsRuntime(options = {}) {
     state.connectPromise = null;
     state.cancelConnect = null;
     resetSessionCache();
+    notifyTabUpdateListeners([], "closed");
     cancelConnect?.(new Error(reason || "tmwd ws closed"));
     if (reason) clearPending(reason);
     if (socket) {
@@ -130,7 +141,14 @@ function createTmwdWsRuntime(options = {}) {
     if (!payload || typeof payload !== "object") return;
     if (payload.type === "ext_ready" || payload.type === "tabs_update") {
       const tabs = normalizeTmwdTabsPayload(payload.tabs ?? payload.result ?? payload.data);
-      updateSessionCache(tabs, payload.type === "ext_ready" ? "push_ext_ready" : "push_tabs_update");
+      updateSessionCache(
+        tabs,
+        payload.type === "ext_ready" ? "push_ext_ready" : "push_tabs_update",
+        {
+          activeBrowserInstanceIds: payload.active_browser_instance_ids,
+          defaultBrowserInstanceId: payload.default_browser_instance_id,
+        },
+      );
       return;
     }
     const responseId = String(payload.id ?? "").trim();
@@ -154,6 +172,8 @@ function createTmwdWsRuntime(options = {}) {
       success: true,
       result: payload.result,
       error: payload.error,
+      activeBrowserInstanceIds: payload.active_browser_instance_ids,
+      defaultBrowserInstanceId: payload.default_browser_instance_id,
       newTabs: Array.isArray(payload.newTabs) ? payload.newTabs : [],
     });
   }
@@ -294,14 +314,19 @@ function createTmwdWsRuntime(options = {}) {
     const cacheAgeMs = state.lastTabsUpdatedAtMs > 0
       ? Date.now() - state.lastTabsUpdatedAtMs
       : Number.POSITIVE_INFINITY;
-    if (
+    const cachedTabs = (
       listOptions.refresh !== true
       && args?.refresh_sessions !== true
       && cacheAgeMs <= cacheTtlMs
-      && cachedTabsCanSatisfySelection(args, state.lastTabs)
-    ) {
+    )
+      ? selectCachedTabs(args, state.lastTabs, {
+        activeBrowserInstanceIds: state.activeBrowserInstanceIds,
+        defaultBrowserInstanceId: state.defaultBrowserInstanceId,
+      })
+      : null;
+    if (cachedTabs) {
       return {
-        tabs: [...state.lastTabs],
+        tabs: cachedTabs,
         cache: {
           hit: true,
           source: state.lastTabsSource,
@@ -323,7 +348,10 @@ function createTmwdWsRuntime(options = {}) {
       });
     }
     const tabs = normalizeTmwdTabsPayload(response.result);
-    updateSessionCache(tabs, "pull_tabs");
+    updateSessionCache(tabs, "pull_tabs", {
+      activeBrowserInstanceIds: response.activeBrowserInstanceIds,
+      defaultBrowserInstanceId: response.defaultBrowserInstanceId,
+    });
     return {
       tabs: [...tabs],
       cache: {
@@ -372,7 +400,38 @@ function createTmwdWsRuntime(options = {}) {
     };
   }
 
-  return Object.freeze({ connect, dispose, listSessions, listSessionsWithMeta, send, stats });
+  function waitForTabUpdate(predicate, timeoutMs) {
+    const boundedMs = Math.max(0, Math.floor(Number(timeoutMs ?? 0)));
+    if (boundedMs <= 0 || state.disposed || state.status !== "open") return Promise.resolve(false);
+    const currentMeta = {
+      activeBrowserInstanceIds: state.activeBrowserInstanceIds ? [...state.activeBrowserInstanceIds] : null,
+      defaultBrowserInstanceId: state.defaultBrowserInstanceId,
+    };
+    if (typeof predicate === "function" && predicate(state.lastTabs, state.lastTabsSource, currentMeta)) {
+      return Promise.resolve(true);
+    }
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (matched) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        state.tabUpdateListeners.delete(onUpdate);
+        resolve(matched);
+      };
+      const onUpdate = (tabs, source, meta) => {
+        if (source === "closed") {
+          finish(false);
+          return;
+        }
+        if (typeof predicate !== "function" || predicate(tabs, source, meta)) finish(true);
+      };
+      const timer = setTimeout(() => finish(false), boundedMs);
+      state.tabUpdateListeners.add(onUpdate);
+    });
+  }
+
+  return Object.freeze({ connect, dispose, listSessions, listSessionsWithMeta, send, stats, waitForTabUpdate });
 }
 
 const defaultTmwdWsRuntime = createTmwdWsRuntime();

@@ -1,3 +1,5 @@
+import { performance } from "node:perf_hooks";
+
 import Ajv from "ajv";
 
 import { handleBrowserAuthOps } from "../../auth/index.mjs";
@@ -82,13 +84,19 @@ function formatValidationErrors(errors = []) {
 }
 
 function createBrowserToolRegistry(options = {}) {
-  const ajv = new Ajv({
-    allErrors: true,
-    coerceTypes: false,
-    removeAdditional: false,
-    useDefaults: false,
-    strict: false,
-  });
+  let ajv = null;
+  const getAjv = () => {
+    if (!ajv) {
+      ajv = new Ajv({
+        allErrors: true,
+        coerceTypes: false,
+        removeAdditional: false,
+        useDefaults: false,
+        strict: false,
+      });
+    }
+    return ajv;
+  };
   const registry = {};
   for (const [name, schema] of Object.entries(TOOL_SCHEMAS)) {
     const handler = options.handlers?.[name] ?? HANDLERS[name];
@@ -96,12 +104,22 @@ function createBrowserToolRegistry(options = {}) {
       throw new Error(`tool registry missing handler: ${name}`);
     }
     const inputSchema = topLevelClosedSchema(schema.inputSchema);
+    let compiledValidator = null;
+    const validate = (args) => {
+      if (!compiledValidator) {
+        compiledValidator = getAjv().compile(inputSchema);
+      }
+      const valid = compiledValidator(args);
+      validate.errors = compiledValidator.errors ?? null;
+      return valid;
+    };
+    validate.errors = null;
     registry[name] = Object.freeze({
       name,
       description: schema.description,
       inputSchema,
       handler,
-      validate: ajv.compile(inputSchema),
+      validate,
       outputPolicy: "full_or_compact",
       defaultOutputMode: inputSchema.properties?.output_mode?.default ?? "full",
       compactPolicy: compactToolData,
@@ -116,7 +134,14 @@ function createBrowserToolRegistry(options = {}) {
 }
 
 const BROWSER_TOOL_REGISTRY = createBrowserToolRegistry();
-const DEFAULT_BROWSER_RUNTIME = createBrowserRuntime();
+let defaultBrowserRuntime = null;
+
+function getDefaultBrowserRuntime() {
+  if (!defaultBrowserRuntime) {
+    defaultBrowserRuntime = createBrowserRuntime();
+  }
+  return defaultBrowserRuntime;
+}
 
 function listRegisteredTools() {
   return Object.values(BROWSER_TOOL_REGISTRY).map((tool) => ({
@@ -142,7 +167,7 @@ async function dispatchRegisteredTool(name, args = {}, options = {}) {
   const startedAt = performance.now();
   const requestId = options.request_id || randomId("tool");
   const registry = options.registry ?? BROWSER_TOOL_REGISTRY;
-  const runtime = options.runtime ?? DEFAULT_BROWSER_RUNTIME;
+  const runtime = options.runtime ?? getDefaultBrowserRuntime();
   const journal = async (entry = {}) => runtime.toolJournal?.record?.({
     runtime_id: runtime.runtime_id,
     request_id: requestId,
@@ -245,7 +270,8 @@ async function dispatchRegisteredTool(name, args = {}, options = {}) {
 
 function createBrowserToolDispatcher(options = {}) {
   const runtime = options.runtime ?? createBrowserRuntime(options.runtime_options);
-  const registry = options.registry ?? createBrowserToolRegistry(options.registry_options);
+  const registry = options.registry
+    ?? (options.registry_options ? createBrowserToolRegistry(options.registry_options) : BROWSER_TOOL_REGISTRY);
   return Object.freeze({
     dispatch: (name, args = {}, dispatchOptions = {}) => dispatchRegisteredTool(name, args, {
       ...dispatchOptions,
@@ -264,7 +290,10 @@ function createBrowserToolDispatcher(options = {}) {
 }
 
 async function disposeRegisteredBrowserRuntime() {
-  return DEFAULT_BROWSER_RUNTIME.dispose();
+  if (!defaultBrowserRuntime) {
+    return createBrowserRuntime({ adoption: { start_timer: false } }).dispose();
+  }
+  return defaultBrowserRuntime.dispose();
 }
 
 export {

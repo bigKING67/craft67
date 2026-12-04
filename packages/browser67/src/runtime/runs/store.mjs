@@ -1,9 +1,13 @@
 import { randomUUID } from "node:crypto";
+import { open } from "node:fs/promises";
 import path from "node:path";
 
 import { normalizeEvidenceRecord } from "../evidence/schema.mjs";
 import { atomicWriteJson } from "../storage/atomic-file.mjs";
-import { appendPrivateFile, ensurePrivateDirectory } from "../storage/private-path.mjs";
+import {
+  PRIVATE_FILE_MODE,
+  ensurePrivateDirectory,
+} from "../storage/private-path.mjs";
 import { readNdjsonTail } from "../storage/ndjson.mjs";
 import { createRunIndex, isTerminalRunStatus } from "./index.mjs";
 import {
@@ -21,6 +25,7 @@ import {
 
 const DEFAULT_CHECKPOINT_INTERVAL_MS = 1_000;
 const MAX_CACHED_RUNS = 1_000;
+const MAX_OPEN_EVENT_HANDLES = 32;
 
 class RunStore {
   constructor(options = {}) {
@@ -33,9 +38,13 @@ class RunStore {
         ?? DEFAULT_CHECKPOINT_INTERVAL_MS),
     );
     this.maxCachedRuns = Math.max(1, Number(options.max_cached_runs ?? MAX_CACHED_RUNS));
+    this.maxEventHandles = Math.max(1, Math.min(this.maxCachedRuns, MAX_OPEN_EVENT_HANDLES));
     this.latestRuns = new Map();
     this.checkpointStates = new Map();
     this.locks = new Map();
+    this.ensuredDirs = new Set();
+    /** @type {Map<string, import("node:fs/promises").FileHandle>} */
+    this.eventHandles = new Map();
     this.disposed = false;
     this.index = createRunIndex({
       root: this.root,
@@ -90,6 +99,50 @@ class RunStore {
     };
   }
 
+  async ensureDir(dir) {
+    if (this.ensuredDirs.has(dir)) return dir;
+    await ensurePrivateDirectory(dir);
+    this.ensuredDirs.add(dir);
+    return dir;
+  }
+
+  async closeEventHandle(runDir) {
+    const handle = this.eventHandles.get(runDir);
+    if (!handle) return;
+    this.eventHandles.delete(runDir);
+    await handle.close().catch(() => {});
+  }
+
+  async openEventHandle(runDir) {
+    const existing = this.eventHandles.get(runDir);
+    if (existing) {
+      this.eventHandles.delete(runDir);
+      this.eventHandles.set(runDir, existing);
+      return existing;
+    }
+    while (this.eventHandles.size >= this.maxEventHandles) {
+      const oldestKey = this.eventHandles.keys().next().value;
+      await this.closeEventHandle(oldestKey);
+    }
+    await this.ensureDir(runDir);
+    const eventsPath = this.eventsPath(runDir);
+    let handle;
+    try {
+      handle = await open(eventsPath, "a", PRIVATE_FILE_MODE);
+    } catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+      this.ensuredDirs.delete(runDir);
+      await this.ensureDir(runDir);
+      handle = await open(eventsPath, "a", PRIVATE_FILE_MODE);
+    }
+    await handle.chmod(PRIVATE_FILE_MODE).catch(async (error) => {
+      await handle.close().catch(() => {});
+      throw error;
+    });
+    this.eventHandles.set(runDir, handle);
+    return handle;
+  }
+
   cacheRun(runDir, run, checkpointMs) {
     this.latestRuns.delete(runDir);
     this.latestRuns.set(runDir, run);
@@ -99,6 +152,11 @@ class RunStore {
       const oldest = this.latestRuns.keys().next().value;
       this.latestRuns.delete(oldest);
       this.checkpointStates.delete(oldest);
+      const handle = this.eventHandles.get(oldest);
+      if (handle) {
+        this.eventHandles.delete(oldest);
+        void handle.close().catch(() => {});
+      }
     }
     return run;
   }
@@ -118,8 +176,8 @@ class RunStore {
   }
 
   async appendEvent(runDir, event) {
-    await ensurePrivateDirectory(runDir);
-    await appendPrivateFile(this.eventsPath(runDir), `${JSON.stringify(event)}\n`, "utf8");
+    const handle = await this.openEventHandle(runDir);
+    await handle.write(`${JSON.stringify(event)}\n`, null, "utf8");
   }
 
   async readRecentEvents(runDir, limit = 20) {
@@ -182,12 +240,12 @@ class RunStore {
       event_count: 1,
       input: args.data && typeof args.data === "object" ? args.data : {},
     };
-    await ensurePrivateDirectory(this.root);
-    await ensurePrivateDirectory(this.groupDir(group));
-    await ensurePrivateDirectory(runDir);
+    await this.ensureDir(this.root);
+    await this.ensureDir(this.groupDir(group));
+    await this.ensureDir(runDir);
     await Promise.all([
-      ensurePrivateDirectory(payload.artifacts_dir),
-      ensurePrivateDirectory(payload.logs_dir),
+      this.ensureDir(payload.artifacts_dir),
+      this.ensureDir(payload.logs_dir),
     ]);
     await this.withLock(`run:${runDir}`, async () => {
       await this.writeCheckpoint(runDir, payload, { is_new: true });
@@ -271,6 +329,7 @@ class RunStore {
         summary: args.data && typeof args.data === "object" ? args.data : run.summary,
       };
       await this.appendEvent(runDir, event);
+      await this.closeEventHandle(runDir);
       const checkpoint = await this.writeCheckpoint(runDir, updated);
       return { ok: true, action: "finish", run: checkpoint, event, checkpoint_written: true };
     });
@@ -430,6 +489,11 @@ class RunStore {
     if (this.disposed) return this.stats();
     await Promise.allSettled(Array.from(this.locks.values()));
     this.disposed = true;
+    const openHandles = Array.from(this.eventHandles.values());
+    this.eventHandles.clear();
+    await Promise.allSettled(openHandles.map((handle) => handle.close()));
+    this.ensuredDirs.clear();
+    this.index.clearCaches?.();
     this.locks.clear();
     this.latestRuns.clear();
     this.checkpointStates.clear();
