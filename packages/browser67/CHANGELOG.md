@@ -2,8 +2,30 @@
 
 ## Unreleased
 
+- None yet.
+
+## 0.11.6 - 2026-12-05
+
+- Optimize MCP server cold start and per-tool Ajv schema validation with lazy
+  compilation and deferred handler loading across browser and JS reverse servers.
+- Push instance-aware `tabs_update` frames from the Hub to controller sockets so
+  single-instance and explicit-default sessions hit the WebSocket cache while
+  preserving instant fail-closed invalidation on multi-instance changes.
+- Accelerate live DOM snapshots and page execution: eliminate forced reflows and
+  O(N^2) selector probing, transmit compact lossless snapshot wire payloads over
+  extension IPC, replace unconditional JSON roundtrips in `smartProcessResult`
+  with zero-copy sanitization, and use `MutationObserver` wakeups for
+  `browser_wait`.
+- Eliminate unnecessary 200ms new-tab monitoring grace delays on read-only
+  screenshot, JS reverse, auth/CAPTCHA inspection, clipboard, file-input, and
+  non-click structured operations; return `windowId` directly from `tabs.create`
+  and coalesce managed tab creation writes.
+- Speed up `RunStore`, `ToolJournal`, `semanticDiffSnapshots`, redaction,
+  `png-lite` decoding, vision component BFS, and parallel `check:syntax`.
 - Verify full-page screenshot pixel limits against the fixture's actual layout
   on standard and high-density displays.
+- Update the supported Node.js baseline to 22.23.4+, 24.22.1+, and 26.12.1+,
+  and refresh the GenericAgent upstream review to `9c63ffa`.
 
 ## 0.11.5 - 2026-11-29
 

@@ -7,8 +7,8 @@ browser67 without replacing the local architecture.
 
 - Upstream repo: `https://github.com/lsdefine/GenericAgent`
 - Audited commit: `c25ea7c15c4b3f217318a1d86a7ee097dfbb5085`
-- Latest reviewed remote main: `847981df84d3284ed262714b25ce3f316e749309`
-  (`2026-11-29`)
+- Latest reviewed remote main: `9c63ffa5e7b089287ffde59c21506eddab5217e2`
+  (`2026-12-05`)
 - Upstream release context: `desktop-portable-v0.1.4`
 - Imported reference path: `memory/macljqCtrl.py`
 
@@ -65,6 +65,15 @@ upstream checkout matched all six extension SHA-256 hashes in the prior ledger.
 The macOS Quartz screenshot and modifier changes are native-input references.
 The review advances `UPSTREAM.review.json` and retains the local bridge and
 its historical extension byte lock.
+
+## 2026-12-05 remote-main decision
+
+The review from `847981d` through `9c63ffa` covers 30 commits and 16 changed
+paths limited to `frontends/desktop`, `frontends/hub`, `llmcore.py`, and
+`memory/memory_management_sop.md`, with no changes under
+`assets/tmwd_cdp_bridge`. A fresh upstream checkout matched all six extension
+SHA-256 hashes in the prior ledger. The review advances `UPSTREAM.review.json`
+and retains the local bridge and its historical extension byte lock.
 
 ## Useful upstream ideas absorbed locally
 

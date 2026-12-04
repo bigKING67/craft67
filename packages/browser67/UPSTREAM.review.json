@@ -4,9 +4,9 @@
     "name": "lsdefine/GenericAgent",
     "remote": "https://github.com/lsdefine/GenericAgent.git",
     "reviewed_ref": "main",
-    "reviewed_commit": "847981df84d3284ed262714b25ce3f316e749309",
-    "reviewed_at": "2026-11-29",
-    "release_context": "2026-11-29 scoped review of f308ee7..847981d. The range has 86 commits and 215 changed paths, mainly frontends, model invocation and memory. All six extension SHA-256 hashes match the previous review. macOS Quartz screenshots and key-modifier fixes remain native-input references."
+    "reviewed_commit": "9c63ffa5e7b089287ffde59c21506eddab5217e2",
+    "reviewed_at": "2026-12-05",
+    "release_context": "2026-12-05 scoped review of 847981d..9c63ffa. The range has 30 commits and 16 changed paths limited to frontends/desktop, frontends/hub, llmcore.py, and memory/memory_management_sop.md, with zero changes under assets/tmwd_cdp_bridge. All six extension SHA-256 hashes match the previous review."
   },
   "decision": {
     "extension_merge_mode": "manual_merge_preserve_local_bridge_features",
