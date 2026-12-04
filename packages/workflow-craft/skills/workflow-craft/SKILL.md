@@ -1,6 +1,6 @@
 ---
 name: workflow-craft
-description: 组织个人或团队跨会话的软件任务、验证证据与接续；支持本地任务、CNB/Gitea 和已有 Trellis 流程。用于持久任务、模式接入与交接，不为简单修改增加流程。
+description: 组织个人或团队跨会话的软件任务、验证证据与接续；支持本地任务、CNB/Gitea/GitHub 和已有 Trellis 流程。用于持久任务、模式接入与交接，不为简单修改增加流程。
 ---
 
 # Workflow Craft

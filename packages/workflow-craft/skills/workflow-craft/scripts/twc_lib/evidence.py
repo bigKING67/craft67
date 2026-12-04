@@ -86,7 +86,8 @@ def execute(root, name, check, token_env, identity_token_env=None):
                   started_at=started, ended_at=None, exit_code=None, status='not_run',
                   reason=None, log_ref=None, output_retention='digest_only')
     env = dict(os.environ)
-    for name_to_remove in {token_env, identity_token_env, 'TWC_CNB_TOKEN', 'TWC_GITEA_TOKEN', 'TWC_CNB_IDENTITY_TOKEN'}:
+    for name_to_remove in {token_env, identity_token_env, 'TWC_CNB_TOKEN', 'TWC_GITEA_TOKEN',
+                           'TWC_CNB_IDENTITY_TOKEN', 'TWC_GITHUB_TOKEN'}:
         env.pop(name_to_remove, None)  # Platform credentials are not needed by project tests.
     process = None
     reader = None

@@ -32,7 +32,7 @@ python3 <skill>/scripts/twc.py --project <repo> init --mode personal --apply
 
 ## 团队接入
 
-团队模式使用 `init --mode team`（无平台也可建 `local:<slug>`，但契约须填 `integrator`）。接入 CNB/Gitea 须显式传入连接参数，并按 provider 读取 [CNB](cnb.md) 或 [Gitea](gitea.md)；已有 Trellis 流程加 `--workflow-owner trellis`：
+团队模式使用 `init --mode team`（无平台也可建 `local:<slug>`，但契约须填 `integrator`）。接入 CNB/Gitea/GitHub 须显式传入连接参数，并按 provider 读取 [CNB](cnb.md)、[Gitea](gitea.md) 或 [GitHub](github.md)；已有 Trellis 流程加 `--workflow-owner trellis`：
 
 ```sh
 python3 <skill>/scripts/twc.py --project <repo> init --mode team \

@@ -38,4 +38,4 @@ python3 <skill>/scripts/twc.py --project <repo> doctor --local
 python3 <skill>/scripts/twc.py --project <repo> resume
 ```
 
-连接平台时按 provider 读取 [CNB](cnb.md) 或 [Gitea](gitea.md)；并行工作区与三轮审查见 [工作区和集成](collaboration.md)；关键用户流程取证见 [功能验证路径](feature-verification.md)。
+连接平台时按 provider 读取 [CNB](cnb.md)、[Gitea](gitea.md) 或 [GitHub](github.md)；并行工作区、清理审计与三轮审查见 [工作区和集成](collaboration.md)；关键用户流程取证见 [功能验证路径](feature-verification.md)。

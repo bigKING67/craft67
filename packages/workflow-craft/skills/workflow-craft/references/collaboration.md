@@ -6,9 +6,11 @@
 
 ```sh
 python3 <skill>/scripts/twc.py --project <repo> workspace inspect --scope packages/example
+python3 <skill>/scripts/twc.py --project <repo> workspace audit
 python3 <skill>/scripts/twc.py --project <repo> workspace create --path <new-sibling-dir> --branch task/42
 ```
 
+- 清理旧工作树前先跑只读 `workspace audit` 按合并状态、未提交 WIP、未跟踪文件与活跃会话绑定分类；结果仅为建议，删除前须核对活跃宿主会话并避免误删 `wip_uncommitted`。
 - 多会话共用同一 clone 时，提交一律带 pathspec（`git add -- <paths>` 后 `git commit -m … -- <paths>`），提交前核对 `git diff --cached --name-only` 与 `staged_outside_scope`。
 - **worktree 不是服务沙箱**：不隔离端口、数据库、Redis、对象存储、Docker 项目与构建目录。并发测试前先分配独立命名空间与清理范围。
 - L2 修改前先定接口版本、分工路径、依赖顺序和集成负责人；同时改动质量门禁或根配置须独立审批，执行者不得自降门禁自证通过。

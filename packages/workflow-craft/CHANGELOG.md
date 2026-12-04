@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.8 — Unreleased
+
+- 新增只读 `workspace audit [--base-ref …]`：通过 `git worktree list --porcelain -z` 盘点所有工作树，按主工作树、活跃会话绑定（`in_use_session`）、未提交跟踪改动（`wip_uncommitted`）、仅未跟踪文件（`untracked_only`）、未合入基线（`unmerged`）、锁定、缺失与可清理候选（`safe_to_prune_candidate`）确定性分类；永不修改或删除文件。
+- 新增 GitHub.com 只读 provider（`--provider github`、`TWC_GITHUB_TOKEN`，固定官方 `https://api.github.com`，支持身份、仓库、Issue/PR、PR 审查与 commit statuses 只读，并在验证子进程移除 `TWC_GITHUB_TOKEN`）；同步更新交换 Schema、`references/github.md` 与本地 HTTP 契约回归。
+- 在 `references/handoff.md` 补充中途暂停与上下文收尾的“安全暂停”指引，并精简 `README.md` 开头冗长的历史验收段落（完整记录仍保留在 `docs/compatibility.md`）。协议保持 3。
+
 ## 0.8.7 — Unreleased
 
 - 标准 `.workflow/` 项目的日常写入改用工作区内的 `.workflow/local/mutation.lock`，不再要求写入 `.git/` 元数据锁，解决 Codex `:workspace` 默认沙箱下任务创建、验证与交接被拒写阻塞的问题；旧目录 `.team-workflow/` 及 `migrate` 继续保留工作树 Git 互斥锁。

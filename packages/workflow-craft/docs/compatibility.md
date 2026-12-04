@@ -1,5 +1,11 @@
 # Host compatibility
 
+## 0.8.8 worktree audit and GitHub read-only adapter (2026-12-04)
+
+Fixed 0.8.8 ZIP SHA-256: `b4dafeb968087c650e9eeea6eafde3fe0e20720b3a033546d87093abce159049` (47 files). Offline package gate `python3 scripts/check.py --package workflow-craft` passed 287 tests on macOS Python 3.14.7 (286 passed, 1 Windows-only Job Object test skipped), including 7 new regressions in `test_workspace_audit.py` and `test_github.py` covering all worktree buckets, read-only state preservation, fail-closed corrupt bindings, GitHub REST origin/path/header/pagination/auth/deep-JSON boundaries, `TWC_GITHUB_TOKEN` stripping during `verify`, and `doctor --online` handling of `version=unsupported`.
+
+Both local global installs (`~/.agents/skills/workflow-craft` and `~/.claude/skills/workflow-craft`) upgraded cleanly from 0.8.7 with `integrity=matched`. Live `github.com` token acceptance, new model-host loading sessions for 0.8.8, native Windows CI, and remote Release publishing remain separate.
+
 ## 0.8.7 workspace-local mutex and /no-prose pruning (2026-12-04)
 
 Fixed 0.8.6 (`1903bf9c1a1b68b8dd0f8814e69935cab317393abd529edca8038c853e42cbfa`) and 0.8.7 (`b3d23319b426fd8790ce697263be39014faf55bd997bb89f1daaba190967d718`) artifacts were exercised on macOS. In a disposable `.workflow/` project under `codex sandbox -P :workspace`, 0.8.6 `task create` exited 2 (`Permission denied preparing workflow mutex workflow-craft-mutation.lock`), whereas 0.8.7 completed `task create`, `task start`, `handoff --draft`, `check`, and `resume` with exit 0 using `.workflow/local/mutation.lock` and without creating `.git/workflow-craft-mutation.lock`. Legacy `.team-workflow/` repositories and `migrate` keep the Git worktree mutex.

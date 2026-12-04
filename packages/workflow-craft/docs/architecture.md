@@ -38,7 +38,7 @@ TaskRecord 增加可选 execution v1：状态、唯一 parent 引用、转换历
 - VerificationRecord（`evidence/*.json`，提交）：上项的可提交摘要，命令用 `command_sha256` 绑定 canonical `{argv,cwd}`，完整 argv 留在 local；不含本地命令路径、remote 或输出。
 - Handoff（`handoff.json/md`，提交）：TaskRef、契约版本、代码、done/remaining/next_steps、每条验收条件和每项检查的状态、blockers/unknowns/readiness；`merge_authorized=false`、`published=false`。
 
-摘要状态固定为 `passed / failed / not_run / incomplete`；交接为 `not_ready / advisory_ready / unknown`。CNB 与 Gitea 是两个实际只读 provider；共用有界 GET 传输、失败分类和安全约束，分别实现端点、认证、分页及数据语义。不预留自动写入平台接口或远程任务调度引擎。
+摘要状态固定为 `passed / failed / not_run / incomplete`；交接为 `not_ready / advisory_ready / unknown`。CNB、Gitea 与 GitHub 是三个实际只读 provider；共用有界 GET 传输、失败分类和安全约束，分别实现端点、认证、分页及数据语义。不预留自动写入平台接口或远程任务调度引擎。
 
 历史 v0.1.1 在快照、证据、交接中增加可选的 `actor` 观察字段，当时保持 schema v1 兼容。当前运行时只读 v2；兼容的旧 v2 记录缺身份时记未知。平台实例/账号 ID/login 与 Git 的有效 author/committer 分开保存，每次操作重新采集；交接另保留 `prepared_by`、每份证据的 actor 和契约 integrator。这些观察不创建成员目录、不改变任务分配，也不认证实际 push/merge 身份。具体使用见 [成员身份](../skills/workflow-craft/references/identity.md)。
 
