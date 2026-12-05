@@ -265,6 +265,42 @@ class RepositoryTests(unittest.TestCase):
             self.assertEqual(profile["resolved"], "frontend")
             self.assertEqual(profile["confidence"], "MEDIUM")
 
+    def test_dependency_map_resolves_nested_statement_imports_and_skips_ambiguous_suffixes(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            files = {
+                "pkg_a/shared.py": "A = 1\n",
+                "pkg_b/shared.py": "B = 2\n",
+                "pkg_unique/helper/__init__.py": "H = 3\n",
+                "pkg_unique/leaf.py": "L = 4\n",
+                "app.py": (
+                    "def fn(flag):\n"
+                    "    if flag:\n"
+                    "        try:\n"
+                    "            import helper\n"
+                    "        except Exception:\n"
+                    "            from pkg_unique import leaf\n"
+                    "        finally:\n"
+                    "            import shared\n"
+                ),
+            }
+            for relative, content in files.items():
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(content, encoding="utf-8")
+            records, _ = inventory(root)
+            dependency_map = build_dependency_map(root, records)
+            targets = {(edge["from"], edge["to"], edge["line"]) for edge in dependency_map["edges"]}
+            self.assertEqual(
+                targets,
+                {
+                    ("app.py", "pkg_unique/helper/__init__.py", 4),
+                    ("app.py", "pkg_unique/leaf.py", 6),
+                },
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

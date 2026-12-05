@@ -2,7 +2,18 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
+from functools import cache
 from typing import Any
+
+_RFC3339_RE = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}"
+    r"(?:\.[0-9]+)?(?:[Zz]|[+-][0-9]{2}:[0-9]{2})"
+)
+
+
+@cache
+def _compile_pattern(pattern: str) -> re.Pattern[str]:
+    return re.compile(pattern)
 
 SUPPORTED_KEYWORDS = {
     "$schema",
@@ -252,11 +263,7 @@ def _json_equal(left: Any, right: Any) -> bool:
 
 
 def _valid_datetime(value: str) -> bool:
-    if re.fullmatch(
-        r"[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}"
-        r"(?:\.[0-9]+)?(?:[Zz]|[+-][0-9]{2}:[0-9]{2})",
-        value,
-    ) is None:
+    if _RFC3339_RE.fullmatch(value) is None:
         return False
     normalized = value[:10] + "T" + value[11:]
     if normalized.endswith(("Z", "z")):
@@ -268,14 +275,19 @@ def _valid_datetime(value: str) -> bool:
     return parsed.tzinfo is not None
 
 
-def _type_errors(instance: Any, schema: dict[str, Any], path: str) -> list[str]:
+def _type_matches(instance: Any, schema: dict[str, Any], path: str, errors: list[str]) -> bool:
     expected_type = schema.get("type")
     if expected_type is None:
-        return []
-    expected_types = [expected_type] if isinstance(expected_type, str) else expected_type
-    if any(_matches_type(instance, item) for item in expected_types):
-        return []
-    return [f"{path}: expected type {' or '.join(expected_types)}"]
+        return True
+    if isinstance(expected_type, str):
+        if _matches_type(instance, expected_type):
+            return True
+        errors.append(f"{path}: expected type {expected_type}")
+        return False
+    if any(_matches_type(instance, item) for item in expected_type):
+        return True
+    errors.append(f"{path}: expected type {' or '.join(expected_type)}")
+    return False
 
 
 def _object_errors(
@@ -283,28 +295,30 @@ def _object_errors(
     schema: dict[str, Any],
     root_schema: dict[str, Any],
     path: str,
-) -> list[str]:
-    errors = [
-        f"{path}.{key}: required property is missing"
-        for key in schema.get("required", [])
-        if key not in instance
-    ]
+    errors: list[str],
+    ref_cache: dict[str, dict[str, Any]],
+) -> None:
+    required = schema.get("required")
+    if required:
+        for key in required:
+            if key not in instance:
+                errors.append(f"{path}.{key}: required property is missing")
     minimum = schema.get("minProperties")
     if minimum is not None and len(instance) < minimum:
         errors.append(f"{path}: expected at least {minimum} properties")
-    properties = schema.get("properties", {})
+    properties = schema.get("properties")
     additional = schema.get("additionalProperties", True)
     for key in sorted(instance):
-        child_path = f"{path}.{key}"
-        if key in properties:
-            errors.extend(
-                _validate_instance(instance[key], properties[key], root_schema, child_path)
+        if properties is not None and key in properties:
+            _validate_node(
+                instance[key], properties[key], root_schema, f"{path}.{key}", errors, ref_cache
             )
         elif additional is False:
-            errors.append(f"{child_path}: additional property is not allowed")
+            errors.append(f"{path}.{key}: additional property is not allowed")
         elif isinstance(additional, dict):
-            errors.extend(_validate_instance(instance[key], additional, root_schema, child_path))
-    return errors
+            _validate_node(
+                instance[key], additional, root_schema, f"{path}.{key}", errors, ref_cache
+            )
 
 
 def _array_errors(
@@ -312,77 +326,81 @@ def _array_errors(
     schema: dict[str, Any],
     root_schema: dict[str, Any],
     path: str,
-) -> list[str]:
-    errors: list[str] = []
+    errors: list[str],
+    ref_cache: dict[str, dict[str, Any]],
+) -> None:
     minimum = schema.get("minItems")
     maximum = schema.get("maxItems")
-    if minimum is not None and len(instance) < minimum:
+    length = len(instance)
+    if minimum is not None and length < minimum:
         errors.append(f"{path}: expected at least {minimum} items")
-    if maximum is not None and len(instance) > maximum:
+    if maximum is not None and length > maximum:
         errors.append(f"{path}: expected at most {maximum} items")
     item_schema = schema.get("items")
     if isinstance(item_schema, dict):
         for index, value in enumerate(instance):
-            errors.extend(_validate_instance(value, item_schema, root_schema, f"{path}[{index}]"))
-    return errors
+            _validate_node(value, item_schema, root_schema, f"{path}[{index}]", errors, ref_cache)
 
 
-def _string_errors(instance: str, schema: dict[str, Any], path: str) -> list[str]:
-    errors: list[str] = []
+def _string_errors(
+    instance: str, schema: dict[str, Any], path: str, errors: list[str]
+) -> None:
     minimum = schema.get("minLength")
     if minimum is not None and len(instance) < minimum:
         errors.append(f"{path}: expected at least {minimum} characters")
     pattern = schema.get("pattern")
-    if pattern is not None and re.search(pattern, instance) is None:
+    if pattern is not None and _compile_pattern(pattern).search(instance) is None:
         errors.append(f"{path}: does not match pattern {pattern!r}")
     if schema.get("format") == "date-time" and not _valid_datetime(instance):
         errors.append(f"{path}: expected an RFC 3339 date-time")
-    return errors
 
 
-def _number_errors(instance: int | float, schema: dict[str, Any], path: str) -> list[str]:
-    errors: list[str] = []
+def _number_errors(
+    instance: int | float, schema: dict[str, Any], path: str, errors: list[str]
+) -> None:
     minimum = schema.get("minimum")
     maximum = schema.get("maximum")
     if minimum is not None and instance < minimum:
         errors.append(f"{path}: expected a value >= {minimum}")
     if maximum is not None and instance > maximum:
         errors.append(f"{path}: expected a value <= {maximum}")
-    return errors
 
 
-def _validate_instance(
+def _enum_matches(instance: Any, options: list[Any]) -> bool:
+    if isinstance(instance, str):
+        return any(type(option) is str and instance == option for option in options)
+    return any(_json_equal(instance, option) for option in options)
+
+
+def _validate_node(
     instance: Any,
     schema: dict[str, Any],
     root_schema: dict[str, Any],
     path: str,
-) -> list[str]:
+    errors: list[str],
+    ref_cache: dict[str, dict[str, Any]],
+) -> None:
     reference = schema.get("$ref")
     if reference is not None:
-        target = _resolve_pointer(root_schema, reference)
-        reference_errors = _validate_instance(instance, target, root_schema, path)
-    else:
-        reference_errors = []
-    local_schema = {key: value for key, value in schema.items() if key != "$ref"}
-    type_errors = _type_errors(instance, local_schema, path)
-    if type_errors:
-        return [*reference_errors, *type_errors]
-    errors = list(reference_errors)
-    if "const" in local_schema and not _json_equal(instance, local_schema["const"]):
-        errors.append(f"{path}: expected constant {local_schema['const']!r}")
-    if "enum" in local_schema and not any(
-        _json_equal(instance, option) for option in local_schema["enum"]
-    ):
-        errors.append(f"{path}: expected one of {local_schema['enum']!r}")
+        target = ref_cache.get(reference)
+        if target is None:
+            target = _resolve_pointer(root_schema, reference)
+            ref_cache[reference] = target
+        _validate_node(instance, target, root_schema, path, errors, ref_cache)
+    if not _type_matches(instance, schema, path, errors):
+        return
+    if "const" in schema and not _json_equal(instance, schema["const"]):
+        errors.append(f"{path}: expected constant {schema['const']!r}")
+    if "enum" in schema and not _enum_matches(instance, schema["enum"]):
+        errors.append(f"{path}: expected one of {schema['enum']!r}")
     if isinstance(instance, dict):
-        errors.extend(_object_errors(instance, local_schema, root_schema, path))
-    if isinstance(instance, list):
-        errors.extend(_array_errors(instance, local_schema, root_schema, path))
-    if isinstance(instance, str):
-        errors.extend(_string_errors(instance, local_schema, path))
-    if isinstance(instance, (int, float)) and not isinstance(instance, bool):
-        errors.extend(_number_errors(instance, local_schema, path))
-    return errors
+        _object_errors(instance, schema, root_schema, path, errors, ref_cache)
+    elif isinstance(instance, list):
+        _array_errors(instance, schema, root_schema, path, errors, ref_cache)
+    elif isinstance(instance, str):
+        _string_errors(instance, schema, path, errors)
+    elif isinstance(instance, (int, float)) and not isinstance(instance, bool):
+        _number_errors(instance, schema, path, errors)
 
 
 def validate_instance(
@@ -391,10 +409,14 @@ def validate_instance(
     *,
     root_schema: dict[str, Any] | None = None,
     path: str = "$",
+    _prevalidated: bool = False,
 ) -> list[str]:
     if root_schema is None:
-        definition_errors = validate_schema_definition(schema)
-        if definition_errors:
-            return definition_errors
+        if not _prevalidated:
+            definition_errors = validate_schema_definition(schema)
+            if definition_errors:
+                return definition_errors
         root_schema = schema
-    return _validate_instance(instance, schema, root_schema, path)
+    errors: list[str] = []
+    _validate_node(instance, schema, root_schema, path, errors, {})
+    return errors

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -26,9 +27,8 @@ from .contract_core import (
 from .jsonio import read_json, read_jsonl, sha256_bytes, sha256_json
 from .repository import (
     fingerprint_inventory,
-    inspect_git,
+    git_status,
     inventory_for_mode,
-    worktree_fingerprint,
 )
 from .repository_analysis import build_dependency_map, build_module_map
 from .review_validation import (
@@ -156,17 +156,21 @@ def _validate_run_documents(
     for name, schema_name in document_schemas.items():
         errors.extend(
             f"{schema_name}: {error}"
-            for error in validate_instance(data[name], _schema(schema_name))
+            for error in validate_instance(data[name], _schema(schema_name), _prevalidated=True)
         )
     for index, candidate in enumerate(data["candidates"]):
         errors.extend(
             f"candidate.schema.json[{index}]: {error}"
-            for error in validate_instance(candidate, _schema("candidate.schema.json"))
+            for error in validate_instance(
+                candidate, _schema("candidate.schema.json"), _prevalidated=True
+            )
         )
     for index, receipt in enumerate(data["commands"]):
         errors.extend(
             f"command-receipt.schema.json[{index}]: {error}"
-            for error in validate_instance(receipt, _schema("command-receipt.schema.json"))
+            for error in validate_instance(
+                receipt, _schema("command-receipt.schema.json"), _prevalidated=True
+            )
         )
     for name in document_schemas:
         _validate_document_header(name, data[name], schema_version, errors)
@@ -176,7 +180,9 @@ def _validate_run_documents(
     manifest_configuration = manifest.get("configuration")
     errors.extend(
         f"config.schema.json: {error}"
-        for error in validate_instance(manifest_configuration, _schema("config.schema.json"))
+        for error in validate_instance(
+            manifest_configuration, _schema("config.schema.json"), _prevalidated=True
+        )
     )
     if not isinstance(manifest_configuration, dict):
         raise ContractError(errors)
@@ -217,22 +223,29 @@ def _current_source_projection(
     *,
     schema_version: str = SCHEMA_VERSION,
 ) -> tuple[list[dict[str, Any]], dict[str, Any] | None, str, str, str]:
-    records, _, current_diff = inventory_for_mode(
-        target_root,
-        mode=configuration["mode"],
-        scopes=configuration["scope"],
-        excludes=configuration["exclude"],
-        generated=configuration["generated"],
-        vendored=configuration["vendored"],
-        diff_base=configuration["diffBase"],
-        _legacy_identity=schema_version != SCHEMA_VERSION,
-    )
+    legacy = schema_version != SCHEMA_VERSION
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        inv_fut = pool.submit(
+            inventory_for_mode,
+            target_root,
+            mode=configuration["mode"],
+            scopes=configuration["scope"],
+            excludes=configuration["exclude"],
+            generated=configuration["generated"],
+            vendored=configuration["vendored"],
+            diff_base=configuration["diffBase"],
+            _legacy_identity=legacy,
+        )
+        status_fut = pool.submit(git_status, target_root, _legacy_identity=legacy)
+        current_status = status_fut.result()
+        records, _, current_diff = inv_fut.result()
+    source_fp = fingerprint_inventory(records)
     return (
         records,
         current_diff,
-        fingerprint_inventory(records),
-        worktree_fingerprint(target_root, records=records),
-        inspect_git(target_root, _legacy_identity=schema_version != SCHEMA_VERSION).status,
+        source_fp,
+        source_fp,
+        current_status,
     )
 
 

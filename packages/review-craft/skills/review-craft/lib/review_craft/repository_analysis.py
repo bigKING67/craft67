@@ -231,7 +231,7 @@ def detect_profile(root: Path, records: list[dict[str, Any]], requested: str) ->
 
 
 def module_id(path: str) -> str:
-    parts = PurePosixPath(path).parts
+    parts = path.split("/")
     if len(parts) <= 1:
         return "."
     if (
@@ -239,11 +239,11 @@ def module_id(path: str) -> str:
         and parts[0] in {"plugins", "skills"}
         and parts[2] in RUNTIME_CAPABILITY_DIRS
     ):
-        return "/".join(parts[:3])
+        return f"{parts[0]}/{parts[1]}/{parts[2]}"
     if parts[0] in MODULE_CONTAINERS and len(parts) >= 3:
-        return "/".join(parts[:2])
+        return f"{parts[0]}/{parts[1]}"
     if parts[0] == "src" and len(parts) >= 3:
-        return "/".join(parts[:2])
+        return f"{parts[0]}/{parts[1]}"
     return parts[0]
 
 
@@ -255,7 +255,7 @@ def build_module_map(records: list[dict[str, Any]]) -> dict[str, Any]:
     for identifier in sorted(grouped):
         rows = grouped[identifier]
         entry_points = sorted(
-            row["path"] for row in rows if PurePosixPath(row["path"]).name in ENTRY_POINT_NAMES
+            row["path"] for row in rows if row["path"].rsplit("/", 1)[-1] in ENTRY_POINT_NAMES
         )
         modules.append(
             {
@@ -282,11 +282,9 @@ def build_module_map(records: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def _python_module_candidates(source: str, module: str, level: int) -> list[str]:
-    source_path = PurePosixPath(source)
-    source_parts = list(source_path.with_suffix("").parts)
+    stem = source[:-3] if source.endswith(".py") else source
+    source_parts = stem.split("/")
     package_parts = source_parts[:-1]
-    if source_path.name == "__init__.py":
-        package_parts = source_parts[:-1]
     module_parts = module.split(".") if module else []
     if level:
         trim = max(level - 1, 0)
@@ -303,18 +301,45 @@ def _python_module_candidates(source: str, module: str, level: int) -> list[str]
     return candidates
 
 
-def _resolve_python_import(source: str, module: str, level: int, files: set[str]) -> str | None:
-    resolved = next(
-        (
-            candidate
-            for candidate in _python_module_candidates(source, module, level)
-            if candidate in files
-        ),
-        None,
-    )
-    if resolved is not None or level or not module:
-        return resolved
+def _stem_suffixes(stem: str) -> list[str]:
+    if not stem:
+        return []
+    parts = stem.split("/")
+    return ["/".join(parts[index:]) for index in range(len(parts))]
+
+
+def _python_suffix_index(files: set[str]) -> dict[str, str | None]:
+    """Map every unique Python module suffix path to its sole matching file (None if ambiguous)."""
+    index: dict[str, str | None] = {}
+    for path in files:
+        if not path.endswith(".py"):
+            continue
+        keys = set(_stem_suffixes(path[:-3]))
+        if path.endswith("/__init__.py"):
+            keys.update(_stem_suffixes(path[:-12]))
+        for key in keys:
+            if key not in index:
+                index[key] = path
+            else:
+                index[key] = None
+    return index
+
+
+def _resolve_python_import(
+    source: str,
+    module: str,
+    level: int,
+    files: set[str],
+    suffix_index: dict[str, str | None] | None = None,
+) -> str | None:
+    for candidate in _python_module_candidates(source, module, level):
+        if candidate in files:
+            return candidate
+    if level or not module:
+        return None
     module_path = module.replace(".", "/")
+    if suffix_index is not None:
+        return suffix_index.get(module_path)
     suffixes = (f"/{module_path}.py", f"/{module_path}/__init__.py")
     matches = sorted(
         path
@@ -325,13 +350,16 @@ def _resolve_python_import(source: str, module: str, level: int, files: set[str]
     return matches[0] if len(matches) == 1 else None
 
 
+_JS_RESOLVE_SUFFIXES = ("", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx")
+
+
 def _resolve_js_import(source: str, specifier: str, files: set[str]) -> str | None:
     if not specifier.startswith("."):
         return None
-    base = PurePosixPath(source).parent.joinpath(specifier)
-    normalized_parts: list[str] = []
-    for part in base.parts:
-        if part == ".":
+    parent = source.rsplit("/", 1)[0] if "/" in source else ""
+    normalized_parts: list[str] = parent.split("/") if parent else []
+    for part in specifier.split("/"):
+        if not part or part == ".":
             continue
         if part == "..":
             if not normalized_parts:
@@ -340,10 +368,15 @@ def _resolve_js_import(source: str, specifier: str, files: set[str]) -> str | No
         else:
             normalized_parts.append(part)
     normalized = "/".join(normalized_parts)
-    suffixes = ("", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx")
-    candidates = [normalized + suffix for suffix in suffixes]
-    candidates.extend(f"{normalized}/index{suffix}" for suffix in suffixes[1:])
-    return next((candidate for candidate in candidates if candidate in files), None)
+    for suffix in _JS_RESOLVE_SUFFIXES:
+        candidate = normalized + suffix
+        if candidate in files:
+            return candidate
+    for suffix in _JS_RESOLVE_SUFFIXES[1:]:
+        candidate = f"{normalized}/index{suffix}"
+        if candidate in files:
+            return candidate
+    return None
 
 
 def build_dependency_map(root: Path, records: list[dict[str, Any]]) -> dict[str, Any]:
@@ -356,6 +389,7 @@ def build_dependency_map(root: Path, records: list[dict[str, Any]]) -> dict[str,
         and posixpath.splitext(row["path"])[1].lower() in SOURCE_SUFFIXES
     }
     files = set(analyzable)
+    suffix_index = _python_suffix_index(files)
     edges: set[tuple[str, str, str, int]] = set()
     skipped: list[dict[str, str]] = []
     analyzed = 0
@@ -373,7 +407,7 @@ def build_dependency_map(root: Path, records: list[dict[str, Any]]) -> dict[str,
         suffix = posixpath.splitext(relative)[1].lower()
         try:
             if suffix == ".py":
-                _add_python_edges(relative, text, files, edges)
+                _add_python_edges(relative, text, files, edges, suffix_index)
             else:
                 _add_javascript_edges(relative, text, files, edges)
         except SyntaxError:
@@ -415,27 +449,60 @@ def build_dependency_map(root: Path, records: list[dict[str, Any]]) -> dict[str,
     }
 
 
+_BODY_ONLY_STMTS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.With, ast.AsyncWith)
+_BODY_ORELSE_STMTS = (ast.For, ast.AsyncFor, ast.While, ast.If)
+_TRY_STMTS = (ast.Try, ast.TryStar) if hasattr(ast, "TryStar") else (ast.Try,)
+
+
+def _iter_python_imports(tree: ast.Module) -> list[ast.Import | ast.ImportFrom]:
+    imports: list[ast.Import | ast.ImportFrom] = []
+    stack: list[list[ast.stmt]] = [tree.body]
+    while stack:
+        for stmt in stack.pop():
+            if isinstance(stmt, (ast.Import, ast.ImportFrom)):
+                imports.append(stmt)
+            elif isinstance(stmt, _BODY_ONLY_STMTS):
+                stack.append(stmt.body)
+            elif isinstance(stmt, _BODY_ORELSE_STMTS):
+                stack.append(stmt.body)
+                if stmt.orelse:
+                    stack.append(stmt.orelse)
+            elif isinstance(stmt, _TRY_STMTS):
+                stack.append(stmt.body)
+                for handler in stmt.handlers:
+                    stack.append(handler.body)
+                if stmt.orelse:
+                    stack.append(stmt.orelse)
+                if stmt.finalbody:
+                    stack.append(stmt.finalbody)
+            elif isinstance(stmt, ast.Match):
+                for case in stmt.cases:
+                    stack.append(case.body)
+    return imports
+
+
 def _add_python_edges(
     relative: str,
     text: str,
     files: set[str],
     edges: set[tuple[str, str, str, int]],
+    suffix_index: dict[str, str | None] | None = None,
 ) -> None:
     tree = ast.parse(text, filename=relative)
-    for node in ast.walk(tree):
+    if "import" not in text:
+        return
+    for node in _iter_python_imports(tree):
         targets: list[str] = []
         if isinstance(node, ast.Import):
             targets.extend(alias.name for alias in node.names)
             level = 0
-        elif isinstance(node, ast.ImportFrom):
+        else:
             level = node.level
             base = node.module or ""
             targets.append(base)
             targets.extend(f"{base}.{alias.name}" if base else alias.name for alias in node.names)
-        else:
-            continue
         for target in targets:
-            resolved = _resolve_python_import(relative, target, level, files)
+            resolved = _resolve_python_import(relative, target, level, files, suffix_index)
             if resolved and resolved != relative:
                 edges.add((relative, resolved, "python-import", node.lineno))
 
@@ -446,7 +513,11 @@ def _add_javascript_edges(
     files: set[str],
     edges: set[tuple[str, str, str, int]],
 ) -> None:
+    if "import" not in text and "export" not in text and "require" not in text:
+        return
     for line_number, line in enumerate(text.splitlines(), start=1):
+        if "import" not in line and "export" not in line and "require" not in line:
+            continue
         for pattern in JS_IMPORT_PATTERNS:
             for match in pattern.finditer(line):
                 resolved = _resolve_js_import(relative, match.group(1), files)

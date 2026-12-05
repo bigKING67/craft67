@@ -32,14 +32,14 @@ from .jsonio import (
 )
 from .report import finalize_run
 from .repository import (
+    GitState,
     fingerprint_inventory,
     inspect_git,
     inventory_for_mode,
     repository_identity,
-    worktree_fingerprint,
 )
 from .repository_analysis import build_dependency_map, build_module_map, detect_profile
-from .source_anchor import build_run_location
+from .source_anchor import build_run_location, build_run_locations
 
 
 def _repository_name(state_root: Path, remote: str | None) -> str:
@@ -84,9 +84,17 @@ def _draft_artifacts(
     review_scope: dict[str, Any],
     module_map: dict[str, Any],
     dependency_map: dict[str, Any],
+    state: GitState | None = None,
+    source_fingerprint: str | None = None,
+    repo_identity: str | None = None,
 ) -> None:
-    state = inspect_git(target)
-    source_fingerprint = fingerprint_inventory(records)
+    if state is None:
+        state = inspect_git(target)
+    if source_fingerprint is None:
+        source_fingerprint = fingerprint_inventory(records)
+    if repo_identity is None:
+        repo_identity = repository_identity(state, records, _source_fingerprint=source_fingerprint)
+    status_fingerprint = sha256_bytes(state.status.encode("utf-8", errors="surrogateescape"))
     manifest = {
         "documentType": "review-craft.manifest",
         "schemaVersion": SCHEMA_VERSION,
@@ -97,16 +105,14 @@ def _draft_artifacts(
         "sealedAt": None,
         "target": {
             "repositoryName": _repository_name(state.root, state.remote),
-            "identity": repository_identity(state, records),
+            "identity": repo_identity,
             "revision": state.revision,
             "branch": state.branch,
             "remote": state.remote,
             "dirty": bool(state.status),
             "unborn": state.unborn,
             "sourceFingerprint": source_fingerprint,
-            "dirtyFingerprint": sha256_bytes(
-                state.status.encode("utf-8", errors="surrogateescape")
-            ),
+            "dirtyFingerprint": status_fingerprint,
         },
         "configuration": config,
         "configFingerprint": sha256_json(config),
@@ -245,10 +251,8 @@ def _draft_artifacts(
         run_dir / "run-state.json",
         {
             "targetRoot": str(state.root),
-            "worktreeFingerprint": worktree_fingerprint(state.root, records=records),
-            "statusFingerprint": sha256_bytes(
-                state.status.encode("utf-8", errors="surrogateescape")
-            ),
+            "worktreeFingerprint": source_fingerprint,
+            "statusFingerprint": status_fingerprint,
             "mode": config["mode"],
             "diffBase": config["diffBase"],
         },
@@ -278,6 +282,7 @@ def command_preflight(args: argparse.Namespace) -> int:
         generated=config["generated"],
         vendored=config["vendored"],
         diff_base=config["diffBase"],
+        _is_repository=state.is_repository,
     )
     if config["assuranceLevel"] == "fast":
         eligible_files = eligible_file_count({"files": [_coverage_row(row) for row in records]})
@@ -310,10 +315,12 @@ def command_preflight(args: argparse.Namespace) -> int:
     }
     module_map = build_module_map(records)
     dependency_map = build_dependency_map(root, records)
+    source_fingerprint = fingerprint_inventory(records)
+    repo_identity = repository_identity(state, records, _source_fingerprint=source_fingerprint)
     state_hash = sha256_bytes(
         canonical_compact(
             {
-                "identity": repository_identity(state, records),
+                "identity": repo_identity,
                 "config": config,
                 "status": state.status,
             }
@@ -349,6 +356,9 @@ def command_preflight(args: argparse.Namespace) -> int:
         review_scope=review_scope,
         module_map=module_map,
         dependency_map=dependency_map,
+        state=state,
+        source_fingerprint=source_fingerprint,
+        repo_identity=repo_identity,
     )
     print(
         json.dumps(
@@ -382,6 +392,22 @@ def command_validate(args: argparse.Namespace) -> int:
 
 
 def command_anchor_location(args: argparse.Namespace) -> int:
+    if getattr(args, "batch", None):
+        if args.path is not None or args.line_start is not None or args.role is not None:
+            raise ValueError("--batch cannot be combined with --path, --line-start, or --role")
+        raw = (
+            __import__("sys").stdin.read()
+            if args.batch == "-"
+            else Path(args.batch).expanduser().read_text(encoding="utf-8")
+        )
+        specs = json.loads(raw)
+        if not isinstance(specs, list):
+            raise ValueError("--batch: expected a JSON array of location specifications")
+        locations = build_run_locations(args.run_dir, specs)
+        print(json.dumps({"locations": locations}, ensure_ascii=False, sort_keys=True))
+        return 0
+    if args.path is None or args.line_start is None or args.role is None:
+        raise ValueError("anchor-location requires --path, --line-start, and --role (or --batch)")
     location = build_run_location(
         args.run_dir,
         path=args.path,

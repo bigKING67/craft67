@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -9,10 +11,9 @@ from .contract_core import safe_relative
 from .jsonio import read_json, sha256_bytes
 from .repository import (
     fingerprint_inventory,
-    inspect_git,
+    git_status,
     inventory_for_mode,
     source_payload,
-    worktree_fingerprint,
 )
 
 ANCHOR_ALGORITHM = "sha256-raw-lines-v1"
@@ -103,14 +104,9 @@ def _current_projection(
     )
 
 
-def build_run_location(
+def _verified_run_projection(
     run_dir_value: str | Path,
-    *,
-    path: str,
-    line_start: int,
-    line_end: int | None,
-    role: str,
-) -> dict[str, Any]:
+) -> tuple[SourceProjection, dict[str, dict[str, Any]]]:
     run_dir = Path(run_dir_value).expanduser().resolve(strict=True)
     manifest = read_json(run_dir / "review-manifest.json")
     if manifest.get("schemaVersion") != SCHEMA_VERSION:
@@ -119,17 +115,17 @@ def build_run_location(
         raise ValueError("anchor-location requires an unsealed draft review")
     if manifest.get("artifacts") != ARTIFACT_PATHS:
         raise ValueError("review manifest does not declare the current canonical artifact map")
-    if not safe_relative(path):
-        raise ValueError("--path: expected a safe repository-relative POSIX path")
-    if not isinstance(role, str) or not role.strip():
-        raise ValueError("--role: expected a non-empty value")
 
     configuration = manifest.get("configuration")
     if not isinstance(configuration, dict):
         raise ValueError("review manifest configuration is invalid")
     run_state = read_json(run_dir / "run-state.json")
     target_root = Path(run_state["targetRoot"]).resolve(strict=True)
-    projection = _current_projection(target_root, configuration)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        proj_fut = pool.submit(_current_projection, target_root, configuration)
+        status_fut = pool.submit(git_status, target_root)
+        status = status_fut.result()
+        projection = proj_fut.result()
     records = list(projection.records.values())
     current_fingerprint = fingerprint_inventory(records)
     coverage = read_json(run_dir / ARTIFACT_PATHS["coverage"])
@@ -139,11 +135,8 @@ def build_run_location(
         or coverage.get("inventoryFingerprint") != expected_fingerprint
     ):
         raise ValueError("canonical source projection changed after preflight")
-    if worktree_fingerprint(target_root, records=records) != run_state.get(
-        "worktreeFingerprint"
-    ):
+    if current_fingerprint != run_state.get("worktreeFingerprint"):
         raise ValueError("worktree changed after preflight")
-    status = inspect_git(target_root).status
     if sha256_bytes(status.encode("utf-8", errors="surrogateescape")) != run_state.get(
         "statusFingerprint"
     ):
@@ -153,6 +146,22 @@ def build_run_location(
         for row in coverage.get("files", [])
         if isinstance(row, dict) and isinstance(row.get("path"), str)
     }
+    return projection, coverage_rows
+
+
+def _anchor_one(
+    projection: SourceProjection,
+    coverage_rows: dict[str, dict[str, Any]],
+    *,
+    path: str,
+    line_start: int,
+    line_end: int | None,
+    role: str,
+) -> dict[str, Any]:
+    if not safe_relative(path):
+        raise ValueError("--path: expected a safe repository-relative POSIX path")
+    if not isinstance(role, str) or not role.strip():
+        raise ValueError("--role: expected a non-empty value")
     record = projection.records.get(path)
     coverage_row = coverage_rows.get(path)
     if record is None or coverage_row is None:
@@ -173,3 +182,45 @@ def build_run_location(
             line_end=end,
         ),
     }
+
+
+def build_run_location(
+    run_dir_value: str | Path,
+    *,
+    path: str,
+    line_start: int,
+    line_end: int | None,
+    role: str,
+) -> dict[str, Any]:
+    projection, coverage_rows = _verified_run_projection(run_dir_value)
+    return _anchor_one(
+        projection,
+        coverage_rows,
+        path=path,
+        line_start=line_start,
+        line_end=line_end,
+        role=role,
+    )
+
+
+def build_run_locations(
+    run_dir_value: str | Path,
+    specs: Sequence[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    """Anchor multiple candidate or finding locations against one verified run projection."""
+    projection, coverage_rows = _verified_run_projection(run_dir_value)
+    locations: list[dict[str, Any]] = []
+    for index, spec in enumerate(specs):
+        if not isinstance(spec, Mapping):
+            raise ValueError(f"--batch[{index}]: expected a JSON object")
+        locations.append(
+            _anchor_one(
+                projection,
+                coverage_rows,
+                path=spec.get("path"),  # type: ignore[arg-type]
+                line_start=spec.get("lineStart"),  # type: ignore[arg-type]
+                line_end=spec.get("lineEnd"),
+                role=spec.get("role"),  # type: ignore[arg-type]
+            )
+        )
+    return locations

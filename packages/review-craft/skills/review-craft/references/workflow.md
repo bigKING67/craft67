@@ -268,6 +268,10 @@ Generate each run.v5 location from the bound source projection:
 python3 <skill-root>/scripts/review_craft.py anchor-location \
   --run-dir <run-dir> --path src/example.py \
   --line-start 10 --line-end 18 --role primary
+
+# Or anchor multiple locations in one verified projection pass:
+python3 <skill-root>/scripts/review_craft.py anchor-location \
+  --run-dir <run-dir> --batch <specs.json-or-dash>
 ```
 
 Copy the returned location object into the candidate and reuse it unchanged in the

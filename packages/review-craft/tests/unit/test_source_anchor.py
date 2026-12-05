@@ -218,6 +218,46 @@ class SourceAnchorTests(unittest.TestCase):
             str(incompatible.exception),
         )
 
+    def test_anchor_location_batch_matches_single_anchors_and_rejects_mixed_flags(self) -> None:
+        single_a = build_run_location(
+            self.run_dir, path="app.py", line_start=1, line_end=1, role="primary"
+        )
+        single_b = build_run_location(
+            self.run_dir, path="app.py", line_start=1, line_end=2, role="secondary"
+        )
+        batch_file = self.output_root / "anchor-specs.json"
+        batch_file.write_text(
+            json.dumps(
+                [
+                    {"path": "app.py", "lineStart": 1, "lineEnd": 1, "role": "primary"},
+                    {"path": "app.py", "lineStart": 1, "lineEnd": 2, "role": "secondary"},
+                ]
+            ),
+            encoding="utf-8",
+        )
+        completed = run_cli(
+            "anchor-location",
+            "--run-dir",
+            str(self.run_dir),
+            "--batch",
+            str(batch_file),
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        payload = json.loads(completed.stdout)
+        self.assertEqual(payload, {"locations": [single_a, single_b]})
+
+        mixed = run_cli(
+            "anchor-location",
+            "--run-dir",
+            str(self.run_dir),
+            "--batch",
+            str(batch_file),
+            "--path",
+            "app.py",
+        )
+        self.assertEqual(mixed.returncode, 2)
+        self.assertIn("--batch cannot be combined", mixed.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

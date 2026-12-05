@@ -7,7 +7,8 @@ import os
 import re
 import stat as stat_mode
 import subprocess
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from json.encoder import encode_basestring
 from pathlib import Path
@@ -16,6 +17,13 @@ from urllib.parse import urlsplit, urlunsplit
 
 from .constants import DEFAULT_EXCLUDES
 from .jsonio import canonical_compact, sha256_bytes
+
+_MAX_IO_WORKERS = min(8, os.cpu_count() or 4)
+_PARALLEL_FILE_THRESHOLD = 64
+_GLOB_META_CHARS = frozenset("*?[")
+_SAFE_REMOTE_SCHEME_RE = re.compile(r"^[a-z][a-z0-9+.-]*://", flags=re.IGNORECASE)
+_SAFE_REMOTE_SCP_RE = re.compile(r"^[^@/\s]+@(?P<host>\[[^\]]+\]|[^:/\s]+):(?P<path>.+)$")
+_SAFE_REMOTE_SPLIT_RE = re.compile(r"[?#]")
 
 
 @dataclass(frozen=True)
@@ -41,7 +49,7 @@ def safe_remote(value: str | None) -> str | None:
     if not value:
         return None
     value = value.strip()
-    if re.match(r"^[a-z][a-z0-9+.-]*://", value, flags=re.IGNORECASE):
+    if _SAFE_REMOTE_SCHEME_RE.match(value):
         try:
             split = urlsplit(value)
             host = split.hostname or ""
@@ -60,60 +68,91 @@ def safe_remote(value: str | None) -> str | None:
         if port:
             host = f"{host}:{port}"
         return urlunsplit((split.scheme, host, split.path, "", ""))
-    scp_like = re.match(
-        r"^[^@/\s]+@(?P<host>\[[^\]]+\]|[^:/\s]+):(?P<path>.+)$",
-        value,
-    )
+    scp_like = _SAFE_REMOTE_SCP_RE.match(value)
     if scp_like:
-        path = re.split(r"[?#]", scp_like.group("path"), maxsplit=1)[0]
+        path = _SAFE_REMOTE_SPLIT_RE.split(scp_like.group("path"), maxsplit=1)[0]
         return f"{scp_like.group('host')}:{path}" if path else None
     if "@" in value:
         return None
     return value
 
 
-def inspect_git(target: Path, *, _legacy_identity: bool = False) -> GitState:
-    target = target.resolve(strict=True)
-    probe = run_git(target, "rev-parse", "--show-toplevel")
+def _git_status_args(*, _legacy_identity: bool = False) -> tuple[str, ...]:
+    if _legacy_identity:
+        return ("status", "--porcelain=v1", "-z")
+    return (
+        "-c",
+        f"core.fileMode={'false' if os.name == 'nt' else 'true'}",
+        "status",
+        "--porcelain=v1",
+        "-z",
+        "--untracked-files=normal",
+        "--ignore-submodules=none",
+    )
+
+
+def _git_root(target: Path, *, _legacy_identity: bool = False) -> tuple[bool, Path]:
+    resolved_target = target.resolve(strict=True)
+    probe = run_git(resolved_target, "rev-parse", "--show-toplevel")
     if probe.returncode != 0:
-        return GitState(False, target, None, None, None, "", False)
+        return False, resolved_target
     root_text = (
         probe.stdout.decode("utf-8", errors="replace").strip()
         if _legacy_identity
         else os.fsdecode(probe.stdout.removesuffix(b"\n"))
     )
-    root = Path(root_text).resolve()
-    revision_result = run_git(root, "rev-parse", "HEAD")
+    return True, Path(root_text).resolve()
+
+
+def _run_status_checked(root: Path, *, _legacy_identity: bool = False) -> str:
+    status_result = run_git(root, *_git_status_args(_legacy_identity=_legacy_identity))
+    if status_result.returncode != 0:
+        raise RuntimeError(
+            f"git status failed (exit code {status_result.returncode}); "
+            "worktree cleanliness is unknown"
+        )
+    return status_result.stdout.decode("utf-8", errors="surrogateescape")
+
+
+def git_status(target: Path, *, _legacy_identity: bool = False) -> str:
+    """Return raw porcelain Git status for a repository, or empty string for non-Git targets."""
+    resolved = target.resolve(strict=True)
+    if (resolved / ".git").exists():
+        return _run_status_checked(resolved, _legacy_identity=_legacy_identity)
+    is_repo, root = _git_root(resolved, _legacy_identity=_legacy_identity)
+    if not is_repo:
+        return ""
+    return _run_status_checked(root, _legacy_identity=_legacy_identity)
+
+
+def inspect_git(target: Path, *, _legacy_identity: bool = False) -> GitState:
+    is_repo, root = _git_root(target, _legacy_identity=_legacy_identity)
+    if not is_repo:
+        return GitState(False, root, None, None, None, "", False)
+    status_args = _git_status_args(_legacy_identity=_legacy_identity)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        rev_fut = pool.submit(run_git, root, "rev-parse", "HEAD")
+        branch_fut = pool.submit(run_git, root, "symbolic-ref", "--short", "-q", "HEAD")
+        remote_fut = pool.submit(run_git, root, "remote", "get-url", "origin")
+        status_fut = pool.submit(run_git, root, *status_args)
+        revision_result = rev_fut.result()
+        branch_result = branch_fut.result()
+        remote_result = remote_fut.result()
+        status_result = status_fut.result()
     revision = (
         revision_result.stdout.decode("utf-8", errors="replace").strip()
         if revision_result.returncode == 0
         else None
     )
-    branch_result = run_git(root, "symbolic-ref", "--short", "-q", "HEAD")
     branch = (
         branch_result.stdout.decode("utf-8", errors="replace").strip()
         if branch_result.returncode == 0
         else None
     )
-    remote_result = run_git(root, "remote", "get-url", "origin")
     remote = (
         safe_remote(remote_result.stdout.decode("utf-8", errors="replace"))
         if remote_result.returncode == 0
         else None
-    )
-    status_result = (
-        run_git(root, "status", "--porcelain=v1", "-z")
-        if _legacy_identity
-        else run_git(
-            root,
-            "-c",
-            f"core.fileMode={'false' if os.name == 'nt' else 'true'}",
-            "status",
-            "--porcelain=v1",
-            "-z",
-            "--untracked-files=normal",
-            "--ignore-submodules=none",
-        )
     )
     if status_result.returncode != 0:
         raise RuntimeError(
@@ -127,10 +166,10 @@ def inspect_git(target: Path, *, _legacy_identity: bool = False) -> GitState:
 def resolve_git_revision(root: Path, value: str, *, _legacy_identity: bool = False) -> str:
     if not value or value.startswith("-") or any(character in value for character in "\0\r\n"):
         raise ValueError("diff base must be a non-option Git revision")
-    state = inspect_git(root, _legacy_identity=_legacy_identity)
-    if not state.is_repository:
+    is_repo, repo_root = _git_root(root, _legacy_identity=_legacy_identity)
+    if not is_repo:
         raise ValueError("diff mode requires a Git repository")
-    result = run_git(state.root, "rev-parse", "--verify", f"{value}^{{commit}}")
+    result = run_git(repo_root, "rev-parse", "--verify", f"{value}^{{commit}}")
     if result.returncode != 0:
         message = result.stderr.decode("utf-8", errors="replace").strip()
         raise ValueError(f"invalid diff base {value!r}: {message or 'not a commit'}")
@@ -143,11 +182,10 @@ def git_diff_changes(
     *,
     _legacy_identity: bool = False,
 ) -> list[dict[str, Any]]:
-    state = inspect_git(root, _legacy_identity=_legacy_identity)
-    if not state.is_repository:
+    is_repo, repo_root = _git_root(root, _legacy_identity=_legacy_identity)
+    if not is_repo:
         raise ValueError("diff mode requires a Git repository")
-    result = run_git(
-        state.root,
+    diff_args = (
         *(
             []
             if _legacy_identity
@@ -161,6 +199,13 @@ def git_diff_changes(
         base_revision,
         "--",
     )
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        diff_fut = pool.submit(run_git, repo_root, *diff_args)
+        untracked_fut = pool.submit(
+            run_git, repo_root, "ls-files", "--others", "--exclude-standard", "-z"
+        )
+        result = diff_fut.result()
+        untracked = untracked_fut.result()
     if result.returncode != 0:
         raise RuntimeError(result.stderr.decode("utf-8", errors="replace").strip())
     tokens = [
@@ -181,10 +226,10 @@ def git_diff_changes(
             path = tokens[index + 1]
             index += 2
             row = {
-                "path": Path(path).as_posix(),
+                "path": _normalize_posix_path(path),
                 "status": status,
                 "statusDetail": status_token,
-                "previousPath": Path(previous).as_posix(),
+                "previousPath": _normalize_posix_path(previous),
                 "untracked": False,
             }
         else:
@@ -193,19 +238,18 @@ def git_diff_changes(
             path = tokens[index]
             index += 1
             row = {
-                "path": Path(path).as_posix(),
+                "path": _normalize_posix_path(path),
                 "status": status,
                 "statusDetail": status_token,
                 "untracked": False,
             }
         changes[row["path"]] = row
-    untracked = run_git(state.root, "ls-files", "--others", "--exclude-standard", "-z")
     if untracked.returncode != 0:
         raise RuntimeError(untracked.stderr.decode("utf-8", errors="replace").strip())
     for item in untracked.stdout.split(b"\0"):
         if not item:
             continue
-        path = Path(item.decode("utf-8", errors="surrogateescape")).as_posix()
+        path = _normalize_posix_path(item.decode("utf-8", errors="surrogateescape"))
         changes.setdefault(
             path,
             {
@@ -218,39 +262,109 @@ def git_diff_changes(
     return [changes[path] for path in sorted(changes)]
 
 
-def _matches(path: str, patterns: Iterable[str]) -> bool:
-    candidates = {path, f"{path}/"}
-    for pattern in patterns:
-        normalized = pattern.removeprefix("./")
-        if any(fnmatch.fnmatch(candidate, normalized) for candidate in candidates):
-            return True
+def _normalize_posix_path(relative: str) -> str:
+    if (
+        os.name != "nt"
+        and "\\" not in relative
+        and "//" not in relative
+        and not relative.startswith("./")
+        and "/./" not in relative
+        and not relative.endswith("/.")
+        and relative != "."
+    ):
+        return relative
+    return Path(relative).as_posix()
+
+
+def _compile_pattern_matcher(patterns: Iterable[str]) -> Callable[[str], bool]:
+    exact_prefixes: set[str] = set()
+    slash_prefixes: list[str] = []
+    regex_parts: list[str] = []
+    case_insensitive = os.name == "nt"
+    for raw in patterns:
+        normalized = raw.removeprefix("./")
         if normalized.endswith("/**"):
             prefix = normalized[:-3].rstrip("/")
-            if path == prefix or path.startswith(prefix + "/"):
-                return True
-    return False
+            if prefix and not any(ch in _GLOB_META_CHARS for ch in prefix):
+                key = prefix.lower() if case_insensitive else prefix
+                exact_prefixes.add(key)
+                slash_prefixes.append(key + "/")
+                continue
+        regex_parts.append(fnmatch.translate(normalized))
+    if not exact_prefixes and not regex_parts:
+        return lambda _path: False
+    prefix_tuple = tuple(slash_prefixes)
+    compiled = (
+        re.compile("|".join(regex_parts), re.IGNORECASE if case_insensitive else 0)
+        if regex_parts
+        else None
+    )
+
+    def _match(path: str) -> bool:
+        probe = path.lower() if case_insensitive else path
+        if exact_prefixes and (probe in exact_prefixes or probe.startswith(prefix_tuple)):
+            return True
+        if compiled is not None:
+            return bool(compiled.match(path) or compiled.match(f"{path}/"))
+        return False
+
+    return _match
+
+
+def _compile_scope_matcher(
+    scopes: Iterable[str], *, _legacy_identity: bool = False
+) -> Callable[[str], bool]:
+    exact: set[str] = set()
+    prefixes: list[str] = []
+    for scope in scopes:
+        normalized = scope.removeprefix("./")
+        while not _legacy_identity and normalized.startswith("./"):
+            normalized = normalized.removeprefix("./")
+        normalized = normalized.rstrip("/")
+        if not normalized or normalized == ".":
+            return lambda _path: True
+        exact.add(normalized)
+        prefixes.append(normalized + "/")
+    if not exact:
+        return lambda _path: False
+    prefix_tuple = tuple(prefixes)
+    return lambda path: path in exact or path.startswith(prefix_tuple)
+
+
+def _matches(path: str, patterns: Iterable[str]) -> bool:
+    return _compile_pattern_matcher(patterns)(path)
 
 
 def _is_in_scope(
     path: str, scopes: Iterable[str], *, _legacy_identity: bool = False
 ) -> bool:
-    for scope in scopes:
-        normalized = scope.removeprefix("./")
-        # Frozen run.v3/v4 readers retain their original single-prefix selection.
-        while not _legacy_identity and normalized.startswith("./"):
-            normalized = normalized.removeprefix("./")
-        normalized = normalized.rstrip("/")
-        if not normalized or normalized == ".":
-            return True
-        if path == normalized or path.startswith(normalized + "/"):
-            return True
-    return False
+    return _compile_scope_matcher(scopes, _legacy_identity=_legacy_identity)(path)
+
+
+def _path_exists_or_symlink(root_str: str, relative: str) -> bool:
+    try:
+        os.lstat(os.path.join(root_str, relative))
+    except OSError:
+        return False
+    return True
+
+
+def _untracked_paths(root: Path) -> set[str]:
+    result = run_git(root, "ls-files", "--others", "--exclude-standard", "-z")
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.decode("utf-8", errors="replace").strip())
+    return {
+        item.decode("utf-8", errors="surrogateescape")
+        for item in result.stdout.split(b"\0")
+        if item
+    }
 
 
 def _git_paths(root: Path) -> list[str]:
     result = run_git(root, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
     if result.returncode != 0:
         raise RuntimeError(result.stderr.decode("utf-8", errors="replace").strip())
+    root_str = str(root)
     paths = {
         item.decode("utf-8", errors="surrogateescape")
         for item in result.stdout.split(b"\0")
@@ -258,7 +372,7 @@ def _git_paths(root: Path) -> list[str]:
     }
     # Full-review identity follows the current filesystem. Diff mode supplies
     # deleted paths explicitly so it can preserve their base-revision content.
-    return sorted(path for path in paths if (root / path).exists() or (root / path).is_symlink())
+    return sorted(path for path in paths if _path_exists_or_symlink(root_str, path))
 
 
 def _filesystem_paths(root: Path) -> list[str]:
@@ -275,26 +389,30 @@ def _filesystem_paths(root: Path) -> list[str]:
 
 
 def repository_paths(root: Path) -> list[str]:
-    root = root.resolve(strict=True)
-    return _git_paths(root) if inspect_git(root).is_repository else _filesystem_paths(root)
+    is_repo, resolved = _git_root(root)
+    return _git_paths(resolved) if is_repo else _filesystem_paths(resolved)
 
 
 def _binary_preview(preview: bytes, *, complete: bool) -> bool:
     if b"\0" in preview:
         return True
     try:
-        decoder = codecs.getincrementaldecoder("utf-8")(errors="strict")
-        decoder.decode(preview, final=complete)
+        if complete:
+            preview.decode("utf-8")
+        else:
+            decoder = codecs.getincrementaldecoder("utf-8")(errors="strict")
+            decoder.decode(preview, final=False)
     except UnicodeDecodeError:
         return True
     return False
 
 
 def _file_record(root: Path, relative: str) -> dict[str, Any]:
-    path = root / relative
-    stat = path.lstat()
-    if path.is_symlink():
-        target = os.readlink(path)
+    full_path = os.path.join(str(root), relative)
+    stat = os.lstat(full_path)
+    mode = stat.st_mode
+    if stat_mode.S_ISLNK(mode):
+        target = os.readlink(full_path)
         return {
             "path": relative,
             "kind": "symlink",
@@ -303,7 +421,7 @@ def _file_record(root: Path, relative: str) -> dict[str, Any]:
             "linkTarget": target,
             "binary": False,
         }
-    if not path.is_file():
+    if not stat_mode.S_ISREG(mode):
         return {
             "path": relative,
             "kind": "other",
@@ -311,38 +429,43 @@ def _file_record(root: Path, relative: str) -> dict[str, Any]:
             "sha256": sha256_bytes(b""),
             "binary": True,
         }
-    digest = hashlib.sha256()
-    preview = b""
-    size = 0
-    with path.open("rb") as handle:
-        while True:
-            chunk = handle.read(1024 * 1024)
-            if not chunk:
-                break
-            if len(preview) < 8192:
-                preview += chunk[: 8192 - len(preview)]
-            digest.update(chunk)
-            size += len(chunk)
+    if stat.st_size <= 1024 * 1024:
+        with open(full_path, "rb") as handle:
+            data = handle.read()
+        size = len(data)
+        preview = data[:8192]
+        digest_hex = hashlib.sha256(data).hexdigest()
+    else:
+        digest = hashlib.sha256()
+        preview = b""
+        size = 0
+        with open(full_path, "rb") as handle:
+            while True:
+                chunk = handle.read(1024 * 1024)
+                if not chunk:
+                    break
+                if len(preview) < 8192:
+                    preview += chunk[: 8192 - len(preview)]
+                digest.update(chunk)
+                size += len(chunk)
+        digest_hex = digest.hexdigest()
     return {
         "path": relative,
         "kind": "file",
         "sizeBytes": size,
-        "sha256": digest.hexdigest(),
+        "sha256": digest_hex,
         "binary": _binary_preview(preview, complete=size == len(preview)),
         "sourceIdentity": {
-            "executable": bool(stat.st_mode & 0o100),
+            "executable": bool(mode & 0o100),
             "gitlink": None,
             "checkout": None,
         },
     }
 
 
-def _index_entries(root: Path) -> dict[str, tuple[str, str]]:
-    result = run_git(root, "ls-files", "--stage", "-z")
-    if result.returncode != 0:
-        raise RuntimeError("git index inspection failed; source identity is unknown")
-    entries = {}
-    for item in result.stdout.split(b"\0"):
+def _index_entries_from_stdout(stdout: bytes) -> dict[str, tuple[str, str]]:
+    entries: dict[str, tuple[str, str]] = {}
+    for item in stdout.split(b"\0"):
         if not item:
             continue
         metadata, path = item.split(b"\t", 1)
@@ -352,6 +475,30 @@ def _index_entries(root: Path) -> dict[str, tuple[str, str]]:
     return entries
 
 
+def _index_entries(root: Path) -> dict[str, tuple[str, str]]:
+    result = run_git(root, "ls-files", "--stage", "-z")
+    if result.returncode != 0:
+        raise RuntimeError("git index inspection failed; source identity is unknown")
+    return _index_entries_from_stdout(result.stdout)
+
+
+def _submodule_top_and_rev(path: Path) -> tuple[Path | None, str | None]:
+    combined = run_git(path, "rev-parse", "--show-toplevel", "HEAD")
+    if combined.returncode == 0:
+        lines = combined.stdout.splitlines()
+        if len(lines) >= 2:
+            top_root = Path(os.fsdecode(lines[0])).resolve()
+            revision = lines[1].decode("utf-8", errors="replace").strip()
+            return top_root, revision or None
+    top_res = run_git(path, "rev-parse", "--show-toplevel")
+    top_root = (
+        Path(os.fsdecode(top_res.stdout.removesuffix(b"\n"))).resolve()
+        if top_res.returncode == 0
+        else None
+    )
+    return top_root, None
+
+
 def _submodule_record(root: Path, relative: str, oid: str) -> dict[str, Any]:
     path = root / relative
     checkout = None
@@ -359,12 +506,8 @@ def _submodule_record(root: Path, relative: str, oid: str) -> dict[str, Any]:
     if path.is_symlink():
         raise RuntimeError(f"submodule {relative!r} is a symlink; identity is unknown")
     if (path / ".git").exists():
-        child = inspect_git(path)
-        if child.root != path.resolve() or child.revision is None:
-            raise RuntimeError(f"submodule {relative!r} checkout identity is unknown")
-        # Git configuration must not hide executable-bit changes in a POSIX child.
-        status = run_git(
-            path,
+        resolved = path.resolve()
+        status_args = (
             "-c",
             f"core.fileMode={'false' if os.name == 'nt' else 'true'}",
             "-c",
@@ -375,13 +518,26 @@ def _submodule_record(root: Path, relative: str, oid: str) -> dict[str, Any]:
             "--untracked-files=normal",
             "--ignore-submodules=none",
         )
-        if status.returncode != 0 or status.stdout:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            top_rev_fut = pool.submit(_submodule_top_and_rev, path)
+            status_fut = pool.submit(run_git, path, *status_args)
+            flags_fut = pool.submit(run_git, path, "ls-files", "-v", "-z")
+            stage_fut = pool.submit(run_git, path, "ls-files", "--stage", "-z")
+            top_root, revision = top_rev_fut.result()
+            status_res = status_fut.result()
+            flags_res = flags_fut.result()
+            stage_res = stage_fut.result()
+        if top_root != resolved or revision is None:
+            raise RuntimeError(f"submodule {relative!r} checkout identity is unknown")
+        if status_res.returncode != 0 or status_res.stdout:
             raise RuntimeError(
                 f"submodule {relative!r} is dirty or unreadable; "
                 "recursive worktree identity is not supported"
             )
-        checkout = child.revision
-        nested_identity = _submodule_index_identity(path)
+        checkout = revision
+        nested_identity = _submodule_index_identity(
+            path, _flags_result=flags_res, _stage_result=stage_res
+        )
     elif path.exists() and (not path.is_dir() or any(path.iterdir())):
         raise RuntimeError(f"submodule {relative!r} has no verifiable checkout")
     return {
@@ -394,8 +550,13 @@ def _submodule_record(root: Path, relative: str, oid: str) -> dict[str, Any]:
     }
 
 
-def _submodule_index_identity(root: Path) -> str:
-    flags = run_git(root, "ls-files", "-v", "-z")
+def _submodule_index_identity(
+    root: Path,
+    *,
+    _flags_result: subprocess.CompletedProcess[bytes] | None = None,
+    _stage_result: subprocess.CompletedProcess[bytes] | None = None,
+) -> str:
+    flags = _flags_result if _flags_result is not None else run_git(root, "ls-files", "-v", "-z")
     if flags.returncode != 0:
         raise RuntimeError(f"submodule {root.name!r} index visibility is unknown")
     for row in flags.stdout.split(b"\0"):
@@ -403,9 +564,15 @@ def _submodule_index_identity(root: Path) -> str:
             raise RuntimeError(
                 f"submodule {root.name!r} has hidden index flags; worktree cleanliness is unknown"
             )
+    if _stage_result is not None:
+        if _stage_result.returncode != 0:
+            raise RuntimeError("git index inspection failed; source identity is unknown")
+        entries = _index_entries_from_stdout(_stage_result.stdout)
+    else:
+        entries = _index_entries(root)
     nested = [
         _submodule_record(root, path, oid)
-        for path, (mode, oid) in sorted(_index_entries(root).items())
+        for path, (mode, oid) in sorted(entries.items())
         if mode == "160000"
     ]
     return sha256_bytes(canonical_compact(nested).encode("utf-8"))
@@ -423,8 +590,7 @@ def _current_file_record(
             raise RuntimeError(f"unmerged index entry: {relative}")
         if mode == "160000":
             return _submodule_record(root, relative, oid)
-    path = root / relative
-    if not path.exists() and not path.is_symlink() and deleted_revision is not None:
+    if deleted_revision is not None and not _path_exists_or_symlink(str(root), relative):
         return _file_record_at_revision(root, deleted_revision, relative)
     record = _file_record(root, relative)
     if os.name == "nt" and record["kind"] == "file":
@@ -532,6 +698,154 @@ def source_payload(root: Path, record: Mapping[str, Any], *, diff_base: str | No
     return SourceReader(root).read(record, diff_base=diff_base)
 
 
+def _inventory_candidates(
+    root: Path,
+    *,
+    is_repository: bool,
+    paths: Iterable[str] | None,
+    _legacy_identity: bool,
+) -> tuple[dict[str, tuple[str, str]], list[str]]:
+    if not is_repository:
+        candidate_paths = sorted(set(paths)) if paths is not None else _filesystem_paths(root)
+        return {}, candidate_paths
+    if _legacy_identity:
+        candidate_paths = sorted(set(paths)) if paths is not None else _git_paths(root)
+        return {}, candidate_paths
+    if paths is not None:
+        return _index_entries(root), sorted(set(paths))
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        entries_fut = pool.submit(_index_entries, root)
+        untracked_fut = pool.submit(_untracked_paths, root)
+        entries = entries_fut.result()
+        untracked = untracked_fut.result()
+    root_str = str(root)
+    present = [
+        path
+        for path in (set(entries) | untracked)
+        if entries.get(path, (None,))[0] in {"160000", "unmerged"}
+        or _path_exists_or_symlink(root_str, path)
+    ]
+    return entries, sorted(present)
+
+
+def _read_inventory_record(
+    root: Path,
+    relative: str,
+    entry: tuple[str, str] | None,
+    *,
+    deleted_revision: str | None,
+    _legacy_identity: bool,
+    is_generated: Callable[[str], bool],
+    is_vendored: Callable[[str], bool],
+) -> dict[str, Any]:
+    try:
+        if _legacy_identity:
+            if deleted_revision and not _path_exists_or_symlink(str(root), relative):
+                record = _file_record_at_revision(
+                    root, deleted_revision, relative, _legacy_identity=True
+                )
+            else:
+                record = _file_record(root, relative)
+            record.pop("sourceIdentity", None)
+        else:
+            record = _current_file_record(root, relative, entry, deleted_revision)
+    except OSError as error:
+        if entry is not None and entry[0] == "160000":
+            raise RuntimeError(f"submodule {relative!r} identity is unreadable") from error
+        record = {
+            "path": relative,
+            "kind": "unreadable",
+            "sizeBytes": 0,
+            "sha256": sha256_bytes(str(error).encode("utf-8")),
+            "binary": True,
+            "readError": type(error).__name__,
+        }
+    if is_generated(relative):
+        record["classification"] = "generated"
+    elif is_vendored(relative):
+        record["classification"] = "vendored"
+    else:
+        record["classification"] = "source"
+    return record
+
+
+def _read_inventory_batch(
+    root: Path,
+    batch: list[str],
+    entries: dict[str, tuple[str, str]],
+    *,
+    deleted_revision: str | None,
+    _legacy_identity: bool,
+    is_generated: Callable[[str], bool],
+    is_vendored: Callable[[str], bool],
+) -> list[dict[str, Any]]:
+    return [
+        _read_inventory_record(
+            root,
+            rel,
+            entries.get(rel),
+            deleted_revision=deleted_revision,
+            _legacy_identity=_legacy_identity,
+            is_generated=is_generated,
+            is_vendored=is_vendored,
+        )
+        for rel in batch
+    ]
+
+
+def _collect_inventory_records(
+    root: Path,
+    selected: list[str],
+    entries: dict[str, tuple[str, str]],
+    *,
+    deleted_revision: str | None,
+    _legacy_identity: bool,
+    is_generated: Callable[[str], bool],
+    is_vendored: Callable[[str], bool],
+) -> list[dict[str, Any]]:
+    submodules = [rel for rel in selected if entries.get(rel, (None,))[0] == "160000"]
+    regular = (
+        [rel for rel in selected if entries.get(rel, (None,))[0] != "160000"]
+        if submodules
+        else selected
+    )
+    if len(regular) < _PARALLEL_FILE_THRESHOLD and len(submodules) < 2:
+        return _read_inventory_batch(
+            root,
+            selected,
+            entries,
+            deleted_revision=deleted_revision,
+            _legacy_identity=_legacy_identity,
+            is_generated=is_generated,
+            is_vendored=is_vendored,
+        )
+    chunks: list[list[str]] = [[rel] for rel in submodules]
+    if regular:
+        worker_count = min(_MAX_IO_WORKERS, max(1, len(regular) // 32))
+        chunk_size = (len(regular) + worker_count - 1) // worker_count
+        chunks.extend(
+            regular[index : index + chunk_size] for index in range(0, len(regular), chunk_size)
+        )
+    with ThreadPoolExecutor(max_workers=min(_MAX_IO_WORKERS, len(chunks))) as pool:
+        futures = [
+            pool.submit(
+                _read_inventory_batch,
+                root,
+                chunk,
+                entries,
+                deleted_revision=deleted_revision,
+                _legacy_identity=_legacy_identity,
+                is_generated=is_generated,
+                is_vendored=is_vendored,
+            )
+            for chunk in chunks
+        ]
+        records: list[dict[str, Any]] = []
+        for future in futures:
+            records.extend(future.result())
+    return records
+
+
 def inventory(
     root: Path,
     *,
@@ -542,66 +856,45 @@ def inventory(
     paths: Iterable[str] | None = None,
     deleted_revision: str | None = None,
     _legacy_identity: bool = False,
+    _is_repository: bool | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
     root = root.resolve(strict=True)
-    is_repository = run_git(root, "rev-parse", "--show-toplevel").returncode == 0
-    entries = _index_entries(root) if is_repository and not _legacy_identity else {}
-    candidate_paths = (
-        sorted(set(paths))
-        if paths is not None
-        else (_git_paths(root) if is_repository else _filesystem_paths(root))
+    is_repository = (
+        _is_repository
+        if _is_repository is not None
+        else run_git(root, "rev-parse", "--show-toplevel").returncode == 0
     )
-    if paths is None:
-        candidate_paths = sorted(
-            set(candidate_paths)
-            | {path for path, (mode, _) in entries.items() if mode in {"160000", "unmerged"}}
-        )
-    exclude_patterns = tuple(DEFAULT_EXCLUDES) + tuple(excludes)
-    included: list[dict[str, Any]] = []
+    entries, candidate_paths = _inventory_candidates(
+        root,
+        is_repository=is_repository,
+        paths=paths,
+        _legacy_identity=_legacy_identity,
+    )
+    in_scope = _compile_scope_matcher(scopes, _legacy_identity=_legacy_identity)
+    is_excluded = _compile_pattern_matcher((*DEFAULT_EXCLUDES, *excludes))
+    is_generated = _compile_pattern_matcher(generated)
+    is_vendored = _compile_pattern_matcher(vendored)
+    selected: list[str] = []
     excluded: list[dict[str, str]] = []
-    for relative in candidate_paths:
-        relative = Path(relative).as_posix()
-        if not _is_in_scope(relative, scopes, _legacy_identity=_legacy_identity):
+    for raw_relative in candidate_paths:
+        relative = _normalize_posix_path(raw_relative)
+        if not in_scope(relative):
             excluded.append({"path": relative, "reason": "outside configured scope"})
             continue
-        if _matches(relative, exclude_patterns):
+        if is_excluded(relative):
             excluded.append({"path": relative, "reason": "matched exclude pattern"})
             continue
-        try:
-            if _legacy_identity:
-                if (
-                    not (root / relative).exists()
-                    and not (root / relative).is_symlink()
-                    and deleted_revision
-                ):
-                    record = _file_record_at_revision(
-                        root, deleted_revision, relative, _legacy_identity=True
-                    )
-                else:
-                    record = _file_record(root, relative)
-                record.pop("sourceIdentity", None)
-            else:
-                record = _current_file_record(
-                    root, relative, entries.get(relative), deleted_revision
-                )
-        except OSError as error:
-            if entries.get(relative, (None,))[0] == "160000":
-                raise RuntimeError(f"submodule {relative!r} identity is unreadable") from error
-            record = {
-                "path": relative,
-                "kind": "unreadable",
-                "sizeBytes": 0,
-                "sha256": sha256_bytes(str(error).encode("utf-8")),
-                "binary": True,
-                "readError": type(error).__name__,
-            }
-        if _matches(relative, generated):
-            record["classification"] = "generated"
-        elif _matches(relative, vendored):
-            record["classification"] = "vendored"
-        else:
-            record["classification"] = "source"
-        included.append(record)
+        selected.append(relative)
+
+    included = _collect_inventory_records(
+        root,
+        selected,
+        entries,
+        deleted_revision=deleted_revision,
+        _legacy_identity=_legacy_identity,
+        is_generated=is_generated,
+        is_vendored=is_vendored,
+    )
     return sorted(included, key=lambda item: item["path"]), sorted(
         excluded, key=lambda item: item["path"]
     )
@@ -617,6 +910,7 @@ def inventory_for_mode(
     vendored: Iterable[str] = (),
     diff_base: str | None = None,
     _legacy_identity: bool = False,
+    _is_repository: bool | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, str]], dict[str, Any] | None]:
     if mode != "diff":
         records, excluded = inventory(
@@ -626,6 +920,7 @@ def inventory_for_mode(
             generated=generated,
             vendored=vendored,
             _legacy_identity=_legacy_identity,
+            _is_repository=_is_repository,
         )
         return records, excluded, None
     if not diff_base:
@@ -641,6 +936,7 @@ def inventory_for_mode(
         paths=[row["path"] for row in changes],
         deleted_revision=base_revision,
         _legacy_identity=_legacy_identity,
+        _is_repository=True,
     )
     changes_by_path = {row["path"]: row for row in changes}
     for record in records:
@@ -745,11 +1041,20 @@ def worktree_fingerprint(
     return fingerprint_inventory(list(records))
 
 
-def repository_identity(state: GitState, records: list[dict[str, Any]]) -> str:
+def repository_identity(
+    state: GitState,
+    records: list[dict[str, Any]],
+    *,
+    _source_fingerprint: str | None = None,
+) -> str:
     seed = {
         "remote": state.remote,
         "revision": state.revision,
         "branch": state.branch,
-        "sourceFingerprint": fingerprint_inventory(records),
+        "sourceFingerprint": (
+            _source_fingerprint
+            if _source_fingerprint is not None
+            else fingerprint_inventory(records)
+        ),
     }
     return sha256_bytes(canonical_compact(seed).encode("utf-8"))

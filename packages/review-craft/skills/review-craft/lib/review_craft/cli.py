@@ -4,7 +4,7 @@ import json
 import sys
 
 from .cli_parser import build_parser
-from .contracts import ContractError
+from .contract_core import ContractError
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -15,7 +15,7 @@ from .jsonio import (
 )
 from .locking import exclusive_file_lock
 from .process_lifecycle import run_process
-from .repository import inspect_git, worktree_fingerprint
+from .repository import git_status, worktree_fingerprint
 from .semantic_evidence import (
     capture_semantic_evidence,
     receipt_identity_payload,
@@ -151,7 +151,7 @@ def _run_evidence_command_locked(
         if isinstance(value, int) and not isinstance(value, bool) and value >= 0
     ]
     sequence = max(existing_sequences, default=-1) + 1
-    before_status = inspect_git(target).status
+    before_status = git_status(target)
     before_worktree = worktree_fingerprint(target, configuration=source_configuration)
     start = time.monotonic()
     completed = run_process(argv, cwd=cwd, timeout=timeout)
@@ -160,9 +160,9 @@ def _run_evidence_command_locked(
     stderr = completed.stderr
     timed_out = completed.timed_out
     duration_ms = round((time.monotonic() - start) * 1000)
-    after_state = inspect_git(target)
+    after_status = git_status(target)
     after_worktree = worktree_fingerprint(target, configuration=source_configuration)
-    mutation = before_worktree != after_worktree or before_status != after_state.status
+    mutation = before_worktree != after_worktree or before_status != after_status
     claim_results, captured_artifacts, semantic_valid = capture_semantic_evidence(
         command=command,
         stdout=stdout,
@@ -212,7 +212,7 @@ def _run_evidence_command_locked(
             before_status.encode("utf-8", errors="surrogateescape")
         ),
         "afterStatusSha256": sha256_bytes(
-            after_state.status.encode("utf-8", errors="surrogateescape")
+            after_status.encode("utf-8", errors="surrogateescape")
         ),
         "repositoryMutationDetected": mutation,
     }

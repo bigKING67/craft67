@@ -41,6 +41,19 @@ It does not claim a new model evaluation, host acceptance, installation, tag, or
   CLI preflight/validation regression. Refresh only the Alibaba reference pin and reviewed
   blobs for this selective adaptation; keep earlier adaptation provenance and exclusions.
 
+### Runtime performance
+
+- Replace $O(N^2)$ Python suffix import scans in `build_dependency_map` with a precomputed
+  unique-suffix index, traverse only Python statement containers instead of all expression
+  AST nodes, pre-filter JS/TS import lines, and avoid repeated `PurePosixPath` allocations.
+- Compile repository glob/scope matchers once per inventory pass, parallelize independent
+  read-only Git checks, submodules, and large-inventory file hashing in coarse chunks,
+  reduce per-file `stat` calls to a single `os.lstat`, and add a lightweight `git_status`
+  helper to eliminate redundant `inspect_git` and `fingerprint_inventory` calls.
+- Lazy-load CLI subcommand modules in `cli_parser.py`, remove per-node schema-dict copies
+  and repeated `$ref` parsing in `schema_validation.py`, and add optional `--batch` support
+  to `anchor-location` to anchor multiple locations in a single verified projection pass.
+
 ## 0.7.3 — source update 2026-09-23 (not published)
 
 ### Verification
