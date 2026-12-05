@@ -2,7 +2,7 @@ English · [简体中文](README.md)
 
 # craft67
 
-The source repository for Craft projects and Agent Skills. Design, creative work, drama scripting, engineering review, investment research, commerce operations, browser automation, and more are maintained in one place, and each package keeps its own version, dependencies, tests, and license. It currently contains 12 projects and 20 Skills; for the exact entry points and check commands, [catalog.json](catalog.json) is the source of truth.
+The source repository for Craft projects and Agent Skills. Design, creative work, drama scripting, engineering review, investment research, commerce operations, browser automation, and more are maintained in one place, and each package keeps its own version, dependencies, tests, and license. It currently contains 13 projects and 21 Skills; for the exact entry points and check commands, [catalog.json](catalog.json) is the source of truth.
 
 ## Choose a capability
 
@@ -20,6 +20,7 @@ The source repository for Craft projects and Agent Skills. Design, creative work
 | [Reverse Craft](packages/reverse-craft/README.md) | Authorized reverse engineering, CTF, DFIR, protocol, and threat-evidence analysis | reverse-craft |
 | [Write Craft](packages/write-craft/README.md) | Turns complex plans, progress, and engineering explanations into documents readers can evaluate and act on, and reviews and rewrites project READMEs | write-craft |
 | [Workflow Craft](packages/workflow-craft/README.md) | Task contracts, workspace checks, verification evidence, and continuity for solo or team development | workflow-craft |
+| [Agent Context Craft](packages/agent-context-craft/README.md) | Audits repository agent-facing text, converts mechanically enforceable rules into code/checks, and prunes remaining prose via bidirectionally blinded ablation evals | agent-context-craft |
 
 ## Use a Skill
 

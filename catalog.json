@@ -341,6 +341,26 @@
         "path": "VERSION",
         "format": "text"
       }
+    },
+    {
+      "name": "agent-context-craft",
+      "path": "packages/agent-context-craft",
+      "skills": [
+        {
+          "name": "agent-context-craft",
+          "path": "skills/agent-context-craft/SKILL.md"
+        }
+      ],
+      "checks": [
+        [
+          "python3",
+          "scripts/check.py"
+        ]
+      ],
+      "version_source": {
+        "path": "VERSION",
+        "format": "text"
+      }
     }
   ]
 }

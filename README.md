@@ -2,7 +2,7 @@
 
 # craft67
 
-集中维护 Craft 工程与 Agent Skills 的源码仓库：设计、创意、剧情、工程审查、投资研究、商业经营、浏览器操作等能力在同一处维护，各包保留独立版本、依赖、测试与许可证。目前包含 12 个项目、20 个 Skill；准确入口和检查命令以 [catalog.json](catalog.json) 为准。
+集中维护 Craft 工程与 Agent Skills 的源码仓库：设计、创意、剧情、工程审查、投资研究、商业经营、浏览器操作等能力在同一处维护，各包保留独立版本、依赖、测试与许可证。目前包含 13 个项目、21 个 Skill；准确入口和检查命令以 [catalog.json](catalog.json) 为准。
 
 ## 选择能力
 
@@ -20,6 +20,7 @@
 | [Reverse Craft](packages/reverse-craft/README.md) | 授权范围内的逆向、CTF、DFIR、协议与威胁证据分析 | reverse-craft |
 | [Write Craft](packages/write-craft/README.md) | 将复杂方案、进展与工程说明整理为读者可判断、可行动的文档，并审查改写项目 README | write-craft |
 | [Workflow Craft](packages/workflow-craft/README.md) | 个人或团队的任务契约、工作区检查、验证证据和接续 | workflow-craft |
+| [Agent Context Craft](packages/agent-context-craft/README.md) | 审计仓库 Agent 指令文本，将可机械检查规则固化为代码/测试并通过双向盲化消融实验裁剪冗余上下文 | agent-context-craft |
 
 ## 使用 Skill
 
