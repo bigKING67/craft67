@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.7.4 — source update 2026-10-17 (not published)
+## 0.7.4 — 2026-12-05
 
 ### Review guidance
 
@@ -27,9 +27,9 @@
 
 Selectively informed by [How the Claude Code team does code review](https://claude.dev/blog/solving-code-review-at-anthropic/)
 and implicit state-machine model-checking workflows.
-This update adds no schema, runtime dependency, automated multi-pass workflow, target
+This release adds no schema, runtime dependency, automated multi-pass workflow, target
 source mutation, or runtime history comparison.
-It does not claim a new model evaluation, host acceptance, installation, tag, or publication.
+It does not claim npm registry publication or a new model-quality/real-host evaluation.
 
 ### Scope selection
 
