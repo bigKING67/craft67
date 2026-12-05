@@ -50,6 +50,7 @@
     "package/skills/review-craft/references/protocol-lifecycle.md",
     "package/skills/review-craft/references/remediation.md",
     "package/skills/review-craft/references/simplification.md",
+    "package/skills/review-craft/references/state-machines.md",
     "package/skills/review-craft/schemas/assurance-verification.schema.json",
     "package/skills/review-craft/schemas/dependency-map.schema.json",
     "package/skills/review-craft/schemas/delivery-attestation.schema.json",

@@ -81,6 +81,13 @@ For test-gap candidates, uncovered branches are inventory evidence, not impact.
 Promote a gap only when it maps to a critical path or invariant and names a credible
 failure that the current suite would not catch.
 
+For implicit state-machine candidates (read `state-machines.md`), treat a state-space or
+formal model counterexample as a candidate lead, never automatic `CONFIRMED` proof. Map
+every step back to concrete target source lines and check existing controls; promote to
+`CONFIRMED` only with executable reproduction or a complete, unblocked source causal
+trace, otherwise classify as `LIKELY`, `BLOCKED`, or `REJECTED`. A clean model run bounds
+only the modeled abstraction and assumptions, not unmodeled implementation paths.
+
 ## Re-review convergence
 
 Apply this guidance when the user requests another host review or an authorized fix

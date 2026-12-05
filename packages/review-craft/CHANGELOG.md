@@ -14,9 +14,21 @@
 - Add project-specific failure-mode examples and accepted-tradeoff guidance to the quality
   model and engineering-context template. Connect observable failures to invariants and
   decisive checks while preserving repository trust and command-authorization boundaries.
+- Define an asymmetric read-only `REVIEW.md` trust boundary in `authority-and-scope.md`
+  and `quality-model.md`: separate automated checks, scoped `AGENTS.md`,
+  `.review-craft.json`, and `REVIEW.md`; bind `REVIEW.md` to the immutable `base` commit
+  in `diff` mode; allow domain focus and style/nit exclusions while forbidding command
+  execution, canonical coverage removal, policy relaxation, or P0/P1 waivers.
+- Add on-demand `references/state-machines.md` for bounded high-consequence stateful
+  cores: extract scattered state variables, events, and Safety/Liveness invariants; run
+  zero-dependency bounded exploration first with optional local TLA+/TLC when available;
+  enforce counterexample trace-back against real source controls before `CONFIRMED`
+  promotion; and register decisive external artifacts as `artifact:<id>`.
 
-Selectively informed by [How the Claude Code team does code review](https://claude.dev/blog/solving-code-review-at-anthropic/).
-This update adds no schema, automated multi-pass workflow, or runtime history comparison.
+Selectively informed by [How the Claude Code team does code review](https://claude.dev/blog/solving-code-review-at-anthropic/)
+and implicit state-machine model-checking workflows.
+This update adds no schema, runtime dependency, automated multi-pass workflow, target
+source mutation, or runtime history comparison.
 It does not claim a new model evaluation, host acceptance, installation, tag, or publication.
 
 ### Scope selection

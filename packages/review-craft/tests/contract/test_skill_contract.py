@@ -229,6 +229,65 @@ class SkillContractTests(unittest.TestCase):
         for status in ("`VERIFIED`", "`PARTIAL`", "`FAILED`", "`NO_CHANGES`"):
             self.assertIn(status, remediation)
 
+    def test_review_md_trust_boundary_enforces_asymmetric_readonly_contract(self) -> None:
+        skill = _skill_text()
+        authority = (SKILL_ROOT / "references/authority-and-scope.md").read_text(
+            encoding="utf-8"
+        )
+        quality = (SKILL_ROOT / "references/quality-model.md").read_text(
+            encoding="utf-8"
+        )
+
+        self.assertIn("Trusted `REVIEW.md` is read-only domain context", skill)
+        self.assertIn("## REVIEW.md trust boundary", authority)
+        self.assertIn("Base-commit trust in `diff` mode", authority)
+        self.assertIn("Asymmetric read-only trust", authority)
+        self.assertIn("authorize or trigger shell command execution", authority)
+        self.assertIn(
+            "remove files from the canonical inventory or coverage denominator",
+            authority,
+        )
+        self.assertIn("waive, hide, or downgrade an observed P0/P1", authority)
+        self.assertIn("`REVIEW.md` trust boundaries", quality)
+        self.assertIn("immutable `base` commit in `diff` mode", quality)
+
+    def test_state_machines_guidance_preserves_zero_dep_and_traceback_gates(self) -> None:
+        skill = _skill_text()
+        reference = (SKILL_ROOT / "references/state-machines.md").read_text(
+            encoding="utf-8"
+        )
+        workflow = (SKILL_ROOT / "references/workflow.md").read_text(encoding="utf-8")
+        quality = (SKILL_ROOT / "references/quality-model.md").read_text(
+            encoding="utf-8"
+        )
+        findings = (SKILL_ROOT / "references/finding-lifecycle.md").read_text(
+            encoding="utf-8"
+        )
+
+        self.assertIn("[state-machines.md](references/state-machines.md)", skill)
+        self.assertIn("`state-machines.md`", skill)
+        self.assertIn("read `state-machines.md`", workflow)
+        self.assertIn("[state-machines.md](state-machines.md)", quality)
+        self.assertIn("read `state-machines.md`", findings)
+        self.assertIn(
+            "does not define a new Review Craft mode, score, ledger, report, runtime dependency",
+            reference,
+        )
+        self.assertIn("## Trigger criteria and non-triggers", reference)
+        self.assertIn("Explicit non-triggers:", reference)
+        self.assertIn("### Tier 1: Zero-dependency bounded exploration (default)", reference)
+        self.assertIn("### Tier 2: Optional formal model checking (TLA+ / TLC)", reference)
+        self.assertIn("never auto-install a JVM or TLA+ toolchain", reference)
+        self.assertIn("## Stage 3: Counterexample trace-back falsification gate", reference)
+        self.assertIn("never automatic `CONFIRMED` proof", reference)
+        self.assertIn("is **not** proof of bug absence", reference)
+        self.assertIn("register-evidence", reference)
+        self.assertIn("`artifact:<id>`", reference)
+        self.assertIn("Keep reviews read-only", reference)
+        for forbidden in ("spawn_agent", "context: fork", "agent team"):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, reference)
+
 
 if __name__ == "__main__":
     unittest.main()

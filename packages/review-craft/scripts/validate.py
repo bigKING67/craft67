@@ -77,6 +77,7 @@ REQUIRED_FILES = (
     "skills/review-craft/references/protocol-lifecycle.md",
     "skills/review-craft/references/remediation.md",
     "skills/review-craft/references/simplification.md",
+    "skills/review-craft/references/state-machines.md",
     "skills/review-craft/schemas/assurance-verification.schema.json",
     "skills/review-craft/schemas/dependency-map.schema.json",
     "skills/review-craft/schemas/delivery-attestation.schema.json",

@@ -285,6 +285,12 @@ maintenance-obligation, consumer-map, cut-boundary, and net-effect proof inside 
 existing candidate, evidence, finding, and decision artifacts; do not create a parallel
 mode, ledger, score, or report.
 
+When a candidate involves a bounded high-consequence stateful core with implicit
+transitions, concurrency interleavings, retries, timeouts, or crash-recovery invariants,
+read `state-machines.md`. Keep any explorer or formal spec outside the target repository,
+register decisive outputs through `register-evidence`, and trace every model
+counterexample back to real source controls before promoting a finding.
+
 ## 6. Candidate validation
 
 Choose a method appropriate to the claim:
@@ -293,6 +299,8 @@ Choose a method appropriate to the claim:
 - architecture: dependency graph, call chain, or change-amplification evidence;
 - performance: benchmark, profile, trace, or complete algorithmic analysis;
 - concurrency: timing analysis, race test, or stress evidence;
+- implicit state machines: state-transition extraction, bounded state-space exploration or
+  optional local model checking, and source counterexample trace-back (`state-machines.md`);
 - dead code: entrypoint, export/API, reflection/plugin, build, reference, and runtime checks;
 - duplication: semantic and change-history comparison;
 - test gap: critical-path mapping and failure injection where practical.
