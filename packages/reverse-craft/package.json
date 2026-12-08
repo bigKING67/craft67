@@ -16,11 +16,12 @@
     "test": "python3 -m unittest discover -s tests -p test_*.py",
     "test:routing": "python3 scripts/run_route_bank.py",
     "test:scenarios": "python3 scripts/run_scenario_bank.py",
+    "test:mutation": "python3 scripts/mutation_check.py",
     "test:hosts": "python3 scripts/run_host_eval.py",
     "test:hosts:cti": "python3 scripts/run_host_eval.py --profile r44",
     "test:hosts:r0": "python3 scripts/run_host_eval.py --profile r0-replan",
     "check:browser67": "python3 scripts/check_browser67_mcp.py",
-    "check:all": "npm run validate && npm test && npm run test:routing && npm run test:scenarios"
+    "check:all": "npm run validate && npm test && npm run test:routing && npm run test:scenarios && npm run test:mutation"
   },
   "pi": {
     "skills": [
