@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+## 0.11.7 - 2026-12-08
+
+- Redact embedded URL Basic Auth credentials (`username`/`password`) in
+  `redactUrl()`, preventing plaintext credential leaks in logs, errors, and
+  redacted browser payloads.
+- Enforce `navigation_authorized_until` TTL expiry and suspended-state
+  permanence in `reconcileAdoptedNavigation()` so expired authorizations fail
+  closed (`navigation_authorization_expired`) and suspended adopted tabs can
+  never be silently unsuspended without explicit re-adoption.
+- Add baseline-verified L3 security mutation gate (`scripts/mutation-check.mjs`,
+  25 targeted mutants), L4 100-seed state-machine DST
+  (`test/dst-state-machine.test.mjs`), and randomized security property tests.
+- Prune 10 dead internal functions and 5 unused constants across `src/`, and
+  deduplicate shared CLI/file-hashing helpers across maintenance scripts.
 - Update `ws` to `8.23.1` and `cross-spawn` to `7.1.2` in the lockfile to
   resolve npm audit advisories.
 
