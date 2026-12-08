@@ -221,6 +221,32 @@ def run_mutant(package_root: Path, mutant: dict[str, str], timeout_seconds: int 
             }
 
 
+def _verify_baseline(package_root: Path, tests: list[str], timeout_seconds: int = 120) -> dict[str, Any] | None:
+    """Verify every targeted test passes on unmutated code so broken tests never count as kills."""
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+    proc = subprocess.run(
+        [sys.executable, "-B", "-m", "unittest", *tests],
+        cwd=package_root / "tests",
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=timeout_seconds,
+        check=False,
+    )
+    stderr = proc.stderr or ""
+    ran_match = RAN_TESTS_RE.search(stderr)
+    tests_run = int(ran_match.group(1)) if ran_match else 0
+    if proc.returncode != 0 or tests_run < len(tests):
+        return {
+            "status": "baseline_failed",
+            "returncode": proc.returncode,
+            "tests_run": tests_run,
+            "expected_tests": len(tests),
+            "stderr_tail": stderr[-600:],
+        }
+    return None
+
+
 def evaluate_mutants(
     package_root: Path = ROOT,
     selected_ids: list[str] | None = None,
@@ -236,6 +262,21 @@ def evaluate_mutants(
         mutants = [m for m in mutants if m["id"] in wanted]
 
     started = time.monotonic()
+    unique_tests = list(dict.fromkeys(m["test"] for m in mutants))
+    baseline_error = _verify_baseline(package_root, unique_tests)
+    if baseline_error is not None:
+        return {
+            "schema": "workflow-craft.mutation-check.v1",
+            "ok": False,
+            "baseline_error": baseline_error,
+            "total": len(mutants),
+            "killed": 0,
+            "survived": [],
+            "invalid": ["baseline_failed"],
+            "kill_rate": 0.0,
+            "duration_seconds": round(time.monotonic() - started, 3),
+            "results": [],
+        }
     with ThreadPoolExecutor(max_workers=max(1, min(workers, len(mutants)))) as pool:
         results = list(pool.map(lambda m: run_mutant(package_root, m), mutants))
 
@@ -245,6 +286,7 @@ def evaluate_mutants(
     return {
         "schema": "workflow-craft.mutation-check.v1",
         "ok": not survived and not invalid,
+        "baseline_tests_passed": len(unique_tests),
         "total": len(results),
         "killed": killed,
         "survived": survived,
