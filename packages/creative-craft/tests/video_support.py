@@ -7,13 +7,12 @@ render took place; render-qa documents are labelled as synthetic.
 from __future__ import annotations
 
 import contextlib
-import copy
 import io
 import json
 from pathlib import Path
 from typing import Any
 
-from support import ROOT, cc, load, write_json
+from support import cc, load, write_json
 
 FPS = 30
 TALK_SHA = "a" * 64

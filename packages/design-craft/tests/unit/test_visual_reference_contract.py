@@ -3,7 +3,6 @@ from __future__ import annotations
 import sys
 import unittest
 from datetime import date
-from pathlib import Path
 
 from tools.design_craft.repo import REPO_ROOT
 

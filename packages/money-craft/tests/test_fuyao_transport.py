@@ -1,11 +1,9 @@
 from __future__ import annotations
 import io
-import sys
-from pathlib import Path
 import unittest
 import urllib.error
 import urllib.request
-from test_provider import FakeOpener, FakeResponse, response
+from test_provider import FakeOpener, FakeResponse
 import money_craft as mc
 import fuyao_client
 

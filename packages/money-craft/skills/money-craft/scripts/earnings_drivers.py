@@ -1,6 +1,5 @@
 """Evidence-bound revenue/profit scenarios with one-at-a-time sensitivity."""
 from __future__ import annotations
-import copy
 from decimal import Decimal, localcontext
 from pathlib import Path
 import earnings_baseline as baseline

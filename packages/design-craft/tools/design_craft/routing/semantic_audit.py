@@ -10,7 +10,7 @@ from .semantic_runtime import (
     runtime_validation,
     validate_schema_probe,
 )
-from .semantic_static import load_toml, static_validation
+from .semantic_static import static_validation
 
 
 def semantic_validation(source_root: Path) -> dict:

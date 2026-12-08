@@ -13,7 +13,6 @@ from .contract import (
     OBSERVED_SCHEMA_V3,
     OBSERVED_SCHEMA_V4,
     OBSERVED_SCHEMA_V5,
-    cross_agent_contract_sha256,
     read_text,
     scorecard_weights,
 )

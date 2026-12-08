@@ -5,7 +5,6 @@ The explicit cumulative-basis declaration requires a human filing check.
 """
 from __future__ import annotations
 import datetime as dt
-import hashlib
 import json
 from decimal import Decimal
 from pathlib import Path

@@ -18,7 +18,6 @@ from .contract import (
     POLICY_VERSION,
     RELATIVE_REGRESSION_LIMIT,
     SCHEMA,
-    compare_results,
     result_errors,
 )
 from .fixtures import (
@@ -34,7 +33,6 @@ from .fixtures import (
     _validate_changed_files,
 )
 from .measurement import measure as _measure
-from .measurement import percentile as _percentile
 
 
 def _measure_cache(

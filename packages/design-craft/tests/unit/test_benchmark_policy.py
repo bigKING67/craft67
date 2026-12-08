@@ -24,9 +24,9 @@ from tools.design_craft.benchmark.fixtures import (
     _BoundedDigestCache,
     _validate_changed_files,
 )
+from tools.design_craft.benchmark.measurement import percentile as _percentile
 from tools.design_craft.benchmark.runner import (
     _measure_cache,
-    _percentile,
     _portable_validation_gate_count,
     _source_binding,
 )
