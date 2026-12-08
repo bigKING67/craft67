@@ -8,7 +8,7 @@
   declarative `guardrails.json` contracts (`importBoundaries`, `deadCode`, `complexity`)
   and refactor manifest probing into a smaller helper.
 
-## 0.4.0 — 2026-12-08
+## 0.4.0 — 2026-12-08 (included in 0.4.1 release)
 
 - Upgrade Phase 1/2 classification to **Pyramid Descent** (`L1 Codebase Shape` >
   `L2 Static Analysis` > `L3–L5 Verification` > `L7 Irreducible Judgment`) so enforceable

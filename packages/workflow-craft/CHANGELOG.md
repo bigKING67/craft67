@@ -1,11 +1,11 @@
 # Changelog
 
-## 0.9.1 — Unreleased
+## 0.9.1 — 2026-12-08
 
 - 清理经根仓 L2 静态护栏检出的运行时、开发脚本与测试中的未使用导入，并将 `evidence.select_checks` 化简至复杂度上限内；保持协议 3、Schema v2 与公开 CLI 行为完全兼容。
 - 开发验证门禁新增零依赖 **Seeded DST** 状态机模拟（`tests/test_dst_state_machine.py`：4,000 步因果证据 DAG/时钟回拨/独立差值预言机模拟 + 真实 Git 多会话父子生命周期交错模拟）与 **定向 Mutation Testing**（`scripts/mutation_check.py`：隔离临时副本并行执行 16 项安全与不变量变异并校验 `tests_run` 真实断言击杀，同期补齐变异测试暴露出的 4 项安全边界回归 `tests/test_security_invariants.py`）；仅增强开发门禁，不改变 Skill 运行时或本机固定安装副本。
 
-## 0.9.0 — Unreleased
+## 0.9.0 — 2026-12-08 (included in 0.9.1 release)
 
 - `.workflow/config.toml` 的 `[checks.<name>]` 新增完全向后兼容的可选字段：`layer`（`static/unit/integration/e2e/runtime/eval`）、`tier`（`fast/full`）、`hermetic`（布尔）与无凭据确定性 `env`（校验变量名并拒绝含 `TOKEN/SECRET/PASSWORD/API_KEY/PRIVATE_KEY/CREDENTIAL/AUTH` 的键）；任何变更继续受 `policy_sha256` 绑定。
 - `verify` 新增 `--tier fast|full` 与可重复 `--layer <layer>` 筛选（与 `--check` 互斥），支持高频快循环验证并在检查结果及共享 `VerificationRecord` 中记录已声明的 `layer`/`tier`/`hermetic` 与耗时；`resume` 与 `handoff` 统一输出结构化 `proof_summary`（按层通过率、总耗时、非 hermetic 检查与仅静态/单测通过提示 `unit_only_warning`）。

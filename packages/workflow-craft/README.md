@@ -20,7 +20,7 @@
 
 这些事实保存在随任务分支提交的 `.workflow/tasks/<task>/` 目录：契约、本地执行进度、证据摘要和最新交接都在里面。平台任务的分配、评审、合并留在 CNB/Gitea/GitHub 和 Git；模型、Agent 进程和聊天上下文留在各宿主。并行尝试使用普通分支、独立 clone 或 `git worktree`，工具检查整个 Git 根并保留 WIP 边界。
 
-**当前为源码 v0.9.1，待正式发布。** 新项目使用 `.workflow/` 存放配置、任务与证据；已有 `.team-workflow/` 继续可用，可预览并显式迁移，历史文件保持原字节，见 [目录迁移](skills/workflow-craft/references/project-directory.md)。模式按项目首次明确选择，后续复用并可显式切换，见 [开发模式](skills/workflow-craft/references/development-modes.md)。协议保持 3，写入锁和验证进程管理支持 POSIX 与原生 Windows；标准 `.workflow/` 的日常写入使用工作区内 `.workflow/local/mutation.lock`。
+**当前发布版本为 v0.9.1（GitHub Release `workflow-craft/v0.9.1`）。** 新项目使用 `.workflow/` 存放配置、任务与证据；已有 `.team-workflow/` 继续可用，可预览并显式迁移，历史文件保持原字节，见 [目录迁移](skills/workflow-craft/references/project-directory.md)。模式按项目首次明确选择，后续复用并可显式切换，见 [开发模式](skills/workflow-craft/references/development-modes.md)。协议保持 3，写入锁和验证进程管理支持 POSIX 与原生 Windows；标准 `.workflow/` 的日常写入使用工作区内 `.workflow/local/mutation.lock`。
 
 历史各版本的宿主实测、Windows/POSIX 矩阵、CNB/Gitea 试点与验收范围均按版本和日期分别记录，见 [兼容性记录](docs/compatibility.md)、[版本变更](CHANGELOG.md)、[CNB 首轮演练](docs/cnb-pilot.md) 与 [分支保护验收](docs/gitea-policy-probe.md)。历史候选的结果不自动代表当前版本的宿主加载或线上平台已验收。
 

@@ -5,10 +5,9 @@ agent understand a repository, account for review coverage, validate candidate f
 choose proportionate remediation, and preserve well-designed code instead of rewarding issue
 count.
 
-The current source version is **0.7.6** (latest published GitHub Release tag is
-`review-craft/v0.7.4`; npm registry publication remains separate). For a pinned
-installation, use an exact `craft67` release tag or verified tarball rather than a moving
-branch.
+The current release version is **0.7.6** (`review-craft/v0.7.6` on GitHub Releases; npm
+registry publication remains separate). For a pinned installation, use an exact `craft67`
+release tag or verified tarball rather than a moving branch.
 See [CHANGELOG.md](https://github.com/bigKING67/craft67/blob/main/packages/review-craft/CHANGELOG.md) for the 0.7.6 changes and compatibility boundary.
 
 Version 0.7.6 removes dead private helper wrappers (`_matches`, `_is_in_scope`) left in

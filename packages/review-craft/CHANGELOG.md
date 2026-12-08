@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.7.6 — source update 2026-12-08 (not published)
+## 0.7.6 — 2026-12-08
 
 ### Runtime cleanup
 
@@ -9,10 +9,10 @@
   matchers in 0.7.4 (caught by the repository L2 dead-code guardrail). Canonical
   schemas, CLI behavior, and read-only boundaries are unchanged.
 
-This entry records the source version and installed runtime update only. It is not
-evidence of a published tag, GitHub Release, npm package, or new host/model evaluation.
+This release does not claim npm registry publication or a new model-quality/real-host
+evaluation.
 
-## 0.7.5 — source update 2026-12-08 (not published)
+## 0.7.5 — 2026-12-08 (included in 0.7.6 release)
 
 ### Review guidance
 
@@ -38,8 +38,8 @@ evidence of a published tag, GitHub Release, npm package, or new host/model eval
   proof artifacts, and unproven/rejected boundaries rather than line-by-line diff
   commentary) without adding a new schema, mode, or runtime dependency.
 
-This entry records the source version and installed runtime update only. It is not
-evidence of a published tag, GitHub Release, npm package, or new host/model evaluation.
+This release adds no schema, mode, or runtime dependency and does not claim npm registry
+publication or a new host/model evaluation.
 
 ## 0.7.4 — 2026-12-05
 
