@@ -132,6 +132,10 @@
         [
           "python3",
           "scripts/check_package.py"
+        ],
+        [
+          "python3",
+          "scripts/mutation_check.py"
         ]
       ],
       "version_source": {
