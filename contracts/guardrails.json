@@ -159,12 +159,6 @@
         "debtExceptions": [
           {
             "path": "skills/agent-context-craft/scripts/ablation.py",
-            "function": "_parse_transcript_jsonl",
-            "observed": 22,
-            "reason": "Transcript JSONL parser; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/agent-context-craft/scripts/ablation.py",
             "function": "audit_transcripts_logic",
             "observed": 21,
             "reason": "Transcript audit aggregation; ratchet ceiling prevents growth."

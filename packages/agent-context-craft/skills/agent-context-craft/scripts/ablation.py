@@ -403,6 +403,45 @@ def _extract_usage_from_obj(obj: dict[str, Any]) -> tuple[int | None, int | None
     return None, None, None
 
 
+CODEX_TOOL_ITEM_TYPES = frozenset({
+    "command_execution",
+    "file_change",
+    "mcp_tool_call",
+    "web_search",
+    "tool_call",
+    "function_call",
+})
+
+
+def _count_event_tool_calls(obj: dict[str, Any], role: str, ev_type: str) -> int:
+    if isinstance(obj.get("tool_calls"), list):
+        return len(obj["tool_calls"])
+    item = obj.get("item")
+    if ev_type == "item.completed" and isinstance(item, dict):
+        if str(item.get("type") or "").lower() in CODEX_TOOL_ITEM_TYPES:
+            return 1
+    is_tool_result = role == "tool" or any(tok in ev_type for tok in ("result", "output", "response"))
+    if not is_tool_result and (
+        any(k in obj for k in ("toolCall", "tool_use", "function_call"))
+        or any(tok in ev_type for tok in ("tool", "command", "exec"))
+    ):
+        return 1
+    return 0
+
+
+def _collect_event_strings(obj: dict[str, Any], ev_type: str, strings: list[str]) -> None:
+    found_structured = False
+    for key in (
+        "tool_calls", "toolCall", "tool_use", "function_call", "item", "payload",
+        "arguments", "args", "input", "command", "CommandLine", "Path", "file_path", "path",
+    ):
+        if key in obj:
+            _collect_strings(obj[key], strings)
+            found_structured = True
+    if not found_structured and ("tool" in ev_type or "command" in ev_type or "exec" in ev_type):
+        _collect_strings(obj, strings)
+
+
 def _parse_transcript_jsonl(transcript_path: Path) -> dict[str, Any]:
     """Extract tool-call strings (ignoring system prompts) and optional efficiency metrics."""
     strings: list[str] = []
@@ -456,29 +495,10 @@ def _parse_transcript_jsonl(transcript_path: Path) -> dict[str, Any]:
 
         if role == "system" or ev_type in {"system", "system_message", "session_meta"}:
             continue
-
         if role == "assistant" or ev_type in {"assistant", "assistant_message", "turn.completed", "response.completed"}:
             assistant_turns += 1
-
-        is_tool_result = role == "tool" or any(tok in ev_type for tok in ("result", "output", "response"))
-        if isinstance(obj.get("tool_calls"), list):
-            tool_calls += len(obj["tool_calls"])
-        elif not is_tool_result and (
-            any(k in obj for k in ("toolCall", "tool_use", "function_call"))
-            or any(tok in ev_type for tok in ("tool", "command", "exec"))
-        ):
-            tool_calls += 1
-
-        found_structured = False
-        for key in (
-            "tool_calls", "toolCall", "tool_use", "function_call", "item", "payload",
-            "arguments", "args", "input", "command", "CommandLine", "Path", "file_path", "path",
-        ):
-            if key in obj:
-                _collect_strings(obj[key], strings)
-                found_structured = True
-        if not found_structured and ("tool" in ev_type or "command" in ev_type or "exec" in ev_type):
-            _collect_strings(obj, strings)
+        tool_calls += _count_event_tool_calls(obj, role, ev_type)
+        _collect_event_strings(obj, ev_type, strings)
 
     return {
         "strings": strings,

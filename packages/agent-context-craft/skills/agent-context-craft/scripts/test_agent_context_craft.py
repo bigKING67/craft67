@@ -634,6 +634,25 @@ class AgentContextCraftTests(unittest.TestCase):
         self.assertEqual(under_payload["status"], "incomplete")
         self.assertIn("A", under_payload["under_replicated"])
 
+    def test_codex_exec_item_completed_tool_call_telemetry(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            log = Path(td) / "codex.jsonl"
+            events = [
+                {"type": "thread.started", "thread_id": "t1"},
+                {"type": "turn.started"},
+                {"type": "item.started", "item": {"id": "i1", "type": "command_execution", "command": "ls"}},
+                {"type": "item.completed", "item": {"id": "i1", "type": "command_execution", "command": "ls"}},
+                {"type": "item.started", "item": {"id": "i2", "type": "file_change", "path": "a.py"}},
+                {"type": "item.completed", "item": {"id": "i2", "type": "file_change", "path": "a.py"}},
+                {"type": "item.completed", "item": {"id": "i3", "type": "agent_message", "text": "done"}},
+                {"type": "turn.completed", "usage": {"input_tokens": 1000, "output_tokens": 200}},
+            ]
+            log.write_text("\n".join(json.dumps(e) for e in events) + "\n", encoding="utf-8")
+            parsed = ablation._parse_transcript_jsonl(log)
+            self.assertEqual(parsed["efficiency"]["assistant_turns"], 1)
+            self.assertEqual(parsed["efficiency"]["tool_calls"], 2)
+            self.assertEqual(parsed["efficiency"]["total_tokens"], 1200)
+
 
 if __name__ == "__main__":
     unittest.main()
