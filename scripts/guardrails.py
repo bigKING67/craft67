@@ -17,6 +17,7 @@ SKIP_DIRS = {"__pycache__", ".venv", "venv", "node_modules", ".git", ".pytest_ca
 STDLIB_MODULES = frozenset(sys.stdlib_module_names) | {"__future__"}
 IDENT_RE = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*\b")
 MD_LINK_RE = re.compile(r"\]\(([^)]+)\)")
+BACKTICK_MD_RE = re.compile(r"`([^`\n]+\.md)(?:#[^`\n]*)?`")
 
 
 def glob_match(rel_path: str, pattern: str) -> bool:
@@ -143,10 +144,32 @@ def _collect_used_names(tree: ast.Module) -> set[str]:
     return used
 
 
+def _extract_string_sequence(node: ast.AST | None) -> set[str]:
+    if not isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        return set()
+    return {
+        elt.value
+        for elt in node.elts
+        if isinstance(elt, ast.Constant) and isinstance(elt.value, str)
+    }
+
+
+def _collect_dunder_all_names(tree: ast.Module) -> set[str]:
+    exported: set[str] = set()
+    for stmt in tree.body:
+        if isinstance(stmt, ast.Assign):
+            if any(isinstance(t, ast.Name) and t.id == "__all__" for t in stmt.targets):
+                exported.update(_extract_string_sequence(stmt.value))
+        elif isinstance(stmt, (ast.AugAssign, ast.AnnAssign)):
+            if isinstance(stmt.target, ast.Name) and stmt.target.id == "__all__":
+                exported.update(_extract_string_sequence(stmt.value))
+    return exported
+
+
 def _check_unused_imports_in_file(rel: str, tree: ast.Module, lines: list[str]) -> list[str]:
     if Path(rel).name == "__init__.py":
         return []
-    used = _collect_used_names(tree)
+    used = _collect_used_names(tree) | _collect_dunder_all_names(tree)
     errors: list[str] = []
     for stmt in tree.body:
         line = lines[stmt.lineno - 1] if 1 <= stmt.lineno <= len(lines) else ""
@@ -256,6 +279,23 @@ def _check_orphaned_modules(
     return errors
 
 
+def _extract_markdown_targets(text: str, current: Path, skill_root: Path) -> list[Path]:
+    targets: list[Path] = []
+    raw_links = list(MD_LINK_RE.findall(text)) + list(BACKTICK_MD_RE.findall(text))
+    for link in raw_links:
+        if "://" in link or link.startswith("#"):
+            continue
+        clean = link.split("#", 1)[0].strip()
+        if not clean:
+            continue
+        for base in (current.parent, skill_root):
+            target = (base / clean).resolve()
+            if target.is_file() and target.is_relative_to(skill_root) and target.suffix == ".md":
+                targets.append(target)
+                break
+    return targets
+
+
 def _check_orphaned_skill_references(scope_root: Path, skill_root_rel: str) -> list[str]:
     skill_root = (scope_root / skill_root_rel).resolve()
     entry = skill_root / "SKILL.md"
@@ -268,12 +308,8 @@ def _check_orphaned_skill_references(scope_root: Path, skill_root_rel: str) -> l
         if current in visited or not current.is_file():
             continue
         visited.add(current)
-        for link in MD_LINK_RE.findall(current.read_text(encoding="utf-8")):
-            if "://" in link or link.startswith("#"):
-                continue
-            target = (current.parent / link.split("#", 1)[0]).resolve()
-            if target.is_file() and target.is_relative_to(skill_root) and target.suffix == ".md":
-                queue.append(target)
+        text = current.read_text(encoding="utf-8")
+        queue.extend(_extract_markdown_targets(text, current, skill_root))
     refs_dir = skill_root / "references"
     if not refs_dir.is_dir():
         return []
@@ -309,8 +345,13 @@ def check_dead_code(
                 set(scope_cfg.get("dynamicEntrypoints", [])),
             )
         )
-    if cfg.get("orphanedSkillReferences") and scope_cfg.get("skillRoot"):
-        errors.extend(_check_orphaned_skill_references(scope_root, scope_cfg["skillRoot"]))
+    if cfg.get("orphanedSkillReferences"):
+        skill_roots: list[str] = []
+        if scope_cfg.get("skillRoot"):
+            skill_roots.append(scope_cfg["skillRoot"])
+        skill_roots.extend(scope_cfg.get("skillRoots", []))
+        for skill_root_rel in skill_roots:
+            errors.extend(_check_orphaned_skill_references(scope_root, skill_root_rel))
     return errors
 
 

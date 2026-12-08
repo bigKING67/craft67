@@ -162,6 +162,44 @@ class GuardrailsTests(unittest.TestCase):
             report = guardrails.evaluate_contract(repo, contract)
             self.assertTrue(report["ok"], json.dumps(report, indent=2))
 
+    def test_dunder_all_reexports_and_backtick_multi_skill_refs(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            _write(
+                repo / "src/facade.py",
+                "from json import dumps, loads\n"
+                "import os\n"
+                "__all__ = ['dumps']\n"
+                "def call(x):\n    return loads(x)\n",
+            )
+            _write(repo / "skills/a/SKILL.md", "Read `references/guide.md`.\n")
+            _write(repo / "skills/a/references/guide.md", "Guide.\n")
+            _write(repo / "skills/b/SKILL.md", "See [used](references/used.md).\n")
+            _write(repo / "skills/b/references/used.md", "Used.\n")
+            _write(repo / "skills/b/references/stale.md", "Stale.\n")
+            contract = {
+                "schema": "craft67.static-guardrails.v1",
+                "scopes": [
+                    {
+                        "name": "demo",
+                        "path": ".",
+                        "pythonRoots": ["src"],
+                        "skillRoots": ["skills/a", "skills/b"],
+                        "deadCode": {
+                            "unusedImports": True,
+                            "orphanedSkillReferences": True,
+                        },
+                    }
+                ],
+            }
+            report = guardrails.evaluate_contract(repo, contract)
+            self.assertFalse(report["ok"])
+            errs = report["scopes"][0]["deadCodeErrors"]
+            self.assertTrue(any("unused import 'os'" in e for e in errs))
+            self.assertFalse(any("dumps" in e for e in errs))
+            self.assertFalse(any("guide.md" in e for e in errs))
+            self.assertTrue(any("skills/b/references/stale.md: orphaned Skill reference" in e for e in errs))
+
     def test_live_repository_guardrails_contract_passes(self) -> None:
         contract = json.loads(guardrails.DEFAULT_CONTRACT.read_text(encoding="utf-8"))
         report = guardrails.evaluate_contract(ROOT, contract)

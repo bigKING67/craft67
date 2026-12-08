@@ -4,8 +4,12 @@
     {
       "name": "root-scripts",
       "path": ".",
-      "pythonRoots": ["scripts"],
-      "runtimeRoots": ["scripts"],
+      "pythonRoots": [
+        "scripts"
+      ],
+      "runtimeRoots": [
+        "scripts"
+      ],
       "entrypoints": [
         "scripts/candidate.py",
         "scripts/check.py",
@@ -22,10 +26,18 @@
       "importBoundaries": [
         {
           "name": "root-scripts-stdlib-and-local-only",
-          "files": ["scripts/*.py"],
+          "files": [
+            "scripts/*.py"
+          ],
           "stdlibOnly": true,
-          "allowLocalModules": ["candidate", "guardrails", "versions"],
-          "forbidImports": ["packages"]
+          "allowLocalModules": [
+            "candidate",
+            "guardrails",
+            "versions"
+          ],
+          "forbidImports": [
+            "packages"
+          ]
         }
       ],
       "deadCode": {
@@ -35,7 +47,9 @@
         "orphanedModules": true
       },
       "complexity": {
-        "roots": ["scripts"],
+        "roots": [
+          "scripts"
+        ],
         "defaultMaximum": 20,
         "ceilings": [
           {
@@ -70,8 +84,13 @@
     {
       "name": "agent-context-craft",
       "path": "packages/agent-context-craft",
-      "pythonRoots": ["skills/agent-context-craft/scripts", "scripts"],
-      "runtimeRoots": ["skills/agent-context-craft/scripts"],
+      "pythonRoots": [
+        "skills/agent-context-craft/scripts",
+        "scripts"
+      ],
+      "runtimeRoots": [
+        "skills/agent-context-craft/scripts"
+      ],
       "entrypoints": [
         "skills/agent-context-craft/scripts/inventory.py",
         "skills/agent-context-craft/scripts/ablation.py",
@@ -81,14 +100,23 @@
       "importBoundaries": [
         {
           "name": "agent-context-craft-runtime-stdlib-only",
-          "files": ["skills/agent-context-craft/scripts/*.py"],
+          "files": [
+            "skills/agent-context-craft/scripts/*.py"
+          ],
           "stdlibOnly": true,
-          "allowLocalModules": ["ablation", "inventory"]
+          "allowLocalModules": [
+            "ablation",
+            "inventory"
+          ]
         },
         {
           "name": "inventory-dag-no-ablation-import",
-          "files": ["skills/agent-context-craft/scripts/inventory.py"],
-          "forbidImports": ["ablation"]
+          "files": [
+            "skills/agent-context-craft/scripts/inventory.py"
+          ],
+          "forbidImports": [
+            "ablation"
+          ]
         }
       ],
       "deadCode": {
@@ -99,7 +127,10 @@
         "orphanedSkillReferences": true
       },
       "complexity": {
-        "roots": ["skills/agent-context-craft/scripts", "scripts"],
+        "roots": [
+          "skills/agent-context-craft/scripts",
+          "scripts"
+        ],
         "defaultMaximum": 20,
         "ceilings": [
           {
@@ -170,8 +201,14 @@
     {
       "name": "workflow-craft",
       "path": "packages/workflow-craft",
-      "pythonRoots": ["skills/workflow-craft/scripts", "scripts", "tests"],
-      "runtimeRoots": ["skills/workflow-craft/scripts"],
+      "pythonRoots": [
+        "skills/workflow-craft/scripts",
+        "scripts",
+        "tests"
+      ],
+      "runtimeRoots": [
+        "skills/workflow-craft/scripts"
+      ],
       "entrypoints": [
         "skills/workflow-craft/scripts/twc.py",
         "skills/workflow-craft/scripts/workflow_status.py"
@@ -180,9 +217,13 @@
       "importBoundaries": [
         {
           "name": "workflow-runtime-stdlib-and-twc-lib-only",
-          "files": ["skills/workflow-craft/scripts/**/*.py"],
+          "files": [
+            "skills/workflow-craft/scripts/**/*.py"
+          ],
           "stdlibOnly": true,
-          "allowLocalModules": ["twc_lib"],
+          "allowLocalModules": [
+            "twc_lib"
+          ],
           "forbidImports": [
             "build",
             "codex_readonly",
@@ -193,8 +234,15 @@
         },
         {
           "name": "providers-leaf-isolation",
-          "files": ["skills/workflow-craft/scripts/twc_lib/providers/*.py"],
-          "allowRelativeModules": [".cnb", ".gitea", ".github", ".http"],
+          "files": [
+            "skills/workflow-craft/scripts/twc_lib/providers/*.py"
+          ],
+          "allowRelativeModules": [
+            ".cnb",
+            ".gitea",
+            ".github",
+            ".http"
+          ],
           "forbidImports": [
             "twc_lib.actors",
             "twc_lib.context",
@@ -208,22 +256,39 @@
         },
         {
           "name": "statusline-readonly-adapter-boundary",
-          "files": ["skills/workflow-craft/scripts/twc_lib/statusline.py"],
-          "allowRelativeModules": [".layout", ".models", ".policy"]
+          "files": [
+            "skills/workflow-craft/scripts/twc_lib/statusline.py"
+          ],
+          "allowRelativeModules": [
+            ".layout",
+            ".models",
+            ".policy"
+          ]
         },
         {
           "name": "layout-foundation-boundary",
-          "files": ["skills/workflow-craft/scripts/twc_lib/layout.py"],
-          "allowRelativeModules": [".models"]
+          "files": [
+            "skills/workflow-craft/scripts/twc_lib/layout.py"
+          ],
+          "allowRelativeModules": [
+            ".models"
+          ]
         },
         {
           "name": "workspace-foundation-boundary",
-          "files": ["skills/workflow-craft/scripts/twc_lib/workspace.py"],
-          "allowRelativeModules": [".layout", ".models"]
+          "files": [
+            "skills/workflow-craft/scripts/twc_lib/workspace.py"
+          ],
+          "allowRelativeModules": [
+            ".layout",
+            ".models"
+          ]
         },
         {
           "name": "windows-job-stdlib-only",
-          "files": ["skills/workflow-craft/scripts/twc_lib/windows_job.py"],
+          "files": [
+            "skills/workflow-craft/scripts/twc_lib/windows_job.py"
+          ],
           "allowRelativeModules": []
         }
       ],
@@ -235,7 +300,9 @@
         "orphanedSkillReferences": true
       },
       "complexity": {
-        "roots": ["skills/workflow-craft/scripts"],
+        "roots": [
+          "skills/workflow-craft/scripts"
+        ],
         "defaultMaximum": 20,
         "ceilings": [
           {
@@ -330,8 +397,16 @@
     {
       "name": "review-craft",
       "path": "packages/review-craft",
-      "pythonRoots": ["skills/review-craft/lib", "skills/review-craft/scripts", "scripts", "tests"],
-      "runtimeRoots": ["skills/review-craft/lib", "skills/review-craft/scripts"],
+      "pythonRoots": [
+        "skills/review-craft/lib",
+        "skills/review-craft/scripts",
+        "scripts",
+        "tests"
+      ],
+      "runtimeRoots": [
+        "skills/review-craft/lib",
+        "skills/review-craft/scripts"
+      ],
       "entrypoints": [
         "skills/review-craft/scripts/review_craft.py"
       ],
@@ -351,8 +426,13 @@
             "skills/review-craft/scripts/*.py"
           ],
           "stdlibOnly": true,
-          "allowLocalModules": ["review_craft"],
-          "forbidImports": ["jsonschema", "ruff"]
+          "allowLocalModules": [
+            "review_craft"
+          ],
+          "forbidImports": [
+            "jsonschema",
+            "ruff"
+          ]
         }
       ],
       "deadCode": {
@@ -364,6 +444,1073 @@
       },
       "complexity": {
         "delegated": "packages/review-craft/contracts/complexity-budget.json"
+      }
+    },
+    {
+      "name": "drama-craft",
+      "path": "packages/drama-craft",
+      "pythonRoots": [
+        "scripts",
+        "tests"
+      ],
+      "runtimeRoots": [
+        "scripts"
+      ],
+      "entrypoints": [
+        "scripts/check.py",
+        "scripts/check_eval.py",
+        "scripts/evidence.py"
+      ],
+      "skillRoot": "skills/drama-craft",
+      "importBoundaries": [
+        {
+          "name": "drama-craft-scripts-stdlib-only",
+          "files": [
+            "scripts/*.py"
+          ],
+          "stdlibOnly": true,
+          "allowLocalModules": [
+            "check",
+            "check_eval",
+            "evidence"
+          ],
+          "forbidImports": [
+            "tests"
+          ]
+        }
+      ],
+      "deadCode": {
+        "unusedImports": true,
+        "unusedPrivateDefs": true,
+        "unreachableStatements": true,
+        "orphanedModules": true,
+        "orphanedSkillReferences": true
+      },
+      "complexity": {
+        "roots": [
+          "scripts"
+        ],
+        "defaultMaximum": 20,
+        "ceilings": [],
+        "debtExceptions": [
+          {
+            "path": "scripts/check.py",
+            "function": "check_skill",
+            "observed": 44,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "scripts/check_eval.py",
+            "function": "check_shot_table",
+            "observed": 28,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "scripts/evidence.py",
+            "function": "check",
+            "observed": 23,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          }
+        ]
+      }
+    },
+    {
+      "name": "3d-craft",
+      "path": "packages/3d-craft",
+      "pythonRoots": [
+        "skills/3d-craft/scripts",
+        "scripts",
+        "tests"
+      ],
+      "runtimeRoots": [
+        "skills/3d-craft/scripts"
+      ],
+      "entrypoints": [
+        "skills/3d-craft/scripts/3d_craft.py",
+        "skills/3d-craft/scripts/blend_inspect.py",
+        "skills/3d-craft/scripts/render_evidence.py"
+      ],
+      "skillRoot": "skills/3d-craft",
+      "importBoundaries": [
+        {
+          "name": "3d-craft-runtime-stdlib-and-blender-only",
+          "files": [
+            "skills/3d-craft/scripts/*.py"
+          ],
+          "stdlibOnly": true,
+          "allowLocalModules": [
+            "bmesh",
+            "bpy",
+            "mathutils"
+          ],
+          "forbidImports": [
+            "evals",
+            "scripts",
+            "tests"
+          ]
+        }
+      ],
+      "deadCode": {
+        "unusedImports": true,
+        "unusedPrivateDefs": true,
+        "unreachableStatements": true,
+        "orphanedModules": true,
+        "orphanedSkillReferences": true
+      },
+      "complexity": {
+        "roots": [
+          "skills/3d-craft/scripts"
+        ],
+        "defaultMaximum": 20,
+        "ceilings": [],
+        "debtExceptions": [
+          {
+            "path": "skills/3d-craft/scripts/3d_craft.py",
+            "function": "bind_asset",
+            "observed": 21,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/3d-craft/scripts/3d_craft.py",
+            "function": "bind_browser_evidence",
+            "observed": 59,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/3d-craft/scripts/3d_craft.py",
+            "function": "browser_runtime_errors",
+            "observed": 34,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/3d-craft/scripts/3d_craft.py",
+            "function": "run_contract_errors",
+            "observed": 22,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/3d-craft/scripts/3d_craft.py",
+            "function": "scene_contract_errors",
+            "observed": 37,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/3d-craft/scripts/3d_craft.py",
+            "function": "validate_run",
+            "observed": 169,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/3d-craft/scripts/3d_craft.py",
+            "function": "visual_review_state",
+            "observed": 28,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/3d-craft/scripts/blend_inspect.py",
+            "function": "main",
+            "observed": 54,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          }
+        ]
+      }
+    },
+    {
+      "name": "reverse-craft",
+      "path": "packages/reverse-craft",
+      "pythonRoots": [
+        "skills/reverse-craft/lib",
+        "skills/reverse-craft/scripts",
+        "scripts",
+        "tests"
+      ],
+      "runtimeRoots": [
+        "skills/reverse-craft/lib",
+        "skills/reverse-craft/scripts"
+      ],
+      "entrypoints": [
+        "skills/reverse-craft/scripts/reverse_craft.py"
+      ],
+      "skillRoot": "skills/reverse-craft",
+      "importBoundaries": [
+        {
+          "name": "reverse-craft-runtime-stdlib-only",
+          "files": [
+            "skills/reverse-craft/lib/**/*.py",
+            "skills/reverse-craft/scripts/*.py"
+          ],
+          "stdlibOnly": true,
+          "allowLocalModules": [
+            "reverse_craft"
+          ],
+          "forbidImports": [
+            "scripts",
+            "tests"
+          ]
+        }
+      ],
+      "deadCode": {
+        "unusedImports": true,
+        "unusedPrivateDefs": true,
+        "unreachableStatements": true,
+        "orphanedModules": true,
+        "orphanedSkillReferences": true
+      },
+      "complexity": {
+        "roots": [
+          "skills/reverse-craft/lib",
+          "skills/reverse-craft/scripts"
+        ],
+        "defaultMaximum": 20,
+        "ceilings": [],
+        "debtExceptions": [
+          {
+            "path": "skills/reverse-craft/lib/reverse_craft/case_validation.py",
+            "function": "validate_case_directory",
+            "observed": 132,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/reverse-craft/lib/reverse_craft/routing.py",
+            "function": "route",
+            "observed": 24,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/reverse-craft/lib/reverse_craft/setup_ops.py",
+            "function": "apply_plan",
+            "observed": 25,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          }
+        ]
+      }
+    },
+    {
+      "name": "write-craft",
+      "path": "packages/write-craft",
+      "pythonRoots": [
+        "scripts",
+        "tests"
+      ],
+      "runtimeRoots": [
+        "scripts"
+      ],
+      "entrypoints": [
+        "scripts/build_baseline.py",
+        "scripts/eval_behavior.py",
+        "scripts/eval_contracts.py",
+        "scripts/eval_writing_sample.py",
+        "scripts/package_check.py",
+        "scripts/release_check.py",
+        "scripts/style_metrics.py",
+        "scripts/upstream_status.py",
+        "scripts/validate.py"
+      ],
+      "skillRoot": "skills/write-craft",
+      "importBoundaries": [
+        {
+          "name": "write-craft-scripts-stdlib-only",
+          "files": [
+            "scripts/*.py"
+          ],
+          "stdlibOnly": true,
+          "allowLocalModules": [
+            "eval_behavior",
+            "eval_contracts",
+            "eval_writing_sample",
+            "scripts",
+            "style_metrics"
+          ],
+          "forbidImports": [
+            "tests"
+          ]
+        }
+      ],
+      "deadCode": {
+        "unusedImports": true,
+        "unusedPrivateDefs": true,
+        "unreachableStatements": true,
+        "orphanedModules": true,
+        "orphanedSkillReferences": true
+      },
+      "complexity": {
+        "roots": [
+          "scripts"
+        ],
+        "defaultMaximum": 20,
+        "ceilings": [],
+        "debtExceptions": [
+          {
+            "path": "scripts/eval_behavior.py",
+            "function": "claude_stream_to_pi_jsonl",
+            "observed": 22,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "scripts/eval_behavior.py",
+            "function": "evaluate_case",
+            "observed": 22,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "scripts/eval_behavior.py",
+            "function": "main",
+            "observed": 34,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "scripts/eval_behavior.py",
+            "function": "normalize_fact_tool_arguments",
+            "observed": 21,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "scripts/eval_behavior.py",
+            "function": "validate_payload",
+            "observed": 36,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "scripts/validate.py",
+            "function": "validate",
+            "observed": 115,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "scripts/validate.py",
+            "function": "validate_baseline_integrity",
+            "observed": 44,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "scripts/validate.py",
+            "function": "validate_release_evidence",
+            "observed": 61,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          }
+        ]
+      }
+    },
+    {
+      "name": "commerce-growth-os",
+      "path": "packages/commerce-growth-os",
+      "pythonRoots": [
+        "skills/commerce/commerce-commercial-strategy/scripts",
+        "scripts",
+        "tooling"
+      ],
+      "runtimeRoots": [
+        "skills/commerce/commerce-commercial-strategy/scripts",
+        "scripts"
+      ],
+      "entrypoints": [
+        "skills/commerce/commerce-commercial-strategy/scripts/test_unit_economics.py",
+        "skills/commerce/commerce-commercial-strategy/scripts/unit_economics.py",
+        "scripts/check_source_registry.py",
+        "scripts/lint_answer.py",
+        "scripts/score_eval.py",
+        "scripts/test_unit_economics.py",
+        "scripts/unit_economics.py"
+      ],
+      "skillRoots": [
+        "skills/commerce/commerce-analytics",
+        "skills/commerce/commerce-commercial-strategy",
+        "skills/commerce/commerce-growth-os",
+        "skills/commerce/commerce-operations",
+        "skills/marketing/brand-strategy-communications",
+        "skills/marketing/consumer-marketing-os",
+        "skills/marketing/content-creative-social-marketing",
+        "skills/marketing/growth-performance-lifecycle-marketing"
+      ],
+      "importBoundaries": [
+        {
+          "name": "commerce-skill-runtime-stdlib-only",
+          "files": [
+            "skills/commerce/commerce-commercial-strategy/scripts/*.py"
+          ],
+          "stdlibOnly": true,
+          "allowLocalModules": [
+            "unit_economics"
+          ],
+          "forbidImports": [
+            "scripts",
+            "tooling"
+          ]
+        }
+      ],
+      "deadCode": {
+        "unusedImports": true,
+        "unusedPrivateDefs": true,
+        "unreachableStatements": true,
+        "orphanedModules": true,
+        "orphanedSkillReferences": true
+      },
+      "complexity": {
+        "roots": [
+          "skills/commerce/commerce-commercial-strategy/scripts",
+          "scripts",
+          "tooling"
+        ],
+        "defaultMaximum": 20,
+        "ceilings": [],
+        "debtExceptions": [
+          {
+            "path": "skills/commerce/commerce-commercial-strategy/scripts/unit_economics.py",
+            "function": "calculate",
+            "observed": 21,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "tooling/build/package_release.py",
+            "function": "self_test",
+            "observed": 46,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "tooling/build/package_release.py",
+            "function": "validate_quality_evidence",
+            "observed": 49,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "tooling/build/verify_release.py",
+            "function": "verify_archive",
+            "observed": 32,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "tooling/build/verify_release.py",
+            "function": "verify_release_directory",
+            "observed": 21,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "tooling/evaluation/app_server_runtime.py",
+            "function": "run_app_server",
+            "observed": 27,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "tooling/evaluation/lint_answer.py",
+            "function": "has_required_element",
+            "observed": 21,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "tooling/evaluation/lint_answer.py",
+            "function": "lint_answer",
+            "observed": 25,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "tooling/evaluation/lint_answer.py",
+            "function": "self_test",
+            "observed": 29,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "tooling/evaluation/run_execution_eval.py",
+            "function": "main",
+            "observed": 29,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "tooling/evaluation/run_quality_regression.py",
+            "function": "main",
+            "observed": 73,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "tooling/evaluation/run_quality_regression.py",
+            "function": "self_test",
+            "observed": 43,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "tooling/evaluation/run_structured_judge.py",
+            "function": "main",
+            "observed": 25,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "tooling/installation/install_skill_pack.py",
+            "function": "install_bundles",
+            "observed": 26,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "tooling/installation/install_skill_pack.py",
+            "function": "main",
+            "observed": 29,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "tooling/installation/install_skill_pack.py",
+            "function": "recover_installation",
+            "observed": 28,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "tooling/validation/skill_pack_doctor.py",
+            "function": "diagnose",
+            "observed": 38,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          }
+        ]
+      }
+    },
+    {
+      "name": "creative-craft",
+      "path": "packages/creative-craft",
+      "pythonRoots": [
+        "skills/creative-craft/scripts",
+        "scripts",
+        "tests"
+      ],
+      "runtimeRoots": [
+        "skills/creative-craft/scripts"
+      ],
+      "entrypoints": [
+        "skills/creative-craft/scripts/creative_craft.py"
+      ],
+      "skillRoot": "skills/creative-craft",
+      "importBoundaries": [
+        {
+          "name": "creative-craft-runtime-stdlib-only",
+          "files": [
+            "skills/creative-craft/scripts/*.py"
+          ],
+          "stdlibOnly": true,
+          "allowLocalModules": [
+            "creative_craft",
+            "creative_craft_contracts",
+            "creative_craft_entrypoint",
+            "creative_craft_evaluation",
+            "creative_craft_packs",
+            "creative_craft_project",
+            "creative_craft_project_ops",
+            "creative_craft_runtime",
+            "creative_craft_video"
+          ],
+          "forbidImports": [
+            "integrations",
+            "scripts",
+            "tests"
+          ]
+        }
+      ],
+      "deadCode": {
+        "unusedImports": true,
+        "unusedPrivateDefs": true,
+        "unreachableStatements": true,
+        "orphanedModules": true,
+        "orphanedSkillReferences": true
+      },
+      "complexity": {
+        "roots": [
+          "skills/creative-craft/scripts"
+        ],
+        "defaultMaximum": 20,
+        "ceilings": [],
+        "debtExceptions": [
+          {
+            "path": "skills/creative-craft/scripts/creative_craft_contracts.py",
+            "function": "_validate_schema_node",
+            "observed": 32,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/creative-craft/scripts/creative_craft_contracts.py",
+            "function": "validate_copy_sheet",
+            "observed": 26,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/creative-craft/scripts/creative_craft_contracts.py",
+            "function": "validate_edit_document",
+            "observed": 33,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/creative-craft/scripts/creative_craft_contracts.py",
+            "function": "validate_image_job",
+            "observed": 27,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/creative-craft/scripts/creative_craft_contracts.py",
+            "function": "validate_reference_pack_artifact",
+            "observed": 28,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/creative-craft/scripts/creative_craft_contracts.py",
+            "function": "validate_video_job",
+            "observed": 42,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/creative-craft/scripts/creative_craft_evaluation.py",
+            "function": "_score_evaluation_v2",
+            "observed": 29,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/creative-craft/scripts/creative_craft_packs.py",
+            "function": "_install_brand_snapshot",
+            "observed": 23,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/creative-craft/scripts/creative_craft_packs.py",
+            "function": "_install_reference_snapshot",
+            "observed": 25,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/creative-craft/scripts/creative_craft_project.py",
+            "function": "_project_cross_checks",
+            "observed": 80,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/creative-craft/scripts/creative_craft_project.py",
+            "function": "_project_reference_cross_checks",
+            "observed": 38,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/creative-craft/scripts/creative_craft_project.py",
+            "function": "validate_brand_pack",
+            "observed": 26,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/creative-craft/scripts/creative_craft_project.py",
+            "function": "validate_reference_pack",
+            "observed": 33,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/creative-craft/scripts/creative_craft_project_ops.py",
+            "function": "_seed_project",
+            "observed": 28,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/creative-craft/scripts/creative_craft_runtime.py",
+            "function": "doctor",
+            "observed": 31,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/creative-craft/scripts/creative_craft_video.py",
+            "function": "evaluate_gate",
+            "observed": 30,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          }
+        ]
+      }
+    },
+    {
+      "name": "money-craft",
+      "path": "packages/money-craft",
+      "pythonRoots": [
+        "skills/money-craft/scripts",
+        "scripts",
+        "tests"
+      ],
+      "runtimeRoots": [
+        "skills/money-craft/scripts"
+      ],
+      "entrypoints": [
+        "skills/money-craft/scripts/money_craft.py"
+      ],
+      "skillRoot": "skills/money-craft",
+      "importBoundaries": [
+        {
+          "name": "money-craft-runtime-isolated-from-dev",
+          "files": [
+            "skills/money-craft/scripts/*.py"
+          ],
+          "stdlibOnly": true,
+          "allowLocalModules": [
+            "cli_common",
+            "earnings_baseline",
+            "earnings_crosscheck",
+            "earnings_drivers",
+            "earnings_update",
+            "financial_reconciliation",
+            "financial_rigor",
+            "fred_adapter",
+            "fsutil",
+            "fuyao_client",
+            "markdown",
+            "money_craft",
+            "portfolio_audit",
+            "pypdf",
+            "report_audit",
+            "report_renderer",
+            "research_run",
+            "research_workflow",
+            "runtime_paths",
+            "storage_dedupe",
+            "tracking_workflow",
+            "weasyprint",
+            "yfinance_adapter"
+          ],
+          "forbidImports": [
+            "acceptance",
+            "scripts",
+            "tests"
+          ]
+        }
+      ],
+      "deadCode": {
+        "unusedImports": true,
+        "unusedPrivateDefs": true,
+        "unreachableStatements": true,
+        "orphanedModules": true,
+        "orphanedSkillReferences": true
+      },
+      "complexity": {
+        "roots": [
+          "skills/money-craft/scripts"
+        ],
+        "defaultMaximum": 20,
+        "ceilings": [],
+        "debtExceptions": [
+          {
+            "path": "skills/money-craft/scripts/earnings_drivers.py",
+            "function": "build",
+            "observed": 21,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/money-craft/scripts/earnings_update.py",
+            "function": "_build_update",
+            "observed": 26,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/money-craft/scripts/financial_reconciliation.py",
+            "function": "audit_payload",
+            "observed": 91,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/money-craft/scripts/financial_rigor.py",
+            "function": "calculate",
+            "observed": 21,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/money-craft/scripts/fred_adapter.py",
+            "function": "_validate_payload",
+            "observed": 39,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/money-craft/scripts/fuyao_client.py",
+            "function": "FuyaoClient._request_once",
+            "observed": 24,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/money-craft/scripts/money_craft.py",
+            "function": "main",
+            "observed": 30,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/money-craft/scripts/money_craft.py",
+            "function": "prepare_operation",
+            "observed": 58,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/money-craft/scripts/money_craft.py",
+            "function": "run_research",
+            "observed": 22,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/money-craft/scripts/portfolio_audit.py",
+            "function": "review",
+            "observed": 23,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/money-craft/scripts/report_audit.py",
+            "function": "audit_text",
+            "observed": 29,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/money-craft/scripts/report_renderer.py",
+            "function": "cash_flow_structure_chart",
+            "observed": 22,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/money-craft/scripts/report_renderer.py",
+            "function": "financial_chart",
+            "observed": 28,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/money-craft/scripts/report_renderer.py",
+            "function": "scenario_chart",
+            "observed": 24,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/money-craft/scripts/research_run.py",
+            "function": "_collect_workspace_locked",
+            "observed": 21,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/money-craft/scripts/research_run.py",
+            "function": "_import_file_source",
+            "observed": 23,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/money-craft/scripts/research_run.py",
+            "function": "_research_status_locked",
+            "observed": 31,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/money-craft/scripts/research_run.py",
+            "function": "derived_case",
+            "observed": 24,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/money-craft/scripts/research_run.py",
+            "function": "finalize_workspace",
+            "observed": 22,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/money-craft/scripts/research_run.py",
+            "function": "load_workspace",
+            "observed": 33,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/money-craft/scripts/research_run.py",
+            "function": "receipt_status",
+            "observed": 24,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/money-craft/scripts/research_workflow.py",
+            "function": "company_research_plan",
+            "observed": 25,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/money-craft/scripts/research_workflow.py",
+            "function": "thesis_diff",
+            "observed": 24,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/money-craft/scripts/storage_dedupe.py",
+            "function": "dedupe",
+            "observed": 30,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/money-craft/scripts/tracking_workflow.py",
+            "function": "_tracking_status_locked",
+            "observed": 22,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/money-craft/scripts/tracking_workflow.py",
+            "function": "_verify_tracking_locked",
+            "observed": 31,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/money-craft/scripts/tracking_workflow.py",
+            "function": "validate_state",
+            "observed": 21,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/money-craft/scripts/tracking_workflow.py",
+            "function": "verify_revision",
+            "observed": 36,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/money-craft/scripts/yfinance_adapter.py",
+            "function": "YFinanceClient._execute",
+            "observed": 24,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          }
+        ]
+      }
+    },
+    {
+      "name": "design-craft",
+      "path": "packages/design-craft",
+      "pythonRoots": [
+        "skills/design-craft/lib",
+        "skills/design-craft/scripts",
+        "scripts",
+        "tests",
+        "tools"
+      ],
+      "runtimeRoots": [
+        "skills/design-craft/lib",
+        "skills/design-craft/scripts"
+      ],
+      "entrypoints": [
+        "skills/design-craft/scripts/design_craft_comp_fidelity.py",
+        "skills/design-craft/scripts/design_craft_css_smell_scan.py",
+        "skills/design-craft/scripts/design_craft_focus_audit.py",
+        "skills/design-craft/scripts/design_craft_l4_capture.py",
+        "skills/design-craft/scripts/design_craft_l4_case_validate.py",
+        "skills/design-craft/scripts/design_craft_motion_plan.py",
+        "skills/design-craft/scripts/design_craft_platform_scan.py",
+        "skills/design-craft/scripts/design_craft_reference.py",
+        "skills/design-craft/scripts/design_craft_route_runtime.py",
+        "skills/design-craft/scripts/design_craft_sealed_rendition_gate.py",
+        "skills/design-craft/scripts/design_craft_shadow_compare.py",
+        "skills/design-craft/scripts/design_craft_static_review.py",
+        "skills/design-craft/scripts/design_craft_token_audit.py"
+      ],
+      "dynamicEntrypoints": [
+        "skills/design-craft/lib/design_craft/route_contract.py"
+      ],
+      "skillRoot": "skills/design-craft",
+      "importBoundaries": [
+        {
+          "name": "design-craft-runtime-isolated-from-dev",
+          "files": [
+            "skills/design-craft/lib/**/*.py",
+            "skills/design-craft/scripts/*.py"
+          ],
+          "stdlibOnly": true,
+          "allowLocalModules": [
+            "design_craft",
+            "design_craft_browser_evidence",
+            "design_craft_l4_evidence_manifest",
+            "design_craft_shadow_lab"
+          ],
+          "forbidImports": [
+            "scripts",
+            "tests",
+            "tools"
+          ]
+        }
+      ],
+      "deadCode": {
+        "unusedImports": true,
+        "unusedPrivateDefs": true,
+        "unreachableStatements": true,
+        "orphanedModules": true,
+        "orphanedSkillReferences": true
+      },
+      "complexity": {
+        "roots": [
+          "skills/design-craft/lib",
+          "skills/design-craft/scripts"
+        ],
+        "defaultMaximum": 20,
+        "ceilings": [],
+        "debtExceptions": [
+          {
+            "path": "skills/design-craft/lib/design_craft/authority.py",
+            "function": "resolve_project_authority",
+            "observed": 24,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/design-craft/lib/design_craft/comp_fidelity.py",
+            "function": "_decode_png",
+            "observed": 49,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/design-craft/lib/design_craft/comp_fidelity.py",
+            "function": "_load_spec_snapshot",
+            "observed": 21,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/design-craft/lib/design_craft/comp_fidelity.py",
+            "function": "_validate_report_structure",
+            "observed": 31,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/design-craft/lib/design_craft/comp_fidelity.py",
+            "function": "validate_report",
+            "observed": 22,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/design-craft/lib/design_craft/reference_contract.py",
+            "function": "build_reference_pack",
+            "observed": 29,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/design-craft/lib/design_craft/reference_contract.py",
+            "function": "validate_card",
+            "observed": 34,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/design-craft/lib/design_craft/reference_contract.py",
+            "function": "validate_catalog",
+            "observed": 37,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/design-craft/lib/design_craft/sealed_rendition.py",
+            "function": "_browser_runtime_receipt",
+            "observed": 22,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/design-craft/lib/design_craft/sealed_rendition.py",
+            "function": "validate_gate_report",
+            "observed": 26,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/design-craft/scripts/design_craft_browser_evidence.py",
+            "function": "validate_score_json",
+            "observed": 30,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/design-craft/scripts/design_craft_shadow_compare.py",
+            "function": "build_comparison",
+            "observed": 21,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/design-craft/scripts/design_craft_shadow_compare.py",
+            "function": "validate_comparison",
+            "observed": 38,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/design-craft/scripts/design_craft_shadow_lab.py",
+            "function": "_execution_receipt",
+            "observed": 28,
+            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
+          }
+        ]
       }
     }
   ]
