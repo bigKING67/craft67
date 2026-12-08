@@ -278,15 +278,34 @@ class Result:
             self.warnings.append(message)
 
 
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    obj: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError(f"duplicate JSON key: {key!r}")
+        obj[key] = value
+    return obj
+
+
+def _reject_non_finite_constant(token: str) -> Any:
+    raise ValueError(f"non-finite JSON constant is not allowed: {token!r}")
+
+
 def load_json(path: Path) -> dict[str, Any]:
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
+        value = json.loads(
+            path.read_text(encoding="utf-8"),
+            object_pairs_hook=_unique_json_object,
+            parse_constant=_reject_non_finite_constant,
+        )
     except FileNotFoundError as exc:
         raise ValueError(f"file not found: {path}") from exc
     except json.JSONDecodeError as exc:
         raise ValueError(
             f"invalid JSON in {path}: line {exc.lineno}, column {exc.colno}: {exc.msg}"
         ) from exc
+    except ValueError as exc:
+        raise ValueError(f"invalid JSON in {path}: {exc}") from exc
     if not isinstance(value, dict):
         raise ValueError(f"top-level JSON value must be an object: {path}")  # noqa: TRY004
     return value
@@ -382,7 +401,9 @@ def _schema_type_matches(value: Any, expected: str) -> bool:
         "array": lambda item: isinstance(item, list),
         "string": lambda item: isinstance(item, str),
         "number": lambda item: (
-            isinstance(item, (int, float)) and not isinstance(item, bool)
+            isinstance(item, (int, float))
+            and not isinstance(item, bool)
+            and math.isfinite(item)
         ),
         "integer": lambda item: isinstance(item, int) and not isinstance(item, bool),
         "boolean": lambda item: isinstance(item, bool),
@@ -474,6 +495,10 @@ def _first_json_duplicate(value: list[Any]) -> tuple[int, int] | None:
     return None
 
 
+def _in_json_enum(value: Any, allowed: list[Any]) -> bool:
+    return any(_json_values_equal(value, item) for item in allowed)
+
+
 def _validate_schema_node(
     value: Any,
     schema: dict[str, Any],
@@ -500,9 +525,9 @@ def _validate_schema_node(
         result.errors.append(f"{_json_path(path)} must be {label}")
         return
 
-    if "const" in schema and value != schema["const"]:
+    if "const" in schema and not _json_values_equal(value, schema["const"]):
         result.errors.append(f"{_json_path(path)} must equal {schema['const']!r}")
-    if "enum" in schema and value not in schema["enum"]:
+    if "enum" in schema and not _in_json_enum(value, schema["enum"]):
         result.errors.append(f"{_json_path(path)} must be one of {schema['enum']!r}")
 
     if isinstance(value, dict):

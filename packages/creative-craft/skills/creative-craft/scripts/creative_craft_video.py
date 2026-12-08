@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import math
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -828,6 +829,16 @@ def _budget(data: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _require_non_negative_amount(value: Any, flag: str) -> None:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        or value < 0
+    ):
+        raise VideoError(f"{flag} must be a finite non-negative number")
+
+
 def ledger_action(data: dict[str, Any], args: argparse.Namespace) -> str:
     entries = {entry["id"]: entry for entry in data["ledger"]}
     if args.action == "reserve":
@@ -840,6 +851,7 @@ def ledger_action(data: dict[str, Any], args: argparse.Namespace) -> str:
         ]
         if missing:
             raise VideoError("reserve requires --" + ", --".join(missing))
+        _require_non_negative_amount(args.estimate, "--estimate")
         unknown = [
             e["id"]
             for e in data["ledger"]
@@ -884,6 +896,7 @@ def ledger_action(data: dict[str, Any], args: argparse.Namespace) -> str:
     if args.action == "settle":
         if args.actual is None:
             raise VideoError("settle requires --actual")
+        _require_non_negative_amount(args.actual, "--actual")
         entry.update(status="settled", actual=args.actual)
         if args.provider_job_id:
             entry["provider_job_id"] = args.provider_job_id

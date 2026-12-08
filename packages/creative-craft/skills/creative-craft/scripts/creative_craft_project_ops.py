@@ -276,6 +276,9 @@ def cmd_update_brand_snapshot(args: argparse.Namespace) -> int:
 
 
 def _write_json_artifact(path: Path, data: dict[str, Any], force: bool) -> None:
+    path = path.expanduser().absolute()
+    if path.is_symlink():
+        raise ValueError(f"write destination must not be a symlink: {path}")
     if path.exists() and not force:
         raise ValueError(
             f"refusing to overwrite existing file: {path}; use --force after review"
@@ -460,7 +463,7 @@ def cmd_inspect_output(args: argparse.Namespace) -> int:
     job_path = Path(args.job).resolve()
     receipt_path = Path(args.receipt).resolve()
     file_path = Path(args.file).resolve()
-    output_path = Path(args.output).resolve()
+    output_path = Path(args.output).expanduser().absolute()
     try:
         job = load_json(job_path)
         receipt = load_json(receipt_path)
@@ -528,7 +531,7 @@ def cmd_inspect_output(args: argparse.Namespace) -> int:
 
 def cmd_start_revision(args: argparse.Namespace) -> int:
     inspection_path = Path(args.inspection).resolve()
-    output_path = Path(args.output).resolve()
+    output_path = Path(args.output).expanduser().absolute()
     try:
         inspection = load_json(inspection_path)
         _, result = validate_data(inspection, "output-inspection")

@@ -68,8 +68,14 @@ def validate_staging(staging: Path) -> None:
 
 
 def install(target_root: Path, force: bool) -> tuple[Path, Path | None]:
+    requested_root = target_root.expanduser().absolute()
+    if requested_root.is_symlink():
+        raise ValueError(f"target root must not be a symlink: {requested_root}")
+    target_root = requested_root.resolve()
     target_root.mkdir(parents=True, exist_ok=True)
     destination = target_root / "creative-craft"
+    if destination.is_symlink():
+        raise ValueError(f"destination must not be a symlink: {destination}")
     if destination.exists() and not force:
         raise ValueError(f"destination exists: {destination}; use --force after review")
 
@@ -126,7 +132,7 @@ def main() -> int:
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
     try:
-        destination, backup = install(Path(args.target).expanduser().resolve(), args.force)
+        destination, backup = install(Path(args.target), args.force)
     except (OSError, subprocess.CalledProcessError, ValueError) as exc:
         print(f"ERROR: installation failed: {exc}", file=sys.stderr)
         return 1

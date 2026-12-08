@@ -42,13 +42,23 @@ def _project_manifest_path(root: Path) -> Path:
     return direct
 
 
+def _is_unsafe_relative_text(value: str, relative: Path) -> bool:
+    return (
+        "\\" in value
+        or "\x00" in value
+        or relative.is_absolute()
+        or not relative.parts
+        or ".." in relative.parts
+    )
+
+
 def _safe_relative_path(
     root: Path, value: Any, *, label: str = "path"
 ) -> tuple[Path | None, str | None]:
     if not isinstance(value, str) or not value:
         return None, f"{label} must be a non-empty string"
     relative = Path(value)
-    if relative.is_absolute() or ".." in relative.parts:
+    if _is_unsafe_relative_text(value, relative):
         return None, f"unsafe root-relative {label}: {value!r}"
     candidate = root / relative
     current = root

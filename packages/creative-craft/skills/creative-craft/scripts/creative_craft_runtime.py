@@ -37,6 +37,10 @@ from creative_craft_evaluation import (
 from creative_craft_project import validate_project
 
 
+def _local_link_within_root(root: Path, resolved: Path) -> bool:
+    return resolved.is_relative_to(root.resolve()) and resolved.exists()
+
+
 def markdown_local_links(path: Path) -> Iterable[tuple[str, Path]]:
     text = path.read_text(encoding="utf-8")
     for target in re.findall(r"\]\(([^)]+)\)", text):
@@ -273,7 +277,7 @@ def doctor(root: Path = REPO_ROOT) -> Result:
             continue
         for target, resolved in markdown_local_links(path):
             r.require(
-                resolved.exists(),
+                _local_link_within_root(root, resolved),
                 f"broken local link in {path.relative_to(root)}: {target}",
             )
 

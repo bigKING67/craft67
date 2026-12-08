@@ -46,6 +46,7 @@ def main() -> int:
 
     run("scripts/benchmark_unique_items.py")
     run("-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py")
+    run("scripts/mutation_check.py")
     print("Creative Craft validation passed.")
     return 0
 
