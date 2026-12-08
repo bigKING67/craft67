@@ -27,7 +27,7 @@ class ProofReportTests(unittest.TestCase):
         self.assertEqual(summary["l2_guardrail_scopes"], 14)
         self.assertGreaterEqual(summary["l2_scanned_files"], 1100)
         self.assertEqual(summary["l3_mutation_packages"], 5)
-        self.assertEqual(summary["l3_mutants_configured"], 96)
+        self.assertEqual(summary["l3_mutants_configured"], 103)
         self.assertTrue(summary["l3_all_baseline_gated"])
         self.assertEqual(summary["l4_dst_packages"], 3)
 
@@ -35,9 +35,9 @@ class ProofReportTests(unittest.TestCase):
         for pkg, expected_mutants in (
             ("workflow-craft", 16),
             ("review-craft", 22),
-            ("reverse-craft", 16),
-            ("money-craft", 20),
-            ("browser67", 22),
+            ("reverse-craft", 18),
+            ("money-craft", 22),
+            ("browser67", 25),
         ):
             with self.subTest(package=pkg):
                 l3 = by_name[pkg]["l3_mutation"]
