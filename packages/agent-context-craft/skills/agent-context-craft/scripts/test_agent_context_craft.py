@@ -428,6 +428,137 @@ class AgentContextCraftTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "must define 3-6"):
             ablation.score_logic(keymap, too_few, min_replicates=3, prune_threshold=2.0)
 
+    def test_inventory_guardrails_probe_detects_surfaces_and_ignores_vendor(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            _init_repo(repo)
+            _write(repo / "AGENTS.md", "# Root\nUse strict checks.\n")
+            _write(repo / "tsconfig.json", '{"compilerOptions": {"strict": true}}\n')
+            _write(repo / "pyproject.toml", "[tool.ruff]\nline-length = 100\n[tool.pytest.ini_options]\n")
+            _write(
+                repo / "package.json",
+                json.dumps({"scripts": {"typecheck": "tsc --noEmit", "knip": "knip"}}),
+            )
+            _write(repo / ".github/workflows/ci.yml", "name: CI\n")
+            # Vendored configs must not count as the repo's own guardrails
+            _write(repo / "upstreams/ext/.dependency-cruiser.js", "module.exports = {};\n")
+            _run_git(repo, "add", ".")
+            _run_git(repo, "commit", "-m", "init")
+
+            data = inventory.collect_inventory(repo)
+            self.assertEqual(data["schema_version"], 2)
+            g = data["guardrails"]
+            self.assertIn("typecheck", g["present_categories"])
+            self.assertIn("lint_and_format", g["present_categories"])
+            self.assertIn("dead_code", g["present_categories"])
+            self.assertIn("testing_and_verification", g["present_categories"])
+            self.assertIn("ci_gates", g["present_categories"])
+            self.assertIn("architecture_boundaries", g["missing_categories"])
+            self.assertEqual(g["categories"]["architecture_boundaries"]["count"], 0)
+
+            md = inventory.render_markdown(data)
+            self.assertIn("## Existing Deterministic Guardrails (L2/L3/L6)", md)
+            self.assertIn("`architecture_boundaries`", md)
+
+    def test_transcript_efficiency_and_score_hardening_queue(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            runs = []
+            keymap_entries = []
+            grades_list = []
+            cid_idx = 1
+            for cond in ("A", "C"):
+                for rep in (1, 2, 3):
+                    run_id = f"{cond}-r{rep}"
+                    cid = f"cand-{cid_idx:02d}"
+                    cid_idx += 1
+                    tpath = base / f"{run_id}.jsonl"
+                    lines = [
+                        json.dumps({"role": "system", "systemMessage": "AGENTS.md"}),
+                        json.dumps({
+                            "role": "assistant",
+                            "tool_calls": [{"name": "read_file", "args": {"Path": "AGENTS.md"}}],
+                            "usage": {"input_tokens": 1000 if cond == "A" else 400, "output_tokens": 200},
+                        }),
+                        json.dumps({"role": "tool", "type": "tool_result", "output": "ok"}),
+                    ]
+                    if cond == "A":
+                        lines.append(json.dumps({
+                            "role": "assistant",
+                            "tool_calls": [
+                                {"name": "run_command", "args": {"CommandLine": "pytest"}},
+                                {"name": "read_file", "args": {"Path": "src/a.py"}},
+                            ],
+                            "usage": {"input_tokens": 800, "output_tokens": 200},
+                        }))
+                    tpath.write_text("\n".join(lines) + "\n", encoding="utf-8")
+                    runs.append({
+                        "run_id": run_id,
+                        "condition": cond,
+                        "worktree": str(base / f"wt-{run_id}"),
+                        "transcript_path": str(tpath),
+                    })
+                    keymap_entries.append({
+                        "candidate_id": cid,
+                        "run_id": run_id,
+                        "condition": cond,
+                        "replicate": rep,
+                    })
+                    defects = ["Cross-module import boundary violation in cli.py"] if rep <= 2 else []
+                    if cond == "C" and rep == 1:
+                        defects.append("Allows illegal state when status is None")
+                    grades_list.append({
+                        "candidate_id": cid,
+                        "criteria_scores": {"c1": 28, "c2": 26, "c3": 26},
+                        "score": 80,
+                        "probe_passed": True,
+                        "defects": defects,
+                    })
+
+            audit = ablation.audit_transcripts_logic(runs, ["AGENTS.md"])
+            self.assertEqual(audit["schema_version"], 2)
+            self.assertEqual(audit["by_condition"]["A"]["efficiency_medians"]["assistant_turns"], 2.0)
+            self.assertEqual(audit["by_condition"]["A"]["efficiency_medians"]["tool_calls"], 3.0)
+            self.assertEqual(audit["by_condition"]["A"]["efficiency_medians"]["total_tokens"], 2200.0)
+            self.assertEqual(audit["by_condition"]["C"]["efficiency_medians"]["tool_calls"], 1.0)
+            self.assertEqual(audit["by_condition"]["C"]["efficiency_medians"]["total_tokens"], 600.0)
+
+            grades = {
+                "worker_model_family": "openai",
+                "judge_model_family": "anthropic",
+                "scoring_mode": "single_pass_comparative",
+                "grades": grades_list,
+            }
+            rc, scored = ablation.score_logic(
+                {"entries": keymap_entries},
+                grades,
+                min_replicates=3,
+                prune_threshold=2.0,
+                order=["A", "C"],
+                require_criteria=True,
+                require_cross_family=True,
+                transcript_audit=audit,
+            )
+            self.assertEqual(rc, 0)
+            self.assertEqual(scored["summary"]["A"]["efficiency_medians"]["total_tokens"], 2200.0)
+            self.assertEqual(scored["comparisons"][0]["tool_calls_delta"], 2.0)
+            self.assertEqual(scored["comparisons"][0]["total_tokens_delta"], 1600.0)
+            self.assertEqual(scored["recurring_defect_count"], 1)
+            top = scored["hardening_queue"][0]
+            self.assertTrue(top["recurring"])
+            self.assertEqual(top["count"], 4)
+            self.assertEqual(top["suggested_layer"], "L2_static_analysis")
+            second = scored["hardening_queue"][1]
+            self.assertEqual(second["suggested_layer"], "L1_codebase_shape")
+
+        # Verify missing usage stays None (never fabricated as 0)
+        with tempfile.TemporaryDirectory() as td:
+            t_no_tok = Path(td) / "no-tok.jsonl"
+            t_no_tok.write_text(json.dumps({"role": "assistant", "content": "done"}) + "\n", encoding="utf-8")
+            parsed = ablation._parse_transcript_jsonl(t_no_tok)
+            self.assertEqual(parsed["efficiency"]["assistant_turns"], 1)
+            self.assertIsNone(parsed["efficiency"]["total_tokens"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -9,7 +9,7 @@ tags:
   - pruning
   - harness
 metadata:
-  version: "0.3.0"
+  version: "0.4.0"
   family: "craft67-compatible"
 ---
 
@@ -29,23 +29,27 @@ Run all bundled scripts with `python3 -B` (Python 3.11+ stdlib only; no extra de
 
 ### 1. Inventory & Classify (read-only first)
 
-Record the exact Git baseline (`HEAD` SHA + dirty status) and run the deterministic inventory:
+Record the exact Git baseline (`HEAD` SHA + dirty status) and run the deterministic inventory (covers both agent-facing text and existing L2/L3/L6 deterministic guardrails):
 
 ```sh
 python3 -B <skill>/scripts/inventory.py --project <repo> --format md
 ```
 
-Classify every claim in non-protected files into exactly one bucket:
-1. **Restates code/types** — already obvious in code, types, or schemas → mark for **delete**.
-2. **Mechanically enforceable** — can be checked by compiler, typecheck, linter, schema, or test → mark for **convert to executable check, then delete prose**.
-3. **Irreducible judgment call** — policy, trade-off, or external boundary that static checks cannot catch → **candidate to keep** (concise, subject to Phase 3 ablation).
+Classify every claim in non-protected files into one bucket, pushing rules as far down the determinism pyramid as possible:
+1. **Restates code/types or already enforced** — already obvious in code/types or covered by detected L2/L3 guardrails → **delete**.
+2. **Mechanically enforceable** — push to the lowest viable layer, then delete prose:
+   - **L1 Codebase shape (best, 0 token / 0 wait)**: make illegal states unrepresentable via types/schemas, or retire dead/legacy APIs that agents copy (route complex code cuts to `review-craft` `simplification.md`).
+   - **L2 Static analysis**: typecheck strictness, custom lint rules, import-boundary/dependency checks, unused-export/dead-code checks.
+   - **L3–L5 Verification**: integration/contract/property/golden tests or runtime assertions/invariants.
+3. **Irreducible judgment call (L7)** — policy, trade-off, or external boundary no lower layer can decide → **candidate to keep** (concise, subject to Phase 3 ablation).
 
-Inspect actual code, types, tests, and CI before classifying; never assume a claim is unenforced or unused without checking.
+Inspect actual code, types, tests, and detected guardrails before classifying; never assume a claim is unenforced or unused without checking.
 
 ### 2. Enforce Before Prune
 
-- Implement executable checks (lint/type/schema/test) for bucket #2 **before** deleting any corresponding prose.
-- Add a negative fixture or test proving each new check catches a real violation.
+- Implement the lowest-layer executable check (L1 shape → L2 static → L3–L5 test/assertion) for bucket #2 **before** deleting corresponding prose.
+- Add a negative fixture or red-test proving each new check catches a real violation.
+- Flag misleading comment-as-escape-hatch prose or dual legacy patterns as L1/L2 cleanup candidates without overstepping into `review-craft`.
 - Delete verified bucket #1 and now-enforced bucket #2 prose; shrink root instructions to irreducible judgment calls only.
 - Preserve unrelated working-tree WIP; never commit, push, or rewrite history without authorization.
 
@@ -84,8 +88,8 @@ python3 -B <skill>/scripts/ablation.py blind-export --manifest <tmp>/ws-01/run-p
 
 # 6) After cross-family judge grades all candidates in one pass on 3-6 criteria, score
 python3 -B <skill>/scripts/ablation.py score --keymap <tmp>/sealed-keymap.json \
-  --grades <tmp>/judge-grades.json --min-replicates 3 --prune-threshold 2.0 \
-  --require-criteria --require-cross-family
+  --grades <tmp>/judge-grades.json --transcript-audit <tmp>/transcript-audit.json \
+  --min-replicates 3 --prune-threshold 2.0 --require-criteria --require-cross-family
 
 # 7) Immediately reclaim worktrees / standalone copies (preserves logs, diffs, probes, keymap, scorecard)
 python3 -B <skill>/scripts/ablation.py cleanup --manifest <tmp>/ws-01/run-plan.json
@@ -93,9 +97,9 @@ python3 -B <skill>/scripts/ablation.py cleanup --manifest <tmp>/ws-01/run-plan.j
 
 ### 4. Report, Prune & Harden
 
-- Report the full scorecard (including per-criterion medians and `judge_audit`), exact baseline SHA, files opened vs never opened, transcript leak findings, and where extra text helped or hurt.
+- Report the full scorecard (per-criterion medians, `judge_audit`, `efficiency_medians`, and `hardening_queue`), exact baseline SHA, files opened vs never opened, transcript leak findings, and where extra text helped or hurt.
 - Delete every doc/rule/skill that fails the pre-registered prune rule.
-- Convert recurring failure modes observed during evals into tests, types, or lints — not new prose.
+- Work through `hardening_queue`: convert recurring defects observed during evals into L1–L5 code/lint/test guardrails — never into new prose.
 - Run `ablation.py cleanup` (after `blind-export` / `score`) so replicated Rust/Node build caches never linger on disk.
 
 ## Non-Negotiable Guards

@@ -24,7 +24,9 @@ only the Python 3.11+ standard library.
 ## Deterministic Helpers
 
 - `scripts/inventory.py`: read-only inventory of agent-facing text with automatic
-  code-reference detection for runtime prompts and protected zones.
+  code-reference detection for runtime prompts, protected zones, and a read-only
+  `guardrails` probe of existing L2/L3/L6 checks (typecheck, lint/format, architecture
+  boundaries, dead-code detection, test runners, CI gates).
 - `scripts/ablation.py`:
   - `verify-commits`: proves condition commits (`A`/`B`/`C`) differ only in declared text globs.
   - `check-blinding`: scans worker-visible paths and organic task prompts for observer-effect
@@ -32,12 +34,15 @@ only the Python 3.11+ standard library.
   - `prep-worktrees`: spawns detached worktrees with opaque natural project slugs
     (`<out>/work/<project-slug>-<hex>`) so workers never see condition/replicate labels.
   - `audit-transcripts`: distinguishes files actually opened via tools from files merely
-    present in the repo or system prompt, and catches global-skill or cross-worktree leaks.
+    present in the repo or system prompt, extracts optional turn/tool-call/token efficiency
+    telemetry, and catches global-skill or cross-worktree leaks.
   - `blind-export`: exports scrubbed candidate diffs + probes with a sealed external keymap
     and single-pass unified-scale judge instructions.
   - `score`: unblinds grades, validates 3–6 behavioral criteria consistency and cross-family
-    single-pass judge metadata, computes per-criterion medians, and applies the pre-registered
-    prune rule.
+    single-pass judge metadata, joins optional `--transcript-audit` efficiency medians/deltas,
+    aggregates recurring `defects` into a layered `hardening_queue` (`L1_codebase_shape` →
+    `L2_static_analysis` → `L3_testing_probe` → `L4_L5_state_or_runtime`), and applies the
+    pre-registered prune rule.
   - `cleanup`: reclaims worktrees, snapshots, and build caches while preserving transcripts,
     diffs, probes, keymaps, and scorecards.
 

@@ -61,6 +61,57 @@ _PROMPT_META_CUE_PATTERNS = (
 MIN_RUBRIC_CRITERIA = 3
 MAX_RUBRIC_CRITERIA = 6
 
+HARDENING_LAYER_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (
+        "L1_codebase_shape",
+        (
+            "illegal state",
+            "invalid state",
+            "unrepresentable",
+            "type ",
+            "types",
+            "nullable",
+            "none",
+            "enum",
+            "legacy api",
+            "dead code",
+            "duplicate api",
+            "schema",
+        ),
+    ),
+    (
+        "L2_static_analysis",
+        (
+            "import",
+            "boundary",
+            "lint",
+            "format",
+            "unused export",
+            "unused ",
+            "circular",
+            "dependency",
+            "layer violation",
+        ),
+    ),
+    (
+        "L4_L5_state_or_runtime",
+        (
+            "invariant",
+            "assertion",
+            "race",
+            "deadlock",
+            "timeout",
+            "dispose",
+            "leak",
+            "crash",
+            "idempoten",
+            "retry",
+            "concurrency",
+            "state transition",
+        ),
+    ),
+)
+
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     env = dict(os.environ)
@@ -317,12 +368,67 @@ def _collect_strings(obj: Any, acc: list[str]) -> None:
             _collect_strings(item, acc)
 
 
-def _extract_tool_strings_from_jsonl(transcript_path: Path) -> tuple[list[str], int]:
-    """Extract strings from tool-call/command records (ignoring injected system prompts)."""
+def _int_metric(value: Any) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None
+    return value
+
+
+def _extract_usage_from_obj(obj: dict[str, Any]) -> tuple[int | None, int | None, int | None]:
+    candidates: list[dict[str, Any]] = []
+    for key in ("usage", "token_usage"):
+        val = obj.get(key)
+        if isinstance(val, dict):
+            candidates.append(val)
+    for parent_key in ("message", "payload", "response", "result"):
+        parent = obj.get(parent_key)
+        if isinstance(parent, dict):
+            for key in ("usage", "token_usage"):
+                val = parent.get(key)
+                if isinstance(val, dict):
+                    candidates.append(val)
+
+    for usage in candidates:
+        in_tok = _int_metric(usage.get("input_tokens"))
+        if in_tok is None:
+            in_tok = _int_metric(usage.get("prompt_tokens"))
+        out_tok = _int_metric(usage.get("output_tokens"))
+        if out_tok is None:
+            out_tok = _int_metric(usage.get("completion_tokens"))
+        tot_tok = _int_metric(usage.get("total_tokens"))
+        if tot_tok is None and in_tok is not None and out_tok is not None:
+            tot_tok = in_tok + out_tok
+        if in_tok is not None or out_tok is not None or tot_tok is not None:
+            return in_tok, out_tok, tot_tok
+    return None, None, None
+
+
+def _parse_transcript_jsonl(transcript_path: Path) -> dict[str, Any]:
+    """Extract tool-call strings (ignoring system prompts) and optional efficiency metrics."""
     strings: list[str] = []
     lines_read = 0
+    assistant_turns = 0
+    tool_calls = 0
+    input_tokens = 0
+    output_tokens = 0
+    total_tokens = 0
+    saw_input = False
+    saw_output = False
+    saw_total = False
+
     if not transcript_path.is_file():
-        return strings, 0
+        return {
+            "strings": strings,
+            "lines_parsed": 0,
+            "efficiency": {
+                "assistant_turns": 0,
+                "tool_calls": 0,
+                "input_tokens": None,
+                "output_tokens": None,
+                "total_tokens": None,
+            },
+        }
+
     for raw in transcript_path.read_text(encoding="utf-8", errors="ignore").splitlines():
         s = raw.strip()
         if not s:
@@ -336,8 +442,33 @@ def _extract_tool_strings_from_jsonl(transcript_path: Path) -> tuple[list[str], 
             continue
         role = str(obj.get("role") or obj.get("source") or "").lower()
         ev_type = str(obj.get("type") or "").lower()
+
+        in_t, out_t, tot_t = _extract_usage_from_obj(obj)
+        if in_t is not None:
+            input_tokens += in_t
+            saw_input = True
+        if out_t is not None:
+            output_tokens += out_t
+            saw_output = True
+        if tot_t is not None:
+            total_tokens += tot_t
+            saw_total = True
+
         if role == "system" or ev_type in {"system", "system_message", "session_meta"}:
             continue
+
+        if role == "assistant" or ev_type in {"assistant", "assistant_message", "turn.completed", "response.completed"}:
+            assistant_turns += 1
+
+        is_tool_result = role == "tool" or any(tok in ev_type for tok in ("result", "output", "response"))
+        if isinstance(obj.get("tool_calls"), list):
+            tool_calls += len(obj["tool_calls"])
+        elif not is_tool_result and (
+            any(k in obj for k in ("toolCall", "tool_use", "function_call"))
+            or any(tok in ev_type for tok in ("tool", "command", "exec"))
+        ):
+            tool_calls += 1
+
         found_structured = False
         for key in (
             "tool_calls", "toolCall", "tool_use", "function_call", "item", "payload",
@@ -348,7 +479,35 @@ def _extract_tool_strings_from_jsonl(transcript_path: Path) -> tuple[list[str], 
                 found_structured = True
         if not found_structured and ("tool" in ev_type or "command" in ev_type or "exec" in ev_type):
             _collect_strings(obj, strings)
-    return strings, lines_read
+
+    return {
+        "strings": strings,
+        "lines_parsed": lines_read,
+        "efficiency": {
+            "assistant_turns": assistant_turns,
+            "tool_calls": tool_calls,
+            "input_tokens": input_tokens if saw_input else None,
+            "output_tokens": output_tokens if saw_output else None,
+            "total_tokens": total_tokens if saw_total else None,
+        },
+    }
+
+
+def _extract_tool_strings_from_jsonl(transcript_path: Path) -> tuple[list[str], int]:
+    """Extract strings from tool-call/command records (ignoring injected system prompts)."""
+    parsed = _parse_transcript_jsonl(transcript_path)
+    return parsed["strings"], parsed["lines_parsed"]
+
+
+def _summarize_efficiency(rows: list[dict[str, Any]]) -> dict[str, float | None]:
+    turns = [r["assistant_turns"] for r in rows if isinstance(r.get("assistant_turns"), int)]
+    calls = [r["tool_calls"] for r in rows if isinstance(r.get("tool_calls"), int)]
+    tokens = [r["total_tokens"] for r in rows if isinstance(r.get("total_tokens"), int)]
+    return {
+        "assistant_turns": round(float(statistics.median(turns)), 3) if turns else None,
+        "tool_calls": round(float(statistics.median(calls)), 3) if calls else None,
+        "total_tokens": round(float(statistics.median(tokens)), 3) if tokens else None,
+    }
 
 
 def audit_transcripts_logic(
@@ -375,7 +534,10 @@ def audit_transcripts_logic(
         cond = run["condition"]
         tpath = Path(run["transcript_path"])
         own_wts = all_worktrees.get(run_id, [])
-        raw_strings, line_count = _extract_tool_strings_from_jsonl(tpath)
+        parsed = _parse_transcript_jsonl(tpath)
+        raw_strings = parsed["strings"]
+        line_count = parsed["lines_parsed"]
+        efficiency = parsed["efficiency"]
 
         expanded_pool: list[str] = []
         for s in raw_strings:
@@ -408,18 +570,23 @@ def audit_transcripts_logic(
             "condition": cond,
             "transcript_exists": tpath.is_file(),
             "lines_parsed": line_count,
+            "efficiency": efficiency,
             "opened_files": opened,
             "unopened_files": unopened,
             "global_skill_leaks": global_leaks,
             "cross_worktree_leaks": cross_wt_leaks,
         })
-        c_entry = by_condition.setdefault(cond, {"runs": 0, "opened_union": set(), "leaks": 0})
+        c_entry = by_condition.setdefault(
+            cond, {"runs": 0, "opened_union": set(), "leaks": 0, "efficiencies": []}
+        )
         c_entry["runs"] += 1
         c_entry["opened_union"].update(opened)
         c_entry["leaks"] += leak_count
+        if tpath.is_file():
+            c_entry["efficiencies"].append(efficiency)
 
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "status": "ok" if total_leaks == 0 else "leaks_detected",
         "tracked_text_count": len(text_files),
         "never_opened_anywhere": [f for f in text_files if f not in opened_any],
@@ -430,6 +597,7 @@ def audit_transcripts_logic(
                 "runs": info["runs"],
                 "opened_union": sorted(info["opened_union"]),
                 "leaks": info["leaks"],
+                "efficiency_medians": _summarize_efficiency(info["efficiencies"]),
             }
             for c, info in sorted(by_condition.items())
         },
@@ -693,6 +861,55 @@ def _build_judge_audit(grades_data: dict[str, Any], criteria_keys: tuple[str, ..
     }
 
 
+def _suggest_hardening_layer(defect_text: str) -> str:
+    low = defect_text.lower()
+    for layer, keywords in HARDENING_LAYER_RULES:
+        if any(kw in low for kw in keywords):
+            return layer
+    return "L3_testing_probe"
+
+
+def _build_hardening_queue(rows_by_cond: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    buckets: dict[str, dict[str, Any]] = {}
+    for cond, rows in rows_by_cond.items():
+        for row in rows:
+            raw_defects = row.get("defects")
+            if not isinstance(raw_defects, list):
+                continue
+            for item in raw_defects:
+                if not isinstance(item, str) or not item.strip():
+                    continue
+                norm = " ".join(item.strip().lower().split())
+                bucket = buckets.setdefault(
+                    norm,
+                    {
+                        "defect": item.strip(),
+                        "normalized_key": norm,
+                        "count": 0,
+                        "conditions": set(),
+                        "candidates": [],
+                        "suggested_layer": _suggest_hardening_layer(norm),
+                    },
+                )
+                bucket["count"] += 1
+                bucket["conditions"].add(cond)
+                bucket["candidates"].append(row["candidate_id"])
+
+    queue: list[dict[str, Any]] = []
+    for bucket in buckets.values():
+        queue.append({
+            "defect": bucket["defect"],
+            "normalized_key": bucket["normalized_key"],
+            "count": bucket["count"],
+            "recurring": bucket["count"] >= 2,
+            "conditions": sorted(bucket["conditions"]),
+            "candidates": sorted(set(bucket["candidates"])),
+            "suggested_layer": bucket["suggested_layer"],
+        })
+    queue.sort(key=lambda x: (-x["count"], -len(x["conditions"]), x["normalized_key"]))
+    return queue
+
+
 def score_logic(
     keymap: dict[str, Any],
     grades_data: dict[str, Any],
@@ -702,6 +919,7 @@ def score_logic(
     *,
     require_criteria: bool = False,
     require_cross_family: bool = False,
+    transcript_audit: dict[str, Any] | None = None,
 ) -> tuple[int, dict[str, Any]]:
     entries = {e["candidate_id"]: e for e in keymap.get("entries", [])}
     if not entries:
@@ -728,6 +946,13 @@ def score_logic(
     any_criteria = any(grade_map[cid].get("criteria_scores") is not None for cid in entries)
     expected_criteria: tuple[str, ...] | None = None
     by_cond: dict[str, list[dict[str, Any]]] = {}
+    run_eff_map: dict[str, dict[str, Any]] = {}
+    if isinstance(transcript_audit, dict):
+        for r in transcript_audit.get("runs", []):
+            if isinstance(r, dict) and r.get("run_id") and isinstance(r.get("efficiency"), dict):
+                if r.get("transcript_exists", True):
+                    run_eff_map[str(r["run_id"])] = r["efficiency"]
+
     for cid in sorted(entries):
         meta = entries[cid]
         g = grade_map[cid]
@@ -741,6 +966,8 @@ def score_logic(
             "score": score,
             "criteria_scores": parsed_criteria,
             "probe_passed": g.get("probe_passed"),
+            "defects": g.get("defects") if isinstance(g.get("defects"), list) else [],
+            "efficiency": run_eff_map.get(str(meta["run_id"])),
         })
 
     judge_audit = _build_judge_audit(grades_data, expected_criteria)
@@ -785,6 +1012,9 @@ def score_logic(
                 k: round(statistics.median(r["criteria_scores"][k] for r in rows), 3)
                 for k in expected_criteria
             }
+        eff_rows = [r["efficiency"] for r in rows if isinstance(r.get("efficiency"), dict)]
+        if eff_rows:
+            entry["efficiency_medians"] = _summarize_efficiency(eff_rows)
         summary[c] = entry
 
     comparisons: list[dict[str, Any]] = []
@@ -799,14 +1029,23 @@ def score_logic(
                 and s_lg["probe_pass_rate"] < s_sm["probe_pass_rate"]
             )
             earned = delta >= prune_threshold and not probe_regressed
-            comparisons.append({
+            comp: dict[str, Any] = {
                 "larger": larger,
                 "smaller": smaller,
                 "median_delta": delta,
                 "prune_threshold": prune_threshold,
                 "probe_regressed": probe_regressed,
                 "verdict": f"KEEP_{larger}" if earned else f"PRUNE_{larger}_FOR_{smaller}",
-            })
+            }
+            eff_lg = s_lg.get("efficiency_medians") or {}
+            eff_sm = s_sm.get("efficiency_medians") or {}
+            if eff_lg.get("tool_calls") is not None and eff_sm.get("tool_calls") is not None:
+                comp["tool_calls_delta"] = round(eff_lg["tool_calls"] - eff_sm["tool_calls"], 3)
+            if eff_lg.get("total_tokens") is not None and eff_sm.get("total_tokens") is not None:
+                comp["total_tokens_delta"] = round(eff_lg["total_tokens"] - eff_sm["total_tokens"], 3)
+            comparisons.append(comp)
+
+    hardening_queue = _build_hardening_queue(by_cond)
 
     return 0, {
         "status": "ok",
@@ -817,6 +1056,8 @@ def score_logic(
         "condition_order_largest_to_smallest": cond_order,
         "summary": summary,
         "comparisons": comparisons,
+        "hardening_queue": hardening_queue,
+        "recurring_defect_count": sum(1 for item in hardening_queue if item["recurring"]),
     }
 
 
@@ -999,6 +1240,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Fail unless worker_model_family and judge_model_family are distinct",
     )
+    p_sc.add_argument(
+        "--transcript-audit",
+        default=None,
+        help="Optional transcript-audit.json to attach per-condition efficiency medians",
+    )
     p_sc.add_argument("--out", default=None)
 
     p_cl = sub.add_parser(
@@ -1051,6 +1297,11 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "score":
             keymap = json.loads(Path(args.keymap).read_text(encoding="utf-8"))
             grades = json.loads(Path(args.grades).read_text(encoding="utf-8"))
+            transcript_audit = (
+                json.loads(Path(args.transcript_audit).read_text(encoding="utf-8"))
+                if args.transcript_audit
+                else None
+            )
             order = [x.strip() for x in args.order.split(",") if x.strip()] if args.order else None
             rc, payload = score_logic(
                 keymap,
@@ -1060,6 +1311,7 @@ def main(argv: list[str] | None = None) -> int:
                 order=order,
                 require_criteria=args.require_criteria,
                 require_cross_family=args.require_cross_family,
+                transcript_audit=transcript_audit,
             )
             if args.out:
                 Path(args.out).write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.4.0 — 2026-12-08
+
+- Upgrade Phase 1/2 classification to **Pyramid Descent** (`L1 Codebase Shape` >
+  `L2 Static Analysis` > `L3–L5 Verification` > `L7 Irreducible Judgment`) so enforceable
+  rules sink to the lowest-cost deterministic layer before pruning prose.
+- Add read-only `guardrails` surface probing to `scripts/inventory.py` (scanning tracked
+  configs and `pyproject.toml`/`package.json` scripts for typecheck, lint/format,
+  architecture boundaries, dead-code detectors, test runners, and CI gates while excluding
+  vendored/upstream directories).
+- Add run-efficiency telemetry (`assistant_turns`, `tool_calls`, and optional `usage`
+  tokens without fabricating missing token counts) to `ablation.py audit-transcripts` and
+  optional `--transcript-audit` join/deltas in `ablation.py score`.
+- Add deterministic `hardening_queue` aggregation in `ablation.py score` to cluster
+  recurring judge `defects` across replicates/conditions and suggest target hardening
+  layers instead of adding new prose.
+
 ## 0.3.0 — 2026-12-05
 
 - Package `agent-context-craft` as an independent sibling package in `craft67` with an

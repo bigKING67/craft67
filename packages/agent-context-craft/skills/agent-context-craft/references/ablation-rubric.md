@@ -96,10 +96,14 @@ When `criteria_scores` is provided, `score` must equal `sum(criteria_scores.valu
 Every ablation report must contain:
 1. **Baseline & Parity**: repo SHA, exact commits `A`/`B`/`C`, confirmation that `verify-commits` and `check-blinding` passed.
 2. **Judge Audit**: `worker_model_family`, `judge_model_family`, `cross_family_judge`, `scoring_mode`, criterion count, and any surfaced warnings.
-3. **Condition Table**: condition, text bytes, replicates completed, automated probe pass rate, judge score (min / median / max), per-criterion medians, and delta vs. smaller condition.
+3. **Condition Table**: condition, text bytes, replicates completed, automated probe pass rate, judge score (min / median / max), per-criterion medians, delta vs. smaller condition, and (when `--transcript-audit` is attached) `efficiency_medians` (`assistant_turns`, `tool_calls`, `total_tokens`) plus cost deltas.
 4. **Transcript Audit**: which docs/skills were opened per condition, which were **never opened**, and any leak warnings.
 5. **Prune Verdict**: `KEEP` or `PRUNE` strictly per pre-registered threshold (never override without explicitly marking as manual exception). Avoid unconstrained hill-climbing on a single eval prompt; re-verify changes on holdout/real-repo tasks.
-6. **Hardening Actions**: recurring failure modes converted into tests/lints/types rather than new prose.
+6. **Hardening Queue (Pyramid Descent)**: review `hardening_queue` emitted by `ablation.py score` and convert recurring defects into the lowest viable deterministic guardrail instead of adding prose:
+   - `L1_codebase_shape`: types/enums/schemas making illegal states unrepresentable, or deleting legacy APIs that agents copy;
+   - `L2_static_analysis`: typecheck strictness, custom lint rules, import-boundary checks, dead-code/unused-export checks;
+   - `L3_testing_probe`: integration/contract/property/golden tests catching the defect class;
+   - `L4_L5_state_or_runtime`: bounded state-space checks, runtime assertions, or lifecycle/idempotency invariants.
 
 ## 5. Post-Eval Workspace Hygiene (Mandatory)
 

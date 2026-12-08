@@ -64,6 +64,122 @@ SKIP_WALK_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist"
 MAX_CODE_SCAN_BYTES = 512 * 1024
 MD_REF_RE = re.compile(r"[A-Za-z0-9_./-]+\.(?:md|mdx|txt)")
 
+GUARDRAIL_CATEGORY_ORDER = (
+    "typecheck",
+    "lint_and_format",
+    "architecture_boundaries",
+    "dead_code",
+    "testing_and_verification",
+    "ci_gates",
+)
+
+GUARDRAIL_FILE_GLOBS: dict[str, tuple[str, ...]] = {
+    "typecheck": (
+        "tsconfig.json",
+        "**/tsconfig.json",
+        "tsconfig.*.json",
+        "**/tsconfig.*.json",
+        "mypy.ini",
+        "**/.mypy.ini",
+        ".mypy.ini",
+        "pyrightconfig.json",
+        "**/pyrightconfig.json",
+        "Cargo.toml",
+        "**/Cargo.toml",
+        "go.mod",
+        "**/go.mod",
+    ),
+    "lint_and_format": (
+        "ruff.toml",
+        "**/ruff.toml",
+        ".ruff.toml",
+        "**/.ruff.toml",
+        "eslint.config.*",
+        "**/eslint.config.*",
+        ".eslintrc*",
+        "**/.eslintrc*",
+        "biome.json",
+        "**/biome.json",
+        "biome.jsonc",
+        "**/biome.jsonc",
+        ".golangci.yml",
+        ".golangci.yaml",
+        "clippy.toml",
+        ".clippy.toml",
+        "**/complexity-budget.json",
+        "complexity-budget.json",
+    ),
+    "architecture_boundaries": (
+        ".dependency-cruiser.*",
+        "**/.dependency-cruiser.*",
+        "dependency-cruiser.*",
+        "**/dependency-cruiser.*",
+        ".importlinter",
+        "**/.importlinter",
+        "importlinter.ini",
+        "**/importlinter.ini",
+        "tach.toml",
+        "**/tach.toml",
+        "nx.json",
+    ),
+    "dead_code": (
+        "knip.json",
+        "**/knip.json",
+        "knip.jsonc",
+        "**/knip.jsonc",
+        "knip.ts",
+        "**/knip.ts",
+        "knip.config.*",
+        "**/knip.config.*",
+        ".ts-prunerc*",
+        "vulture*",
+    ),
+    "testing_and_verification": (
+        "pytest.ini",
+        "**/pytest.ini",
+        "vitest.config.*",
+        "**/vitest.config.*",
+        "jest.config.*",
+        "**/jest.config.*",
+        "playwright.config.*",
+        "**/playwright.config.*",
+        "cypress.config.*",
+        "**/cypress.config.*",
+        "stryker.conf.*",
+        "stryker.config.*",
+        ".workflow/config.toml",
+        "scripts/check.py",
+        "**/scripts/check.py",
+        "**/scripts/release_gate.py",
+        "Makefile",
+        "**/Makefile",
+    ),
+    "ci_gates": (
+        ".github/workflows/*.yml",
+        ".github/workflows/*.yaml",
+        ".gitlab-ci.yml",
+        ".cnb.yml",
+        ".circleci/config.yml",
+        "buildkite.yml",
+    ),
+}
+
+PYPROJECT_TOOL_MARKERS: dict[str, tuple[str, ...]] = {
+    "typecheck": ("[tool.mypy", "[tool.pyright", "[tool.ty"),
+    "lint_and_format": ("[tool.ruff", "[tool.flake8", "[tool.pylint", "[tool.black"),
+    "architecture_boundaries": ("[tool.importlinter", "[tool.tach"),
+    "dead_code": ("[tool.vulture",),
+    "testing_and_verification": ("[tool.pytest", "[tool.mutmut", "[tool.coverage", "[tool.hypothesis"),
+}
+
+PACKAGE_JSON_SCRIPT_MARKERS: dict[str, tuple[str, ...]] = {
+    "typecheck": ("typecheck", "type-check", "tsc"),
+    "lint_and_format": ("lint", "format", "eslint", "biome"),
+    "architecture_boundaries": ("depcruise", "dep-cruise", "boundaries", "arch:check"),
+    "dead_code": ("knip", "unused", "dead-code", "ts-prune"),
+    "testing_and_verification": ("test", "e2e", "check", "validate", "mutate", "mutation"),
+}
+
 
 def glob_match(rel_path: str, pattern: str) -> bool:
     """Match a POSIX relative path against a glob supporting **."""
@@ -208,6 +324,75 @@ def find_runtime_code_references(
     return refs
 
 
+def probe_guardrails(root: Path, tracked_files: list[str]) -> dict[str, Any]:
+    """Read-only probe of existing deterministic L1/L2/L3/L6 guardrails in the repository."""
+    hits: dict[str, list[str]] = {cat: [] for cat in GUARDRAIL_CATEGORY_ORDER}
+    seen: dict[str, set[str]] = {cat: set() for cat in GUARDRAIL_CATEGORY_ORDER}
+
+    def _record(cat: str, evidence: str) -> None:
+        if evidence not in seen[cat]:
+            seen[cat].add(evidence)
+            hits[cat].append(evidence)
+
+    for rel in sorted(set(tracked_files)):
+        if any(glob_match(rel, g) for g in VENDOR_GLOBS):
+            continue
+        for cat, globs in GUARDRAIL_FILE_GLOBS.items():
+            if any(glob_match(rel, g) for g in globs):
+                _record(cat, rel)
+
+        name = Path(rel).name
+        if name not in {"pyproject.toml", "package.json"}:
+            continue
+        full = root / rel
+        try:
+            if not full.is_file() or full.is_symlink() or full.stat().st_size > MAX_CODE_SCAN_BYTES:
+                continue
+            text = full.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+
+        if name == "pyproject.toml":
+            for cat, markers in PYPROJECT_TOOL_MARKERS.items():
+                for marker in markers:
+                    if marker in text:
+                        _record(cat, f"{rel} ({marker.strip('[')})")
+                        break
+        elif name == "package.json":
+            try:
+                pkg = json.loads(text)
+            except json.JSONDecodeError:
+                continue
+            scripts = pkg.get("scripts") if isinstance(pkg, dict) else None
+            if not isinstance(scripts, dict):
+                continue
+            script_names = [str(k).lower() for k in scripts.keys()]
+            for cat, tokens in PACKAGE_JSON_SCRIPT_MARKERS.items():
+                matched = [k for k in script_names if any(tok in k for tok in tokens)]
+                if matched:
+                    _record(cat, f"{rel} (scripts: {', '.join(sorted(matched)[:3])})")
+
+    categories: dict[str, dict[str, Any]] = {}
+    present: list[str] = []
+    missing: list[str] = []
+    for cat in GUARDRAIL_CATEGORY_ORDER:
+        entries = sorted(hits[cat])
+        categories[cat] = {
+            "count": len(entries),
+            "sample": entries[:10],
+        }
+        if entries:
+            present.append(cat)
+        else:
+            missing.append(cat)
+
+    return {
+        "categories": categories,
+        "present_categories": present,
+        "missing_categories": missing,
+    }
+
+
 def collect_inventory(project_dir: Path, extra_protected: list[str] | None = None) -> dict[str, Any]:
     project = project_dir.resolve()
     extra = extra_protected or []
@@ -262,6 +447,7 @@ def collect_inventory(project_dir: Path, extra_protected: list[str] | None = Non
             candidates.append((rel, cat))
 
     code_refs = find_runtime_code_references(root, tracked_files, [c[0] for c in candidates])
+    guardrails = probe_guardrails(root, tracked_files)
 
     items: list[dict[str, Any]] = []
     category_bytes: dict[str, int] = {}
@@ -315,7 +501,7 @@ def collect_inventory(project_dir: Path, extra_protected: list[str] | None = Non
     items.sort(key=lambda x: (-x["bytes"], x["path"]))
 
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "tool": "agent-context-craft/inventory",
         "baseline": {
             "root": str(root),
@@ -338,6 +524,7 @@ def collect_inventory(project_dir: Path, extra_protected: list[str] | None = Non
                 for k in sorted(category_counts)
             },
         },
+        "guardrails": guardrails,
         "files": items,
     }
 
@@ -359,6 +546,25 @@ def render_markdown(data: dict[str, Any]) -> str:
     ]
     for cat, stats in s["by_category"].items():
         out.append(f"| `{cat}` | {stats['files']} | {stats['bytes']:,} |")
+
+    guardrails = data.get("guardrails") or {}
+    g_cats = guardrails.get("categories") or {}
+    if g_cats:
+        out += [
+            "",
+            "## Existing Deterministic Guardrails (L2/L3/L6)",
+            "",
+            "| Layer Surface | Count | Sample Signals |",
+            "| --- | ---: | --- |",
+        ]
+        for cat in GUARDRAIL_CATEGORY_ORDER:
+            info = g_cats.get(cat) or {"count": 0, "sample": []}
+            sample = ", ".join(f"`{x}`" for x in info.get("sample", [])[:3]) or "_none detected_"
+            out.append(f"| `{cat}` | {info.get('count', 0)} | {sample} |")
+        missing = guardrails.get("missing_categories") or []
+        if missing:
+            out.append("")
+            out.append(f"- **Unprobed / missing guardrail surfaces**: {', '.join(f'`{m}`' for m in missing)}")
 
     out += [
         "",
@@ -407,7 +613,11 @@ def main(argv: list[str] | None = None) -> int:
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(rendered, encoding="utf-8")
     else:
-        sys.stdout.write(rendered)
+        try:
+            sys.stdout.write(rendered)
+            sys.stdout.flush()
+        except BrokenPipeError:
+            return 0
     return 0
 
 
