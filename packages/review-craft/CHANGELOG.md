@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.6 — source update 2026-12-08 (not published)
+
+### Runtime cleanup
+
+- Remove dead private helper wrappers (`_matches` and `_is_in_scope`) in
+  `skills/review-craft/lib/review_craft/repository.py` superseded by the compiled
+  matchers in 0.7.4 (caught by the repository L2 dead-code guardrail). Canonical
+  schemas, CLI behavior, and read-only boundaries are unchanged.
+
+This entry records the source version and installed runtime update only. It is not
+evidence of a published tag, GitHub Release, npm package, or new host/model evaluation.
+
 ## 0.7.5 — source update 2026-12-08 (not published)
 
 ### Review guidance

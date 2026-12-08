@@ -331,16 +331,6 @@ def _compile_scope_matcher(
     return lambda path: path in exact or path.startswith(prefix_tuple)
 
 
-def _matches(path: str, patterns: Iterable[str]) -> bool:
-    return _compile_pattern_matcher(patterns)(path)
-
-
-def _is_in_scope(
-    path: str, scopes: Iterable[str], *, _legacy_identity: bool = False
-) -> bool:
-    return _compile_scope_matcher(scopes, _legacy_identity=_legacy_identity)(path)
-
-
 def _path_exists_or_symlink(root_str: str, relative: str) -> bool:
     try:
         os.lstat(os.path.join(root_str, relative))

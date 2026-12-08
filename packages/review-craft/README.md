@@ -5,11 +5,15 @@ agent understand a repository, account for review coverage, validate candidate f
 choose proportionate remediation, and preserve well-designed code instead of rewarding issue
 count.
 
-The current source version is **0.7.5** (latest published GitHub Release tag is
+The current source version is **0.7.6** (latest published GitHub Release tag is
 `review-craft/v0.7.4`; npm registry publication remains separate). For a pinned
 installation, use an exact `craft67` release tag or verified tarball rather than a moving
 branch.
-See [CHANGELOG.md](https://github.com/bigKING67/craft67/blob/main/packages/review-craft/CHANGELOG.md) for the 0.7.5 changes and compatibility boundary.
+See [CHANGELOG.md](https://github.com/bigKING67/craft67/blob/main/packages/review-craft/CHANGELOG.md) for the 0.7.6 changes and compatibility boundary.
+
+Version 0.7.6 removes dead private helper wrappers (`_matches`, `_is_in_scope`) left in
+`repository.py` after the 0.7.4 compiled-matcher refactor, keeping all canonical schemas,
+runtime behavior, and read-only boundaries unchanged.
 
 Version 0.7.5 strengthens proof-first review guidance without changing canonical schemas,
 runtime dependencies, or read-only boundaries: it adds differential-testing equivalence
@@ -240,7 +244,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 \
 For this candidate the result should include:
 
 ```json
-{"ready": true, "version": "0.7.5"}
+{"ready": true, "version": "0.7.6"}
 ```
 
 Adjust the path for the Codex-only or Claude installation root.
