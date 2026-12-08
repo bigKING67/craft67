@@ -9,6 +9,22 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 
+
+def _run_guardrails(selected_packages, env):
+    contract = ROOT / 'contracts/guardrails.json'
+    if not contract.is_file():
+        return 0
+    known = {row['name'] for row in json.loads(contract.read_text(encoding='utf-8')).get('scopes', [])}
+    cmd = [sys.executable, str(ROOT / 'scripts/guardrails.py')]
+    if selected_packages:
+        matched = [name for name in selected_packages if name in known]
+        if not matched:
+            return 0
+        for scope in matched:
+            cmd.extend(['--scope', scope])
+    return subprocess.run(cmd, cwd=ROOT, env=env).returncode
+
+
 def main():
     packages = json.loads((ROOT / 'catalog.json').read_text())['packages']
     parser = argparse.ArgumentParser(description=__doc__)
@@ -23,6 +39,9 @@ def main():
         result = subprocess.run(command, cwd=ROOT, env=env)
         if result.returncode:
             return result.returncode
+        guard_rc = _run_guardrails(args.package or [], env)
+        if guard_rc:
+            return guard_rc
     for package in packages:
         if args.package and package['name'] not in args.package:
             continue

@@ -1,0 +1,370 @@
+{
+  "schema": "craft67.static-guardrails.v1",
+  "scopes": [
+    {
+      "name": "root-scripts",
+      "path": ".",
+      "pythonRoots": ["scripts"],
+      "runtimeRoots": ["scripts"],
+      "entrypoints": [
+        "scripts/candidate.py",
+        "scripts/check.py",
+        "scripts/guardrails.py",
+        "scripts/verify-layout.py",
+        "scripts/verify-migration.py",
+        "scripts/versions.py",
+        "scripts/test_candidate.py",
+        "scripts/test_design_workflows.py",
+        "scripts/test_guardrails.py",
+        "scripts/test_layout.py",
+        "scripts/test_versions.py"
+      ],
+      "importBoundaries": [
+        {
+          "name": "root-scripts-stdlib-and-local-only",
+          "files": ["scripts/*.py"],
+          "stdlibOnly": true,
+          "allowLocalModules": ["candidate", "guardrails", "versions"],
+          "forbidImports": ["packages"]
+        }
+      ],
+      "deadCode": {
+        "unusedImports": true,
+        "unusedPrivateDefs": true,
+        "unreachableStatements": true,
+        "orphanedModules": true
+      },
+      "complexity": {
+        "roots": ["scripts"],
+        "defaultMaximum": 20,
+        "ceilings": [
+          {
+            "path": "scripts/check.py",
+            "function": "main",
+            "maximum": 12,
+            "reason": "Root check runner remains thin orchestration."
+          },
+          {
+            "path": "scripts/versions.py",
+            "function": "inspect_package",
+            "maximum": 15,
+            "reason": "Version mirror inspection remains bounded."
+          }
+        ],
+        "debtExceptions": [
+          {
+            "path": "scripts/verify-layout.py",
+            "function": "inspect_layout",
+            "observed": 36,
+            "reason": "Pre-existing monorepo layout/submodule audit; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "scripts/verify-migration.py",
+            "function": "main",
+            "observed": 24,
+            "reason": "Historical migration audit script; ratchet ceiling prevents growth."
+          }
+        ]
+      }
+    },
+    {
+      "name": "agent-context-craft",
+      "path": "packages/agent-context-craft",
+      "pythonRoots": ["skills/agent-context-craft/scripts", "scripts"],
+      "runtimeRoots": ["skills/agent-context-craft/scripts"],
+      "entrypoints": [
+        "skills/agent-context-craft/scripts/inventory.py",
+        "skills/agent-context-craft/scripts/ablation.py",
+        "skills/agent-context-craft/scripts/test_agent_context_craft.py"
+      ],
+      "skillRoot": "skills/agent-context-craft",
+      "importBoundaries": [
+        {
+          "name": "agent-context-craft-runtime-stdlib-only",
+          "files": ["skills/agent-context-craft/scripts/*.py"],
+          "stdlibOnly": true,
+          "allowLocalModules": ["ablation", "inventory"]
+        },
+        {
+          "name": "inventory-dag-no-ablation-import",
+          "files": ["skills/agent-context-craft/scripts/inventory.py"],
+          "forbidImports": ["ablation"]
+        }
+      ],
+      "deadCode": {
+        "unusedImports": true,
+        "unusedPrivateDefs": true,
+        "unreachableStatements": true,
+        "orphanedModules": true,
+        "orphanedSkillReferences": true
+      },
+      "complexity": {
+        "roots": ["skills/agent-context-craft/scripts", "scripts"],
+        "defaultMaximum": 20,
+        "ceilings": [
+          {
+            "path": "skills/agent-context-craft/scripts/ablation.py",
+            "function": "check_worker_blinding_logic",
+            "maximum": 12,
+            "reason": "Blinding scanner stays compact and auditable."
+          },
+          {
+            "path": "skills/agent-context-craft/scripts/ablation.py",
+            "function": "verify_commits_logic",
+            "maximum": 16,
+            "reason": "Commit-parity check stays linear and readable."
+          },
+          {
+            "path": "skills/agent-context-craft/scripts/inventory.py",
+            "function": "classify_surface",
+            "maximum": 15,
+            "reason": "Surface classifier stays predictable."
+          }
+        ],
+        "debtExceptions": [
+          {
+            "path": "skills/agent-context-craft/scripts/ablation.py",
+            "function": "_parse_transcript_jsonl",
+            "observed": 22,
+            "reason": "Transcript JSONL parser; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/agent-context-craft/scripts/ablation.py",
+            "function": "audit_transcripts_logic",
+            "observed": 21,
+            "reason": "Transcript audit aggregation; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/agent-context-craft/scripts/ablation.py",
+            "function": "blind_export_logic",
+            "observed": 22,
+            "reason": "Blinded export + redaction verification; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/agent-context-craft/scripts/ablation.py",
+            "function": "cleanup_logic",
+            "observed": 31,
+            "reason": "Safe cleanup across manifest and standalone layouts; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/agent-context-craft/scripts/ablation.py",
+            "function": "main",
+            "observed": 22,
+            "reason": "CLI subcommand dispatch; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/agent-context-craft/scripts/ablation.py",
+            "function": "score_logic",
+            "observed": 40,
+            "reason": "Unblinding, rubric validation, efficiency join, and hardening queue; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/agent-context-craft/scripts/inventory.py",
+            "function": "collect_inventory",
+            "observed": 39,
+            "reason": "Git/non-Git inventory traversal; ratchet ceiling prevents growth."
+          }
+        ]
+      }
+    },
+    {
+      "name": "workflow-craft",
+      "path": "packages/workflow-craft",
+      "pythonRoots": ["skills/workflow-craft/scripts", "scripts", "tests"],
+      "runtimeRoots": ["skills/workflow-craft/scripts"],
+      "entrypoints": [
+        "skills/workflow-craft/scripts/twc.py",
+        "skills/workflow-craft/scripts/workflow_status.py"
+      ],
+      "skillRoot": "skills/workflow-craft",
+      "importBoundaries": [
+        {
+          "name": "workflow-runtime-stdlib-and-twc-lib-only",
+          "files": ["skills/workflow-craft/scripts/**/*.py"],
+          "stdlibOnly": true,
+          "allowLocalModules": ["twc_lib"],
+          "forbidImports": [
+            "build",
+            "codex_readonly",
+            "install",
+            "packaging",
+            "trellis_inventory"
+          ]
+        },
+        {
+          "name": "providers-leaf-isolation",
+          "files": ["skills/workflow-craft/scripts/twc_lib/providers/*.py"],
+          "allowRelativeModules": [".cnb", ".gitea", ".github", ".http"],
+          "forbidImports": [
+            "twc_lib.actors",
+            "twc_lib.context",
+            "twc_lib.evidence",
+            "twc_lib.handoff",
+            "twc_lib.lifecycle",
+            "twc_lib.policy",
+            "twc_lib.sessions",
+            "twc_lib.tasks"
+          ]
+        },
+        {
+          "name": "statusline-readonly-adapter-boundary",
+          "files": ["skills/workflow-craft/scripts/twc_lib/statusline.py"],
+          "allowRelativeModules": [".layout", ".models", ".policy"]
+        },
+        {
+          "name": "layout-foundation-boundary",
+          "files": ["skills/workflow-craft/scripts/twc_lib/layout.py"],
+          "allowRelativeModules": [".models"]
+        },
+        {
+          "name": "workspace-foundation-boundary",
+          "files": ["skills/workflow-craft/scripts/twc_lib/workspace.py"],
+          "allowRelativeModules": [".layout", ".models"]
+        },
+        {
+          "name": "windows-job-stdlib-only",
+          "files": ["skills/workflow-craft/scripts/twc_lib/windows_job.py"],
+          "allowRelativeModules": []
+        }
+      ],
+      "deadCode": {
+        "unusedImports": true,
+        "unusedPrivateDefs": true,
+        "unreachableStatements": true,
+        "orphanedModules": true,
+        "orphanedSkillReferences": true
+      },
+      "complexity": {
+        "roots": ["skills/workflow-craft/scripts"],
+        "defaultMaximum": 20,
+        "ceilings": [
+          {
+            "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+            "function": "select_checks",
+            "maximum": 12,
+            "reason": "Check tier/layer filter stays simple and unambiguous."
+          },
+          {
+            "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+            "function": "proof_summary",
+            "maximum": 15,
+            "reason": "Proof summary aggregation remains bounded."
+          },
+          {
+            "path": "skills/workflow-craft/scripts/twc_lib/statusline.py",
+            "function": "read_mode",
+            "maximum": 15,
+            "reason": "Read-only statusline adapter stays minimal."
+          }
+        ],
+        "debtExceptions": [
+          {
+            "path": "skills/workflow-craft/scripts/twc.py",
+            "function": "run",
+            "observed": 24,
+            "reason": "Top-level CLI command router; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/workflow-craft/scripts/twc_lib/entry.py",
+            "function": "select",
+            "observed": 33,
+            "reason": "Global/project runtime selection logic; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+            "function": "_verify",
+            "observed": 37,
+            "reason": "Verification execution and drift detection; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+            "function": "execute",
+            "observed": 23,
+            "reason": "Cross-platform process-tree runner; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/workflow-craft/scripts/twc_lib/handoff.py",
+            "function": "draft",
+            "observed": 63,
+            "reason": "Handoff readiness and proof-packet builder; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/workflow-craft/scripts/twc_lib/lifecycle.py",
+            "function": "transition",
+            "observed": 34,
+            "reason": "Task lifecycle state-machine transitions; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/workflow-craft/scripts/twc_lib/modes.py",
+            "function": "_change",
+            "observed": 23,
+            "reason": "Development mode transition handler; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/workflow-craft/scripts/twc_lib/policy.py",
+            "function": "validate_config",
+            "observed": 29,
+            "reason": "Strict config.toml schema validator; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/workflow-craft/scripts/twc_lib/records.py",
+            "function": "validate",
+            "observed": 21,
+            "reason": "Persisted record read-boundary validator; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+            "function": "check",
+            "observed": 23,
+            "reason": "CI deterministic metadata linter; ratchet ceiling prevents growth."
+          },
+          {
+            "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+            "function": "resume",
+            "observed": 23,
+            "reason": "Read-only session resumption projection; ratchet ceiling prevents growth."
+          }
+        ]
+      }
+    },
+    {
+      "name": "review-craft",
+      "path": "packages/review-craft",
+      "pythonRoots": ["skills/review-craft/lib", "skills/review-craft/scripts", "scripts", "tests"],
+      "runtimeRoots": ["skills/review-craft/lib", "skills/review-craft/scripts"],
+      "entrypoints": [
+        "skills/review-craft/scripts/review_craft.py"
+      ],
+      "dynamicEntrypoints": [
+        "skills/review-craft/lib/review_craft/cli_delivery.py",
+        "skills/review-craft/lib/review_craft/cli_doctor.py",
+        "skills/review-craft/lib/review_craft/cli_evidence.py",
+        "skills/review-craft/lib/review_craft/cli_remediation.py",
+        "skills/review-craft/lib/review_craft/cli_review.py"
+      ],
+      "skillRoot": "skills/review-craft",
+      "importBoundaries": [
+        {
+          "name": "review-craft-runtime-stdlib-only",
+          "files": [
+            "skills/review-craft/lib/**/*.py",
+            "skills/review-craft/scripts/*.py"
+          ],
+          "stdlibOnly": true,
+          "allowLocalModules": ["review_craft"],
+          "forbidImports": ["jsonschema", "ruff"]
+        }
+      ],
+      "deadCode": {
+        "unusedImports": true,
+        "unusedPrivateDefs": true,
+        "unreachableStatements": true,
+        "orphanedModules": true,
+        "orphanedSkillReferences": true
+      },
+      "complexity": {
+        "delegated": "packages/review-craft/contracts/complexity-budget.json"
+      }
+    }
+  ]
+}
