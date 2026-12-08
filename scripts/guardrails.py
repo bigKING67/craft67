@@ -13,11 +13,27 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CONTRACT = ROOT / "contracts/guardrails.json"
-SKIP_DIRS = {"__pycache__", ".venv", "venv", "node_modules", ".git", ".pytest_cache", ".ruff_cache"}
+SKIP_DIRS = {"__pycache__", ".venv", "venv", "node_modules", ".git", ".pytest_cache", ".ruff_cache", "dist", "runtime"}
 STDLIB_MODULES = frozenset(sys.stdlib_module_names) | {"__future__"}
 IDENT_RE = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*\b")
 MD_LINK_RE = re.compile(r"\]\(([^)]+)\)")
 BACKTICK_MD_RE = re.compile(r"`([^`\n]+\.md)(?:#[^`\n]*)?`")
+JS_EXTS = (".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs")
+JS_IMPORT_FROM_RE = re.compile(
+    r"""(?msx)
+    (?:^|[;\n])\s*(?:import|export)\s+
+    (?:type\s+)?
+    (?:
+        \* \s+ as \s+ [A-Za-z_$][\w$]*
+      | \*
+      | \{[^}]*\}
+      | [A-Za-z_$][\w$]* (?:\s*,\s*(?:\{[^}]*\}|\*\s+as\s+[A-Za-z_$][\w$]*))?
+    )
+    \s+ from \s+ ['"]([^'"]+)['"]
+    """
+)
+JS_SIDE_EFFECT_RE = re.compile(r"""(?m)^\s*import\s+['"]([^'"]+)['"]""")
+JS_DYN_RE = re.compile(r"""(?<!\.)\b(?:import|require)\(\s*['"]([^'"]+)['"]\s*\)""")
 
 
 def glob_match(rel_path: str, pattern: str) -> bool:
@@ -61,6 +77,188 @@ def _iter_python_files(scope_root: Path, roots: list[str]) -> list[Path]:
                 continue
             found[path.relative_to(scope_root).as_posix()] = path
     return [found[key] for key in sorted(found)]
+
+
+def _iter_js_files(scope_root: Path, roots: list[str]) -> list[Path]:
+    found: dict[str, Path] = {}
+    for raw in roots:
+        base = scope_root / raw
+        if base.is_file() and base.suffix in JS_EXTS:
+            found[base.relative_to(scope_root).as_posix()] = base
+            continue
+        if not base.is_dir():
+            continue
+        for path in sorted(base.rglob("*")):
+            if not path.is_file() or path.suffix not in JS_EXTS:
+                continue
+            if any(part in SKIP_DIRS for part in path.relative_to(scope_root).parts):
+                continue
+            found[path.relative_to(scope_root).as_posix()] = path
+    return [found[key] for key in sorted(found)]
+
+
+def _strip_js_non_code(text: str) -> str:
+    """Strip JS/TS comments and template literals while preserving line numbers."""
+    out: list[str] = []
+    i, n = 0, len(text)
+    while i < n:
+        ch = text[i]
+        nxt = text[i + 1] if i + 1 < n else ""
+        if ch == "/" and nxt == "/":
+            i = text.find("\n", i)
+            if i == -1:
+                break
+        elif ch == "/" and nxt == "*":
+            end = text.find("*/", i + 2)
+            chunk = text[i : (n if end == -1 else end + 2)]
+            out.append("\n" * chunk.count("\n"))
+            i = n if end == -1 else end + 2
+        elif ch == "`":
+            i = _consume_js_template(text, i + 1, out)
+        elif ch in ("'", '"'):
+            i = _consume_js_quote(text, i, ch, out)
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
+def _consume_js_template(text: str, start: int, out: list[str]) -> int:
+    out.append('""')
+    i, n = start, len(text)
+    while i < n:
+        ch = text[i]
+        if ch == "\\" and i + 1 < n:
+            i += 2
+            continue
+        if ch == "\n":
+            out.append("\n")
+        elif ch == "`":
+            return i + 1
+        i += 1
+    return n
+
+
+def _consume_js_quote(text: str, start: int, quote: str, out: list[str]) -> int:
+    out.append(quote)
+    i, n = start + 1, len(text)
+    while i < n:
+        ch = text[i]
+        out.append(ch)
+        i += 1
+        if ch == "\\" and i < n:
+            out.append(text[i])
+            i += 1
+        elif ch == quote:
+            return i
+    return n
+
+
+def _iter_js_imports(text: str) -> list[tuple[int, str]]:
+    clean = _strip_js_non_code(text)
+    rows: list[tuple[int, str]] = []
+    for regex in (JS_IMPORT_FROM_RE, JS_SIDE_EFFECT_RE, JS_DYN_RE):
+        for match in regex.finditer(clean):
+            lineno = clean.count("\n", 0, match.start()) + 1
+            rows.append((lineno, match.group(1)))
+    return rows
+
+
+def _js_package_name(spec: str) -> str:
+    if spec.startswith("@"):
+        parts = spec.split("/")
+        return "/".join(parts[:2]) if len(parts) >= 2 else spec
+    return spec.split("/", 1)[0]
+
+
+def _resolve_js_relative(scope_root: Path, rel: str, spec: str) -> str | None:
+    base = scope_root / Path(rel).parent / spec
+    try:
+        resolved = base.resolve()
+    except OSError:
+        return None
+    if not resolved.is_relative_to(scope_root):
+        return None
+    candidates = [resolved]
+    if resolved.suffix == ".js":
+        candidates.append(resolved.with_suffix(".ts"))
+    elif not resolved.suffix:
+        candidates.extend(resolved.with_suffix(ext) for ext in JS_EXTS)
+        candidates.extend(resolved / f"index{ext}" for ext in JS_EXTS)
+    for cand in candidates:
+        if cand.is_file() and cand.is_relative_to(scope_root):
+            return cand.relative_to(scope_root).as_posix()
+    return resolved.relative_to(scope_root).as_posix()
+
+
+def check_js_import_boundaries(
+    scope_root: Path,
+    js_imports: dict[str, list[tuple[int, str]]],
+    rules: list[dict[str, Any]],
+) -> list[str]:
+    errors: list[str] = []
+    for rule in rules:
+        errors.extend(_check_one_js_boundary(scope_root, js_imports, rule))
+    return errors
+
+
+def _check_one_js_boundary(
+    scope_root: Path,
+    js_imports: dict[str, list[tuple[int, str]]],
+    rule: dict[str, Any],
+) -> list[str]:
+    name = rule.get("name", "unnamed-js-rule")
+    patterns = rule.get("files", [])
+    allow_node = bool(rule.get("allowNodeBuiltins", True))
+    allow_ext = rule.get("allowExternalPackages")
+    allow_ext_set = set(allow_ext) if allow_ext is not None else None
+    forbid_ext = set(rule.get("forbidExternalPackages", []))
+    forbid_prefixes = tuple(rule.get("forbidRelativePrefixes", []))
+    errors: list[str] = []
+    for rel, rows in js_imports.items():
+        if not any(glob_match(rel, pat) for pat in patterns):
+            continue
+        for lineno, spec in rows:
+            if spec.startswith("."):
+                resolved = _resolve_js_relative(scope_root, rel, spec)
+                if resolved is None:
+                    errors.append(f"{rel}:{lineno}: [{name}] relative import '{spec}' escapes package root")
+                elif any(resolved.startswith(prefix) for prefix in forbid_prefixes):
+                    errors.append(f"{rel}:{lineno}: [{name}] forbidden relative import '{spec}' -> '{resolved}'")
+                continue
+            if spec.startswith("node:"):
+                if not allow_node:
+                    errors.append(f"{rel}:{lineno}: [{name}] node builtin '{spec}' not allowed")
+                continue
+            pkg = _js_package_name(spec)
+            if pkg in forbid_ext or (allow_ext_set is not None and pkg not in allow_ext_set):
+                errors.append(f"{rel}:{lineno}: [{name}] external package '{spec}' not allowed")
+    return errors
+
+
+def _check_orphaned_js_modules(
+    scope_root: Path,
+    js_imports: dict[str, list[tuple[int, str]]],
+    runtime_roots: list[str],
+    entrypoints: set[str],
+) -> list[str]:
+    errors: list[str] = []
+    for rel in sorted(entrypoints):
+        if not (scope_root / rel).is_file():
+            errors.append(f"{rel}: declared JS/TS entrypoint does not exist")
+    imported: set[str] = set()
+    for rel, rows in js_imports.items():
+        for _lineno, spec in rows:
+            if spec.startswith("."):
+                target = _resolve_js_relative(scope_root, rel, spec)
+                if target is not None:
+                    imported.add(target)
+    for path in _iter_js_files(scope_root, runtime_roots):
+        rel = path.relative_to(scope_root).as_posix()
+        if rel in entrypoints or rel in imported:
+            continue
+        errors.append(f"{rel}: orphaned JS/TS runtime module (never imported and not an entrypoint)")
+    return errors
 
 
 def _parse_files(scope_root: Path, files: list[Path]) -> dict[str, tuple[ast.Module, list[str]]]:
@@ -288,7 +486,10 @@ def _extract_markdown_targets(text: str, current: Path, skill_root: Path) -> lis
         clean = link.split("#", 1)[0].strip()
         if not clean:
             continue
-        for base in (current.parent, skill_root):
+        bases = [current.parent, skill_root]
+        if "/" not in clean:
+            bases.append(skill_root / "references")
+        for base in bases:
             target = (base / clean).resolve()
             if target.is_file() and target.is_relative_to(skill_root) and target.suffix == ".md":
                 targets.append(target)
@@ -471,13 +672,31 @@ def evaluate_scope(repo_root: Path, scope_cfg: dict[str, Any]) -> dict[str, Any]
     scope_root = (repo_root / scope_cfg["path"]).resolve()
     files = _iter_python_files(scope_root, scope_cfg.get("pythonRoots", []))
     parsed = _parse_files(scope_root, files)
+    js_files = _iter_js_files(scope_root, scope_cfg.get("jsRoots", []))
+    js_imports = {
+        path.relative_to(scope_root).as_posix(): _iter_js_imports(path.read_text(encoding="utf-8", errors="replace"))
+        for path in js_files
+    }
     import_errors = check_import_boundaries(parsed, scope_cfg.get("importBoundaries", []))
+    import_errors.extend(
+        check_js_import_boundaries(scope_root, js_imports, scope_cfg.get("jsImportBoundaries", []))
+    )
     dead_errors = check_dead_code(scope_root, parsed, scope_cfg)
+    cfg = scope_cfg.get("deadCode") or {}
+    if cfg.get("orphanedModules") and scope_cfg.get("jsRuntimeRoots"):
+        dead_errors.extend(
+            _check_orphaned_js_modules(
+                scope_root,
+                js_imports,
+                scope_cfg["jsRuntimeRoots"],
+                set(scope_cfg.get("jsEntrypoints", [])),
+            )
+        )
     complexity_errors, complexity_meta = check_complexity(scope_root, scope_cfg.get("complexity"))
     return {
         "name": scope_cfg["name"],
         "path": scope_cfg["path"],
-        "scannedFiles": len(files),
+        "scannedFiles": len(files) + len(js_files),
         "ok": not (import_errors or dead_errors or complexity_errors),
         "importBoundaryErrors": import_errors,
         "deadCodeErrors": dead_errors,

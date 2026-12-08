@@ -1512,6 +1512,156 @@
           }
         ]
       }
+    },
+    {
+      "name": "whoami",
+      "path": "packages/whoami",
+      "jsRoots": [
+        "src",
+        "scripts",
+        "tests"
+      ],
+      "jsRuntimeRoots": [
+        "src"
+      ],
+      "jsEntrypoints": [
+        "src/cli.ts"
+      ],
+      "skillRoot": ".",
+      "jsImportBoundaries": [
+        {
+          "name": "whoami-src-declared-deps-and-no-dev-leak",
+          "files": [
+            "src/**/*.ts"
+          ],
+          "allowNodeBuiltins": true,
+          "allowExternalPackages": [
+            "@js-temporal/polyfill",
+            "iztro",
+            "lunar-typescript"
+          ],
+          "forbidRelativePrefixes": [
+            "private/",
+            "scripts/",
+            "tests/"
+          ]
+        }
+      ],
+      "deadCode": {
+        "orphanedModules": true,
+        "orphanedSkillReferences": true
+      },
+      "complexity": {
+        "delegated": "packages/whoami/tsconfig.json"
+      }
+    },
+    {
+      "name": "browser67",
+      "path": "packages/browser67",
+      "jsRoots": [
+        "src",
+        "bin",
+        "scripts",
+        "contracts",
+        "test",
+        "extension"
+      ],
+      "jsRuntimeRoots": [
+        "src"
+      ],
+      "jsEntrypoints": [
+        "src/js-reverse-server.mjs",
+        "src/native-deps-setup.mjs",
+        "src/native-deps-setup/pointer-readiness.mjs",
+        "src/server.mjs",
+        "src/tmwd-hub-control.mjs",
+        "src/tmwd-hub.mjs"
+      ],
+      "skillRoots": [
+        "skills/browser67",
+        "skills/js-reverse"
+      ],
+      "jsImportBoundaries": [
+        {
+          "name": "browser67-src-declared-deps-and-no-dev-leak",
+          "files": [
+            "src/**/*.mjs"
+          ],
+          "allowNodeBuiltins": true,
+          "allowExternalPackages": [
+            "ajv",
+            "ws"
+          ],
+          "forbidRelativePrefixes": [
+            "contracts/",
+            "extension/",
+            "scripts/",
+            "test/"
+          ]
+        },
+        {
+          "name": "browser67-extension-isolated-from-node",
+          "files": [
+            "extension/**/*.js"
+          ],
+          "allowNodeBuiltins": false,
+          "allowExternalPackages": [],
+          "forbidRelativePrefixes": [
+            "contracts/",
+            "scripts/",
+            "src/",
+            "test/"
+          ]
+        },
+        {
+          "name": "browser67-runtime-no-protocol-import",
+          "files": [
+            "src/runtime/**/*.mjs"
+          ],
+          "forbidRelativePrefixes": [
+            "src/mcp/",
+            "src/server/"
+          ]
+        },
+        {
+          "name": "browser67-browser-no-mcp-import",
+          "files": [
+            "src/browser/**/*.mjs"
+          ],
+          "forbidRelativePrefixes": [
+            "src/mcp/"
+          ]
+        },
+        {
+          "name": "browser67-native-no-protocol-import",
+          "files": [
+            "src/native/**/*.mjs",
+            "src/native-*/**/*.mjs",
+            "src/physical-input/**/*.mjs"
+          ],
+          "forbidRelativePrefixes": [
+            "src/mcp/",
+            "src/server/"
+          ]
+        },
+        {
+          "name": "browser67-governance-no-hot-path-import",
+          "files": [
+            "src/governance/**/*.mjs"
+          ],
+          "forbidRelativePrefixes": [
+            "src/browser/",
+            "src/tmwd-runtime/"
+          ]
+        }
+      ],
+      "deadCode": {
+        "orphanedModules": true,
+        "orphanedSkillReferences": true
+      },
+      "complexity": {
+        "delegated": "packages/browser67/biome.json"
+      }
     }
   ]
 }

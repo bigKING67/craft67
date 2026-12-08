@@ -200,6 +200,67 @@ class GuardrailsTests(unittest.TestCase):
             self.assertFalse(any("guide.md" in e for e in errs))
             self.assertTrue(any("skills/b/references/stale.md: orphaned Skill reference" in e for e in errs))
 
+    def test_js_ts_boundaries_extension_isolation_and_orphaned_modules(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            _write(
+                repo / "src/entry.ts",
+                'import { helper } from "./helper.js";\n'
+                'import badPkg from "undeclared-pkg";\n'
+                'import { leak } from "../scripts/dev.js";\n'
+                'const jxa = `ObjC.import("AppKit")`;\n'
+                "console.log(helper, badPkg, leak, jxa);\n",
+            )
+            _write(repo / "src/helper.ts", "export const helper = 1;\n")
+            _write(repo / "src/orphan.ts", "export const dead = 2;\n")
+            _write(repo / "scripts/dev.ts", "export const leak = 3;\n")
+            _write(repo / "extension/bg.js", 'import fs from "node:fs";\nconsole.log(fs);\n')
+            contract = {
+                "schema": "craft67.static-guardrails.v1",
+                "scopes": [
+                    {
+                        "name": "js-demo",
+                        "path": ".",
+                        "jsRoots": ["src", "scripts", "extension"],
+                        "jsRuntimeRoots": ["src"],
+                        "jsEntrypoints": ["src/entry.ts"],
+                        "jsImportBoundaries": [
+                            {
+                                "name": "src-only-declared",
+                                "files": ["src/**/*.ts"],
+                                "allowNodeBuiltins": True,
+                                "allowExternalPackages": [],
+                                "forbidRelativePrefixes": ["scripts/"],
+                            },
+                            {
+                                "name": "ext-no-node",
+                                "files": ["extension/**/*.js"],
+                                "allowNodeBuiltins": False,
+                                "allowExternalPackages": [],
+                            },
+                        ],
+                        "deadCode": {"orphanedModules": True},
+                    }
+                ],
+            }
+            report = guardrails.evaluate_contract(repo, contract)
+            self.assertFalse(report["ok"])
+            imp_errs = report["scopes"][0]["importBoundaryErrors"]
+            dead_errs = report["scopes"][0]["deadCodeErrors"]
+            self.assertTrue(any("external package 'undeclared-pkg'" in e for e in imp_errs))
+            self.assertTrue(any("forbidden relative import '../scripts/dev.js'" in e for e in imp_errs))
+            self.assertTrue(any("node builtin 'node:fs'" in e for e in imp_errs))
+            self.assertFalse(any("AppKit" in e for e in imp_errs))
+            self.assertTrue(any("src/orphan.ts: orphaned JS/TS runtime module" in e for e in dead_errs))
+            self.assertFalse(any("src/helper.ts" in e for e in dead_errs))
+
+    def test_every_catalog_package_has_guardrails_scope(self) -> None:
+        catalog = json.loads((ROOT / "catalog.json").read_text(encoding="utf-8"))
+        contract = json.loads(guardrails.DEFAULT_CONTRACT.read_text(encoding="utf-8"))
+        catalog_names = {row["name"] for row in catalog["packages"]}
+        scope_names = {row["name"] for row in contract["scopes"]}
+        self.assertEqual(sorted(catalog_names - scope_names), [])
+
     def test_live_repository_guardrails_contract_passes(self) -> None:
         contract = json.loads(guardrails.DEFAULT_CONTRACT.read_text(encoding="utf-8"))
         report = guardrails.evaluate_contract(ROOT, contract)
