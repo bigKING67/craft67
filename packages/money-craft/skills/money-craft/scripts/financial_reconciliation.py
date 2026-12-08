@@ -11,7 +11,13 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from financial_rigor import CalculationError, calculate, decimal_value, relative_error
+from financial_rigor import (
+    CalculationError,
+    calculate,
+    decimal_value,
+    parse_strict_json,
+    relative_error,
+)
 import report_audit
 
 SCHEMA = "money-craft.financial-reconciliation.v1"
@@ -494,7 +500,7 @@ def audit_file(
         raw = path.read_bytes()
         if SECRET_RE.search(raw):
             raise ReconciliationError("secret-like material is not allowed")
-        payload = json.loads(raw.decode("utf-8"), parse_float=Decimal)
+        payload = parse_strict_json(raw.decode("utf-8"))
     except ReconciliationError as exc:
         return {"schema": AUDIT_SCHEMA, "valid": False, "checks": [], "warnings": [], "errors": [str(exc)]}
     except (OSError, UnicodeDecodeError, ValueError) as exc:

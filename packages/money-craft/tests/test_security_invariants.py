@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import random
 import sys
 import tempfile
 import unittest
@@ -12,6 +13,8 @@ SCRIPT_DIR = ROOT / "skills" / "money-craft" / "scripts"
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
+import financial_reconciliation  # noqa: E402
+import financial_rigor  # noqa: E402
 import fuyao_client  # noqa: E402
 import research_run  # noqa: E402
 import runtime_paths  # noqa: E402
@@ -73,6 +76,70 @@ class SecurityInvariantTests(unittest.TestCase):
                 ):
                     runtime_paths.read_private_text(link, subject="link-key", max_bytes=128)
                 open_mock.assert_not_called()
+
+    def test_property_financial_audits_reject_duplicate_json_keys_and_nonstandard_constants(
+        self,
+    ) -> None:
+        rng = random.Random(20261208)
+        for index in range(50):
+            a = rng.randint(1, 500)
+            b = rng.randint(1, 500)
+            expected = a + b
+            bogus = expected + rng.randint(1, 999)
+            cid = f"C{index + 10:03d}"
+            if index % 2 == 0:
+                raw_json = (
+                    f'{{"id":"{cid}","operation":"add","inputs":["{a}","{b}"],'
+                    f'"expected":"{bogus}","expected":"{expected}"}}'
+                )
+            else:
+                raw_json = (
+                    f'{{"id":"{cid}","operation":"add","inputs":["{a}","{b}"],'
+                    f'"expected":"{expected}","tolerance":"0.0001","tolerance":"0.0001"}}'
+                )
+            result = financial_rigor.audit_text(f"<!-- money-craft-calc: {raw_json} -->")
+            self.assertFalse(result["valid"], f"case {index}: duplicate key must fail")
+            self.assertTrue(
+                any("duplicate JSON object key" in err for err in result["errors"]),
+                result["errors"],
+            )
+
+        for constant in ("NaN", "Infinity", "-Infinity"):
+            raw_json = (
+                f'{{"id":"C901","operation":"add","inputs":[1, {constant}],"expected":"1"}}'
+            )
+            result = financial_rigor.audit_text(f"<!-- money-craft-calc: {raw_json} -->")
+            self.assertFalse(result["valid"])
+            self.assertTrue(
+                any("unsupported JSON constant" in err for err in result["errors"]),
+                result["errors"],
+            )
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            artifact = Path(tmp_dir) / "recon-dup.json"
+            artifact.write_text(
+                '{"schema":"money-craft.financial-reconciliation.v1",'
+                '"schema":"money-craft.financial-reconciliation.v1"}',
+                encoding="utf-8",
+            )
+            recon_result = financial_reconciliation.audit_file(artifact)
+            self.assertFalse(recon_result["valid"])
+            self.assertTrue(
+                any("duplicate JSON object key" in err for err in recon_result["errors"]),
+                recon_result["errors"],
+            )
+
+            nan_artifact = Path(tmp_dir) / "recon-nan.json"
+            nan_artifact.write_text(
+                '{"schema":"money-craft.financial-reconciliation.v1","value":NaN}',
+                encoding="utf-8",
+            )
+            nan_result = financial_reconciliation.audit_file(nan_artifact)
+            self.assertFalse(nan_result["valid"])
+            self.assertTrue(
+                any("unsupported JSON constant" in err for err in nan_result["errors"]),
+                nan_result["errors"],
+            )
 
 
 if __name__ == "__main__":

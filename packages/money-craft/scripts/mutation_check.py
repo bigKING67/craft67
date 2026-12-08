@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -219,6 +220,31 @@ MUTANTS: tuple[Mutant, ...] = (
         replacement="            if False:\n                pass\n",
         test="test_audits.FinancialAuditTests.test_wrong_expected_value_fails",
         reason="financial_rigor.audit_text must fail when calculation mismatches expected",
+    ),
+    Mutant(
+        id="rigor_allow_duplicate_json_key",
+        path="skills/money-craft/scripts/financial_rigor.py",
+        target=(
+            "        if key in result:\n"
+            '            raise ValueError(f"duplicate JSON object key: {key}")\n'
+        ),
+        replacement="        if False:\n            pass\n",
+        test=(
+            "test_security_invariants.SecurityInvariantTests"
+            ".test_property_financial_audits_reject_duplicate_json_keys_and_nonstandard_constants"
+        ),
+        reason="financial_rigor.parse_strict_json must reject duplicate JSON object keys",
+    ),
+    Mutant(
+        id="recon_skip_strict_json_parse",
+        path="skills/money-craft/scripts/financial_reconciliation.py",
+        target='        payload = parse_strict_json(raw.decode("utf-8"))\n',
+        replacement='        payload = json.loads(raw.decode("utf-8"), parse_float=Decimal)\n',
+        test=(
+            "test_security_invariants.SecurityInvariantTests"
+            ".test_property_financial_audits_reject_duplicate_json_keys_and_nonstandard_constants"
+        ),
+        reason="financial_reconciliation.audit_file must parse JSON strictly without duplicate keys",
     ),
     Mutant(
         id="recon_skip_unreconciled_error",
@@ -457,6 +483,7 @@ def _run_mutant(
 def evaluate_mutants(
     package_root: Path = PACKAGE_ROOT,
     selected: list[str] | None = None,
+    workers: int | None = None,
 ) -> dict[str, Any]:
     started = time.monotonic()
     mutants = [m for m in MUTANTS if not selected or m.id in selected]
@@ -476,7 +503,12 @@ def evaluate_mutants(
             "duration_seconds": round(time.monotonic() - started, 3),
             "results": [],
         }
-    results = [_run_mutant(package_root, mutant) for mutant in mutants]
+    worker_count = max(1, min(workers or (os.cpu_count() or 4), 8, len(mutants) or 1))
+    if worker_count == 1:
+        results = [_run_mutant(package_root, mutant) for mutant in mutants]
+    else:
+        with ThreadPoolExecutor(max_workers=worker_count) as pool:
+            results = list(pool.map(lambda m: _run_mutant(package_root, m), mutants))
     killed = [item for item in results if item["status"] == "killed"]
     survived = [item["id"] for item in results if item["status"] == "survived"]
     invalid = [item["id"] for item in results if item["status"] == "invalid"]
@@ -505,6 +537,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Run only the specified mutant id(s).",
     )
     parser.add_argument("--list", action="store_true", help="List configured mutants.")
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=None,
+        help="Parallel worker count (defaults to min(8, cpu_count)).",
+    )
     args = parser.parse_args(argv)
     if args.list:
         print(
@@ -517,7 +555,7 @@ def main(argv: list[str] | None = None) -> int:
             )
         )
         return 0
-    report = evaluate_mutants(selected=args.mutant)
+    report = evaluate_mutants(selected=args.mutant, workers=args.workers)
     print(json.dumps(report, indent=2))
     return 0 if report["ok"] else 1
 

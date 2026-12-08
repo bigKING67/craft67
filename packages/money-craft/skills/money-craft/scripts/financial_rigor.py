@@ -32,6 +32,28 @@ class CalculationError(ValueError):
     """A calculation receipt is invalid or cannot be evaluated."""
 
 
+def _reject_json_constant(token: str) -> Any:
+    raise ValueError(f"unsupported JSON constant: {token}")
+
+
+def _strict_object_pairs_hook(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON object key: {key}")
+        result[key] = value
+    return result
+
+
+def parse_strict_json(text: str) -> Any:
+    return json.loads(
+        text,
+        parse_float=Decimal,
+        parse_constant=_reject_json_constant,
+        object_pairs_hook=_strict_object_pairs_hook,
+    )
+
+
 def decimal_value(value: Any) -> Decimal:
     if isinstance(value, bool) or value is None:
         raise CalculationError(f"not a decimal value: {value!r}")
@@ -116,7 +138,7 @@ def audit_text(text: str) -> dict[str, Any]:
     for match in CALC_RE.finditer(text):
         matched_starts.add(match.start())
         try:
-            receipt = json.loads(match.group(1), parse_float=Decimal)
+            receipt = parse_strict_json(match.group(1))
             if not isinstance(receipt, dict):
                 raise CalculationError("receipt must be a JSON object")
             receipt_id = receipt.get("id")
