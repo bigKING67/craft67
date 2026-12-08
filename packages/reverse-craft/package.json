@@ -1,6 +1,6 @@
 {
   "name": "@bigking67/reverse-craft",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Evidence-first reverse engineering and CTI/OSINT Agent Skill",
   "license": "MIT",

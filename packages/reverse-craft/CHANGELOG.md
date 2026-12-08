@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.2.1 - 2026-12-08
+
+- Prevent repeated default `render_report()` calls from overwriting `reports/report.md` and breaking prior
+  `report.rendered` event hashes: allocate sequential `report-0002.md`, `report-0003.md`, ... paths automatically and
+  fail closed if an explicit `output` path already exists or is a symlink.
+- Add baseline-verified L3 security mutation gate (`scripts/mutation_check.py`, 18 targeted mutants, parallelized via
+  `ThreadPoolExecutor`) and 100-seed L4 forensic case state-machine DST (`tests/test_dst_case_machine.py`).
+
 ## 0.2.0 - 2026-08-27
 
 - Added first-class R44 CTI/OSINT routing, a public-source intelligence module, bilingual routing coverage, and an
