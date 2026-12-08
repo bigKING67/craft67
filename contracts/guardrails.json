@@ -69,7 +69,7 @@
           {
             "path": "scripts/verify-layout.py",
             "function": "inspect_layout",
-            "observed": 36,
+            "observed": 35,
             "reason": "Pre-existing monorepo layout/submodule audit; ratchet ceiling prevents growth."
           },
           {

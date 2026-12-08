@@ -8,6 +8,35 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+FORBIDDEN_TRACKED_PARTS = frozenset({
+    '__pycache__', '.pytest_cache', '.ruff_cache', 'node_modules', '.venv', '.DS_Store',
+})
+FORBIDDEN_TRACKED_NAMES = frozenset({'.env', '.env.local', '.DS_Store'})
+FORBIDDEN_TRACKED_SUFFIXES = ('.pyc', '.pyo')
+
+
+def _tracked_hygiene_errors(tracked_paths):
+    errors = []
+    for path in tracked_paths:
+        pure = PurePosixPath(path)
+        if (any(part in FORBIDDEN_TRACKED_PARTS for part in pure.parts)
+                or pure.name in FORBIDDEN_TRACKED_NAMES
+                or pure.suffix in FORBIDDEN_TRACKED_SUFFIXES
+                or path.endswith('.codex/config.toml')):
+            errors.append(f'forbidden tracked artifact: {path}')
+    return errors
+
+
+def _validate_version_source(package, directory, name):
+    errors = []
+    if 'version' in package:
+        errors.append(f'catalog must not duplicate literal version value: {name}')
+    source = package['version_source']
+    if (not contained_file(directory, source['path'])
+            or source['format'] not in ('text', 'json')
+            or (source['format'] == 'json' and not isinstance(source.get('field'), str))):
+        errors.append(f'invalid version source: {name}')
+    return errors
 
 
 def git(root, *args):
@@ -67,27 +96,25 @@ def inspect_layout(root, check_checkouts=False):
                 or any(not isinstance(command, list) or not command
                        or any(not isinstance(arg, str) or not arg for arg in command) for command in commands)):
             errors.append(f'invalid check commands: {name}')
-        source = package['version_source']
-        if (not contained_file(directory, source['path'])
-                or source['format'] not in ('text', 'json')
-                or (source['format'] == 'json' and not isinstance(source.get('field'), str))):
-            errors.append(f'invalid version source: {name}')
+        errors.extend(_validate_version_source(package, directory, name))
         matrix.append({'package': name, 'path': relative})
     actual = {p.name for p in (root / 'packages').iterdir() if p.is_dir()}
     if actual != names:
         errors.append(f'package directory/catalog mismatch: {sorted(actual ^ names)}')
 
     # Gitlinks in the current index are the pin authority, not the import snapshot.
-    links = {}
+    links, tracked_paths = {}, []
     for entry in git(root, 'ls-files', '--stage', '-z').split('\0'):
         if not entry:
             continue
         meta, path = entry.split('\t', 1)
+        tracked_paths.append(path)
         mode, commit, stage = meta.split()
         if stage != '0':
             errors.append(f'unmerged index entry: {path}')
         if mode == '160000':
             links[path] = commit
+    errors.extend(_tracked_hygiene_errors(tracked_paths))
     registered = set()
     if (root / '.gitmodules').exists():
         result = subprocess.run(['git', '-C', str(root), 'config', '-f', '.gitmodules',

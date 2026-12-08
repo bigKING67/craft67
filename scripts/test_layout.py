@@ -97,6 +97,31 @@ class LayoutTests(unittest.TestCase):
         (self.root / '.gitmodules').unlink()
         self.assertFalse(layout.inspect_layout(self.root)[0]['ok'])
 
+    def test_catalog_forbids_literal_version_duplication(self):
+        self.catalog['packages'][0]['version'] = '1.0.0'
+        self.save()
+        report, _ = layout.inspect_layout(self.root)
+        self.assertFalse(report['ok'])
+        self.assertIn('catalog must not duplicate literal version value: example', report['errors'])
+
+    def test_tracked_cache_secret_and_local_config_files_fail(self):
+        forbidden = [
+            'packages/example/__pycache__/junk.pyc',
+            'packages/example/.env',
+            'packages/example/.DS_Store',
+            'packages/example/node_modules/pkg/index.js',
+            'packages/example/.codex/config.toml',
+        ]
+        for rel in forbidden:
+            target = self.root / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text('junk\n')
+        self.git('add', '-f', *forbidden)
+        report, _ = layout.inspect_layout(self.root)
+        self.assertFalse(report['ok'])
+        for rel in forbidden:
+            self.assertIn(f'forbidden tracked artifact: {rel}', report['errors'])
+
     def test_invalid_matrix_emits_no_usable_output(self):
         self.catalog['packages'][0]['path'] = '../outside'
         self.save()
