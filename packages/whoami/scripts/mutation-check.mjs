@@ -1,0 +1,362 @@
+#!/usr/bin/env node
+/**
+ * Targeted security & invariant mutation gate for whoami (L3).
+ *
+ * Verifies the baseline test suite passes first in an isolated temporary copy,
+ * then applies single-site mutations and asserts every mutant is killed.
+ */
+
+import { spawn } from "node:child_process";
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { availableParallelism, tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+export const MUTANTS = [
+  {
+    id: "input_reject_unknown_field",
+    file: "src/input.ts",
+    original: "  for (const key of Object.keys(x))\n    if (!allowed.includes(key))",
+    mutated: "  for (const key of Object.keys(x))\n    if (false && !allowed.includes(key))",
+    testFile: "tests/core.test.ts",
+    description: "Disable unknown-field rejection in parseInput",
+  },
+  {
+    id: "input_reject_year_range",
+    file: "src/input.ts",
+    original: "  if (year < 1901 || year > 2098)",
+    mutated: "  if (false && (year < 1901 || year > 2098))",
+    testFile: "tests/dst-invariants.test.ts",
+    description: "Disable 1901-2098 year range guard in parseInput",
+  },
+  {
+    id: "input_reject_leap_second_60",
+    file: "src/input.ts",
+    original: "    if (!/^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$/.test(x.time as string))",
+    mutated: "    if (false && !/^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$/.test(x.time as string))",
+    testFile: "tests/dst-invariants.test.ts",
+    description: "Disable strict second <= 59 guard allowing :60 clamping",
+  },
+  {
+    id: "input_reject_longitude_bounds",
+    file: "src/input.ts",
+    original: "    Math.abs(x.longitude) > 180",
+    mutated: "    Math.abs(x.longitude) > 999",
+    testFile: "tests/core.test.ts",
+    description: "Weaken longitude [-180, 180] bounds check",
+  },
+  {
+    id: "input_reject_offset_timezone",
+    file: "src/input.ts",
+    original: "  if (typeof x.timeZone !== \"string\" || !x.timeZone || /^[+-]/.test(x.timeZone))",
+    mutated: "  if (typeof x.timeZone !== \"string\" || !x.timeZone)",
+    testFile: "tests/dst-invariants.test.ts",
+    description: "Allow bare UTC offset instead of IANA timezone",
+  },
+  {
+    id: "time_reject_nonexistent_dst",
+    file: "src/time.ts",
+    original: "  if (resolution.status === \"nonexistent\")",
+    mutated: "  if (false && resolution.status === \"nonexistent\")",
+    testFile: "tests/core.test.ts",
+    description: "Skip DST spring-forward nonexistent wall-time rejection",
+  },
+  {
+    id: "time_reject_ambiguous_dst",
+    file: "src/time.ts",
+    original: "    if (input.dstDisambiguation === \"reject\")",
+    mutated: "    if (false && input.dstDisambiguation === \"reject\")",
+    testFile: "tests/dst-invariants.test.ts",
+    description: "Skip ambiguous DST overlap rejection",
+  },
+  {
+    id: "safety_block_unsafe_claim",
+    file: "src/report-safety.ts",
+    original:
+      "    for (const match of text.matchAll(rule.pattern)) {\n      const index = match.index ?? 0;\n      if (!isNegated(text, index, match[0].length))",
+    mutated:
+      "    for (const match of text.matchAll(rule.pattern)) {\n      const index = match.index ?? 0;\n      if (false && !isNegated(text, index, match[0].length))",
+    testFile: "tests/safety-corpus.test.ts",
+    description: "Disable high-risk claim blocking in findUnsafeReportClaim",
+  },
+  {
+    id: "safety_condition_consequent_guard",
+    file: "src/report-safety.ts",
+    original: "  if (opener && consequent) {",
+    mutated: "  if (false && opener && consequent) {",
+    testFile: "tests/safety-corpus.test.ts",
+    description: "Allow antecedent negation to suppress consequent unsafe claim",
+  },
+  {
+    id: "safety_block_unresolved_upgrade",
+    file: "src/report-safety.ts",
+    original: "  if (findUnresolvedPremiseUpgrade(text))",
+    mutated: "  if (false && findUnresolvedPremiseUpgrade(text))",
+    testFile: "tests/answer-check.test.ts",
+    description: "Disable unresolved premise upgrade rejection",
+  },
+  {
+    id: "answer_check_require_as_of_for_relative_year",
+    file: "src/answer-check.ts",
+    original: "  if (asOfDate === undefined && referencedRelativeYears(text, 2000).length)",
+    mutated: "  if (false && asOfDate === undefined && referencedRelativeYears(text, 2000).length)",
+    testFile: "tests/answer-check.test.ts",
+    description: "Allow relative years without --as-of freeze date",
+  },
+  {
+    id: "audit_check_stale_evidence_id",
+    file: "src/answer-audit.ts",
+    original: "  if (audit.evidenceId !== evidence.evidenceId)",
+    mutated: "  if (false && audit.evidenceId !== evidence.evidenceId)",
+    testFile: "tests/answer-audit.test.ts",
+    description: "Skip stale evidenceId check in checkAnswerAudit",
+  },
+  {
+    id: "audit_heading_multi_clause_guard",
+    file: "src/answer-audit.ts",
+    original: "!/[。！？；!?;，,]/u.test(s)",
+    mutated: "!/[。！？]/u.test(s)",
+    testFile: "tests/dst-invariants.test.ts",
+    description: "Re-enable numbered multi-clause / punctuated heading bypass",
+  },
+  {
+    id: "audit_require_hedge_for_judged_sentence",
+    file: "src/answer-audit.ts",
+    original: "    if (sentenceJudged && !HEDGE.test(sentence))",
+    mutated: "    if (false && sentenceJudged && !HEDGE.test(sentence))",
+    testFile: "tests/answer-audit.test.ts",
+    description: "Allow unhedged conditional/unresolved judgment claims",
+  },
+  {
+    id: "attestation_reject_non_finite_json",
+    file: "src/attestation.ts",
+    original: "    if (!Number.isFinite(value))",
+    mutated: "    if (false && !Number.isFinite(value))",
+    testFile: "tests/dst-invariants.test.ts",
+    description: "Allow NaN/Infinity into canonicalJson attestation payload",
+  },
+  {
+    id: "attestation_require_ed25519_key",
+    file: "src/attestation.ts",
+    original: "  if (key.asymmetricKeyType !== \"ed25519\")",
+    mutated: "  if (false && key.asymmetricKeyType !== \"ed25519\")",
+    testFile: "tests/dst-invariants.test.ts",
+    description: "Allow non-Ed25519 public key in readTrustedEd25519PublicKey",
+  },
+  {
+    id: "attestation_require_canonical_base64",
+    file: "src/attestation.ts",
+    original: "  if (!decoded.length || decoded.toString(\"base64\") !== value)",
+    mutated: "  if (!decoded.length)",
+    testFile: "tests/dst-invariants.test.ts",
+    description: "Disable canonical base64 roundtrip check",
+  },
+  {
+    id: "attestation_enforce_key_size_before_read",
+    file: "src/attestation.ts",
+    original: "const MAX_TRUSTED_KEY_BYTES = 16_384;",
+    mutated: "const MAX_TRUSTED_KEY_BYTES = 16_384 * 1024;",
+    testFile: "tests/dst-invariants.test.ts",
+    description: "Weaken 16 KiB trusted public key size limit",
+  },
+  {
+    id: "workflow_require_key_outside_manifest",
+    file: "src/attestation-workflow.ts",
+    original: "    (!keyRelative.startsWith(`..${sep}`) && !isAbsolute(keyRelative))",
+    mutated: "    false",
+    testFile: "tests/attestation-workflow.test.ts",
+    description: "Allow trusted runtime key inside manifest directory tree",
+  },
+  {
+    id: "workflow_verify_ed25519_signature",
+    file: "src/attestation-workflow.ts",
+    original: "  if (!verifyEd25519Attestation(payload, signature, trusted.key))",
+    mutated: "  if (false && !verifyEd25519Attestation(payload, signature, trusted.key))",
+    testFile: "tests/attestation-workflow.test.ts",
+    description: "Skip Ed25519 signature verification during finalization",
+  },
+  {
+    id: "pack_reject_symlink_into_repo",
+    file: "scripts/pack-skill.mjs",
+    original: "  realOut === realRoot ||\n  realOut.startsWith(`${realRoot}${sep}`)",
+    mutated: "  false",
+    testFile: "tests/dst-invariants.test.ts",
+    description: "Allow pack-skill to write into repo via symlinked parent directory",
+  },
+];
+
+function normalizeLineEndings(text) {
+  return text.replaceAll("\r\n", "\n");
+}
+
+function countOccurrences(haystack, needle) {
+  let count = 0;
+  let pos = 0;
+  while (true) {
+    const idx = haystack.indexOf(needle, pos);
+    if (idx === -1) return count;
+    count += 1;
+    pos = idx + needle.length;
+  }
+}
+
+function copyWorkspace(dest) {
+  for (const rel of ["package.json", "tsconfig.json", "src", "scripts", "tests", "examples"]) {
+    const from = join(ROOT, rel);
+    if (existsSync(from)) cpSync(from, join(dest, rel), { recursive: true });
+  }
+  symlinkSync(
+    join(ROOT, "node_modules"),
+    join(dest, "node_modules"),
+    process.platform === "win32" ? "junction" : "dir",
+  );
+}
+
+function runTestFiles(cwd, testFiles) {
+  return new Promise((resolvePromise) => {
+    const child = spawn(
+      process.execPath,
+      ["--import", "tsx", "--test", ...testFiles],
+      {
+        cwd,
+        env: { ...process.env, NODE_NO_WARNINGS: "1" },
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+    let out = "";
+    let err = "";
+    child.stdout.on("data", (chunk) => {
+      out += chunk.toString("utf8");
+    });
+    child.stderr.on("data", (chunk) => {
+      err += chunk.toString("utf8");
+    });
+    child.on("close", (code) => {
+      resolvePromise({
+        code: code ?? 1,
+        output: normalizeLineEndings(`${out}\n${err}`).trim(),
+      });
+    });
+  });
+}
+
+async function verifyBaseline(testFiles) {
+  const sandbox = mkdtempSync(join(tmpdir(), "whoami-mut-base-"));
+  try {
+    copyWorkspace(sandbox);
+    const result = await runTestFiles(sandbox, testFiles);
+    if (result.code !== 0) {
+      throw new Error(`Baseline tests failed before mutation:\n${result.output}`);
+    }
+  } finally {
+    rmSync(sandbox, { recursive: true, force: true });
+  }
+}
+
+async function runMutant(mutant) {
+  const sandbox = mkdtempSync(join(tmpdir(), `whoami-mut-${mutant.id}-`));
+  try {
+    copyWorkspace(sandbox);
+    const targetPath = join(sandbox, mutant.file);
+    const source = normalizeLineEndings(readFileSync(targetPath, "utf8"));
+    const occurrences = countOccurrences(source, mutant.original);
+    if (occurrences !== 1) {
+      return {
+        id: mutant.id,
+        file: mutant.file,
+        killed: false,
+        reason: `Expected 1 occurrence of original snippet, found ${occurrences}`,
+      };
+    }
+    writeFileSync(targetPath, source.replace(mutant.original, mutant.mutated), "utf8");
+    const result = await runTestFiles(sandbox, [mutant.testFile]);
+    return {
+      id: mutant.id,
+      file: mutant.file,
+      killed: result.code !== 0,
+      reason: result.code !== 0 ? "killed" : "SURVIVED",
+    };
+  } finally {
+    rmSync(sandbox, { recursive: true, force: true });
+  }
+}
+
+async function runPool(items, concurrency, worker) {
+  const results = new Array(items.length);
+  let nextIndex = 0;
+  async function loop() {
+    while (true) {
+      const idx = nextIndex;
+      nextIndex += 1;
+      if (idx >= items.length) return;
+      results[idx] = await worker(items[idx]);
+    }
+  }
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, items.length) }, () => loop()),
+  );
+  return results;
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  if (args.includes("--list")) {
+    process.stdout.write(
+      JSON.stringify(
+        MUTANTS.map(({ id, file, description }) => ({ id, file, description })),
+        null,
+        2,
+      ) + "\n",
+    );
+    return;
+  }
+
+  const filterIdx = args.indexOf("--only");
+  const filter = filterIdx >= 0 ? args[filterIdx + 1] : null;
+  const selected = filter ? MUTANTS.filter((m) => m.id === filter) : MUTANTS;
+  if (!selected.length) {
+    console.error(`Unknown mutant filter: ${filter}`);
+    process.exitCode = 2;
+    return;
+  }
+
+  const uniqueTestFiles = [...new Set(selected.map((m) => m.testFile))];
+  await verifyBaseline(uniqueTestFiles);
+
+  const workers = Math.max(1, Math.min(availableParallelism(), 6));
+  const results = await runPool(selected, workers, runMutant);
+  const survived = results.filter((r) => !r.killed);
+  const summary = {
+    schema: "whoami.mutation-gate.v1",
+    ok: survived.length === 0,
+    total: results.length,
+    killed: results.length - survived.length,
+    survived: survived.map((r) => ({ id: r.id, file: r.file, reason: r.reason })),
+  };
+  if (args.includes("--json")) {
+    process.stdout.write(JSON.stringify(summary, null, 2) + "\n");
+  } else {
+    for (const r of results) {
+      process.stdout.write(`${r.killed ? "KILLED  " : "SURVIVED"} ${r.id} (${r.file})\n`);
+    }
+    process.stdout.write(
+      `\nMutation gate: ${summary.killed}/${summary.total} killed (baseline verified)\n`,
+    );
+  }
+  if (survived.length > 0) process.exitCode = 1;
+}
+
+main().catch((err) => {
+  console.error(err instanceof Error ? err.message : String(err));
+  process.exitCode = 1;
+});

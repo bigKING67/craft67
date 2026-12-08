@@ -38,7 +38,7 @@ const sentences = (text: string) =>
   text
     .split(/(?<=[。！？；!?;\n])|(?<=\.)(?=\s|$)/u)
     .map((s) => s.trim())
-    .filter((s) => s && !(HEADING.test(s) && s.length <= 24 && !/[。！？]/u.test(s)));
+    .filter((s) => s && !(HEADING.test(s) && s.length <= 24 && !/[。！？；!?;，,]/u.test(s)));
 const unitsOf = (sentence: string) =>
   sentence
     .split(/(?<=[，,])/u)

@@ -2,11 +2,12 @@
 // 导出只含运行所需文件的 skill 分发目录；验收样例、质量记录、测试与研究扫描件留在仓库。
 // 用法：npm run pack:skill -- <目标目录>（目标须不存在，不覆盖）。
 import { execSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve, sep } from "node:path";
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const realRoot = realpathSync(root);
 const target = process.argv[2];
 if (!target) {
   console.error("用法：npm run pack:skill -- <目标目录>");
@@ -14,11 +15,32 @@ if (!target) {
 }
 // npm run 会把 cwd 切到仓库根；相对路径按用户执行命令时的目录解析。
 const out = resolve(process.env.INIT_CWD ?? process.cwd(), target);
-if (existsSync(out)) {
+let outExists = false;
+try {
+  lstatSync(out);
+  outExists = true;
+} catch (error) {
+  if (error?.code !== "ENOENT") throw error;
+}
+if (outExists) {
   console.error(`目标已存在，不覆盖：${out}`);
   process.exit(1);
 }
-if (out === root || out.startsWith(`${root}${sep}`)) {
+let ancestor = dirname(out);
+while (!existsSync(ancestor)) {
+  const parent = dirname(ancestor);
+  if (parent === ancestor) break;
+  ancestor = parent;
+}
+const realOut = existsSync(ancestor)
+  ? resolve(realpathSync(ancestor), relative(ancestor, out))
+  : out;
+if (
+  out === root ||
+  out.startsWith(`${root}${sep}`) ||
+  realOut === realRoot ||
+  realOut.startsWith(`${realRoot}${sep}`)
+) {
   console.error(`目标不能位于仓库内：${out}`);
   process.exit(1);
 }

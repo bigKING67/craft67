@@ -94,6 +94,8 @@ export function parseInput(raw: unknown): BirthInput {
       "time 使用 HH:mm[:ss]，未知请明确传 null",
     );
   if (x.time !== null) {
+    if (!/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(x.time as string))
+      throw new InputError("INVALID_TIME", "出生时间无效");
     try {
       Temporal.PlainTime.from(x.time as string);
     } catch {

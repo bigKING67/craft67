@@ -4,7 +4,7 @@ import {
   verify as verifySignature,
   type KeyObject,
 } from "node:crypto";
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync, realpathSync, statSync } from "node:fs";
 import { InputError } from "./input.js";
 
 export type RuntimeIdentity = {
@@ -93,20 +93,34 @@ export function ed25519PublicKeyId(key: KeyObject) {
   return `ed25519:${createHash("sha256").update(der).digest("hex")}`;
 }
 
+const MAX_TRUSTED_KEY_BYTES = 16_384;
+
 export function readTrustedEd25519PublicKey(path: string) {
   let resolvedPath: string;
   let pem: Buffer;
   try {
     resolvedPath = realpathSync(path);
+    const st = statSync(resolvedPath);
+    if (!st.isFile())
+      throw new InputError(
+        "INVALID_ACCEPTANCE_RECEIPT",
+        "trusted runtime key 必须是 PEM SPKI 公钥",
+      );
+    if (st.size > MAX_TRUSTED_KEY_BYTES)
+      throw new InputError(
+        "INVALID_ACCEPTANCE_RECEIPT",
+        "trusted runtime key 必须是 PEM SPKI 公钥",
+      );
     pem = readFileSync(resolvedPath);
-  } catch {
+  } catch (error) {
+    if (error instanceof InputError) throw error;
     throw new InputError(
       "INVALID_ACCEPTANCE_RECEIPT",
       "trusted runtime key 文件不可读",
     );
   }
   if (
-    pem.byteLength > 16_384 ||
+    pem.byteLength > MAX_TRUSTED_KEY_BYTES ||
     !pem.toString("utf8").includes("-----BEGIN PUBLIC KEY-----")
   )
     throw new InputError(

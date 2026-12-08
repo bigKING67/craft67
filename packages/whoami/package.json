@@ -14,7 +14,8 @@
     "blind-review:adjudicate": "tsx scripts/adjudicate-bazi-timing-blind-review.ts",
     "audit:codex-runtime": "tsx scripts/audit-codex-runtime-evidence.ts",
     "refresh:acceptance-cohort": "tsx scripts/refresh-runtime-bound-cohort.ts",
-    "check": "npm run typecheck && npm test && npm run build",
+    "mutation:check": "node scripts/mutation-check.mjs",
+    "check": "npm run typecheck && npm test && npm run build && npm run mutation:check",
     "pack:skill": "node scripts/pack-skill.mjs"
   },
   "dependencies": {
@@ -26,5 +27,8 @@
     "@types/node": "^24.0.0",
     "tsx": "^4.20.0",
     "typescript": "~5.9.0"
+  },
+  "overrides": {
+    "i18next": "^26.3.4"
   }
 }
