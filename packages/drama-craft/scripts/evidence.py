@@ -33,8 +33,24 @@ ACCEPTED_ATTRIBUTION = {'hypothesis_rejected', 'hypothesis_supported', 'executio
 CONCLUSIONS = {'keep', 'drop', 'more'}
 
 
+def _unique_json_object(pairs: list[tuple[str, object]]) -> dict:
+    payload: dict = {}
+    for key, value in pairs:
+        if key in payload:
+            raise ValueError(f'duplicate JSON key: {key}')
+        payload[key] = value
+    return payload
+
+
+def _sample_count(entry: dict) -> int:
+    raw = entry.get('samples', 0)
+    if isinstance(raw, bool):
+        return 0
+    return int(raw)
+
+
 def load(path: Path) -> dict:
-    return json.loads(path.read_text(encoding='utf-8'))
+    return json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=_unique_json_object)
 
 
 def compute(ledger: dict, as_of: dt.date) -> dict[str, str]:
@@ -48,7 +64,7 @@ def compute(ledger: dict, as_of: dt.date) -> dict[str, str]:
         own = rounds.get(prototype, [])
         strong = [
             entry for entry in own
-            if int(entry.get('samples', 0)) >= MIN_SAMPLES_PER_ROUND
+            if _sample_count(entry) >= MIN_SAMPLES_PER_ROUND
             and entry.get('attribution') in ACCEPTED_ATTRIBUTION
             and entry.get('conclusion') in CONCLUSIONS
             and isinstance(entry.get('metrics'), dict) and entry['metrics']
@@ -61,8 +77,8 @@ def compute(ledger: dict, as_of: dt.date) -> dict[str, str]:
             reviewed = record.get('reviewed')
             fresh = True
             if reviewed:
-                fresh = (as_of - dt.date.fromisoformat(reviewed)).days <= REVIEW_DAYS
-            if int(record.get('samples', 0)) >= MIN_LIBRARY_SAMPLES and fresh:
+                fresh = 0 <= (as_of - dt.date.fromisoformat(reviewed)).days <= REVIEW_DAYS
+            if _sample_count(record) >= MIN_LIBRARY_SAMPLES and fresh:
                 levels[prototype] = 'B'
                 continue
         levels[prototype] = 'C'
@@ -104,7 +120,7 @@ def check(ledger: dict, declared: dict, readme: str, as_of: dt.date) -> list[str
             errors.append(f'ledger round {entry.get("round")!r} has unknown attribution {entry["attribution"]!r}')
         if entry.get('conclusion') and entry['conclusion'] not in CONCLUSIONS:
             errors.append(f'ledger round {entry.get("round")!r} has unknown conclusion {entry["conclusion"]!r}')
-        if int(entry.get('samples', 0)) < 1:
+        if _sample_count(entry) < 1:
             errors.append(f'ledger round {entry.get("round")!r} records no samples')
         if not entry.get('variable'):
             errors.append(f'ledger round {entry.get("round")!r} does not name the single variable under test')

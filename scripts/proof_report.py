@@ -139,6 +139,7 @@ def _mutation_wired_in_checks(package_dir: Path, package_entry: dict[str, Any], 
     for candidate in (
         package_dir / "scripts" / "check.py",
         package_dir / "scripts" / "release_gate.py",
+        package_dir / "scripts" / "validate.py",
         package_dir / "scripts" / "validate.sh",
         package_dir / "scripts" / "verification" / "manifest.mjs",
         package_dir / "tooling" / "validation" / "validate_repo.py",

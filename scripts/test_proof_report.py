@@ -26,8 +26,8 @@ class ProofReportTests(unittest.TestCase):
         self.assertTrue(summary["l2_ok"])
         self.assertEqual(summary["l2_guardrail_scopes"], 14)
         self.assertGreaterEqual(summary["l2_scanned_files"], 1100)
-        self.assertEqual(summary["l3_mutation_packages"], 8)
-        self.assertEqual(summary["l3_mutants_configured"], 161)
+        self.assertEqual(summary["l3_mutation_packages"], 13)
+        self.assertEqual(summary["l3_mutants_configured"], 229)
         self.assertTrue(summary["l3_all_baseline_gated"])
         self.assertEqual(summary["l4_dst_packages"], 8)
 
@@ -41,6 +41,11 @@ class ProofReportTests(unittest.TestCase):
             ("whoami", 21),
             ("design-craft", 19),
             ("commerce-growth-os", 18),
+            ("3d-craft", 14),
+            ("agent-context-craft", 12),
+            ("drama-craft", 12),
+            ("write-craft", 12),
+            ("creative-craft", 18),
         ):
             with self.subTest(package=pkg):
                 l3 = by_name[pkg]["l3_mutation"]

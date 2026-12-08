@@ -642,6 +642,20 @@ def _scrub_text(text: str, forbidden: list[str]) -> str:
     return cleaned
 
 
+def _validate_export_paths(out_dir: Path, keymap_out: Path) -> tuple[Path, Path]:
+    if out_dir.is_symlink() or keymap_out.is_symlink():
+        raise ValueError("Refusing to write judge bundle or keymap through a symlink")
+    out = out_dir.resolve()
+    keymap = keymap_out.resolve()
+    if keymap == out or out in keymap.parents:
+        raise ValueError("Refusing to write --keymap-out inside --out-dir (would break blinding)")
+    if out.exists() and not out.is_dir():
+        raise ValueError(f"Judge bundle path must be a directory: {out}")
+    if out.exists() and any(out.iterdir()):
+        raise ValueError(f"Judge bundle directory must be empty or non-existent: {out}")
+    return out, keymap
+
+
 def blind_export_logic(
     manifest: dict[str, Any],
     out_dir: Path,
@@ -649,13 +663,7 @@ def blind_export_logic(
     seed: int | None = None,
     extra_redact: list[str] | None = None,
 ) -> tuple[int, dict[str, Any]]:
-    out = out_dir.resolve()
-    keymap = keymap_out.resolve()
-
-    if keymap == out or out in keymap.parents:
-        raise ValueError("Refusing to write --keymap-out inside --out-dir (would break blinding)")
-    if out.exists() and any(out.iterdir()):
-        raise ValueError(f"Judge bundle directory must be empty or non-existent: {out}")
+    out, keymap = _validate_export_paths(out_dir, keymap_out)
 
     runs = list(manifest.get("runs", []))
     if not runs:
@@ -904,6 +912,20 @@ def _build_hardening_queue(rows_by_cond: dict[str, list[dict[str, Any]]]) -> lis
     return queue
 
 
+def _index_keymap_entries(keymap: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    entries: dict[str, dict[str, Any]] = {}
+    for entry in keymap.get("entries", []):
+        cid = entry.get("candidate_id")
+        if not isinstance(cid, str) or not cid:
+            raise ValueError("Keymap entry missing non-empty candidate_id")
+        if cid in entries:
+            raise ValueError(f"Duplicate candidate_id in keymap: {cid}")
+        entries[cid] = entry
+    if not entries:
+        raise ValueError("Keymap has no entries")
+    return entries
+
+
 def score_logic(
     keymap: dict[str, Any],
     grades_data: dict[str, Any],
@@ -915,9 +937,7 @@ def score_logic(
     require_cross_family: bool = False,
     transcript_audit: dict[str, Any] | None = None,
 ) -> tuple[int, dict[str, Any]]:
-    entries = {e["candidate_id"]: e for e in keymap.get("entries", [])}
-    if not entries:
-        raise ValueError("Keymap has no entries")
+    entries = _index_keymap_entries(keymap)
 
     grade_map: dict[str, dict[str, Any]] = {}
     for g in grades_data.get("grades", []):

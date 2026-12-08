@@ -42,6 +42,17 @@ MAX_ENTRIES = 24
 MAX_UNPACKED_BYTES = 250_000
 
 
+def _valid_unpacked_size(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= MAX_UNPACKED_BYTES
+
+
+def _is_safe_pack_path(raw_path: str) -> bool:
+    path = PurePosixPath(raw_path)
+    if "\\" in raw_path or "\x00" in raw_path or not path.parts or any(part in {"", ".", ".."} for part in raw_path.split("/")):
+        return False
+    return not path.is_absolute() and not any(part in {"", ".", ".."} for part in path.parts)
+
+
 def validate_pack(payload: object) -> list[str]:
     errors: list[str] = []
     if not isinstance(payload, list) or len(payload) != 1 or not isinstance(payload[0], dict):
@@ -58,16 +69,16 @@ def validate_pack(payload: object) -> list[str]:
     if len(paths) > MAX_ENTRIES:
         errors.append(f"package entry count must be <= {MAX_ENTRIES}")
     unpacked = result.get("unpackedSize")
-    if not isinstance(unpacked, int) or unpacked > MAX_UNPACKED_BYTES:
+    if not _valid_unpacked_size(unpacked):
         errors.append(f"unpacked package must be <= {MAX_UNPACKED_BYTES} bytes")
     missing = REQUIRED_PATHS - paths
     if missing:
         errors.append(f"package is missing required paths: {sorted(missing)}")
     for raw_path in sorted(paths):
-        path = PurePosixPath(raw_path)
-        if path.is_absolute() or any(part in {"", ".", ".."} for part in path.parts):
+        if not _is_safe_pack_path(raw_path):
             errors.append(f"unsafe package path: {raw_path}")
             continue
+        path = PurePosixPath(raw_path)
         if any(part in FORBIDDEN_PARTS for part in path.parts) or path.suffix in {".pyc", ".pyo"}:
             errors.append(f"generated cache leaked into package: {raw_path}")
         if raw_path not in ALLOWED_ROOT_FILES and not raw_path.startswith(ALLOWED_PREFIXES):

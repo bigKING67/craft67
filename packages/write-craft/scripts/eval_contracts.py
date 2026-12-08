@@ -97,6 +97,8 @@ def han_character_count(value: str) -> int:
 
 
 def resolve_fixture(root: Path, raw_path: str) -> Path:
+    if Path(raw_path).is_absolute():
+        raise ContractError(f"source_file must be a relative path under evals/fixtures: {raw_path}")
     fixture_root = (root / "evals" / "fixtures").resolve()
     candidate = (root / raw_path).resolve()
     try:

@@ -79,8 +79,20 @@ PLACEHOLDER = re.compile(r"\b(?:TODO|TBD|FILL_ME)\b|\[(?:To be written|Content h
 TEXT_SUFFIXES = {"", ".json", ".md", ".txt", ".yaml", ".yml"}
 
 
+def _unique_json_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    payload: dict[str, object] = {}
+    for key, value in pairs:
+        if key in payload:
+            raise ValueError(f"duplicate JSON key: {key}")
+        payload[key] = value
+    return payload
+
+
 def read_json(path: Path) -> dict[str, object]:
-    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload = json.loads(
+        path.read_text(encoding="utf-8"),
+        object_pairs_hook=_unique_json_object,
+    )
     if not isinstance(payload, dict):
         raise ValueError(f"{path.relative_to(ROOT)} must contain a JSON object")
     return payload

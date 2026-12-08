@@ -101,6 +101,10 @@ def dialogue_chars(cell: str) -> int:
     return len([char for char in value if char not in STRIP])
 
 
+def _valid_shot_duration(seconds: float) -> bool:
+    return 0.0 < seconds <= MAX_SHOT_SECONDS
+
+
 def check_shot_table(number: int, table: dict[str, list], errors: list[str]) -> None:
     header = table['header']
     index = {normalized(cell): position for position, cell in enumerate(header)}
@@ -134,8 +138,8 @@ def check_shot_table(number: int, table: dict[str, list], errors: list[str]) -> 
         duration = DURATION.fullmatch(shot['时长'].replace(' ', ''))
         if not duration:
             errors.append(f'{where}: 时长 must look like 2.0s, found {shot["时长"]!r}')
-        elif float(duration.group(1)) > MAX_SHOT_SECONDS:
-            errors.append(f'{where}: 时长 {shot["时长"]} exceeds the {MAX_SHOT_SECONDS:g}s generation grid')
+        elif not _valid_shot_duration(float(duration.group(1))):
+            errors.append(f'{where}: 时长 {shot["时长"]} must be positive and within the {MAX_SHOT_SECONDS:g}s generation grid')
         if shot['素材来源'] not in SOURCE_VALUES:
             errors.append(f'{where}: 素材来源 must be one of {sorted(SOURCE_VALUES)}, found {shot["素材来源"]!r}')
         assets = shot['参考资产']

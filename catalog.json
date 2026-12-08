@@ -78,6 +78,10 @@
           "tests",
           "-p",
           "test_*.py"
+        ],
+        [
+          "python3",
+          "scripts/mutation_check.py"
         ]
       ],
       "version_source": {

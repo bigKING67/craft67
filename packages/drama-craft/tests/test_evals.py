@@ -186,6 +186,42 @@ class EvidenceChecks(unittest.TestCase):
         readme = evidence.README.read_text(encoding='utf-8')
         self.assertEqual(evidence.check(ledger, declared, readme, TODAY), [])
 
+    def test_counterexamples_duplicate_json_future_review_bool_samples_and_zero_duration(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            dup = Path(td) / 'dup.json'
+            dup.write_text('{"rounds": [], "rounds": []}', encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'duplicate JSON key'):
+                evidence.load(dup)
+
+        future_ledger = {
+            'rounds': [],
+            'library': [{'prototype': 'P1', 'samples': 10, 'reviewed': '2099-01-01'}],
+        }
+        self.assertEqual(evidence.compute(future_ledger, TODAY)['P1'], 'C')
+
+        bool_round_ledger = {
+            'rounds': [
+                {
+                    'round': 'R1',
+                    'prototype': 'P1',
+                    'samples': True,
+                    'variable': 'hook',
+                    'attribution': 'hypothesis_supported',
+                    'conclusion': 'keep',
+                    'metrics': {'ctr': 0.1},
+                }
+            ],
+            'library': [],
+        }
+        all_c = {'levels': {f'P{i}': 'C' for i in range(1, 12)}}
+        errors = evidence.check(bool_round_ledger, all_c, '均为 C 级', TODAY)
+        self.assertTrue(any('records no samples' in err for err in errors), errors)
+
+        self.assertFalse(check_eval._valid_shot_duration(0.0))
+        self.assertTrue(check_eval._valid_shot_duration(2.0))
+        self.assertFalse(check_eval._valid_shot_duration(6.0))
+
 
 if __name__ == '__main__':
     unittest.main()

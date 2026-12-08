@@ -145,6 +145,12 @@ class DocChecks(unittest.TestCase):
         self.edit_doc('README.md', '11 个已归类原型', '11 个已验证原型')
         self.assertTrue(any('verified' in error for error in check.check_docs(self.package)))
 
+    def test_reference_escaping_link_is_rejected(self):
+        ref = self.package / 'skills/drama-craft/references/story-patterns.md'
+        ref.write_text(ref.read_text(encoding='utf-8') + '\n[escape](../../../../README.md)\n', encoding='utf-8')
+        errors = check.check_skill(self.package / 'skills/drama-craft')
+        self.assertTrue(any('escapes the skill directory' in error for error in errors), errors)
+
 
 class CommandLine(unittest.TestCase):
     def test_main_reports_ok_and_exit_code(self):

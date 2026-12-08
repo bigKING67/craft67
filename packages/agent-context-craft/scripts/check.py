@@ -81,7 +81,14 @@ def main() -> int:
         "-p",
         "test_*.py",
     ]
-    return subprocess.run(command, cwd=ROOT, env=env).returncode
+    rc = subprocess.run(command, cwd=ROOT, env=env).returncode
+    if rc != 0:
+        return rc
+    return subprocess.run(
+        [sys.executable, "-B", str(ROOT / "scripts/mutation_check.py")],
+        cwd=ROOT,
+        env=env,
+    ).returncode
 
 
 if __name__ == "__main__":

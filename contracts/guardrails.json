@@ -170,12 +170,6 @@
           },
           {
             "path": "skills/agent-context-craft/scripts/ablation.py",
-            "function": "blind_export_logic",
-            "observed": 22,
-            "reason": "Blinded export + redaction verification; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/agent-context-craft/scripts/ablation.py",
             "function": "cleanup_logic",
             "observed": 31,
             "reason": "Safe cleanup across manifest and standalone layouts; ratchet ceiling prevents growth."
@@ -189,7 +183,7 @@
           {
             "path": "skills/agent-context-craft/scripts/ablation.py",
             "function": "score_logic",
-            "observed": 40,
+            "observed": 38,
             "reason": "Unblinding, rubric validation, efficiency join, and hardening queue; ratchet ceiling prevents growth."
           },
           {
@@ -462,7 +456,8 @@
       "entrypoints": [
         "scripts/check.py",
         "scripts/check_eval.py",
-        "scripts/evidence.py"
+        "scripts/evidence.py",
+        "scripts/mutation_check.py"
       ],
       "skillRoot": "skills/drama-craft",
       "importBoundaries": [
@@ -703,6 +698,7 @@
         "scripts/eval_behavior.py",
         "scripts/eval_contracts.py",
         "scripts/eval_writing_sample.py",
+        "scripts/mutation_check.py",
         "scripts/package_check.py",
         "scripts/release_check.py",
         "scripts/style_metrics.py",

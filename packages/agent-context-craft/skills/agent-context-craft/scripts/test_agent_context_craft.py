@@ -579,6 +579,61 @@ class AgentContextCraftTests(unittest.TestCase):
             self.assertEqual(parsed["efficiency"]["assistant_turns"], 1)
             self.assertIsNone(parsed["efficiency"]["total_tokens"])
 
+    def test_security_counterexamples_symlink_export_and_duplicate_keymap(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            sym_out = base / "sym-out"
+            sym_out.symlink_to(base / "real-out")
+            with self.assertRaisesRegex(ValueError, "symlink"):
+                ablation.blind_export_logic({"runs": []}, sym_out, base / "keymap.json")
+
+            sym_key = base / "sym-key.json"
+            sym_key.symlink_to(base / "real-key.json")
+            with self.assertRaisesRegex(ValueError, "symlink"):
+                ablation.blind_export_logic({"runs": []}, base / "out-dir", sym_key)
+
+            existing_file = base / "not-a-dir"
+            existing_file.write_text("x", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "directory"):
+                ablation.blind_export_logic({"runs": []}, existing_file, base / "keymap.json")
+
+        dup_keymap = {
+            "entries": [
+                {"candidate_id": "cand-01", "run_id": "r1", "condition": "A", "replicate": 1},
+                {"candidate_id": "cand-01", "run_id": "r2", "condition": "B", "replicate": 1},
+            ]
+        }
+        with self.assertRaisesRegex(ValueError, "Duplicate candidate_id"):
+            ablation.score_logic(dup_keymap, {"grades": []}, min_replicates=1, prune_threshold=1.0)
+
+        scrubbed = ablation._scrub_text("index 1234567..89abcde 100644\n", [])
+        self.assertIn("index <REDACTED>..<REDACTED>", scrubbed)
+        self.assertNotIn("1234567", scrubbed)
+
+        single_keymap = {
+            "entries": [
+                {"candidate_id": "cand-01", "run_id": "r1", "condition": "A", "replicate": 1},
+            ]
+        }
+        dup_grades = {
+            "grades": [
+                {"candidate_id": "cand-01", "score": 4.0},
+                {"candidate_id": "cand-01", "score": 5.0},
+            ]
+        }
+        with self.assertRaisesRegex(ValueError, "Duplicate grade"):
+            ablation.score_logic(single_keymap, dup_grades, min_replicates=1, prune_threshold=1.0)
+
+        rc_under, under_payload = ablation.score_logic(
+            single_keymap,
+            {"grades": [{"candidate_id": "cand-01", "score": 4.0}]},
+            min_replicates=3,
+            prune_threshold=1.0,
+        )
+        self.assertEqual(rc_under, 2)
+        self.assertEqual(under_payload["status"], "incomplete")
+        self.assertIn("A", under_payload["under_replicated"])
+
 
 if __name__ == "__main__":
     unittest.main()
