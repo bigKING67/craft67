@@ -84,6 +84,20 @@ def main() -> int:
     rc = subprocess.run(command, cwd=ROOT, env=env).returncode
     if rc != 0:
         return rc
+    dst_cmd = [
+        sys.executable,
+        "-B",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        str(ROOT / "tests"),
+        "-p",
+        "test_*.py",
+    ]
+    rc = subprocess.run(dst_cmd, cwd=ROOT, env=env).returncode
+    if rc != 0:
+        return rc
     return subprocess.run(
         [sys.executable, "-B", str(ROOT / "scripts/mutation_check.py")],
         cwd=ROOT,

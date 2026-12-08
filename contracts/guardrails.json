@@ -89,7 +89,8 @@
       "path": "packages/agent-context-craft",
       "pythonRoots": [
         "skills/agent-context-craft/scripts",
-        "scripts"
+        "scripts",
+        "tests"
       ],
       "runtimeRoots": [
         "skills/agent-context-craft/scripts"
