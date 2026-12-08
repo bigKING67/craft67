@@ -14,6 +14,7 @@
         "scripts/candidate.py",
         "scripts/check.py",
         "scripts/guardrails.py",
+        "scripts/proof_report.py",
         "scripts/verify-layout.py",
         "scripts/verify-migration.py",
         "scripts/versions.py",
@@ -21,6 +22,7 @@
         "scripts/test_design_workflows.py",
         "scripts/test_guardrails.py",
         "scripts/test_layout.py",
+        "scripts/test_proof_report.py",
         "scripts/test_versions.py"
       ],
       "importBoundaries": [
@@ -33,6 +35,7 @@
           "allowLocalModules": [
             "candidate",
             "guardrails",
+            "proof_report",
             "versions"
           ],
           "forbidImports": [
