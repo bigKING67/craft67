@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -222,6 +223,28 @@ MUTANTS: tuple[Mutant, ...] = (
         ),
         reason="open cases must fail closed if a stray seal.json exists",
     ),
+    Mutant(
+        id="case_allow_explicit_report_overwrite",
+        path="skills/reverse-craft/lib/reverse_craft/case_store.py",
+        target="            if raw_destination.is_symlink() or destination.exists():\n",
+        replacement="            if False:\n",
+        test=(
+            "test_security_invariants.SecurityInvariantTests"
+            ".test_render_report_preserves_prior_reports_and_blocks_overwrite"
+        ),
+        reason="render_report must refuse to overwrite an existing hashed report artifact",
+    ),
+    Mutant(
+        id="case_overwrite_default_report",
+        path="skills/reverse-craft/lib/reverse_craft/case_store.py",
+        target="            destination = _next_report_path(reports_root)\n",
+        replacement='            destination = reports_root / "report.md"\n',
+        test=(
+            "test_security_invariants.SecurityInvariantTests"
+            ".test_render_report_preserves_prior_reports_and_blocks_overwrite"
+        ),
+        reason="repeated default render_report calls must allocate unique filenames instead of clobbering report.md",
+    ),
 )
 
 
@@ -369,6 +392,7 @@ def _run_mutant(
 def evaluate_mutants(
     package_root: Path = PACKAGE_ROOT,
     selected: list[str] | None = None,
+    workers: int | None = None,
 ) -> dict[str, Any]:
     started = time.monotonic()
     mutants = [m for m in MUTANTS if not selected or m.id in selected]
@@ -388,7 +412,12 @@ def evaluate_mutants(
             "duration_seconds": round(time.monotonic() - started, 3),
             "results": [],
         }
-    results = [_run_mutant(package_root, mutant) for mutant in mutants]
+    worker_count = max(1, min(workers or (os.cpu_count() or 4), 8, len(mutants) or 1))
+    if worker_count == 1:
+        results = [_run_mutant(package_root, mutant) for mutant in mutants]
+    else:
+        with ThreadPoolExecutor(max_workers=worker_count) as pool:
+            results = list(pool.map(lambda m: _run_mutant(package_root, m), mutants))
     killed = [item for item in results if item["status"] == "killed"]
     survived = [item["id"] for item in results if item["status"] == "survived"]
     invalid = [item["id"] for item in results if item["status"] == "invalid"]
@@ -417,6 +446,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Run only the specified mutant id(s).",
     )
     parser.add_argument("--list", action="store_true", help="List configured mutants.")
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=None,
+        help="Parallel worker count (defaults to min(8, cpu_count)).",
+    )
     args = parser.parse_args(argv)
     if args.list:
         print(
@@ -429,7 +464,7 @@ def main(argv: list[str] | None = None) -> int:
             )
         )
         return 0
-    report = evaluate_mutants(selected=args.mutant)
+    report = evaluate_mutants(selected=args.mutant, workers=args.workers)
     print(json.dumps(report, indent=2))
     return 0 if report["ok"] else 1
 

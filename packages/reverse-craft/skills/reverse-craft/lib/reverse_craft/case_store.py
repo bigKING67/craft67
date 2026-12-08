@@ -415,6 +415,18 @@ def validate_case(case_id: str, home: str | None = None) -> dict[str, Any]:
     return validate_case_directory(case_id, case_dir(case_id, home))
 
 
+def _next_report_path(reports_root: Path) -> Path:
+    candidate = reports_root / "report.md"
+    if not candidate.exists() and not candidate.is_symlink():
+        return candidate
+    index = 2
+    while True:
+        candidate = reports_root / f"report-{index:04d}.md"
+        if not candidate.exists() and not candidate.is_symlink():
+            return candidate
+        index += 1
+
+
 def render_report(case_id: str, output: str | None = None, home: str | None = None) -> dict[str, Any]:
     directory, case = _load_case(case_id, home)
     with FileLock(directory / ".case.lock"):
@@ -496,13 +508,18 @@ def render_report(case_id: str, output: str | None = None, home: str | None = No
             "",
         ])
         content = "\n".join(lines).encode("utf-8")
-        if output:
-            destination = Path(output).expanduser().resolve()
-        else:
-            destination = directory / "reports" / "report.md"
         reports_root = (directory / "reports").resolve()
-        if reports_root not in destination.parents:
-            raise ReverseCraftError("report output must remain inside the case reports directory")
+        if output:
+            raw_destination = Path(output).expanduser()
+            destination = raw_destination.resolve()
+            if reports_root not in destination.parents:
+                raise ReverseCraftError("report output must remain inside the case reports directory")
+            if raw_destination.is_symlink() or destination.exists():
+                raise ReverseCraftError(
+                    "report output already exists; choose a new path under reports/"
+                )
+        else:
+            destination = _next_report_path(reports_root)
         ensure_private_directory(destination.parent)
         atomic_write_bytes(destination, content)
         digest = sha256_file(destination)

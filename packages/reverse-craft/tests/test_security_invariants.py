@@ -14,6 +14,7 @@ from reverse_craft.case_store import (
     add_path,
     case_dir,
     init_case,
+    render_report,
     seal_case,
     validate_case,
 )
@@ -208,6 +209,34 @@ class SecurityInvariantTests(unittest.TestCase):
         result = validate_case(case_id, str(self.home))
         self.assertFalse(result["valid"])
         self.assertIn("open case unexpectedly has seal.json", result["errors"])
+
+    def test_render_report_preserves_prior_reports_and_blocks_overwrite(self) -> None:
+        case_id, directory = self._new_case_with_graph()
+        rendered_paths: list[Path] = []
+        rendered_hashes: list[str] = []
+        for idx in range(5):
+            extra = self.root / f"extra-{idx}.bin"
+            extra.write_bytes(f"extra-evidence-{idx}".encode())
+            add_evidence(case_id, str(extra), "binary", home=str(self.home))
+            report = render_report(case_id, home=str(self.home))
+            report_path = Path(report["path"])
+            rendered_paths.append(report_path)
+            rendered_hashes.append(report["sha256"])
+            self.assertTrue(
+                validate_case(case_id, str(self.home))["valid"],
+                f"default render #{idx + 1} broke case validation",
+            )
+
+        self.assertEqual(len(set(rendered_paths)), 5)
+        self.assertEqual(rendered_paths[0], (directory / "reports" / "report.md").resolve())
+        self.assertEqual(rendered_paths[1], (directory / "reports" / "report-0002.md").resolve())
+        for path in rendered_paths:
+            with self.assertRaisesRegex(ReverseCraftError, "already exists"):
+                render_report(case_id, output=str(path), home=str(self.home))
+
+        sealed = seal_case(case_id, str(self.home))
+        self.assertTrue(sealed["valid"])
+        self.assertEqual(len(set(rendered_hashes)), 5)
 
 
 if __name__ == "__main__":

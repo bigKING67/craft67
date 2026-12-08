@@ -166,12 +166,21 @@ def _step_invalid_operation(
             with case.assertRaises(ReverseCraftError):
                 add_path(oracle.case_id, "bad", ["F-9999"], status="supported", home=home)
     else:
-        with case.assertRaises(ReverseCraftError):
-            render_report(
-                oracle.case_id,
-                output=str(oracle.directory / "case.json"),
-                home=home,
-            )
+        existing_reports = sorted((oracle.directory / "reports").glob("*.md"))
+        if existing_reports and rng.random() < 0.5:
+            with case.assertRaises(ReverseCraftError):
+                render_report(
+                    oracle.case_id,
+                    output=str(rng.choice(existing_reports)),
+                    home=home,
+                )
+        else:
+            with case.assertRaises(ReverseCraftError):
+                render_report(
+                    oracle.case_id,
+                    output=str(oracle.directory / "case.json"),
+                    home=home,
+                )
 
 
 def _tamper_copied_artifact(directory: Path) -> str:
@@ -269,9 +278,14 @@ class ForensicCaseDSTTests(unittest.TestCase):
                     elif action == 2:
                         _step_add_path(rng, oracle, home, step)
                     elif action == 3:
-                        oracle.report_index += 1
-                        report_path = oracle.directory / "reports" / f"r-{oracle.report_index}.md"
-                        render_report(case_id, output=str(report_path), home=home)
+                        if rng.random() < 0.5:
+                            render_report(case_id, home=home)
+                        else:
+                            oracle.report_index += 1
+                            report_path = (
+                                oracle.directory / "reports" / f"r-{oracle.report_index}.md"
+                            )
+                            render_report(case_id, output=str(report_path), home=home)
                         oracle.event_count += 1
                     elif action == 4:
                         _step_invalid_operation(self, rng, oracle, fallback_sample, home)
