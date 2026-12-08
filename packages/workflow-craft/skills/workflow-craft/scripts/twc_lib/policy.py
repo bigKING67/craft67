@@ -10,6 +10,10 @@ from . import layout
 from .providers import from_config, PROVIDERS
 
 SKILL_ROOT = Path(__file__).resolve().parents[2]
+CHECK_LAYERS = ('static', 'unit', 'integration', 'e2e', 'runtime', 'eval')
+CHECK_TIERS = ('fast', 'full')
+_ENV_NAME_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
+_SECRET_ENV_RE = re.compile(r'(TOKEN|SECRET|PASSWORD|PASSWD|API_KEY|APIKEY|PRIVATE_KEY|CREDENTIAL|AUTH)', re.I)
 
 
 def runtime_identity(skill_root=None):
@@ -113,7 +117,7 @@ def validate_config(config):
     for name, check in checks.items():
         if not re.fullmatch(r'[A-Za-z0-9_-]+', name):
             raise WorkflowError('Invalid check name')
-        strict_keys(check, ('argv', 'cwd', 'timeout_seconds'), 'check')
+        strict_keys(check, ('argv', 'cwd', 'timeout_seconds', 'layer', 'tier', 'hermetic', 'env'), 'check')
         argv = check.get('argv')
         if not isinstance(argv, list) or not argv or any(not isinstance(x, str) or not x or '\0' in x for x in argv):
             raise WorkflowError('Each check requires a nonempty argv string array')
@@ -123,6 +127,23 @@ def validate_config(config):
         timeout = check.get('timeout_seconds', 300)
         if type(timeout) is not int or not 1 <= timeout <= 3600:
             raise WorkflowError('timeout_seconds must be an integer from 1 to 3600')
+        if 'layer' in check and check['layer'] not in CHECK_LAYERS:
+            raise WorkflowError('Check layer must be one of: ' + ', '.join(CHECK_LAYERS))
+        if 'tier' in check and check['tier'] not in CHECK_TIERS:
+            raise WorkflowError('Check tier must be fast or full')
+        if 'hermetic' in check and type(check['hermetic']) is not bool:
+            raise WorkflowError('Check hermetic must be a boolean')
+        if 'env' in check:
+            env = check['env']
+            if not isinstance(env, dict):
+                raise WorkflowError('Check env must be a TOML table of string values')
+            for env_key, env_val in env.items():
+                if not isinstance(env_key, str) or not _ENV_NAME_RE.fullmatch(env_key):
+                    raise WorkflowError('Invalid environment variable name in check env')
+                if _SECRET_ENV_RE.search(env_key):
+                    raise WorkflowError('Check env must not carry credentials or secret-named variables')
+                if not isinstance(env_val, str) or any(ch in env_val for ch in ('\0', '\r', '\n')):
+                    raise WorkflowError('Check env values must be single-line strings')
     return config
 
 

@@ -17,6 +17,9 @@ PLACEHOLDER = re.compile(r'^(todo|tbd|tba|wip|fixme|n/?a|none|null|\.{2,}|…+|-
 NEXT_ACTIONS_NOTE = 'advisory backlog; do not execute writes or checks during read-only inspection'
 CHECK_FIELDS = ('check', 'cwd', 'status', 'exit_code', 'reason', 'started_at', 'ended_at',
                 'duration_seconds', 'output_sha256', 'output_bytes', 'supersedes')
+OPTIONAL_CHECK_META_FIELDS = ('layer', 'tier', 'hermetic')
+LAYER_ORDER = ('static', 'unit', 'integration', 'e2e', 'runtime', 'eval', 'unspecified')
+HIGHER_VERIFICATION_LAYERS = frozenset(('integration', 'e2e', 'runtime', 'eval'))
 
 
 def key(ref):
@@ -120,9 +123,10 @@ def save_evidence(root, ref, task, record):
                    toolchain=record['toolchain'], actor=record['actor'], provenance=record['provenance'],
                    status=record['status'], drift=record['drift'],
                    code=portable(record['after']) if record.get('after') else None,
-                   checks=[dict({name: row.get(name) for name in CHECK_FIELDS},
-                                command_sha256=records.command_hash(row['argv'], row.get('cwd', '.')))
-                           for row in record['checks']])
+                    checks=[dict({name: row.get(name) for name in CHECK_FIELDS},
+                                 **{meta: row[meta] for meta in OPTIONAL_CHECK_META_FIELDS if row.get(meta) is not None},
+                                 command_sha256=records.command_hash(row['argv'], row.get('cwd', '.')))
+                            for row in record['checks']])
     stamp = re.sub(r'\D', '', record['created_at'][:26])
     path = target(root, ref, 'evidence', f'{stamp}-{record["run_id"]}.json')
     if path.exists():
@@ -179,9 +183,24 @@ def check_observations(config, ref, task, rows, code, policy_hash, runtime):
     return observations
 
 
+def _check_meta(expected):
+    meta = {}
+    if 'layer' in expected:
+        meta['layer'] = expected['layer']
+    if 'tier' in expected:
+        meta['tier'] = expected['tier']
+    if 'hermetic' in expected:
+        meta['hermetic'] = expected['hermetic']
+    return meta
+
+
 def check_states(config, ref, task, rows, code, policy_hash, runtime):
     """Observed successors win; incomparable conflicting results cannot certify completion."""
-    states = {name: dict(status='missing', evidence=None, actor=None) for name in config.get('checks', {})}
+    checks_cfg = config.get('checks', {})
+    states = {
+        name: dict(status='missing', evidence=None, actor=None, **_check_meta(cfg))
+        for name, cfg in checks_cfg.items()
+    }
     for path, row in rows:
         if not same_context(row, ref, task, code, policy_hash, runtime):
             # Recorded, but for other code, contract, policy or toolchain: rerun, not "never ran".
@@ -191,20 +210,72 @@ def check_states(config, ref, task, rows, code, policy_hash, runtime):
                     state.update(status='stale', evidence=path, actor=row.get('actor'))
     for name, candidates in check_observations(config, ref, task, rows, code, policy_hash, runtime).items():
         options = []
-        expected = config['checks'][name]
+        expected = checks_cfg[name]
+        meta = _check_meta(expected)
         for path, row, check in candidates.values():
             command = check.get('command_sha256') or records.command_hash(check['argv'], check['cwd'])
             matches = command == records.command_hash(expected['argv'], expected.get('cwd', '.'))
             passed = matches and check.get('status') == 'passed' and check.get('exit_code') == 0
-            options.append(dict(status='incomplete' if row.get('drift') else 'passed' if passed
-                                else check['status'] if check['status'] in ('failed', 'not_run')
-                                else 'incomplete', evidence=path, actor=row.get('actor')))
+            option = dict(status='incomplete' if row.get('drift') else 'passed' if passed
+                          else check['status'] if check['status'] in ('failed', 'not_run')
+                          else 'incomplete', evidence=path, actor=row.get('actor'), **meta)
+            if isinstance(check.get('duration_seconds'), (int, float)) and not isinstance(check.get('duration_seconds'), bool):
+                option['duration_seconds'] = round(float(check['duration_seconds']), 3)
+            options.append(option)
         if len({option['status'] for option in options}) > 1:
             states[name] = dict(status='incomplete', evidence=None, actor=None, reason='evidence_order_unresolved',
-                                evidence_candidates=sorted(option['evidence'] for option in options))
+                                evidence_candidates=sorted(option['evidence'] for option in options), **meta)
         elif options:
             states[name] = options[0]  # All remaining observations agree; no temporal claim is made.
     return states
+
+
+def proof_summary(config, states):
+    """Structured layer/tier/hermeticity overview for Proof-First resume and handoff."""
+    checks_cfg = config.get('checks', {})
+    by_layer = {}
+    non_hermetic = []
+    fast_checks = []
+    total_duration = 0.0
+    has_duration = False
+    passed_declared_layers = set()
+
+    for name, state in states.items():
+        cfg = checks_cfg.get(name, {})
+        layer = cfg.get('layer') or 'unspecified'
+        bucket = by_layer.setdefault(layer, dict(total=0, passed=0, checks=[]))
+        bucket['total'] += 1
+        bucket['checks'].append(name)
+        if state.get('status') == 'passed':
+            bucket['passed'] += 1
+            if layer != 'unspecified':
+                passed_declared_layers.add(layer)
+        if cfg.get('hermetic') is False:
+            non_hermetic.append(name)
+        if cfg.get('tier') == 'fast':
+            fast_checks.append(name)
+        dur = state.get('duration_seconds')
+        if isinstance(dur, (int, float)) and not isinstance(dur, bool):
+            total_duration += float(dur)
+            has_duration = True
+
+    ordered_layers = {layer: by_layer[layer] for layer in LAYER_ORDER if layer in by_layer}
+    passed_layers = [layer for layer, info in ordered_layers.items() if info['passed'] > 0]
+    incomplete_layers = [layer for layer, info in ordered_layers.items() if info['passed'] < info['total']]
+    unit_only_warning = (
+        bool(passed_declared_layers)
+        and passed_declared_layers.issubset({'static', 'unit'})
+        and not (passed_declared_layers & HIGHER_VERIFICATION_LAYERS)
+    )
+    return dict(
+        layers=ordered_layers,
+        passed_layers=passed_layers,
+        incomplete_layers=incomplete_layers,
+        fast_checks=fast_checks,
+        non_hermetic_checks=non_hermetic,
+        unit_only_warning=unit_only_warning,
+        total_duration_seconds=round(total_duration, 3) if has_duration else None,
+    )
 
 
 def acceptance_states(task, states):
@@ -335,7 +406,7 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
     return dict(status='ok', task_ref=ref, resolved_by=resolved_by, revision=task['revision'], execution=execution,
                 session=sessions.selected(session),
                 goal=(task.get('contract') or {}).get('goal'), integrator=(task.get('contract') or {}).get('integrator'),
-                acceptance=criteria, checks=states, stale_sources=stale,
+                acceptance=criteria, checks=states, proof_summary=proof_summary(config, states), stale_sources=stale,
                 code=dict(portable(code), staged_outside_scope=code['staged_outside_scope'],
                           outside_scope=code['outside_scope'], task_metadata_changes=code['task_metadata_changes']),
                 last_handoff=None if not handoff else {name: handoff.get(name) for name in (

@@ -10,7 +10,7 @@ from . import actors, tasks
 from .context import binding
 from . import sessions
 from .models import WorkflowError, envelope, local_target, now, relative_path, save_local, task_ref, task_label
-from .policy import load, require_lock, runtime_identity
+from .policy import CHECK_LAYERS, CHECK_TIERS, load, require_lock, runtime_identity
 from .workspace import code_identity, inspect
 
 
@@ -85,10 +85,17 @@ def execute(root, name, check, token_env, identity_token_env=None):
     result = dict(check=name, argv=check['argv'], cwd=check.get('cwd', '.'),
                   started_at=started, ended_at=None, exit_code=None, status='not_run',
                   reason=None, log_ref=None, output_retention='digest_only')
+    for meta_key in ('layer', 'tier', 'hermetic'):
+        if meta_key in check:
+            result[meta_key] = check[meta_key]
     env = dict(os.environ)
-    for name_to_remove in {token_env, identity_token_env, 'TWC_CNB_TOKEN', 'TWC_GITEA_TOKEN',
-                           'TWC_CNB_IDENTITY_TOKEN', 'TWC_GITHUB_TOKEN'}:
+    stripped = {token_env, identity_token_env, 'TWC_CNB_TOKEN', 'TWC_GITEA_TOKEN',
+                'TWC_CNB_IDENTITY_TOKEN', 'TWC_GITHUB_TOKEN'}
+    for name_to_remove in stripped:
         env.pop(name_to_remove, None)  # Platform credentials are not needed by project tests.
+    for env_key, env_val in (check.get('env') or {}).items():
+        if env_key not in stripped:
+            env[env_key] = env_val
     process = None
     reader = None
     job = None
@@ -154,15 +161,42 @@ def execute(root, name, check, token_env, identity_token_env=None):
     return result
 
 
+def select_checks(checks, selected=(), tier=None, layers=()):
+    if selected and (tier or layers):
+        raise WorkflowError('Use either --check or --tier/--layer selection, not both')
+    if selected:
+        names = list(selected)
+        if len(set(names)) != len(names) or any(name not in checks for name in names):
+            raise WorkflowError('Unknown or duplicate check selection')
+        return names
+    names = list(checks)
+    if tier is not None:
+        if tier not in CHECK_TIERS:
+            raise WorkflowError('Check tier must be fast or full')
+        if tier == 'fast':
+            names = [name for name in names if checks[name].get('tier') == 'fast']
+    if layers:
+        layer_list = list(dict.fromkeys(layers))
+        if any(layer not in CHECK_LAYERS for layer in layer_list):
+            raise WorkflowError('Unknown check layer selection')
+        wanted = set(layer_list)
+        names = [name for name in names if checks[name].get('layer') in wanted]
+    if (tier or layers) and not names:
+        raise WorkflowError('No configured checks match the requested --tier/--layer filter')
+    return names
+
+
 def verify(root, config, policy_hash, selected=(), execute_commands=False, approved_policy=None, online=False,
-           task=None, session=None):
+           task=None, session=None, tier=None, layers=()):
     checks = config.get('checks', {})
-    names = list(selected) if selected else list(checks)
-    if len(set(names)) != len(names) or any(name not in checks for name in names):
-        raise WorkflowError('Unknown or duplicate check selection')
+    names = select_checks(checks, selected=selected, tier=tier, layers=layers)
     plan = dict(status='not_run', policy_sha256=policy_hash, checks={name: checks[name] for name in names},
                 side_effects='executes project code; may write files, use network/services or databases',
                 approval='--execute --approved-policy <exact policy_sha256>')
+    if tier is not None:
+        plan['selected_tier'] = tier
+    if layers:
+        plan['selected_layers'] = list(dict.fromkeys(layers))
     if not execute_commands:
         return plan
     if not names:
@@ -225,9 +259,13 @@ def _verify(root, config, policy_hash, checks, names, online, task, session):
     completed = {check['check'] for check in record['checks']}
     for name in names:
         if name not in completed:
-            record['checks'].append(dict(check=name, argv=checks[name]['argv'], cwd=checks[name].get('cwd', '.'),
-                                         started_at=None, ended_at=None, exit_code=None, status='not_run',
-                                         reason='earlier_check_did_not_complete', log_ref=None, supersedes=[]))
+            skipped = dict(check=name, argv=checks[name]['argv'], cwd=checks[name].get('cwd', '.'),
+                           started_at=None, ended_at=None, exit_code=None, status='not_run',
+                           reason='earlier_check_did_not_complete', log_ref=None, supersedes=[])
+            for meta_key in ('layer', 'tier', 'hermetic'):
+                if meta_key in checks[name]:
+                    skipped[meta_key] = checks[name][meta_key]
+            record['checks'].append(skipped)
     try:
         record['after'] = inspect(root, config['integration']['base_ref'])
         if code_identity(before) != code_identity(record['after']):

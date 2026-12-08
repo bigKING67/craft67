@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0 — Unreleased
+
+- `.workflow/config.toml` 的 `[checks.<name>]` 新增完全向后兼容的可选字段：`layer`（`static/unit/integration/e2e/runtime/eval`）、`tier`（`fast/full`）、`hermetic`（布尔）与无凭据确定性 `env`（校验变量名并拒绝含 `TOKEN/SECRET/PASSWORD/API_KEY/PRIVATE_KEY/CREDENTIAL/AUTH` 的键）；任何变更继续受 `policy_sha256` 绑定。
+- `verify` 新增 `--tier fast|full` 与可重复 `--layer <layer>` 筛选（与 `--check` 互斥），支持高频快循环验证并在检查结果及共享 `VerificationRecord` 中记录已声明的 `layer`/`tier`/`hermetic` 与耗时；`resume` 与 `handoff` 统一输出结构化 `proof_summary`（按层通过率、总耗时、非 hermetic 检查与仅静态/单测通过提示 `unit_only_warning`）。
+- `handoff --draft` 升级为 Proof Packet 视图：开头输出 `Proof Summary`，并支持可选 `--guardrail`（记录缺陷沉淀的永久检查，拒绝占位文本）与 `--proof <repo-relative-file>`（哈希绑定仓库内可提交、非软链、非忽略的去敏证明文件）。交换 Schema 保持 v2 向后兼容，协议保持 3。
+
 ## 0.8.9 — Unreleased
 
 - 新增 `contract init [--dry-run/--apply]` 契约脚手架命令：在单条 CLI 中校验目标、范围、自动检查映射（`--checked-acceptance "<checks>:<text>"`，核对已配置的检查名）与人工验收（`--acceptance "<text>"`），默认预览，`--apply` 以 UTF-8/LF 原子写入 `.workflow/tasks/` 与 `.workflow/local/` 之外的新 `.json` 文件，拒绝占位文本、软链接、Git 忽略路径和覆盖已有文件；减少 L1 任务登记的手工拼 JSON 与源码摸索成本。协议保持 3。

@@ -1,14 +1,32 @@
 """Draft handoff material on the task branch. Readiness is advisory and never merge authorization."""
 from . import actors, sessions, tasks
 from .context import binding, platform_snapshot
-from .models import WorkflowError, envelope, task_ref, task_label
+from .models import WorkflowError, digest, envelope, relative_path, task_ref, task_label
 from .policy import runtime_identity
-from .workspace import inspect, portable, repository_identity
+from .workspace import git, inspect, portable, repository_identity
+
+
+def _proof_artifacts(root, ref, paths):
+    result = []
+    handoff_files = {tasks.directory(root, ref) / 'handoff.json', tasks.directory(root, ref) / 'handoff.md'}
+    for relative in dict.fromkeys(paths):
+        path = relative_path(root, relative, must_exist=True)
+        if path in handoff_files:
+            raise WorkflowError('The handoff being drafted cannot serve as its own proof artifact')
+        if not path.is_file() or any(p.is_symlink() for p in (path, *path.parents) if root in p.parents):
+            raise WorkflowError('Proof artifact must be a regular repository file without symlinks')
+        if git(root, 'check-ignore', '--no-index', relative, allowed=(0, 1)).strip():
+            raise WorkflowError('Proof artifact must be committable, not Git-ignored')
+        if path.stat().st_size > 4 * 1024 * 1024 or not path.stat().st_size:
+            raise WorkflowError('Proof artifact must be nonempty and at most 4 MiB')
+        result.append(dict(path=relative, sha256=digest(path.read_bytes())))
+    return result
 
 
 @sessions.serialized
-def draft(root, config, policy_hash, task=None, done=(), remaining=(), next_steps=(), online=False, session=None):
-    for text in (*done, *remaining, *next_steps):
+def draft(root, config, policy_hash, task=None, done=(), remaining=(), next_steps=(), online=False, session=None,
+          guardrails=(), proof_files=()):
+    for text in (*done, *remaining, *next_steps, *guardrails):
         if tasks.placeholder(text):
             raise WorkflowError('Handoff entries must describe real work; placeholder text is rejected')
     current_binding = binding(root, session)
@@ -92,12 +110,17 @@ def draft(root, config, policy_hash, task=None, done=(), remaining=(), next_step
         unknowns.append('issue_has_no_verified_delivery_pr')
     readiness = 'not_ready' if blockers else 'unknown' if unknowns else 'advisory_ready'
     open_criteria = [f'{row["id"]} ({row["status"]}): {row["text"]}' for row in criteria if row['status'] != 'verified']
+    proof_summary = tasks.proof_summary(config, states)
+    proof_artifacts = _proof_artifacts(root, ref, proof_files)
+    guardrails_added = [item.strip() for item in dict.fromkeys(guardrails)]
     handoff = envelope('Handoff', task_ref=ref, task_revision=record['revision'],
                        contract_sha256=record['contract_sha256'], code=portable(code),
                        actor=actor, prepared_by=record.get('recorded_by'),
                        integrator=contract.get('integrator') if contract else None,
                        done=list(done), remaining=list(remaining) + open_criteria, next_steps=list(next_steps),
-                       acceptance=criteria, checks=states, platform=dict(status=platform.get('status')),
+                       acceptance=criteria, checks=states, proof_summary=proof_summary,
+                       guardrails_added=guardrails_added, proof_artifacts=proof_artifacts,
+                       platform=dict(status=platform.get('status')),
                        readiness=readiness, blockers=sorted(set(blockers)), unknowns=sorted(set(unknowns)),
                        merge_authorized=False, published=False,
                        readiness_scope='local_task' if local else 'platform_handoff',
@@ -112,12 +135,39 @@ def draft(root, config, policy_hash, task=None, done=(), remaining=(), next_step
              f'Integrator (task contract, not merge authority): {handoff["integrator"] or "unknown"}', '',
              ('The next session runs `resume`; commit and sharing require separate authorization.' if local else
               'Commit this directory on the task branch and push it; the next member runs `resume`.')]
-    for label, items in [('Completed', done), ('Remaining', handoff['remaining']), ('Next steps', next_steps),
-                         ('Acceptance', [f'{row["id"]} [{row["status"]}] {row["text"]}' for row in criteria]),
-                         ('Blockers', handoff['blockers']), ('Unknown', handoff['unknowns']),
-                         ('Evidence', [f'{name}: {row["status"]} — {row["evidence"] or "none"}'
-                                       f'{" — executed by " + actors.label(row["actor"]) if row["evidence"] else ""}'
-                                       for name, row in states.items()])]:
+    proof_lines = [
+        f'{layer}: {info["passed"]}/{info["total"]} passed ({", ".join(info["checks"])})'
+        for layer, info in proof_summary['layers'].items()
+    ]
+    if proof_summary['total_duration_seconds'] is not None:
+        proof_lines.append(f'Total observed check duration: {proof_summary["total_duration_seconds"]}s')
+    if proof_summary['non_hermetic_checks']:
+        proof_lines.append('Non-hermetic checks (external env/services): ' + ', '.join(proof_summary['non_hermetic_checks']))
+    if proof_summary['unit_only_warning']:
+        proof_lines.append('Warning: only static/unit layers passed; integration/e2e/runtime behavior not yet proven')
+    sections = [
+        ('Proof Summary', proof_lines),
+        ('Completed', done),
+        ('Remaining', handoff['remaining']),
+        ('Next steps', next_steps),
+        ('Acceptance', [f'{row["id"]} [{row["status"]}] {row["text"]}' for row in criteria]),
+        ('Blockers', handoff['blockers']),
+        ('Unknown', handoff['unknowns']),
+        ('Evidence', [
+            f'{name}'
+            f'{" [" + row["layer"] + "]" if row.get("layer") else ""}'
+            f'{": " + row["status"]}'
+            f'{" (" + str(row["duration_seconds"]) + "s)" if row.get("duration_seconds") is not None else ""}'
+            f' — {row["evidence"] or "none"}'
+            f'{" — executed by " + actors.label(row["actor"]) if row["evidence"] else ""}'
+            for name, row in states.items()
+        ]),
+    ]
+    if guardrails_added:
+        sections.append(('Guardrails Added', guardrails_added))
+    if proof_artifacts:
+        sections.append(('Proof Artifacts', [f'{item["path"]} (sha256: {item["sha256"][:12]})' for item in proof_artifacts]))
+    for label, items in sections:
         lines.extend(['', f'## {label}', ''] + [f'- {item}' for item in items])
     tasks.write(tasks.target(root, ref, 'handoff.json'), handoff)
     tasks.write(tasks.target(root, ref, 'handoff.md'), '\n'.join(lines) + '\n', text=True)

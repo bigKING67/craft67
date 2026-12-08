@@ -4,21 +4,25 @@
 
 - 执行检查前先确认它覆盖哪些验收行为；行为或入口变化时同步维护脚本与 [功能验证路径](feature-verification.md)。证据工具只校验执行结果与新鲜度，不证明测试覆盖充分。
 - 开工前仅在诊断或建基线确有需要时运行相关检查，否则完成改动后再验；避免先裸跑同一命令又立刻通过 `twc verify` 重复跑一遍。
-- 用 `verify --check <name>` 按需选择检查（可重复）；省略 `--check` 会运行全部登记检查。部分检查通过不掩盖其余 `stale`/`missing` 检查；验收前须满足全部必要门禁，不得通过删契约或删检查规避失败。
+- 用 `verify --check <name>` 按需选择检查（可重复），或按层级/快慢环选 `verify --tier fast|full`、`verify --layer static|unit|integration|e2e|runtime|eval`（与 `--check` 互斥）；省略选择会运行全部登记检查。部分检查通过不掩盖其余 `stale`/`missing` 检查；验收前须满足全部必要门禁，不得通过删契约或删检查规避失败。
 
 ## 配置与批准执行
 
-在 `.workflow/config.toml` 登记项目已批准的命令（`argv` 数组不经 shell 展开，禁止写入凭据）：
+在 `.workflow/config.toml` 登记项目已批准的命令（`argv` 数组不经 shell 展开，禁止写入凭据）；可选声明 `layer`（验证层）、`tier`（`fast`/`full` 快慢反馈环）、`hermetic`（是否自包含可复现）及无凭据确定性 `env`（如 `TZ`/`LC_ALL`，拒绝含 `TOKEN/SECRET/PASSWORD/API_KEY/AUTH` 等变量名）：
 
 ```toml
 [checks.unit]
 argv = ["python3", "-m", "unittest", "discover", "-s", "tests"]
 cwd = "."
 timeout_seconds = 300
+layer = "unit"
+tier = "fast"
+hermetic = true
+env = { TZ = "UTC", PYTHONDONTWRITEBYTECODE = "1" }
 ```
 
 ```sh
-python3 <skill>/scripts/twc.py --project <repo> verify --check unit
+python3 <skill>/scripts/twc.py --project <repo> verify --tier fast
 python3 <skill>/scripts/twc.py --project <repo> verify --check unit --execute --approved-policy <preview-policy_sha256> --online
 ```
 

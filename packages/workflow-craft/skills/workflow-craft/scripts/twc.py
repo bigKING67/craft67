@@ -116,6 +116,10 @@ def parser():
     verify = commands.add_parser('verify', help='Preview checks or explicitly execute an approved policy')
     verify.add_argument('--check', action='append', default=[],
                         help='Select a registered check; repeat for several. Omit to select all registered checks')
+    verify.add_argument('--tier', choices=policy.CHECK_TIERS,
+                        help='Select checks by feedback-loop tier (fast = tier="fast" only; full = all registered checks)')
+    verify.add_argument('--layer', dest='layers', action='append', choices=policy.CHECK_LAYERS, default=[],
+                        help='Select checks by declared verification layer; repeatable')
     verify.add_argument('--execute', action='store_true')
     verify.add_argument('--approved-policy')
     verify.add_argument('--online', action='store_true', help='Read the current platform operator before executing checks')
@@ -127,6 +131,10 @@ def parser():
     transfer.add_argument('--done', action='append', default=[])
     transfer.add_argument('--remaining', action='append', default=[])
     transfer.add_argument('--next', dest='next_steps', action='append', default=[])
+    transfer.add_argument('--guardrail', dest='guardrails', action='append', default=[],
+                          help='Permanent deterministic check/test/lint added to prevent defect recurrence; repeatable')
+    transfer.add_argument('--proof', dest='proof_files', action='append', default=[],
+                          help='Repository-relative committable desensitized proof artifact file to hash-bind; repeatable')
     transfer.add_argument('--online', action='store_true')
     return cli
 
@@ -328,8 +336,9 @@ def run(args):
         return tasks.check(root, config, args.task)
     if args.command == 'verify':
         return evidence.verify(root, config, policy_hash, args.check, args.execute, args.approved_policy, args.online,
-                               args.task, session)
-    return handoff.draft(root, config, policy_hash, args.task, args.done, args.remaining, args.next_steps, args.online, session)
+                               args.task, session, tier=args.tier, layers=args.layers)
+    return handoff.draft(root, config, policy_hash, args.task, args.done, args.remaining, args.next_steps, args.online,
+                         session, guardrails=args.guardrails, proof_files=args.proof_files)
 
 
 def main():

@@ -5,6 +5,9 @@ import re
 
 from .models import WorkflowError, canonical, digest
 
+CHECK_LAYERS = ('static', 'unit', 'integration', 'e2e', 'runtime', 'eval')
+CHECK_TIERS = ('fast', 'full')
+
 
 def command_hash(argv, cwd='.'):
     return digest(canonical(dict(argv=argv, cwd=cwd)))
@@ -88,6 +91,12 @@ def _check(value, portable):
         predecessors = value['supersedes']
         _require(isinstance(predecessors, list) and all(_hash(sha) for sha in predecessors), 'check.supersedes')
         _require(len(predecessors) == len(set(predecessors)), 'duplicate check.supersedes')
+    if 'layer' in value and value['layer'] is not None:
+        _require(value['layer'] in CHECK_LAYERS, 'check.layer')
+    if 'tier' in value and value['tier'] is not None:
+        _require(value['tier'] in CHECK_TIERS, 'check.tier')
+    if 'hermetic' in value and value['hermetic'] is not None:
+        _require(type(value['hermetic']) is bool, 'check.hermetic')
 
 
 def validate(value, ref, kind, *, portable=False):
@@ -139,4 +148,14 @@ def validate(value, ref, kind, *, portable=False):
         for check in value['checks'].values():
             _require(isinstance(check, dict) and check.get('status') in
                      ('passed', 'failed', 'not_run', 'incomplete', 'stale', 'missing'), 'handoff check')
+        if 'guardrails_added' in value:
+            _require(_strings(value['guardrails_added']), 'handoff.guardrails_added')
+        if 'proof_artifacts' in value:
+            artifacts = value['proof_artifacts']
+            _require(isinstance(artifacts, list), 'handoff.proof_artifacts')
+            for artifact in artifacts:
+                _require(isinstance(artifact, dict) and _relative(artifact.get('path'))
+                         and _hash(artifact.get('sha256')), 'handoff.proof_artifacts[]')
+        if 'proof_summary' in value:
+            _require(isinstance(value['proof_summary'], dict), 'handoff.proof_summary')
     return value

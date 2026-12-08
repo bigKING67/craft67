@@ -518,6 +518,35 @@
             "platform_handoff"
           ],
           "description": "Local task continuation or platform handoff; neither authorizes merge."
+        },
+        "proof_summary": {
+          "type": "object",
+          "description": "Layer/tier/hermeticity overview derived from configured checks and current evidence."
+        },
+        "guardrails_added": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "proof_artifacts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "path",
+              "sha256"
+            ],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          }
         }
       },
       "description": "handoff.json beside handoff.md; the latest handoff for the task, history kept by Git."
@@ -883,6 +912,25 @@
             "string",
             "null"
           ]
+        },
+        "layer": {
+          "enum": [
+            "static",
+            "unit",
+            "integration",
+            "e2e",
+            "runtime",
+            "eval"
+          ]
+        },
+        "tier": {
+          "enum": [
+            "fast",
+            "full"
+          ]
+        },
+        "hermetic": {
+          "type": "boolean"
         }
       },
       "description": "Portable check summary. command_sha256 binds canonical {argv,cwd}; raw argv stays in local evidence. Legacy v2 argv records remain readable; check flags absolute legacy command paths.",

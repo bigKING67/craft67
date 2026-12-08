@@ -29,8 +29,8 @@
 
 1. **接续先 `twc resume`**：核对当前任务、AC 状态、证据新鲜度、上次交接及 `commits_since_handoff`。`configure_member_name` 时只询问称呼（见 [成员身份](identity.md)）。已授权接续实现时，按需安排验证时机：仅定位故障或建基线时先跑相关检查，否则完成改动后再验；未重验的 `stale` 保持过期。
 2. **建/改契约用 `twc prepare --task local:<slug>|issue:N|pr:N --contract <path>`**：`local:<slug>` 不联网；Issue/PR 默认联网，无联网授权加 `--offline`（`prepare` 无 `--online` 参数）。契约或引用变化审阅后加 `--update-contract`；切换绑定加 `--rebind`（详见 [任务与上下文](context.md)）。
-3. **验证用 `twc verify --check <name>`**：先预览核对命令、目录与副作用，授权覆盖后加 `--execute --approved-policy <policy_sha256>`（省略 `--check` 会选全部登记检查，仅在确需全验时省略；详见 [验证与证据](verification.md)）。
-4. **交接用 `twc handoff --draft --done … --next …`**：平台任务需刷新 PR 时加 `--online`；排障接续写法见 [交接](handoff.md)。
+3. **验证用 `twc verify --check <name>`（或 `--tier fast` / `--layer …`）**：先预览核对命令、目录与副作用，授权覆盖后加 `--execute --approved-policy <policy_sha256>`（省略筛选会选全部登记检查，仅在确需全验时省略；详见 [验证与证据](verification.md)）。
+4. **交接用 `twc handoff --draft --done … --next …`**：平台任务需刷新 PR 时加 `--online`；缺陷修复可附 `--guardrail …`（新增永久检查）与 `--proof <repo-relative-file>`（可提交去敏证明），排障接续写法见 [交接](handoff.md)。
 5. **限定路径提交**：一律带 pathspec（`git add -- <paths>` 与 `git commit -m … -- <paths>`）。`resume` 报 `staged_outside_scope` 时先核对暂存区是否混入其他会话改动。CI 可运行只读 `twc check`。
 
 ```sh
