@@ -811,6 +811,7 @@
         "skills/commerce/commerce-commercial-strategy/scripts/unit_economics.py",
         "scripts/check_source_registry.py",
         "scripts/lint_answer.py",
+        "scripts/mutation_check.py",
         "scripts/score_eval.py",
         "scripts/test_unit_economics.py",
         "scripts/unit_economics.py"
@@ -878,7 +879,7 @@
           {
             "path": "tooling/build/verify_release.py",
             "function": "verify_archive",
-            "observed": 32,
+            "observed": 30,
             "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
           },
           {

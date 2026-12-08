@@ -106,7 +106,7 @@ def parse_number(raw: Any, key: str, warnings: list[str]) -> float:
 
     if not math.isfinite(value):
         raise ValueError(f"{key} must be finite")
-    if key in RATE_KEYS and not parsed_percent_string and abs(value) > 1 and abs(value) <= 100:
+    if key in RATE_KEYS and not parsed_percent_string and 1 < value <= 100:
         warnings.append(f"{key} normalized from percent-like value {value} to {value / 100.0}")
         value = value / 100.0
     if key in RATE_KEYS and not 0.0 <= value <= 1.0:
@@ -130,13 +130,26 @@ def clean_number(value: float | None) -> float | None:
     return round(value, 6)
 
 
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    payload: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in payload:
+            raise ValueError(f"duplicate JSON input key: {key}")
+        payload[key] = value
+    return payload
+
+
 def load_input(path: str | None) -> dict[str, Any]:
     if not path:
         return {}
     if path == "-":
-        return json.load(sys.stdin)
-    with Path(path).open("r", encoding="utf-8") as handle:
-        return json.load(handle)
+        payload = json.load(sys.stdin, object_pairs_hook=_unique_json_object)
+    else:
+        with Path(path).open("r", encoding="utf-8") as handle:
+            payload = json.load(handle, object_pairs_hook=_unique_json_object)
+    if not isinstance(payload, dict):
+        raise ValueError("JSON input root must be an object")
+    return payload
 
 
 def parse_pairs(pairs: list[str]) -> dict[str, Any]:

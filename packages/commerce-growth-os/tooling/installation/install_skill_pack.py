@@ -201,11 +201,26 @@ def installation_lock(install_root: Path) -> Iterator[None]:
             raise RuntimeError(f"operation completed but install lock cleanup failed: {exc}") from exc
 
 
+def _unique_json_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    payload: dict[str, object] = {}
+    for key, value in pairs:
+        if key in payload:
+            raise ValueError(f"duplicate JSON key: {key}")
+        payload[key] = value
+    return payload
+
+
+def _read_strict_json_file(path: Path) -> object:
+    if path.is_symlink() or not path.is_file():
+        raise RuntimeError(f"install transaction journal must be a non-symlink regular file: {path}")
+    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_json_object)
+
+
 def load_install_journal(install_root: Path, owned_names: set[str]) -> dict:
     journal, _ = journal_paths(install_root)
     try:
-        payload = json.loads(journal.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        payload = _read_strict_json_file(journal)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
         raise RuntimeError(f"cannot read install transaction journal: {journal}: {exc}") from exc
     if not isinstance(payload, dict) or payload.get("schema_version") != 2:
         raise RuntimeError(f"unsupported install transaction journal: {journal}")

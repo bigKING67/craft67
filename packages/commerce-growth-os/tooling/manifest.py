@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 
@@ -31,6 +31,29 @@ def _require_nonempty_string(payload: dict[str, Any], field: str) -> str:
     return value
 
 
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    payload: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in payload:
+            raise ManifestError(f"manifest contains duplicate JSON key: {key}")
+        payload[key] = value
+    return payload
+
+
+def _validate_safe_relative_path(value: str, label: str) -> None:
+    if "\\" in value or "\x00" in value:
+        raise ManifestError(f"{label} must be a safe relative POSIX path: {value!r}")
+    raw_segments = value.split("/")
+    posix = PurePosixPath(value)
+    if (
+        posix.is_absolute()
+        or not posix.parts
+        or any(segment in {"", ".", ".."} for segment in raw_segments)
+        or any(part in {"", ".", ".."} for part in posix.parts)
+    ):
+        raise ManifestError(f"{label} must be a safe relative POSIX path: {value!r}")
+
+
 def _validate_resources(skill: dict[str, Any], name: str) -> None:
     resources = skill.get("resources", [])
     if not isinstance(resources, list):
@@ -46,6 +69,7 @@ def _validate_resources(skill: dict[str, Any], name: str) -> None:
             raise ManifestError(f"resource source for {name} at index {index} must be a non-empty string")
         if not isinstance(target, str) or not target.strip():
             raise ManifestError(f"resource target for {name} at index {index} must be a non-empty string")
+        _validate_safe_relative_path(target, f"resource target for {name} at index {index}")
         if target in targets:
             raise ManifestError(f"duplicate resource target for {name}: {target}")
         targets.add(target)
@@ -83,7 +107,10 @@ def load_manifest(path: Path) -> dict[str, Any]:
     """Return a manifest validated against shared schema, not release policy."""
 
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(
+            path.read_text(encoding="utf-8"),
+            object_pairs_hook=_unique_json_object,
+        )
     except json.JSONDecodeError as exc:
         raise ManifestError(f"invalid manifest JSON at line {exc.lineno}, column {exc.colno}") from exc
     if not isinstance(payload, dict):

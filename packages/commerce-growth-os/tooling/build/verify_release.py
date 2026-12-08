@@ -68,13 +68,46 @@ def require_artifact_name(value: object, field: str) -> str:
     return value
 
 
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    payload: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in payload:
+            raise ReleaseVerificationError(f"release attestation contains duplicate JSON key: {key}")
+        payload[key] = value
+    return payload
+
+
+def _validate_archive_member_parts(member_name: str, prefix: str) -> tuple[str, ...]:
+    if not member_name or "\\" in member_name or "\x00" in member_name:
+        raise ReleaseVerificationError(f"release archive member escapes its prefix: {member_name}")
+    raw_segments = member_name.split("/")
+    path = PurePosixPath(member_name)
+    parts = path.parts
+    if (
+        not parts
+        or parts[0] != prefix
+        or path.is_absolute()
+        or any(part in {"", ".", ".."} for part in raw_segments)
+        or any(part in {"", ".", ".."} for part in parts)
+    ):
+        raise ReleaseVerificationError(f"release archive member escapes its prefix: {member_name}")
+    return parts
+
+
+def _valid_archive_bytes(value: object, actual_size: int) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0 and actual_size == value
+
+
 def read_attestation(release_dir: Path) -> tuple[Path, dict[str, Any]]:
     candidates = sorted(release_dir.glob("*.attestation.json"))
     if len(candidates) != 1:
         raise ReleaseVerificationError("release directory must contain exactly one attestation")
     path = candidates[0]
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(
+            path.read_text(encoding="utf-8"),
+            object_pairs_hook=_unique_json_object,
+        )
     except (OSError, json.JSONDecodeError) as exc:
         raise ReleaseVerificationError(f"cannot read release attestation: {exc}") from exc
     if not isinstance(payload, dict) or payload.get("schema_version") != 1:
@@ -113,15 +146,7 @@ def verify_archive(
             if member.name in member_names:
                 raise ReleaseVerificationError(f"release archive contains a duplicate member: {member.name}")
             member_names.add(member.name)
-            path = PurePosixPath(member.name)
-            parts = path.parts
-            if (
-                not parts
-                or parts[0] != prefix
-                or path.is_absolute()
-                or any(part in {"", ".", ".."} for part in parts)
-            ):
-                raise ReleaseVerificationError(f"release archive member escapes its prefix: {member.name}")
+            parts = _validate_archive_member_parts(member.name, prefix)
             relative = parts[1:]
             if member.uid != 0 or member.gid != 0 or member.uname or member.gname or member.mtime != 0:
                 raise ReleaseVerificationError(f"release archive metadata is not normalized: {member.name}")
@@ -220,7 +245,7 @@ def verify_release_directory(path: Path) -> dict[str, Any]:
     archive = release_dir / archive_name
     checksum = release_dir / checksum_name
     archive_bytes = attestation.get("archive_bytes")
-    if not isinstance(archive_bytes, int) or archive_bytes <= 0 or archive.stat().st_size != archive_bytes:
+    if not _valid_archive_bytes(archive_bytes, archive.stat().st_size):
         raise ReleaseVerificationError("release archive size does not match attestation")
     archive_digest = sha256_file(archive)
     if archive_digest != require_hex64(attestation.get("archive_sha256"), "archive_sha256"):
