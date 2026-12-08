@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.2.2 - 2026-12-08
+
+- Decompose `reverse_craft/case_validation.py:validate_case_directory` (CC 132 → ≤ 20) into 11 single-responsibility
+  validators and remove its `contracts/guardrails.json` complexity debt exception while preserving all 18/18 L3
+  security mutation anchors, 79 unit/DST tests, 264/264 route bank, and 11/11 scenario bank checks.
+
 ## 0.2.1 - 2026-12-08
 
 - Prevent repeated default `render_report()` calls from overwriting `reports/report.md` and breaking prior

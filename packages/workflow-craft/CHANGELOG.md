@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.2 — 2026-12-08
+
+- **Complexity debt reduction**: decompose `twc_lib/handoff.py:draft` (CC 63 → ≤ 20) into single-responsibility helpers (`_resolve_handoff_target`, `_collect_workspace_readiness`, `_collect_verification_readiness`, `_collect_platform_readiness`, `_format_evidence_line`, `_render_handoff_markdown`) and remove its `contracts/guardrails.json` debt exception while preserving `merge_authorized=False` and all 16/16 L3 mutation checks, 304 tests, L4 DST invariants, and Python 3.11 statusline compatibility.
+
 ## 0.9.1 — 2026-12-08
 
 - 清理经根仓 L2 静态护栏检出的运行时、开发脚本与测试中的未使用导入，并将 `evidence.select_checks` 化简至复杂度上限内；保持协议 3、Schema v2 与公开 CLI 行为完全兼容。

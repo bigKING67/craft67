@@ -9,7 +9,7 @@ tags:
   - pruning
   - harness
 metadata:
-  version: "0.4.1"
+  version: "0.4.2"
   family: "craft67-compatible"
 ---
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.2 — 2026-12-08
+
+- **Codex `exec --json` tool-call telemetry fix (`ablation.py`)**: count `item.completed` events whose `item.type` is a tool action (`command_execution`, `file_change`, `mcp_tool_call`, `web_search`, `tool_call`, `function_call`), resolving zeroed `tool_calls` medians on modern Codex transcripts; covered by regression test `test_codex_exec_item_completed_tool_call_telemetry`.
+- **Complexity debt reduction**: decompose `_parse_transcript_jsonl` into `_count_event_tool_calls` + `_collect_event_strings` (CC 22 → ≤ 20) and remove its `contracts/guardrails.json` debt exception.
+- **High-assurance L3 & L4 verification**: add baseline-verified 12-mutant L3 security mutation gate (`scripts/mutation_check.py`) and 100-seed L4 DST suite (`tests/test_dst_invariants.py`), wired into `scripts/check.py`.
+
 ## 0.4.1 — 2026-12-08
 
 - Remove unused private helper `_extract_tool_strings_from_jsonl` from `scripts/ablation.py`

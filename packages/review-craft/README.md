@@ -5,11 +5,16 @@ agent understand a repository, account for review coverage, validate candidate f
 choose proportionate remediation, and preserve well-designed code instead of rewarding issue
 count.
 
-The current source version is **0.7.7** (latest published GitHub Release tag is
-`review-craft/v0.7.6`; npm registry publication remains separate). For a pinned
+The current source version is **0.7.8** (latest published GitHub Release tag is
+`review-craft/v0.7.7`; npm registry publication remains separate). For a pinned
 installation, use an exact `craft67` release tag or verified tarball rather than a moving
 branch.
-See [CHANGELOG.md](https://github.com/bigKING67/craft67/blob/main/packages/review-craft/CHANGELOG.md) for the 0.7.7 changes and compatibility boundary.
+See [CHANGELOG.md](https://github.com/bigKING67/craft67/blob/main/packages/review-craft/CHANGELOG.md) for the 0.7.8 changes and compatibility boundary.
+
+Version 0.7.8 adds 100-seed Deterministic Simulation Testing (`tests/test_dst_review_machine.py`)
+verifying review ledger transitions, remediation gating, and evidence integrity alongside the
+22/22 L3 security mutation gate while keeping all frozen `run.v5` schemas and read-only safety
+boundaries unchanged.
 
 Version 0.7.7 adds read-only `.workflow/tasks/*/handoff.json` proof-packet inspection
 (`workflow-proof` CLI command and advisory `preflight` summary, strictly non-authoritative
@@ -251,7 +256,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 \
 For this candidate the result should include:
 
 ```json
-{"ready": true, "version": "0.7.7"}
+{"ready": true, "version": "0.7.8"}
 ```
 
 Adjust the path for the Codex-only or Claude installation root.

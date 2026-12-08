@@ -229,10 +229,13 @@ growth is scripts and schemas that agents do not load into context. All media in
 tests, smoke runs and the example is synthetic: this proves contracts and the
 technical pipeline, not creative quality or production acceptance.
 
-## 0.3.2 — unreleased candidate
+## 0.3.2 — 2026-12-08
 
-Practical copy guidance and creative judgment improvements:
+Hardening, dependency security, and practical copy guidance:
 
+- decompose `_project_cross_checks` (CC 80 → ≤ 20) and `validate_video_job` (CC 42 → ≤ 20) and remove both `contracts/guardrails.json` debt exceptions;
+- add baseline-verified 18-mutant L3 security mutation gate (`scripts/mutation_check.py`) and 100-seed L4 DST suite (`tests/test_dst_project_invariants.py`);
+- resolve all 10 npm audit vulnerabilities across `integrations/image-production` (`fflate` override `^0.7.5`) and `integrations/local-production` (keeping `@hyperframes/*@0.8.108` pinned);
 - separate everyday copy development from the unchanged formal Copy Sheet
   contract, keeping Quick Craft direct;
 - connect supported product features to a concrete reason to choose or use,

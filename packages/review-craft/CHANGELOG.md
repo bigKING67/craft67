@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.8 — 2026-12-08
+
+- **High-assurance L4 DST verification**: add 100-seed deterministic simulation testing (`tests/test_dst_review_machine.py`) verifying review ledger transitions, remediation gating, and evidence integrity alongside the 22/22 baseline-verified L3 security mutation gate (`scripts/mutation_check.py`) and full `scripts/release_gate.py` candidate verification.
+
 ## 0.7.7 — 2026-12-08
 
 ### Workflow proof intake & security mutation gate
