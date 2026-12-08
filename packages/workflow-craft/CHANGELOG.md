@@ -3,6 +3,7 @@
 ## 0.9.1 — Unreleased
 
 - 清理经根仓 L2 静态护栏检出的运行时、开发脚本与测试中的未使用导入，并将 `evidence.select_checks` 化简至复杂度上限内；保持协议 3、Schema v2 与公开 CLI 行为完全兼容。
+- 开发验证门禁新增零依赖 **Seeded DST** 状态机模拟（`tests/test_dst_state_machine.py`：4,000 步因果证据 DAG/时钟回拨/独立差值预言机模拟 + 真实 Git 多会话父子生命周期交错模拟）与 **定向 Mutation Testing**（`scripts/mutation_check.py`：隔离临时副本并行执行 16 项安全与不变量变异并校验 `tests_run` 真实断言击杀，同期补齐变异测试暴露出的 4 项安全边界回归 `tests/test_security_invariants.py`）；仅增强开发门禁，不改变 Skill 运行时或本机固定安装副本。
 
 ## 0.9.0 — Unreleased
 

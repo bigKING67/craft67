@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+"""Zero-dependency targeted mutation check for workflow-craft security & state-machine invariants.
+
+Never mutates the live working tree: every mutant runs in an isolated temporary copy
+of skills/workflow-craft/ and tests/, asserting 100% mutant kill rate.
+"""
+
+from __future__ import annotations
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+RAN_TESTS_RE = re.compile(r"^Ran ([1-9]\d*) tests? in ", re.MULTILINE)
+SETUP_ERROR_MARKERS = ("ModuleNotFoundError:", "ImportError:", "SyntaxError:")
+
+MUTANTS: tuple[dict[str, str], ...] = (
+    {
+        "id": "policy_allow_auto_permissions",
+        "path": "skills/workflow-craft/scripts/twc_lib/policy.py",
+        "target": "if any(permissions.get(key) is not False for key in ('auto_commit', 'auto_push', 'auto_publish_handoff', 'auto_merge')):",
+        "replacement": "if False:",
+        "test": "test_workflow.WorkflowTests.test_configuration_rejects_unknown_permissions_and_escape_cwd",
+    },
+    {
+        "id": "policy_allow_secret_env",
+        "path": "skills/workflow-craft/scripts/twc_lib/policy.py",
+        "target": "if _SECRET_ENV_RE.search(env_key):",
+        "replacement": "if False:",
+        "test": "test_proof_feedback_loop.ProofFeedbackLoopTests.test_policy_rejects_secret_env_and_invalid_layer_tier_and_proof_guards",
+    },
+    {
+        "id": "policy_allow_non_fresh_base",
+        "path": "skills/workflow-craft/scripts/twc_lib/policy.py",
+        "target": "if integration.get('mode') != 'human-serialized' or integration.get('require_fresh_base') is not True:",
+        "replacement": "if False:",
+        "test": "test_security_invariants.SecurityInvariantTests.test_policy_rejects_non_human_serialized_or_non_fresh_base",
+    },
+    {
+        "id": "evidence_skip_policy_approval",
+        "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+        "target": "if approved_policy != policy_hash:",
+        "replacement": "if False:",
+        "test": "test_workflow.WorkflowTests.test_preview_and_wrong_approval_cannot_execute_project_code",
+    },
+    {
+        "id": "evidence_ignore_empty_tier_filter",
+        "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+        "target": "if (tier or wanted_layers) and not names:",
+        "replacement": "if False:",
+        "test": "test_proof_feedback_loop.ProofFeedbackLoopTests.test_layered_tier_selection_controlled_env_and_proof_packet",
+    },
+    {
+        "id": "evidence_ignore_code_drift",
+        "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+        "target": "record['drift'].append('code_changed_during_execution')",
+        "replacement": "pass",
+        "test": "test_workflow.WorkflowTests.test_code_mutation_during_test_invalidates_success",
+    },
+    {
+        "id": "models_allow_path_traversal",
+        "path": "skills/workflow-craft/scripts/twc_lib/models.py",
+        "target": "if path.is_absolute() or '..' in path.parts or '\\\\' in str(value):",
+        "replacement": "if False:",
+        "test": "test_security_invariants.SecurityInvariantTests.test_relative_path_rejects_absolute_in_repo_dotdot_and_backslash",
+    },
+    {
+        "id": "tasks_skip_supersedes_pruning",
+        "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+        "target": "observations[name] = {sha: value for sha, value in candidates.items() if sha not in superseded}",
+        "replacement": "observations[name] = dict(candidates)",
+        "test": "test_dst_state_machine.CausalEvidenceDSTTests.test_seeded_causal_evidence_dst_100_seeds",
+    },
+    {
+        "id": "tasks_allow_cascade_not_run_overwrite",
+        "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+        "target": "and check.get('reason') == 'earlier_check_did_not_complete'):",
+        "replacement": "and False):",
+        "test": "test_dst_state_machine.CausalEvidenceDSTTests.test_seeded_causal_evidence_dst_100_seeds",
+    },
+    {
+        "id": "tasks_ignore_evidence_conflict",
+        "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+        "target": "if len({option['status'] for option in options}) > 1:",
+        "replacement": "if False:",
+        "test": "test_dst_state_machine.CausalEvidenceDSTTests.test_seeded_causal_evidence_dst_100_seeds",
+    },
+    {
+        "id": "tasks_disable_unit_only_warning",
+        "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+        "target": "unit_only_warning=unit_only_warning,",
+        "replacement": "unit_only_warning=False,",
+        "test": "test_dst_state_machine.CausalEvidenceDSTTests.test_seeded_causal_evidence_dst_100_seeds",
+    },
+    {
+        "id": "records_allow_nonzero_passed_exit",
+        "path": "skills/workflow-craft/scripts/twc_lib/records.py",
+        "target": "_require(status != 'passed' or code == 0, 'passed check.exit_code')",
+        "replacement": "pass",
+        "test": "test_security_invariants.SecurityInvariantTests.test_records_rejects_passed_status_with_nonzero_exit_code",
+    },
+    {
+        "id": "records_allow_merge_authorized_handoff",
+        "path": "skills/workflow-craft/scripts/twc_lib/records.py",
+        "target": "_require(value.get('merge_authorized') is False and value.get('published') is False, 'handoff authority')",
+        "replacement": "pass",
+        "test": "test_task_boundaries.TaskBoundaryTests.test_bad_task_and_handoff_fields_are_controlled_errors",
+    },
+    {
+        "id": "lifecycle_complete_without_passing_checks",
+        "path": "skills/workflow-craft/scripts/twc_lib/lifecycle.py",
+        "target": "problems.append('required_checks_not_currently_passed')",
+        "replacement": "pass",
+        "test": "test_security_invariants.SecurityInvariantTests.test_complete_requires_all_configured_checks_even_when_unmapped_to_acceptance",
+    },
+    {
+        "id": "lifecycle_complete_with_uncompleted_child",
+        "path": "skills/workflow-craft/scripts/twc_lib/lifecycle.py",
+        "target": "problems.append('child_not_currently_completed:' + label)",
+        "replacement": "pass",
+        "test": "test_lifecycle.LifecycleTests.test_parent_requires_every_child_currently_completed",
+    },
+    {
+        "id": "handoff_emit_merge_authorized_true",
+        "path": "skills/workflow-craft/scripts/twc_lib/handoff.py",
+        "target": "merge_authorized=False, published=False,",
+        "replacement": "merge_authorized=True, published=False,",
+        "test": "test_workflow.WorkflowTests.test_handoff_advisory_only_when_current_pr_matches",
+    },
+)
+
+
+def _ignore_copy(_src: str, names: list[str]) -> set[str]:
+    return {n for n in names if n in {"__pycache__", ".pytest_cache"} or n.endswith(".pyc")}
+
+
+def apply_single_mutation(text: str, target: str, replacement: str) -> str:
+    count = text.count(target)
+    if count != 1:
+        raise ValueError(f"Expected exactly 1 occurrence of mutation target, found {count}: {target!r}")
+    return text.replace(target, replacement, 1)
+
+
+def run_mutant(package_root: Path, mutant: dict[str, str], timeout_seconds: int = 60) -> dict[str, Any]:
+    started = time.monotonic()
+    with tempfile.TemporaryDirectory(prefix=f"twc-mut-{mutant['id']}-") as td:
+        sandbox = Path(td) / "pkg"
+        sandbox.mkdir()
+        shutil.copy2(package_root / "VERSION", sandbox / "VERSION")
+        shutil.copytree(package_root / "skills", sandbox / "skills", ignore=_ignore_copy)
+        shutil.copytree(package_root / "scripts", sandbox / "scripts", ignore=_ignore_copy)
+        shutil.copytree(package_root / "tests", sandbox / "tests", ignore=_ignore_copy)
+
+        target_file = sandbox / mutant["path"]
+        original = target_file.read_text(encoding="utf-8")
+        try:
+            mutated = apply_single_mutation(original, mutant["target"], mutant["replacement"])
+        except ValueError as exc:
+            return {
+                "id": mutant["id"],
+                "path": mutant["path"],
+                "test": mutant["test"],
+                "status": "invalid_target",
+                "error": str(exc),
+                "duration_seconds": round(time.monotonic() - started, 3),
+            }
+        target_file.write_text(mutated, encoding="utf-8")
+
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+        try:
+            proc = subprocess.run(
+                [sys.executable, "-B", "-m", "unittest", mutant["test"]],
+                cwd=sandbox / "tests",
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=timeout_seconds,
+                check=False,
+            )
+            stderr = proc.stderr or ""
+            ran_match = RAN_TESTS_RE.search(stderr)
+            has_setup_error = any(marker in stderr for marker in SETUP_ERROR_MARKERS)
+            if proc.returncode != 0 and (has_setup_error or not ran_match):
+                return {
+                    "id": mutant["id"],
+                    "path": mutant["path"],
+                    "test": mutant["test"],
+                    "status": "setup_error",
+                    "returncode": proc.returncode,
+                    "error": stderr.strip().splitlines()[-1] if stderr.strip() else "no tests executed",
+                    "duration_seconds": round(time.monotonic() - started, 3),
+                }
+            killed = proc.returncode != 0 and ran_match is not None
+            return {
+                "id": mutant["id"],
+                "path": mutant["path"],
+                "test": mutant["test"],
+                "status": "killed" if killed else "survived",
+                "returncode": proc.returncode,
+                "tests_run": int(ran_match.group(1)) if ran_match else 0,
+                "duration_seconds": round(time.monotonic() - started, 3),
+            }
+        except subprocess.TimeoutExpired:
+            return {
+                "id": mutant["id"],
+                "path": mutant["path"],
+                "test": mutant["test"],
+                "status": "killed_timeout",
+                "returncode": None,
+                "duration_seconds": round(time.monotonic() - started, 3),
+            }
+
+
+def evaluate_mutants(
+    package_root: Path = ROOT,
+    selected_ids: list[str] | None = None,
+    workers: int = 4,
+) -> dict[str, Any]:
+    mutants = list(MUTANTS)
+    if selected_ids:
+        known = {m["id"] for m in mutants}
+        unknown = sorted(set(selected_ids) - known)
+        if unknown:
+            raise ValueError(f"Unknown mutant id(s): {', '.join(unknown)}")
+        wanted = set(selected_ids)
+        mutants = [m for m in mutants if m["id"] in wanted]
+
+    started = time.monotonic()
+    with ThreadPoolExecutor(max_workers=max(1, min(workers, len(mutants)))) as pool:
+        results = list(pool.map(lambda m: run_mutant(package_root, m), mutants))
+
+    killed = sum(1 for r in results if r["status"] in {"killed", "killed_timeout"})
+    survived = [r["id"] for r in results if r["status"] == "survived"]
+    invalid = [r["id"] for r in results if r["status"] in {"invalid_target", "setup_error"}]
+    return {
+        "schema": "workflow-craft.mutation-check.v1",
+        "ok": not survived and not invalid,
+        "total": len(results),
+        "killed": killed,
+        "survived": survived,
+        "invalid": invalid,
+        "kill_rate": round(killed / len(results), 4) if results else 0.0,
+        "duration_seconds": round(time.monotonic() - started, 3),
+        "results": results,
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--mutant", action="append", default=[], help="Run only specific mutant id(s)")
+    parser.add_argument("--workers", type=int, default=4, help="Parallel worker count")
+    parser.add_argument("--list", action="store_true", help="List configured mutants without running")
+    args = parser.parse_args(argv)
+    if args.list:
+        print(json.dumps({"mutants": [m["id"] for m in MUTANTS]}, indent=2))
+        return 0
+    try:
+        report = evaluate_mutants(ROOT, selected_ids=args.mutant or None, workers=args.workers)
+    except ValueError as exc:
+        print(json.dumps({"ok": False, "error": str(exc)}, indent=2), file=sys.stderr)
+        return 2
+    print(json.dumps(report, indent=2))
+    return 0 if report["ok"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

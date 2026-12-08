@@ -29,7 +29,10 @@ def main():
     command = [sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_*.py']
     if sys.version_info >= (3, 12):
         command.extend(['--durations', '10'])
-    return subprocess.run(command, cwd=ROOT, env=env).returncode
+    rc = subprocess.run(command, cwd=ROOT, env=env).returncode
+    if rc != 0:
+        return rc
+    return subprocess.run([sys.executable, '-B', 'scripts/mutation_check.py'], cwd=ROOT, env=env).returncode
 
 
 if __name__ == '__main__':
