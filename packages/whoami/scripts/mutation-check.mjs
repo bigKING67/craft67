@@ -37,6 +37,7 @@ export const MUTANTS = [
     original: "  if (year < 1901 || year > 2098)",
     mutated: "  if (false && (year < 1901 || year > 2098))",
     testFile: "tests/dst-invariants.test.ts",
+    testNamePattern: "反例回归",
     description: "Disable 1901-2098 year range guard in parseInput",
   },
   {
@@ -45,6 +46,7 @@ export const MUTANTS = [
     original: "    if (!/^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$/.test(x.time as string))",
     mutated: "    if (false && !/^(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?$/.test(x.time as string))",
     testFile: "tests/dst-invariants.test.ts",
+    testNamePattern: "反例回归",
     description: "Disable strict second <= 59 guard allowing :60 clamping",
   },
   {
@@ -61,6 +63,7 @@ export const MUTANTS = [
     original: "  if (typeof x.timeZone !== \"string\" || !x.timeZone || /^[+-]/.test(x.timeZone))",
     mutated: "  if (typeof x.timeZone !== \"string\" || !x.timeZone)",
     testFile: "tests/dst-invariants.test.ts",
+    testNamePattern: "反例回归",
     description: "Allow bare UTC offset instead of IANA timezone",
   },
   {
@@ -77,6 +80,7 @@ export const MUTANTS = [
     original: "    if (input.dstDisambiguation === \"reject\")",
     mutated: "    if (false && input.dstDisambiguation === \"reject\")",
     testFile: "tests/dst-invariants.test.ts",
+    testNamePattern: "反例回归",
     description: "Skip ambiguous DST overlap rejection",
   },
   {
@@ -127,6 +131,7 @@ export const MUTANTS = [
     original: "!/[。！？；!?;，,]/u.test(s)",
     mutated: "!/[。！？]/u.test(s)",
     testFile: "tests/dst-invariants.test.ts",
+    testNamePattern: "安全门禁与断言清单对抗性绕过不变量",
     description: "Re-enable numbered multi-clause / punctuated heading bypass",
   },
   {
@@ -143,6 +148,7 @@ export const MUTANTS = [
     original: "    if (!Number.isFinite(value))",
     mutated: "    if (false && !Number.isFinite(value))",
     testFile: "tests/dst-invariants.test.ts",
+    testNamePattern: "Ed25519 证明规范化",
     description: "Allow NaN/Infinity into canonicalJson attestation payload",
   },
   {
@@ -151,6 +157,7 @@ export const MUTANTS = [
     original: "  if (key.asymmetricKeyType !== \"ed25519\")",
     mutated: "  if (false && key.asymmetricKeyType !== \"ed25519\")",
     testFile: "tests/dst-invariants.test.ts",
+    testNamePattern: "反例回归",
     description: "Allow non-Ed25519 public key in readTrustedEd25519PublicKey",
   },
   {
@@ -159,6 +166,7 @@ export const MUTANTS = [
     original: "  if (!decoded.length || decoded.toString(\"base64\") !== value)",
     mutated: "  if (!decoded.length)",
     testFile: "tests/dst-invariants.test.ts",
+    testNamePattern: "Ed25519 证明规范化",
     description: "Disable canonical base64 roundtrip check",
   },
   {
@@ -167,6 +175,7 @@ export const MUTANTS = [
     original: "const MAX_TRUSTED_KEY_BYTES = 16_384;",
     mutated: "const MAX_TRUSTED_KEY_BYTES = 16_384 * 1024;",
     testFile: "tests/dst-invariants.test.ts",
+    testNamePattern: "反例回归",
     description: "Weaken 16 KiB trusted public key size limit",
   },
   {
@@ -191,6 +200,7 @@ export const MUTANTS = [
     original: "  realOut === realRoot ||\n  realOut.startsWith(`${realRoot}${sep}`)",
     mutated: "  false",
     testFile: "tests/dst-invariants.test.ts",
+    testNamePattern: "反例回归",
     description: "Allow pack-skill to write into repo via symlinked parent directory",
   },
 ];
@@ -222,11 +232,14 @@ function copyWorkspace(dest) {
   );
 }
 
-function runTestFiles(cwd, testFiles) {
+function runTestFiles(cwd, testFiles, testNamePattern = null) {
   return new Promise((resolvePromise) => {
+    const args = ["--import", "tsx", "--test"];
+    if (testNamePattern) args.push(`--test-name-pattern=${testNamePattern}`);
+    args.push(...testFiles);
     const child = spawn(
       process.execPath,
-      ["--import", "tsx", "--test", ...testFiles],
+      args,
       {
         cwd,
         env: { ...process.env, NODE_NO_WARNINGS: "1" },
@@ -279,7 +292,7 @@ async function runMutant(mutant) {
       };
     }
     writeFileSync(targetPath, source.replace(mutant.original, mutant.mutated), "utf8");
-    const result = await runTestFiles(sandbox, [mutant.testFile]);
+    const result = await runTestFiles(sandbox, [mutant.testFile], mutant.testNamePattern ?? null);
     return {
       id: mutant.id,
       file: mutant.file,

@@ -330,6 +330,12 @@ test("反例回归：输入边界、DST 歧义、非 Ed25519/超大公钥与 pac
       (err: unknown) => err instanceof InputError && err.code === "DATE_RANGE",
     );
   }
+  for (const badSecond of ["23:59:60", "12:34:60"]) {
+    assert.throws(
+      () => parseInput({ ...validBirth, time: badSecond }),
+      (err: unknown) => err instanceof InputError && err.code === "INVALID_TIME",
+    );
+  }
   for (const bareOffset of ["+08:00", "-05:00"]) {
     assert.throws(
       () => parseInput({ ...validBirth, timeZone: bareOffset }),
