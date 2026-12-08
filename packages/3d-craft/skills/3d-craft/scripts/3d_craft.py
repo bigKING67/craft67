@@ -1549,29 +1549,12 @@ def bind_asset(args: argparse.Namespace) -> dict[str, Any]:
     }
 
 
-def bind_browser_evidence(args: argparse.Namespace) -> dict[str, Any]:
-    """Seal a browser67 observation and accepted screenshots into the current run."""
-    run_dir = Path(args.run_dir).expanduser()
-    if not run_dir.is_absolute():
-        raise ValueError("--run-dir must be absolute")
-    run_dir = run_dir.resolve()
-    draft_path = Path(args.observation).expanduser()
-    if not draft_path.is_absolute():
-        raise ValueError("--observation must be absolute")
-    draft_path = draft_path.resolve(strict=True)
-    report_path = run_dir / "evidence" / "browser-runtime.json"
-    desktop_path = run_dir / "evidence" / "browser-desktop.png"
-    mobile_path = run_dir / "evidence" / "browser-mobile.png"
-    profile_path = run_dir / "evidence" / "browser-profile-observation.json"
-    if report_path.exists():
-        raise ValueError("browser-runtime.json already exists; create a new run for new browser evidence")
-
-    run_path = run_dir / "run.json"
-    scene_path = run_dir / "scene.json"
-    asset_path = run_dir / "asset.json"
-    run = load_json(run_path)
-    scene = load_json(scene_path)
-    asset = load_json(asset_path)
+def _load_browser_binding_inputs(
+    run_dir: Path, draft_path: Path
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], Path]:
+    run = load_json(run_dir / "run.json")
+    scene = load_json(run_dir / "scene.json")
+    asset = load_json(run_dir / "asset.json")
     draft = load_json(draft_path)
     expected = expected_route((run or {}).get("route"))
     if not run or run.get("schema") != "3d-craft.run.v1" or not expected:
@@ -1591,87 +1574,67 @@ def bind_browser_evidence(args: argparse.Namespace) -> dict[str, Any]:
         raise ValueError("asset.json does not bind the current assets/asset.glb")
     if not draft:
         raise ValueError("browser observation is missing or invalid JSON")
+    return run, scene, draft, glb_path
 
-    draft_required = {
-        "schema",
-        "status",
-        "console_errors",
-        "network",
-        "raf",
-        "lifecycle",
-        "cross_runtime",
-        "responsive_layout",
-        "warnings",
-        "unverified",
+
+def _merge_linked_web_profile(
+    draft: dict[str, Any], asset_binding: dict[str, Any], profile_path: Path
+) -> tuple[dict[str, Any], Path, dict[str, Any], dict[str, Any]]:
+    profile_value = draft.get("profile_observation_path")
+    if not isinstance(profile_value, str) or not profile_value.strip():
+        raise ValueError("profile_observation_path must be a nonempty absolute path")
+    profile_source = Path(profile_value).expanduser()
+    if not profile_source.is_absolute():
+        raise ValueError("profile_observation_path must be absolute")
+    profile_source = profile_source.resolve(strict=True)
+    if not profile_source.is_file():
+        raise ValueError("profile_observation_path is not a file")
+    profile_observation = load_json(profile_source)
+    profile_errors = web_profile_observation_errors(profile_observation)
+    if profile_errors:
+        raise ValueError("; ".join(profile_errors))
+    if profile_observation.get("status") != "PASS":
+        raise ValueError(
+            "web profile observation did not pass: "
+            f"{profile_observation.get('reason', 'no reason supplied')}"
+        )
+    if (
+        "metrics" in draft
+        or "performance_profile" in draft
+        or "resource_stability" in as_object(draft.get("lifecycle"))
+    ):
+        raise ValueError(
+            "metrics, performance_profile, and lifecycle.resource_stability must be omitted "
+            "when profile_observation_path is used"
+        )
+    observed_asset = as_object(profile_observation.get("asset"))
+    if observed_asset.get("sha256") != asset_binding["sha256"]:
+        raise ValueError("web profile asset SHA-256 does not match the current asset.glb")
+    observed_url = observed_asset.get("url")
+    if draft.get("asset_url") is not None and draft.get("asset_url") != observed_url:
+        raise ValueError("browser draft asset_url does not match the web profile observation")
+    merged = dict(draft)
+    merged.pop("profile_observation_path", None)
+    merged.setdefault("asset_url", observed_url)
+    merged["metrics"] = profile_observation["metrics"]
+    merged["performance_profile"] = profile_observation["performance_profile"]
+    lifecycle = dict(as_object(merged.get("lifecycle")))
+    lifecycle["resource_stability"] = profile_observation["resource_stability"]
+    merged["lifecycle"] = lifecycle
+    profile_entry = {
+        "path": str(profile_path),
+        "sha256": sha256_file(profile_source),
+        "bytes": profile_source.stat().st_size,
     }
-    linked_profile = draft.get("profile_observation_path") is not None
-    if not linked_profile:
-        draft_required.add("metrics")
-    if not exact_keys(draft, BROWSER_DRAFT_KEYS, draft_required):
-        raise ValueError("browser observation keys do not match browser-runtime-draft.v1")
-    if draft.get("schema") != "3d-craft.browser-runtime-draft.v1":
-        raise ValueError("browser observation has the wrong schema")
+    return merged, profile_source, profile_entry, profile_observation
 
-    asset_binding = {
-        "sha256": sha256_file(glb_path),
-        "bytes": glb_path.stat().st_size,
-    }
-    profile_source: Path | None = None
-    profile_entry: dict[str, Any] | None = None
-    profile_observation: dict[str, Any] | None = None
-    if linked_profile:
-        profile_value = draft.get("profile_observation_path")
-        if not isinstance(profile_value, str) or not profile_value.strip():
-            raise ValueError("profile_observation_path must be a nonempty absolute path")
-        profile_source = Path(profile_value).expanduser()
-        if not profile_source.is_absolute():
-            raise ValueError("profile_observation_path must be absolute")
-        profile_source = profile_source.resolve(strict=True)
-        if not profile_source.is_file():
-            raise ValueError("profile_observation_path is not a file")
-        profile_observation = load_json(profile_source)
-        profile_errors = web_profile_observation_errors(profile_observation)
-        if profile_errors:
-            raise ValueError("; ".join(profile_errors))
-        if profile_observation.get("status") != "PASS":
-            raise ValueError(
-                "web profile observation did not pass: "
-                f"{profile_observation.get('reason', 'no reason supplied')}"
-            )
-        if (
-            "metrics" in draft
-            or "performance_profile" in draft
-            or "resource_stability" in as_object(draft.get("lifecycle"))
-        ):
-            raise ValueError(
-                "metrics, performance_profile, and lifecycle.resource_stability must be omitted "
-                "when profile_observation_path is used"
-            )
-        observed_asset = as_object(profile_observation.get("asset"))
-        if observed_asset.get("sha256") != asset_binding["sha256"]:
-            raise ValueError("web profile asset SHA-256 does not match the current asset.glb")
-        observed_url = observed_asset.get("url")
-        if draft.get("asset_url") is not None and draft.get("asset_url") != observed_url:
-            raise ValueError("browser draft asset_url does not match the web profile observation")
-        draft = dict(draft)
-        draft.pop("profile_observation_path", None)
-        draft.setdefault("asset_url", observed_url)
-        draft["metrics"] = profile_observation["metrics"]
-        draft["performance_profile"] = profile_observation["performance_profile"]
-        lifecycle = dict(as_object(draft.get("lifecycle")))
-        lifecycle["resource_stability"] = profile_observation["resource_stability"]
-        draft["lifecycle"] = lifecycle
-        profile_entry = {
-            "path": str(profile_path),
-            "sha256": sha256_file(profile_source),
-            "bytes": profile_source.stat().st_size,
-        }
 
-    merged_required = draft_required | {"metrics"}
-    merged_allowed = BROWSER_DRAFT_KEYS - {"profile_observation_path"}
-    if not exact_keys(draft, merged_allowed, merged_required):
-        raise ValueError("merged browser observation keys do not match browser-runtime-draft.v1")
-
+def _extract_browser_screenshots(
+    draft: dict[str, Any],
+    scene: dict[str, Any],
+    desktop_path: Path,
+    mobile_path: Path,
+) -> tuple[Path | None, dict[str, Any] | None, Path | None, dict[str, Any] | None]:
     desktop_source: Path | None = None
     desktop_entry: dict[str, Any] | None = None
     if draft.get("desktop_screenshot") is not None:
@@ -1680,6 +1643,7 @@ def bind_browser_evidence(args: argparse.Namespace) -> dict[str, Any]:
         )
         if desktop_entry["provenance"]["capture_target"] != "viewport":
             raise ValueError("desktop_screenshot must be a viewport capture")
+        desktop_entry["path"] = str(desktop_path)
     elif draft.get("status") == "ready":
         raise ValueError("a ready browser observation requires a desktop screenshot")
     target_devices = as_object(scene.get("runtime")).get("target_devices")
@@ -1690,9 +1654,51 @@ def bind_browser_evidence(args: argparse.Namespace) -> dict[str, Any]:
         mobile_source, mobile_entry = screenshot_entry_from_draft(
             draft.get("mobile_screenshot"), label="mobile"
         )
+        mobile_entry["path"] = str(mobile_path)
     elif mobile_required and draft.get("status") == "ready":
         raise ValueError("the scene contract requires a mobile screenshot")
+    return desktop_source, desktop_entry, mobile_source, mobile_entry
 
+
+def _seal_browser_evidence_files(
+    run_dir: Path,
+    run_path: Path,
+    run: dict[str, Any],
+    report_path: Path,
+    report: dict[str, Any],
+    *,
+    copies: list[tuple[Path, Path, dict[str, Any], str]],
+) -> list[tuple[Path, Path]]:
+    destinations = [(source, destination) for source, destination, _, _ in copies]
+    occupied = [str(destination) for _, destination in destinations if destination.exists()]
+    if occupied:
+        raise ValueError(f"browser evidence destination already exists: {', '.join(occupied)}")
+    created: list[Path] = []
+    try:
+        for source, destination, entry, label in copies:
+            copy_file_atomic(source, destination)
+            created.append(destination)
+            if not verified_file_entry(entry, expected_path=destination, root=run_dir / "evidence", require_bytes=True):
+                raise ValueError(f"copied {label} differs from the sealed manifest")
+        write_json_atomic(report_path, report)
+        created.append(report_path)
+        run["evidence"] = observed_evidence(run_dir)
+        write_json_atomic(run_path, run)
+    except (OSError, ValueError):
+        for path in reversed(created):
+            path.unlink(missing_ok=True)
+        raise
+    return destinations
+
+
+def _build_browser_runtime_report(
+    draft: dict[str, Any],
+    asset_binding: dict[str, Any],
+    desktop_entry: dict[str, Any] | None,
+    mobile_entry: dict[str, Any] | None,
+    profile_entry: dict[str, Any] | None,
+    profile_observation: dict[str, Any] | None,
+) -> dict[str, Any]:
     asset_url = draft.get("asset_url")
     if asset_url is not None:
         if not isinstance(asset_url, str) or not asset_url.strip():
@@ -1700,8 +1706,7 @@ def bind_browser_evidence(args: argparse.Namespace) -> dict[str, Any]:
         asset_binding["url"] = asset_url
     network = as_object(draft.get("network"))
     if network.get("status") == "PASS" and (
-        network.get("sha256") != asset_binding["sha256"]
-        or network.get("bytes") != asset_binding["bytes"]
+        network.get("sha256") != asset_binding["sha256"] or network.get("bytes") != asset_binding["bytes"]
     ):
         raise ValueError("browser network bytes and SHA-256 do not match the current asset.glb")
     if profile_observation is not None and desktop_entry is not None:
@@ -1711,29 +1716,9 @@ def bind_browser_evidence(args: argparse.Namespace) -> dict[str, Any]:
             or desktop_entry.get("device_pixel_ratio") != page.get("device_pixel_ratio")
         ):
             raise ValueError("desktop screenshot viewport or DPR does not match the web profile observation")
-
-    if desktop_entry is not None:
-        desktop_entry["path"] = str(desktop_path)
-    if mobile_entry is not None:
-        mobile_entry["path"] = str(mobile_path)
-    report = {
-        key: value
-        for key, value in draft.items()
-        if key not in {
-            "schema",
-            "asset_url",
-            "profile_observation_path",
-            "desktop_screenshot",
-            "mobile_screenshot",
-        }
-    }
-    report.update(
-        {
-            "schema": "3d-craft.browser-runtime.v1",
-            "runtime": "browser67",
-            "asset": asset_binding,
-        }
-    )
+    omitted = {"schema", "asset_url", "profile_observation_path", "desktop_screenshot", "mobile_screenshot"}
+    report = {key: value for key, value in draft.items() if key not in omitted}
+    report.update({"schema": "3d-craft.browser-runtime.v1", "runtime": "browser67", "asset": asset_binding})
     if desktop_entry is not None:
         report["desktop_screenshot"] = desktop_entry
     if mobile_entry is not None:
@@ -1743,54 +1728,77 @@ def bind_browser_evidence(args: argparse.Namespace) -> dict[str, Any]:
     report_errors = browser_runtime_errors(report)
     if report_errors:
         raise ValueError("; ".join(report_errors))
+    return report
 
-    destinations: list[tuple[Path, Path]] = []
-    if desktop_source is not None:
-        destinations.append((desktop_source, desktop_path))
-    if mobile_source is not None:
-        destinations.append((mobile_source, mobile_path))
-    if profile_source is not None:
-        destinations.append((profile_source, profile_path))
-    occupied = [str(destination) for _, destination in destinations if destination.exists()]
-    if occupied:
-        raise ValueError(f"browser evidence destination already exists: {', '.join(occupied)}")
-    created: list[Path] = []
-    try:
-        for source, destination in destinations:
-            copy_file_atomic(source, destination)
-            created.append(destination)
-        if desktop_entry is not None and not verified_file_entry(
-            desktop_entry, expected_path=desktop_path, root=run_dir / "evidence", require_bytes=True
-        ):
-            raise ValueError("copied desktop screenshot differs from the sealed manifest")
-        if mobile_entry is not None and not verified_file_entry(
-            mobile_entry, expected_path=mobile_path, root=run_dir / "evidence", require_bytes=True
-        ):
-            raise ValueError("copied mobile screenshot differs from the sealed manifest")
-        if profile_entry is not None and not verified_file_entry(
-            profile_entry, expected_path=profile_path, root=run_dir / "evidence", require_bytes=True
-        ):
-            raise ValueError("copied web profile observation differs from the sealed manifest")
-        write_json_atomic(report_path, report)
-        created.append(report_path)
-        run["evidence"] = observed_evidence(run_dir)
-        write_json_atomic(run_path, run)
-    except (OSError, ValueError):
-        for path in reversed(created):
-            path.unlink(missing_ok=True)
-        raise
-    result = {
+
+def bind_browser_evidence(args: argparse.Namespace) -> dict[str, Any]:
+    """Seal a browser67 observation and accepted screenshots into the current run."""
+    run_dir = Path(args.run_dir).expanduser()
+    if not run_dir.is_absolute():
+        raise ValueError("--run-dir must be absolute")
+    run_dir = run_dir.resolve()
+    draft_path = Path(args.observation).expanduser()
+    if not draft_path.is_absolute():
+        raise ValueError("--observation must be absolute")
+    draft_path = draft_path.resolve(strict=True)
+    report_path = run_dir / "evidence" / "browser-runtime.json"
+    desktop_path = run_dir / "evidence" / "browser-desktop.png"
+    mobile_path = run_dir / "evidence" / "browser-mobile.png"
+    profile_path = run_dir / "evidence" / "browser-profile-observation.json"
+    if report_path.exists():
+        raise ValueError("browser-runtime.json already exists; create a new run for new browser evidence")
+
+    run, scene, draft, glb_path = _load_browser_binding_inputs(run_dir, draft_path)
+    draft_required = {
+        "schema", "status", "console_errors", "network", "raf",
+        "lifecycle", "cross_runtime", "responsive_layout", "warnings", "unverified",
+    }
+    linked_profile = draft.get("profile_observation_path") is not None
+    if not linked_profile:
+        draft_required.add("metrics")
+    if not exact_keys(draft, BROWSER_DRAFT_KEYS, draft_required):
+        raise ValueError("browser observation keys do not match browser-runtime-draft.v1")
+    if draft.get("schema") != "3d-craft.browser-runtime-draft.v1":
+        raise ValueError("browser observation has the wrong schema")
+
+    asset_binding: dict[str, Any] = {"sha256": sha256_file(glb_path), "bytes": glb_path.stat().st_size}
+    profile_source: Path | None = None
+    profile_entry: dict[str, Any] | None = None
+    profile_observation: dict[str, Any] | None = None
+    if linked_profile:
+        draft, profile_source, profile_entry, profile_observation = _merge_linked_web_profile(
+            draft, asset_binding, profile_path
+        )
+    if not exact_keys(draft, BROWSER_DRAFT_KEYS - {"profile_observation_path"}, draft_required | {"metrics"}):
+        raise ValueError("merged browser observation keys do not match browser-runtime-draft.v1")
+
+    desktop_source, desktop_entry, mobile_source, mobile_entry = _extract_browser_screenshots(
+        draft, scene, desktop_path, mobile_path
+    )
+    report = _build_browser_runtime_report(
+        draft, asset_binding, desktop_entry, mobile_entry, profile_entry, profile_observation
+    )
+    copies = [
+        (src, dst, entry, label)
+        for src, dst, entry, label in (
+            (desktop_source, desktop_path, desktop_entry, "desktop screenshot"),
+            (mobile_source, mobile_path, mobile_entry, "mobile screenshot"),
+            (profile_source, profile_path, profile_entry, "web profile observation"),
+        )
+        if src is not None and entry is not None
+    ]
+    destinations = _seal_browser_evidence_files(
+        run_dir, run_dir / "run.json", run, report_path, report, copies=copies
+    )
+    dest_set = {destination for _, destination in destinations}
+    result: dict[str, Any] = {
         "schema": "3d-craft.bind-browser-evidence.v1",
         "command": "bind-browser-evidence",
         "status": "pass",
         "run_dir": str(run_dir),
         "report": str(report_path),
         "asset_sha256": asset_binding["sha256"],
-        "screenshots": [
-            str(path)
-            for path in (desktop_path, mobile_path)
-            if path in {destination for _, destination in destinations}
-        ],
+        "screenshots": [str(path) for path in (desktop_path, mobile_path) if path in dest_set],
     }
     if profile_entry is not None:
         result["profile_observation"] = str(profile_path)

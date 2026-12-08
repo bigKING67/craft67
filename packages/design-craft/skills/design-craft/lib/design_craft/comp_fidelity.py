@@ -126,107 +126,96 @@ def _paeth(a: int, b: int, c: int) -> int:
     return b if pb <= pc else c
 
 
-def _decode_png(data: bytes, *, label: str = "PNG", max_pixels: int = MAX_PIXELS) -> PngImage:
-    if not data.startswith(PNG_SIGNATURE):
-        raise CompFidelityError(f"{label} signature is invalid")
-    offset = len(PNG_SIGNATURE)
-    width = height = bit_depth = color_type = interlace = None
-    palette = b""
-    transparency = b""
-    compressed = bytearray()
-    saw_end = False
-    saw_idat = False
-    idat_closed = False
-    saw_palette = False
-    saw_transparency = False
-    chunk_count = 0
-    while offset < len(data):
-        chunk_count += 1
-        if chunk_count > MAX_PNG_CHUNKS:
-            raise CompFidelityError(f"{label} has too many chunks")
-        if offset + 12 > len(data):
-            raise CompFidelityError(f"{label} chunk header is truncated")
-        length = struct.unpack(">I", data[offset : offset + 4])[0]
-        chunk_type = data[offset + 4 : offset + 8]
-        if not re.fullmatch(rb"[A-Za-z]{4}", chunk_type):
-            raise CompFidelityError(f"{label} chunk type is invalid")
-        end = offset + 12 + length
-        if end > len(data):
-            raise CompFidelityError(f"{label} chunk is truncated")
-        chunk = data[offset + 8 : offset + 8 + length]
-        expected_crc = struct.unpack(">I", data[offset + 8 + length : end])[0]
-        actual_crc = binascii.crc32(chunk_type + chunk) & 0xFFFFFFFF
-        if actual_crc != expected_crc:
-            raise CompFidelityError(f"{label} {chunk_type.decode('ascii', 'replace')} CRC mismatch")
-        if chunk_type == b"IHDR":
-            if chunk_count != 1 or length != 13 or width is not None:
-                raise CompFidelityError(f"{label} IHDR must be the first and only header")
-            width, height, bit_depth, color_type, compression, filtering, interlace = struct.unpack(
-                ">IIBBBBB", chunk
-            )
-            if not width or not height or width > MAX_DIMENSION or height > MAX_DIMENSION:
-                raise CompFidelityError(f"{label} dimensions are outside the supported bound")
-            if width * height > max_pixels:
-                raise CompFidelityError(f"{label} pixel count exceeds the supported bound")
-            if bit_depth != 8 or color_type not in {0, 2, 3, 4, 6}:
-                raise CompFidelityError(f"{label} must be 8-bit grayscale, RGB, palette, GA, or RGBA")
-            if compression != 0 or filtering != 0 or interlace != 0:
-                raise CompFidelityError(f"{label} compression, filtering, or interlace mode is unsupported")
-        elif chunk_type == b"PLTE":
-            if width is None or saw_palette or saw_idat or color_type in {0, 4}:
-                raise CompFidelityError(f"{label} PLTE order or color type is invalid")
-            if not 3 <= length <= 768 or length % 3:
-                raise CompFidelityError(f"{label} PLTE length is invalid")
-            palette = chunk
-            saw_palette = True
-        elif chunk_type == b"tRNS":
-            if width is None or saw_transparency or saw_idat or color_type not in {0, 2, 3}:
-                raise CompFidelityError(f"{label} tRNS order or color type is invalid")
-            if color_type == 0 and length != 2 or color_type == 2 and length != 6:
-                raise CompFidelityError(f"{label} tRNS length is invalid")
-            if color_type == 3 and (not saw_palette or length > len(palette) // 3):
-                raise CompFidelityError(f"{label} palette transparency is invalid")
-            transparency = chunk
-            saw_transparency = True
-        elif chunk_type == b"IDAT":
-            if width is None or idat_closed:
-                raise CompFidelityError(f"{label} IDAT order is invalid")
-            if color_type == 3 and not saw_palette:
-                raise CompFidelityError(f"{label} indexed color requires PLTE before IDAT")
-            saw_idat = True
-            compressed.extend(chunk)
-            if len(compressed) > MAX_FILE_BYTES:
-                raise CompFidelityError(f"{label} compressed payload exceeds the supported bound")
-        elif chunk_type == b"IEND":
-            if width is None or not saw_idat or length != 0 or end != len(data):
-                raise CompFidelityError(f"{label} IEND must be empty, final, and follow IDAT")
-            saw_end = True
-            offset = end
-            break
-        elif chunk_type[0] & 0x20 == 0:
-            raise CompFidelityError(
-                f"{label} contains unsupported critical chunk {chunk_type.decode('ascii')}"
-            )
-        elif saw_idat:
-            idat_closed = True
-        offset = end
-    if width is None or height is None or not compressed or not saw_end:
-        raise CompFidelityError(f"{label} is missing IHDR, IDAT, or IEND")
-    channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[int(color_type)]
-    stride = int(width) * channels
-    expected = (stride + 1) * int(height)
-    decoder = zlib.decompressobj()
-    try:
-        raw = decoder.decompress(bytes(compressed), expected + 1)
-    except zlib.error as exc:
-        raise CompFidelityError(f"{label} decompression failed: {exc}") from exc
-    if len(raw) != expected or not decoder.eof or decoder.unconsumed_tail or decoder.unused_data:
-        raise CompFidelityError(f"{label} decompressed payload has an unexpected size")
+def _parse_png_ihdr(
+    chunk: bytes, *, chunk_count: int, length: int, existing_width: int | None, label: str, max_pixels: int
+) -> tuple[int, int, int]:
+    if chunk_count != 1 or length != 13 or existing_width is not None:
+        raise CompFidelityError(f"{label} IHDR must be the first and only header")
+    width, height, bit_depth, color_type, compression, filtering, interlace = struct.unpack(">IIBBBBB", chunk)
+    if not width or not height or width > MAX_DIMENSION or height > MAX_DIMENSION:
+        raise CompFidelityError(f"{label} dimensions are outside the supported bound")
+    if width * height > max_pixels:
+        raise CompFidelityError(f"{label} pixel count exceeds the supported bound")
+    if bit_depth != 8 or color_type not in {0, 2, 3, 4, 6}:
+        raise CompFidelityError(f"{label} must be 8-bit grayscale, RGB, palette, GA, or RGBA")
+    if compression != 0 or filtering != 0 or interlace != 0:
+        raise CompFidelityError(f"{label} compression, filtering, or interlace mode is unsupported")
+    return width, height, color_type
 
+
+def _read_png_chunk(data: bytes, offset: int, label: str) -> tuple[bytes, bytes, int]:
+    if offset + 12 > len(data):
+        raise CompFidelityError(f"{label} chunk header is truncated")
+    length = struct.unpack(">I", data[offset : offset + 4])[0]
+    chunk_type = data[offset + 4 : offset + 8]
+    if not re.fullmatch(rb"[A-Za-z]{4}", chunk_type):
+        raise CompFidelityError(f"{label} chunk type is invalid")
+    end = offset + 12 + length
+    if end > len(data):
+        raise CompFidelityError(f"{label} chunk is truncated")
+    chunk = data[offset + 8 : offset + 8 + length]
+    expected_crc = struct.unpack(">I", data[offset + 8 + length : end])[0]
+    actual_crc = binascii.crc32(chunk_type + chunk) & 0xFFFFFFFF
+    if actual_crc != expected_crc:
+        raise CompFidelityError(f"{label} {chunk_type.decode('ascii', 'replace')} CRC mismatch")
+    return chunk_type, chunk, end
+
+
+def _apply_png_chunk(
+    state: dict[str, Any], chunk_type: bytes, chunk: bytes, *, chunk_count: int, end: int, total_len: int,
+    label: str, max_pixels: int,
+) -> bool:
+    length = len(chunk)
+    if chunk_type == b"IHDR":
+        state["width"], state["height"], state["color_type"] = _parse_png_ihdr(
+            chunk, chunk_count=chunk_count, length=length,
+            existing_width=state["width"], label=label, max_pixels=max_pixels,
+        )
+    elif chunk_type == b"PLTE":
+        if state["width"] is None or state["saw_palette"] or state["saw_idat"] or state["color_type"] in {0, 4}:
+            raise CompFidelityError(f"{label} PLTE order or color type is invalid")
+        if not 3 <= length <= 768 or length % 3:
+            raise CompFidelityError(f"{label} PLTE length is invalid")
+        state["palette"] = chunk
+        state["saw_palette"] = True
+    elif chunk_type == b"tRNS":
+        color_type = state["color_type"]
+        if state["width"] is None or state["saw_transparency"] or state["saw_idat"] or color_type not in {0, 2, 3}:
+            raise CompFidelityError(f"{label} tRNS order or color type is invalid")
+        if color_type == 0 and length != 2 or color_type == 2 and length != 6:
+            raise CompFidelityError(f"{label} tRNS length is invalid")
+        if color_type == 3 and (not state["saw_palette"] or length > len(state["palette"]) // 3):
+            raise CompFidelityError(f"{label} palette transparency is invalid")
+        state["transparency"] = chunk
+        state["saw_transparency"] = True
+    elif chunk_type == b"IDAT":
+        if state["width"] is None or state["idat_closed"]:
+            raise CompFidelityError(f"{label} IDAT order is invalid")
+        if state["color_type"] == 3 and not state["saw_palette"]:
+            raise CompFidelityError(f"{label} indexed color requires PLTE before IDAT")
+        state["saw_idat"] = True
+        state["compressed"].extend(chunk)
+        if len(state["compressed"]) > MAX_FILE_BYTES:
+            raise CompFidelityError(f"{label} compressed payload exceeds the supported bound")
+    elif chunk_type == b"IEND":
+        if state["width"] is None or not state["saw_idat"] or length != 0 or end != total_len:
+            raise CompFidelityError(f"{label} IEND must be empty, final, and follow IDAT")
+        state["saw_end"] = True
+        return True
+    elif chunk_type[0] & 0x20 == 0:
+        raise CompFidelityError(f"{label} contains unsupported critical chunk {chunk_type.decode('ascii')}")
+    elif state["saw_idat"]:
+        state["idat_closed"] = True
+    return False
+
+
+def _unfilter_png_scanlines(
+    raw: bytes, *, height: int, stride: int, channels: int, label: str
+) -> list[bytearray]:
     rows: list[bytearray] = []
     cursor = 0
     previous = bytearray(stride)
-    for _ in range(int(height)):
+    for _ in range(height):
         filter_type = raw[cursor]
         encoded = raw[cursor + 1 : cursor + 1 + stride]
         cursor += stride + 1
@@ -250,11 +239,17 @@ def _decode_png(data: bytes, *, label: str = "PNG", max_pixels: int = MAX_PIXELS
             row[index] = (value + predictor) & 0xFF
         rows.append(row)
         previous = row
+    return rows
 
-    rgba = bytearray(int(width) * int(height) * 4)
+
+def _expand_png_rows_to_rgba(
+    rows: list[bytearray], *, width: int, height: int, channels: int, color_type: int,
+    palette: bytes, transparency: bytes, label: str,
+) -> bytes:
+    rgba = bytearray(width * height * 4)
     output = 0
     for row in rows:
-        for x in range(int(width)):
+        for x in range(width):
             index = x * channels
             if color_type == 0:
                 red = green = blue = row[index]
@@ -276,7 +271,51 @@ def _decode_png(data: bytes, *, label: str = "PNG", max_pixels: int = MAX_PIXELS
                 red, green, blue, alpha = row[index : index + 4]
             rgba[output : output + 4] = bytes((red, green, blue, alpha))
             output += 4
-    return PngImage(int(width), int(height), bytes(rgba))
+    return bytes(rgba)
+
+
+def _decode_png(data: bytes, *, label: str = "PNG", max_pixels: int = MAX_PIXELS) -> PngImage:
+    if not data.startswith(PNG_SIGNATURE):
+        raise CompFidelityError(f"{label} signature is invalid")
+    state: dict[str, Any] = {
+        "width": None, "height": None, "color_type": None,
+        "palette": b"", "transparency": b"", "compressed": bytearray(),
+        "saw_end": False, "saw_idat": False, "idat_closed": False,
+        "saw_palette": False, "saw_transparency": False,
+    }
+    offset = len(PNG_SIGNATURE)
+    chunk_count = 0
+    while offset < len(data):
+        chunk_count += 1
+        if chunk_count > MAX_PNG_CHUNKS:
+            raise CompFidelityError(f"{label} has too many chunks")
+        chunk_type, chunk, end = _read_png_chunk(data, offset, label)
+        finished = _apply_png_chunk(
+            state, chunk_type, chunk, chunk_count=chunk_count, end=end,
+            total_len=len(data), label=label, max_pixels=max_pixels,
+        )
+        offset = end
+        if finished:
+            break
+    if state["width"] is None or state["height"] is None or not state["compressed"] or not state["saw_end"]:
+        raise CompFidelityError(f"{label} is missing IHDR, IDAT, or IEND")
+    width, height, color_type = int(state["width"]), int(state["height"]), int(state["color_type"])
+    channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[color_type]
+    stride = width * channels
+    expected = (stride + 1) * height
+    decoder = zlib.decompressobj()
+    try:
+        raw = decoder.decompress(bytes(state["compressed"]), expected + 1)
+    except zlib.error as exc:
+        raise CompFidelityError(f"{label} decompression failed: {exc}") from exc
+    if len(raw) != expected or not decoder.eof or decoder.unconsumed_tail or decoder.unused_data:
+        raise CompFidelityError(f"{label} decompressed payload has an unexpected size")
+    rows = _unfilter_png_scanlines(raw, height=height, stride=stride, channels=channels, label=label)
+    rgba = _expand_png_rows_to_rgba(
+        rows, width=width, height=height, channels=channels, color_type=color_type,
+        palette=state["palette"], transparency=state["transparency"], label=label,
+    )
+    return PngImage(width, height, rgba)
 
 
 def read_png(path_value: Path) -> PngImage:

@@ -928,11 +928,218 @@ Official facts change.
     }
 
 
+def _validate_optional_date_range(start: str | None, end: str | None) -> None:
+    if start is not None and end is not None:
+        validate_range(start, end)
+    elif start is not None:
+        parse_iso_date(start)
+    elif end is not None:
+        parse_iso_date(end)
+
+
+def _prepare_search_op(args: argparse.Namespace, provider: str) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
+    query = args.query.strip()
+    if not query or len(query) > 128 or args.limit < 1 or args.limit > 50:
+        raise MoneyCraftError("usage_error", "search query/limit is invalid", exit_code=EXIT_USAGE)
+    if provider == "fred":
+        params = {"search_text": query, "limit": args.limit}
+        return "search", "fred://series/search", params, {"query": query, "limit": args.limit}
+    if provider == "yfinance":
+        params = {"query": query, "limit": args.limit}
+        return "search", "yfinance://search", params, dict(params)
+    params = {"q": query, "asset_type": "a-share", "limit": args.limit}
+    return "search", "/api/meta/tickers/search", params, dict(params)
+
+
+def _prepare_snapshot_op(args: argparse.Namespace, provider: str) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
+    if provider == "yfinance":
+        params = {"symbol": parse_yfinance_symbol(args.symbol)}
+        return "snapshot", "yfinance://snapshot", params, dict(params)
+    if args.symbol is not None:
+        raise MoneyCraftError("usage_error", "Fuyao snapshot uses --thscodes", exit_code=EXIT_USAGE)
+    thscodes = parse_thscodes(args.thscodes)
+    params = {"thscodes": ",".join(thscodes)}
+    return "snapshot", "/api/a-share/prices/snapshot", params, dict(params)
+
+
+def _prepare_history_op(args: argparse.Namespace, provider: str) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
+    if provider == "yfinance":
+        if args.adjust == "backward":
+            raise MoneyCraftError(
+                "usage_error",
+                "yfinance does not expose Money Craft's backward-adjustment contract; use auto or none",
+                exit_code=EXIT_USAGE,
+            )
+        symbol = parse_yfinance_symbol(args.symbol)
+        validate_range(args.start, args.end, max_years=10)
+        params = {
+            "symbol": symbol,
+            "interval": args.interval,
+            "start": args.start,
+            "end": args.end,
+            "adjust": "auto" if args.adjust in {"auto", "forward"} else "none",
+        }
+        return "history", "yfinance://history", params, dict(params)
+    if args.symbol is not None or args.adjust == "auto":
+        raise MoneyCraftError(
+            "usage_error", "Fuyao history uses --thscode and forward/backward/none adjustment", exit_code=EXIT_USAGE
+        )
+    thscode = parse_thscodes(args.thscode, maximum=1)[0]
+    validate_range(args.start, args.end, max_years=10)
+    params = {
+        "thscode": thscode,
+        "interval": args.interval,
+        "start": date_to_ms(args.start),
+        "end": date_to_ms(args.end),
+        "adjust": args.adjust,
+    }
+    output_parameters = dict(params)
+    output_parameters.update({"start_date": args.start, "end_date": args.end})
+    return "history", "/api/a-share/prices/historical", params, output_parameters
+
+
+def _prepare_valuations_op(args: argparse.Namespace, provider: str) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
+    if provider == "yfinance":
+        params = {"symbol": parse_yfinance_symbol(args.symbol)}
+        return "valuations", "yfinance://valuations", params, dict(params)
+    if args.symbol is not None:
+        raise MoneyCraftError("usage_error", "Fuyao valuations uses --thscodes", exit_code=EXIT_USAGE)
+    thscodes = parse_thscodes(args.thscodes, maximum=100)
+    params = {"thscodes": ",".join(thscodes)}
+    return "valuations", "/api/a-share/valuations/snapshot", params, dict(params)
+
+
+def _prepare_financials_op(args: argparse.Namespace, provider: str) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
+    has_start = args.start is not None
+    has_end = args.end is not None
+    if has_start != has_end:
+        raise MoneyCraftError("usage_error", "financials requires both --start and --end", exit_code=EXIT_USAGE)
+    if has_start and args.limit is not None:
+        raise MoneyCraftError("usage_error", "financials limit conflicts with date range", exit_code=EXIT_USAGE)
+    if provider == "yfinance":
+        if has_start:
+            raise MoneyCraftError(
+                "usage_error", "yfinance financial statements use period and optional limit, not a date range", exit_code=EXIT_USAGE
+            )
+        symbol = parse_yfinance_symbol(args.symbol)
+        limit = 4 if args.limit is None else args.limit
+        if limit < 1 or limit > 20:
+            raise MoneyCraftError("usage_error", "financials limit must be 1..20", exit_code=EXIT_USAGE)
+        params = {"symbol": symbol, "period": args.period, "limit": limit}
+        return f"financials.{args.statement}", f"yfinance://financials/{args.statement}", params, dict(params)
+    if args.symbol is not None:
+        raise MoneyCraftError("usage_error", "Fuyao financials uses --thscode", exit_code=EXIT_USAGE)
+    thscode = parse_thscodes(args.thscode, maximum=1)[0]
+    params: dict[str, Any] = {"thscode": thscode, "period": args.period}
+    output_parameters: dict[str, Any] = dict(params)
+    if has_start:
+        validate_range(args.start, args.end, max_years=10)
+        params.update({"start": date_to_ms(args.start), "end": date_to_ms(args.end)})
+        output_parameters.update(params)
+        output_parameters.update({"start_date": args.start, "end_date": args.end})
+    else:
+        limit = 4 if args.limit is None else args.limit
+        if limit < 1 or limit > 20:
+            raise MoneyCraftError("usage_error", "financials limit must be 1..20", exit_code=EXIT_USAGE)
+        params["limit"] = limit
+        output_parameters["limit"] = limit
+    paths = {
+        "income": "/api/a-share/financials/income-statements",
+        "balance": "/api/a-share/financials/balance-sheets",
+        "cash-flow": "/api/a-share/financials/cash-flow-statements",
+    }
+    return f"financials.{args.statement}", paths[args.statement], params, output_parameters
+
+
+def _prepare_indicators_op(args: argparse.Namespace, provider: str) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
+    if provider != "fuyao":
+        raise MoneyCraftError("usage_error", "financial indicators are only available from Fuyao", exit_code=EXIT_USAGE)
+    thscode = parse_thscodes(args.thscode, maximum=1)[0]
+    if not REPORT_RE.fullmatch(args.report):
+        raise MoneyCraftError("usage_error", "report must match YYYY-1 through YYYY-4", exit_code=EXIT_USAGE)
+    params = {"thscode": thscode, "report": args.report}
+    return "indicators", "/api/a-share/financials/indicators", params, dict(params)
+
+
+def _prepare_corporate_actions_op(args: argparse.Namespace, provider: str) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
+    _validate_optional_date_range(args.start, args.end)
+    if provider == "yfinance":
+        symbol = parse_yfinance_symbol(args.symbol)
+        params = {"symbol": symbol, "start": args.start, "end": args.end}
+        return "corporate-actions", "yfinance://corporate-actions", params, dict(params)
+    if args.symbol is not None:
+        raise MoneyCraftError("usage_error", "Fuyao corporate actions uses --thscode", exit_code=EXIT_USAGE)
+    thscode = parse_thscodes(args.thscode, maximum=1)[0]
+    params = {"thscode": thscode, "from": args.start, "to": args.end}
+    return "corporate-actions", "/api/a-share/corporate-actions/adjustment-factors", params, dict(params)
+
+
+def _prepare_calendar_op(args: argparse.Namespace, provider: str) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
+    if provider != "fuyao":
+        raise MoneyCraftError("usage_error", "trading calendar is only available from Fuyao", exit_code=EXIT_USAGE)
+    _validate_optional_date_range(args.start, args.end)
+    return "calendar", "/api/a-share/calendar/trading-days", {}, {"start": args.start, "end": args.end}
+
+
+def _prepare_series_op(args: argparse.Namespace, _provider: str) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
+    series_id = parse_fred_series_id(args.series_id)
+    params: dict[str, Any] = {"series_id": series_id}
+    if args.as_known_on is not None:
+        parse_iso_date(args.as_known_on)
+        params.update({"realtime_start": args.as_known_on, "realtime_end": args.as_known_on})
+    return "series", "fred://series", params, {"series_id": series_id, "as_known_on": args.as_known_on}
+
+
+def _prepare_observations_op(args: argparse.Namespace, _provider: str) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
+    series_id = parse_fred_series_id(args.series_id)
+    _validate_optional_date_range(args.start, args.end)
+    if args.as_known_on is not None:
+        parse_iso_date(args.as_known_on)
+    if args.limit < 1 or args.limit > 10000:
+        raise MoneyCraftError("usage_error", "FRED observations limit must be 1..10000", exit_code=EXIT_USAGE)
+    params = {
+        "series_id": series_id, "observation_start": args.start, "observation_end": args.end,
+        "units": args.units, "limit": args.limit,
+        "realtime_start": args.as_known_on, "realtime_end": args.as_known_on,
+    }
+    return "observations", "fred://series/observations", params, {
+        "series_id": series_id, "start": args.start, "end": args.end,
+        "units": args.units, "limit": args.limit, "as_known_on": args.as_known_on,
+    }
+
+
+def _prepare_vintages_op(args: argparse.Namespace, _provider: str) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
+    series_id = parse_fred_series_id(args.series_id)
+    _validate_optional_date_range(args.start, args.end)
+    if args.limit < 1 or args.limit > 10000:
+        raise MoneyCraftError("usage_error", "FRED vintages limit must be 1..10000", exit_code=EXIT_USAGE)
+    params = {
+        "series_id": series_id, "realtime_start": args.start, "realtime_end": args.end, "limit": args.limit,
+    }
+    return "vintages", "fred://series/vintagedates", params, {
+        "series_id": series_id, "start": args.start, "end": args.end, "limit": args.limit,
+    }
+
+
+_OPERATION_PREPARERS = {
+    "search": _prepare_search_op,
+    "snapshot": _prepare_snapshot_op,
+    "history": _prepare_history_op,
+    "valuations": _prepare_valuations_op,
+    "financials": _prepare_financials_op,
+    "indicators": _prepare_indicators_op,
+    "corporate-actions": _prepare_corporate_actions_op,
+    "calendar": _prepare_calendar_op,
+    "series": _prepare_series_op,
+    "observations": _prepare_observations_op,
+    "vintages": _prepare_vintages_op,
+}
+
+
 def prepare_operation(args: argparse.Namespace) -> tuple[str, str, dict[str, Any], dict[str, Any]]:
     command = args.data_command
     provider = getattr(args, "provider", "fuyao")
     args.resolved_provider = provider
-    output_parameters: dict[str, Any]
     fred_commands = {"search", "series", "observations", "vintages"}
     if provider == "fred" and command not in fred_commands:
         raise MoneyCraftError(
@@ -950,208 +1157,10 @@ def prepare_operation(args: argparse.Namespace) -> tuple[str, str, dict[str, Any
         raise MoneyCraftError(
             "usage_error", "yfinance uses --symbol; --thscode/--thscodes are Fuyao-only identifiers", exit_code=EXIT_USAGE
         )
-    if command == "search":
-        query = args.query.strip()
-        if not query or len(query) > 128 or args.limit < 1 or args.limit > 50:
-            raise MoneyCraftError("usage_error", "search query/limit is invalid", exit_code=EXIT_USAGE)
-        if provider == "fred":
-            params = {"search_text": query, "limit": args.limit}
-            return "search", "fred://series/search", params, {"query": query, "limit": args.limit}
-        if provider == "yfinance":
-            params = {"query": query, "limit": args.limit}
-            return "search", "yfinance://search", params, dict(params)
-        params = {"q": query, "asset_type": "a-share", "limit": args.limit}
-        return "search", "/api/meta/tickers/search", params, dict(params)
-    if command == "snapshot":
-        if provider == "yfinance":
-            symbol = parse_yfinance_symbol(args.symbol)
-            params = {"symbol": symbol}
-            return "snapshot", "yfinance://snapshot", params, dict(params)
-        if args.symbol is not None:
-            raise MoneyCraftError("usage_error", "Fuyao snapshot uses --thscodes", exit_code=EXIT_USAGE)
-        thscodes = parse_thscodes(args.thscodes)
-        params = {"thscodes": ",".join(thscodes)}
-        return "snapshot", "/api/a-share/prices/snapshot", params, dict(params)
-    if command == "history":
-        if provider == "yfinance":
-            if args.adjust == "backward":
-                raise MoneyCraftError(
-                    "usage_error",
-                    "yfinance does not expose Money Craft's backward-adjustment contract; use auto or none",
-                    exit_code=EXIT_USAGE,
-                )
-            symbol = parse_yfinance_symbol(args.symbol)
-            validate_range(args.start, args.end, max_years=10)
-            params = {
-                "symbol": symbol,
-                "interval": args.interval,
-                "start": args.start,
-                "end": args.end,
-                "adjust": "auto" if args.adjust in {"auto", "forward"} else "none",
-            }
-            return "history", "yfinance://history", params, dict(params)
-        if args.symbol is not None or args.adjust == "auto":
-            raise MoneyCraftError(
-                "usage_error", "Fuyao history uses --thscode and forward/backward/none adjustment", exit_code=EXIT_USAGE
-            )
-        thscode = parse_thscodes(args.thscode, maximum=1)[0]
-        validate_range(args.start, args.end, max_years=10)
-        params = {
-            "thscode": thscode,
-            "interval": args.interval,
-            "start": date_to_ms(args.start),
-            "end": date_to_ms(args.end),
-            "adjust": args.adjust,
-        }
-        output_parameters = dict(params)
-        output_parameters.update({"start_date": args.start, "end_date": args.end})
-        return "history", "/api/a-share/prices/historical", params, output_parameters
-    if command == "valuations":
-        if provider == "yfinance":
-            symbol = parse_yfinance_symbol(args.symbol)
-            params = {"symbol": symbol}
-            return "valuations", "yfinance://valuations", params, dict(params)
-        if args.symbol is not None:
-            raise MoneyCraftError("usage_error", "Fuyao valuations uses --thscodes", exit_code=EXIT_USAGE)
-        thscodes = parse_thscodes(args.thscodes, maximum=100)
-        params = {"thscodes": ",".join(thscodes)}
-        return "valuations", "/api/a-share/valuations/snapshot", params, dict(params)
-    if command == "financials":
-        has_start = args.start is not None
-        has_end = args.end is not None
-        if has_start != has_end:
-            raise MoneyCraftError("usage_error", "financials requires both --start and --end", exit_code=EXIT_USAGE)
-        if has_start and args.limit is not None:
-            raise MoneyCraftError("usage_error", "financials limit conflicts with date range", exit_code=EXIT_USAGE)
-        if provider == "yfinance":
-            if has_start:
-                raise MoneyCraftError(
-                    "usage_error", "yfinance financial statements use period and optional limit, not a date range", exit_code=EXIT_USAGE
-                )
-            symbol = parse_yfinance_symbol(args.symbol)
-            limit = 4 if args.limit is None else args.limit
-            if limit < 1 or limit > 20:
-                raise MoneyCraftError("usage_error", "financials limit must be 1..20", exit_code=EXIT_USAGE)
-            params = {"symbol": symbol, "period": args.period, "limit": limit}
-            return f"financials.{args.statement}", f"yfinance://financials/{args.statement}", params, dict(params)
-        if args.symbol is not None:
-            raise MoneyCraftError("usage_error", "Fuyao financials uses --thscode", exit_code=EXIT_USAGE)
-        thscode = parse_thscodes(args.thscode, maximum=1)[0]
-        params = {"thscode": thscode, "period": args.period}
-        output_parameters = dict(params)
-        if has_start:
-            validate_range(args.start, args.end, max_years=10)
-            params.update({"start": date_to_ms(args.start), "end": date_to_ms(args.end)})
-            output_parameters.update(params)
-            output_parameters.update({"start_date": args.start, "end_date": args.end})
-        else:
-            limit = 4 if args.limit is None else args.limit
-            if limit < 1 or limit > 20:
-                raise MoneyCraftError("usage_error", "financials limit must be 1..20", exit_code=EXIT_USAGE)
-            params["limit"] = limit
-            output_parameters["limit"] = limit
-        paths = {
-            "income": "/api/a-share/financials/income-statements",
-            "balance": "/api/a-share/financials/balance-sheets",
-            "cash-flow": "/api/a-share/financials/cash-flow-statements",
-        }
-        return f"financials.{args.statement}", paths[args.statement], params, output_parameters
-    if command == "indicators":
-        if provider != "fuyao":
-            raise MoneyCraftError("usage_error", "financial indicators are only available from Fuyao", exit_code=EXIT_USAGE)
-        thscode = parse_thscodes(args.thscode, maximum=1)[0]
-        if not REPORT_RE.fullmatch(args.report):
-            raise MoneyCraftError("usage_error", "report must match YYYY-1 through YYYY-4", exit_code=EXIT_USAGE)
-        params = {"thscode": thscode, "report": args.report}
-        return "indicators", "/api/a-share/financials/indicators", params, dict(params)
-    if command == "corporate-actions":
-        if args.start is not None and args.end is not None:
-            validate_range(args.start, args.end)
-        elif args.start is not None:
-            parse_iso_date(args.start)
-        elif args.end is not None:
-            parse_iso_date(args.end)
-        if provider == "yfinance":
-            symbol = parse_yfinance_symbol(args.symbol)
-            params = {"symbol": symbol, "start": args.start, "end": args.end}
-            return "corporate-actions", "yfinance://corporate-actions", params, dict(params)
-        if args.symbol is not None:
-            raise MoneyCraftError("usage_error", "Fuyao corporate actions uses --thscode", exit_code=EXIT_USAGE)
-        thscode = parse_thscodes(args.thscode, maximum=1)[0]
-        params = {"thscode": thscode, "from": args.start, "to": args.end}
-        return "corporate-actions", "/api/a-share/corporate-actions/adjustment-factors", params, dict(params)
-    if command == "calendar":
-        if provider != "fuyao":
-            raise MoneyCraftError("usage_error", "trading calendar is only available from Fuyao", exit_code=EXIT_USAGE)
-        if args.start is not None and args.end is not None:
-            validate_range(args.start, args.end)
-        elif args.start is not None:
-            parse_iso_date(args.start)
-        elif args.end is not None:
-            parse_iso_date(args.end)
-        return "calendar", "/api/a-share/calendar/trading-days", {}, {"start": args.start, "end": args.end}
-    if command == "series":
-        series_id = parse_fred_series_id(args.series_id)
-        params: dict[str, Any] = {"series_id": series_id}
-        if args.as_known_on is not None:
-            parse_iso_date(args.as_known_on)
-            params.update({"realtime_start": args.as_known_on, "realtime_end": args.as_known_on})
-        return "series", "fred://series", params, {
-            "series_id": series_id,
-            "as_known_on": args.as_known_on,
-        }
-    if command == "observations":
-        series_id = parse_fred_series_id(args.series_id)
-        if args.start is not None and args.end is not None:
-            validate_range(args.start, args.end)
-        elif args.start is not None:
-            parse_iso_date(args.start)
-        elif args.end is not None:
-            parse_iso_date(args.end)
-        if args.as_known_on is not None:
-            parse_iso_date(args.as_known_on)
-        if args.limit < 1 or args.limit > 10000:
-            raise MoneyCraftError("usage_error", "FRED observations limit must be 1..10000", exit_code=EXIT_USAGE)
-        params = {
-            "series_id": series_id,
-            "observation_start": args.start,
-            "observation_end": args.end,
-            "units": args.units,
-            "limit": args.limit,
-            "realtime_start": args.as_known_on,
-            "realtime_end": args.as_known_on,
-        }
-        return "observations", "fred://series/observations", params, {
-            "series_id": series_id,
-            "start": args.start,
-            "end": args.end,
-            "units": args.units,
-            "limit": args.limit,
-            "as_known_on": args.as_known_on,
-        }
-    if command == "vintages":
-        series_id = parse_fred_series_id(args.series_id)
-        if args.start is not None and args.end is not None:
-            validate_range(args.start, args.end)
-        elif args.start is not None:
-            parse_iso_date(args.start)
-        elif args.end is not None:
-            parse_iso_date(args.end)
-        if args.limit < 1 or args.limit > 10000:
-            raise MoneyCraftError("usage_error", "FRED vintages limit must be 1..10000", exit_code=EXIT_USAGE)
-        params = {
-            "series_id": series_id,
-            "realtime_start": args.start,
-            "realtime_end": args.end,
-            "limit": args.limit,
-        }
-        return "vintages", "fred://series/vintagedates", params, {
-            "series_id": series_id,
-            "start": args.start,
-            "end": args.end,
-            "limit": args.limit,
-        }
-    raise MoneyCraftError("usage_error", f"unsupported data command: {command}", exit_code=EXIT_USAGE)
+    preparer = _OPERATION_PREPARERS.get(command)
+    if preparer is None:
+        raise MoneyCraftError("usage_error", f"unsupported data command: {command}", exit_code=EXIT_USAGE)
+    return preparer(args, provider)
 
 
 def fuyao_batch_identity_warnings(operation: str, data: dict[str, Any], parameters: Mapping[str, Any]) -> list[str]:

@@ -23,12 +23,7 @@ def _proof_artifacts(root, ref, paths):
     return result
 
 
-@sessions.serialized
-def draft(root, config, policy_hash, task=None, done=(), remaining=(), next_steps=(), online=False, session=None,
-          guardrails=(), proof_files=()):
-    for text in (*done, *remaining, *next_steps, *guardrails):
-        if tasks.placeholder(text):
-            raise WorkflowError('Handoff entries must describe real work; placeholder text is rejected')
+def _resolve_handoff_target(root, config, task, session):
     current_binding = binding(root, session)
     ref = tasks.current(root, config, task, current_binding, session=session)[0]
     if not ref:
@@ -44,8 +39,10 @@ def draft(root, config, policy_hash, task=None, done=(), remaining=(), next_step
         sessions.require(session)
         if not current_binding or current_binding.get('task_ref') != ref or record['execution']['state'] == 'archived':
             raise WorkflowError('Bind this lifecycle task in the current session before drafting its handoff')
-    contract = record.get('contract')
-    code = inspect(root, config['integration']['base_ref'], contract.get('scope', ()) if contract else ())
+    return ref, record
+
+
+def _collect_workspace_readiness(root, config, ref, record, contract, code, done, remaining, next_steps, online):
     blockers, unknowns = [], []
     local = ref['type'] == 'local'
     actor = actors.snapshot(root, config, online)
@@ -77,6 +74,10 @@ def draft(root, config, policy_hash, task=None, done=(), remaining=(), next_step
         blockers.append('local_base_not_integrated')
     if not code['fingerprint_complete']:
         blockers.append('workspace_fingerprint_incomplete')
+    return actor, blockers, unknowns
+
+
+def _collect_verification_readiness(root, config, ref, record, code, policy_hash, local, blockers, unknowns):
     rows = tasks.evidence(root, ref)
     runtime = runtime_identity()
     states = tasks.check_states(config, ref, record, rows, code, policy_hash, runtime)
@@ -94,10 +95,14 @@ def draft(root, config, policy_hash, task=None, done=(), remaining=(), next_step
     for row in states.values():
         if not local and row['status'] == 'passed' and not actors.attributed(row['actor'], ref['instance'], ref['provider']):
             unknowns.append('verification_actor_unverified')
+    return states, criteria
+
+
+def _collect_platform_readiness(config, ref, code, online, local, blockers, unknowns):
     platform = platform_snapshot(config, ref) if online or local else dict(status='not_refreshed', data=None)
     if local:
-        pass  # No external task is implied by a project-local contract.
-    elif platform.get('status') != 'observed':
+        return platform  # No external task is implied by a project-local contract.
+    if platform.get('status') != 'observed':
         unknowns.append('platform_not_current')
     elif ref['type'] == 'pr':
         change = platform.get('change', {})
@@ -108,33 +113,31 @@ def draft(root, config, policy_hash, task=None, done=(), remaining=(), next_step
             blockers.append('platform_head_or_base_differs')
     else:
         unknowns.append('issue_has_no_verified_delivery_pr')
-    readiness = 'not_ready' if blockers else 'unknown' if unknowns else 'advisory_ready'
-    open_criteria = [f'{row["id"]} ({row["status"]}): {row["text"]}' for row in criteria if row['status'] != 'verified']
-    proof_summary = tasks.proof_summary(config, states)
-    proof_artifacts = _proof_artifacts(root, ref, proof_files)
-    guardrails_added = [item.strip() for item in dict.fromkeys(guardrails)]
-    handoff = envelope('Handoff', task_ref=ref, task_revision=record['revision'],
-                       contract_sha256=record['contract_sha256'], code=portable(code),
-                       actor=actor, prepared_by=record.get('recorded_by'),
-                       integrator=contract.get('integrator') if contract else None,
-                       done=list(done), remaining=list(remaining) + open_criteria, next_steps=list(next_steps),
-                       acceptance=criteria, checks=states, proof_summary=proof_summary,
-                       guardrails_added=guardrails_added, proof_artifacts=proof_artifacts,
-                       platform=dict(status=platform.get('status')),
-                       readiness=readiness, blockers=sorted(set(blockers)), unknowns=sorted(set(unknowns)),
-                       merge_authorized=False, published=False,
-                       readiness_scope='local_task' if local else 'platform_handoff',
-                       trust='local evidence is not proof of honest execution or server approval')
-    folder = tasks.directory(root, ref)
-    lines = [f'# Handoff: {ref.get("repository", ref.get("project_id"))} {task_label(ref)}', '',
-             f'Readiness: {readiness}; draft only; merge authorization: false.', '',
-             f'Instance: {ref.get("instance", "local project")}', f'Branch: {code["branch"]}',
-             f'Head: {code["head"]}', f'Base: {code["base"]}', f'Task revision: {record["revision"]}', '',
-             f'Prepared by: {actors.label(record.get("recorded_by"))}',
-             f'Handed off by: {actors.label(actor)}',
-             f'Integrator (task contract, not merge authority): {handoff["integrator"] or "unknown"}', '',
-             ('The next session runs `resume`; commit and sharing require separate authorization.' if local else
-              'Commit this directory on the task branch and push it; the next member runs `resume`.')]
+    return platform
+
+
+def _format_evidence_line(name, row):
+    layer = f' [{row["layer"]}]' if row.get('layer') else ''
+    duration = f' ({row["duration_seconds"]}s)' if row.get('duration_seconds') is not None else ''
+    executor = f' — executed by {actors.label(row["actor"])}' if row['evidence'] else ''
+    return f'{name}{layer}: {row["status"]}{duration} — {row["evidence"] or "none"}{executor}'
+
+
+def _render_handoff_markdown(
+    ref, record, code, actor, handoff, *, done, next_steps, criteria, states,
+    proof_summary, guardrails_added, proof_artifacts, readiness, local,
+):
+    lines = [
+        f'# Handoff: {ref.get("repository", ref.get("project_id"))} {task_label(ref)}', '',
+        f'Readiness: {readiness}; draft only; merge authorization: false.', '',
+        f'Instance: {ref.get("instance", "local project")}', f'Branch: {code["branch"]}',
+        f'Head: {code["head"]}', f'Base: {code["base"]}', f'Task revision: {record["revision"]}', '',
+        f'Prepared by: {actors.label(record.get("recorded_by"))}',
+        f'Handed off by: {actors.label(actor)}',
+        f'Integrator (task contract, not merge authority): {handoff["integrator"] or "unknown"}', '',
+        ('The next session runs `resume`; commit and sharing require separate authorization.' if local else
+         'Commit this directory on the task branch and push it; the next member runs `resume`.'),
+    ]
     proof_lines = [
         f'{layer}: {info["passed"]}/{info["total"]} passed ({", ".join(info["checks"])})'
         for layer, info in proof_summary['layers'].items()
@@ -153,15 +156,7 @@ def draft(root, config, policy_hash, task=None, done=(), remaining=(), next_step
         ('Acceptance', [f'{row["id"]} [{row["status"]}] {row["text"]}' for row in criteria]),
         ('Blockers', handoff['blockers']),
         ('Unknown', handoff['unknowns']),
-        ('Evidence', [
-            f'{name}'
-            f'{" [" + row["layer"] + "]" if row.get("layer") else ""}'
-            f'{": " + row["status"]}'
-            f'{" (" + str(row["duration_seconds"]) + "s)" if row.get("duration_seconds") is not None else ""}'
-            f' — {row["evidence"] or "none"}'
-            f'{" — executed by " + actors.label(row["actor"]) if row["evidence"] else ""}'
-            for name, row in states.items()
-        ]),
+        ('Evidence', [_format_evidence_line(name, row) for name, row in states.items()]),
     ]
     if guardrails_added:
         sections.append(('Guardrails Added', guardrails_added))
@@ -169,8 +164,51 @@ def draft(root, config, policy_hash, task=None, done=(), remaining=(), next_step
         sections.append(('Proof Artifacts', [f'{item["path"]} (sha256: {item["sha256"][:12]})' for item in proof_artifacts]))
     for label, items in sections:
         lines.extend(['', f'## {label}', ''] + [f'- {item}' for item in items])
+    return '\n'.join(lines) + '\n'
+
+
+@sessions.serialized
+def draft(root, config, policy_hash, task=None, done=(), remaining=(), next_steps=(), online=False, session=None,
+          guardrails=(), proof_files=()):
+    for text in (*done, *remaining, *next_steps, *guardrails):
+        if tasks.placeholder(text):
+            raise WorkflowError('Handoff entries must describe real work; placeholder text is rejected')
+    ref, record = _resolve_handoff_target(root, config, task, session)
+    contract = record.get('contract')
+    code = inspect(root, config['integration']['base_ref'], contract.get('scope', ()) if contract else ())
+    local = ref['type'] == 'local'
+    actor, blockers, unknowns = _collect_workspace_readiness(
+        root, config, ref, record, contract, code, done, remaining, next_steps, online,
+    )
+    states, criteria = _collect_verification_readiness(
+        root, config, ref, record, code, policy_hash, local, blockers, unknowns,
+    )
+    platform = _collect_platform_readiness(config, ref, code, online, local, blockers, unknowns)
+    readiness = 'not_ready' if blockers else 'unknown' if unknowns else 'advisory_ready'
+    open_criteria = [f'{row["id"]} ({row["status"]}): {row["text"]}' for row in criteria if row['status'] != 'verified']
+    proof_summary = tasks.proof_summary(config, states)
+    proof_artifacts = _proof_artifacts(root, ref, proof_files)
+    guardrails_added = [item.strip() for item in dict.fromkeys(guardrails)]
+    handoff = envelope('Handoff', task_ref=ref, task_revision=record['revision'],
+                       contract_sha256=record['contract_sha256'], code=portable(code),
+                       actor=actor, prepared_by=record.get('recorded_by'),
+                       integrator=contract.get('integrator') if contract else None,
+                       done=list(done), remaining=list(remaining) + open_criteria, next_steps=list(next_steps),
+                       acceptance=criteria, checks=states, proof_summary=proof_summary,
+                       guardrails_added=guardrails_added, proof_artifacts=proof_artifacts,
+                       platform=dict(status=platform.get('status')),
+                       readiness=readiness, blockers=sorted(set(blockers)), unknowns=sorted(set(unknowns)),
+                       merge_authorized=False, published=False,
+                       readiness_scope='local_task' if local else 'platform_handoff',
+                       trust='local evidence is not proof of honest execution or server approval')
+    markdown = _render_handoff_markdown(
+        ref, record, code, actor, handoff, done=done, next_steps=next_steps, criteria=criteria,
+        states=states, proof_summary=proof_summary, guardrails_added=guardrails_added,
+        proof_artifacts=proof_artifacts, readiness=readiness, local=local,
+    )
+    folder = tasks.directory(root, ref)
     tasks.write(tasks.target(root, ref, 'handoff.json'), handoff)
-    tasks.write(tasks.target(root, ref, 'handoff.md'), '\n'.join(lines) + '\n', text=True)
+    tasks.write(tasks.target(root, ref, 'handoff.md'), markdown, text=True)
     relative = folder.relative_to(root).as_posix()
     return dict(handoff=relative + '/handoff.json', markdown=relative + '/handoff.md',
                 next_step=tasks.commit_hint(root, ref), **handoff)

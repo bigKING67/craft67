@@ -948,44 +948,20 @@ def validate_image_job(
     return r
 
 
-def validate_video_job(
-    data: dict[str, Any], context: ValidationContext | None = None
-) -> Result:
-    context = context or ValidationContext()
-    r = Result()
-    version = data.get("schema_version")
-    r.require(
-        version in {"creative-craft.video-job.v1", "creative-craft.video-job.v2"},
-        "schema_version must be creative-craft.video-job.v1 or v2",
-    )
-    for key in (
-        "job_id",
-        "brief_id",
-        "provider_profile",
-        "intended_use",
-        "premise",
-        "end_state",
-    ):
+def _validate_video_job_header_and_profile(
+    data: dict[str, Any], version: Any, context: ValidationContext, r: Result
+) -> dict[str, Any] | None:
+    for key in ("job_id", "brief_id", "provider_profile", "intended_use", "premise", "end_state"):
         require_string(r, data, key)
     r.require(
         data.get("task_type")
-        in {
-            "text_to_video",
-            "image_to_video",
-            "reference_to_video",
-            "extend_video",
-            "edit_video",
-        },
+        in {"text_to_video", "image_to_video", "reference_to_video", "extend_video", "edit_video"},
         "task_type is invalid",
     )
-    r.require(
-        data.get("execution_mode") in {"single_pass", "extension", "edit"},
-        "execution_mode is invalid",
-    )
+    r.require(data.get("execution_mode") in {"single_pass", "extension", "edit"}, "execution_mode is invalid")
     if version == "creative-craft.video-job.v1":
         r.require(
-            data.get("status")
-            in {"draft", "ready", "executed", "inspected", "approved", "superseded"},
+            data.get("status") in {"draft", "ready", "executed", "inspected", "approved", "superseded"},
             "status is invalid",
         )
     else:
@@ -994,22 +970,15 @@ def validate_video_job(
         require_list(r, data, "asset_refs")
         asset_refs = data.get("asset_refs", [])
         if isinstance(asset_refs, list):
-            r.require(
-                len(asset_refs) == len(set(asset_refs)),
-                "asset_refs must not contain duplicates",
-            )
-        r.require(
-            data.get("declared_status") in {"draft", "ready", "superseded"},
-            "declared_status is invalid",
-        )
+            r.require(len(asset_refs) == len(set(asset_refs)), "asset_refs must not contain duplicates")
+        r.require(data.get("declared_status") in {"draft", "ready", "superseded"}, "declared_status is invalid")
 
     try:
         profiles = provider_profiles(context.providers_dir)
         surfaces = surface_profiles(context.surfaces_dir)
     except ValueError as exc:
         r.errors.append(str(exc))
-        profiles = {}
-        surfaces = {}
+        profiles, surfaces = {}, {}
     profile_id = data.get("provider_profile")
     profile = profiles.get(profile_id)
     r.require(profile is not None, f"unknown provider_profile: {profile_id!r}")
@@ -1018,43 +987,15 @@ def validate_video_job(
         surface = surfaces.get(surface_id)
         r.require(surface is not None, f"unknown execution_surface: {surface_id!r}")
         if surface:
-            r.require(
-                surface.get("available") is True,
-                f"execution_surface is not currently available: {surface_id!r}",
-            )
-            r.require(
-                profile_id in surface.get("provider_profiles", []),
-                "execution_surface does not support provider_profile",
-            )
-            r.require(
-                data.get("execution_mode") in surface.get("modes", []),
-                "execution_surface does not support execution_mode",
-            )
+            r.require(surface.get("available") is True, f"execution_surface is not currently available: {surface_id!r}")
+            r.require(profile_id in surface.get("provider_profiles", []), "execution_surface does not support provider_profile")
+            r.require(data.get("execution_mode") in surface.get("modes", []), "execution_surface does not support execution_mode")
+    return profile
 
-    duration = data.get("duration_seconds")
-    r.require(
-        isinstance(duration, (int, float))
-        and not isinstance(duration, bool)
-        and duration > 0,
-        "duration_seconds must be a positive number",
-    )
-    if (
-        isinstance(duration, (int, float))
-        and not isinstance(duration, bool)
-        and profile
-    ):
-        maximum = profile["capabilities"]["single_pass_max_seconds"]
-        r.require(
-            duration <= maximum,
-            f"duration_seconds exceeds the current per-job limit of {maximum}s; use extension jobs",
-        )
 
-    fmt = data.get("format")
-    r.require(isinstance(fmt, dict), "format must be an object")
-    if isinstance(fmt, dict):
-        for key in ("aspect_ratio", "resolution_target", "language"):
-            require_string(r, fmt, key, "format.")
-
+def _validate_video_job_references(
+    data: dict[str, Any], profile: dict[str, Any] | None, r: Result
+) -> Any:
     refs = data.get("references")
     r.require(isinstance(refs, list), "references must be an array")
     counts = {"images": 0, "videos": 0, "audio": 0}
@@ -1064,20 +1005,12 @@ def validate_video_job(
             if not isinstance(ref, dict):
                 r.errors.append(f"references[{i}] must be an object")
                 continue
-            asset_id = ref.get("asset_id")
-            kind = ref.get("kind")
-            role = ref.get("role")
+            asset_id, kind, role = ref.get("asset_id"), ref.get("kind"), ref.get("role")
             r.require(nonempty(asset_id), f"references[{i}].asset_id is required")
-            r.require(
-                kind in {"image", "video", "audio", "clay_render"},
-                f"references[{i}].kind is invalid",
-            )
+            r.require(kind in {"image", "video", "audio", "clay_render"}, f"references[{i}].kind is invalid")
             r.require(nonempty(role), f"references[{i}].role is required")
             if isinstance(asset_id, str):
-                r.require(
-                    asset_id not in seen_refs,
-                    f"references[{i}] duplicates asset_id {asset_id}",
-                )
+                r.require(asset_id not in seen_refs, f"references[{i}] duplicates asset_id {asset_id}")
                 seen_refs.add(asset_id)
             if kind in {"image", "clay_render"}:
                 counts["images"] += 1
@@ -1088,61 +1021,39 @@ def validate_video_job(
     if profile:
         limits = profile["capabilities"]["reference_limits"]
         for key, count in counts.items():
-            r.require(
-                count <= limits[key],
-                f"{key} reference count {count} exceeds provider profile limit {limits[key]}",
-            )
+            r.require(count <= limits[key], f"{key} reference count {count} exceeds provider profile limit {limits[key]}")
+    return refs
 
-    require_list(r, data, "continuity_locks")
+
+def _validate_video_job_timeline(data: dict[str, Any], duration: Any, r: Result) -> None:
     timeline = data.get("timeline")
-    r.require(
-        isinstance(timeline, list) and bool(timeline),
-        "timeline must be a non-empty array",
-    )
+    r.require(isinstance(timeline, list) and bool(timeline), "timeline must be a non-empty array")
+    if not isinstance(timeline, list):
+        return
     last_end = 0.0
-    if isinstance(timeline, list):
-        for i, beat in enumerate(timeline):
-            if not isinstance(beat, dict):
-                r.errors.append(f"timeline[{i}] must be an object")
-                continue
-            start = beat.get("start")
-            end = beat.get("end")
-            numeric = all(
-                isinstance(v, (int, float)) and not isinstance(v, bool)
-                for v in (start, end)
-            )
-            r.require(numeric, f"timeline[{i}] start/end must be numbers")
-            if numeric:
-                r.require(
-                    0 <= start < end, f"timeline[{i}] must satisfy 0 <= start < end"
-                )
-                if isinstance(duration, (int, float)) and not isinstance(
-                    duration, bool
-                ):
-                    r.require(
-                        end <= duration, f"timeline[{i}].end exceeds duration_seconds"
-                    )
-                r.require(
-                    start >= last_end,
-                    f"timeline[{i}] overlaps or is out of chronological order",
-                )
-                if start > last_end:
-                    r.warnings.append(
-                        f"timeline has an uncovered gap from {last_end:g}s to {start:g}s"
-                    )
-                last_end = max(last_end, float(end))
-            for key in ("visual", "action", "camera", "audio"):
-                require_string(r, beat, key, f"timeline[{i}].")
-        if (
-            isinstance(duration, (int, float))
-            and not isinstance(duration, bool)
-            and timeline
-            and last_end < duration
-        ):
-            r.warnings.append(
-                f"timeline ends at {last_end:g}s but duration_seconds is {duration:g}s"
-            )
+    duration_is_num = isinstance(duration, (int, float)) and not isinstance(duration, bool)
+    for i, beat in enumerate(timeline):
+        if not isinstance(beat, dict):
+            r.errors.append(f"timeline[{i}] must be an object")
+            continue
+        start, end = beat.get("start"), beat.get("end")
+        numeric = all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (start, end))
+        r.require(numeric, f"timeline[{i}] start/end must be numbers")
+        if numeric:
+            r.require(0 <= start < end, f"timeline[{i}] must satisfy 0 <= start < end")
+            if duration_is_num:
+                r.require(end <= duration, f"timeline[{i}].end exceeds duration_seconds")
+            r.require(start >= last_end, f"timeline[{i}] overlaps or is out of chronological order")
+            if start > last_end:
+                r.warnings.append(f"timeline has an uncovered gap from {last_end:g}s to {start:g}s")
+            last_end = max(last_end, float(end))
+        for key in ("visual", "action", "camera", "audio"):
+            require_string(r, beat, key, f"timeline[{i}].")
+    if duration_is_num and timeline and last_end < duration:
+        r.warnings.append(f"timeline ends at {last_end:g}s but duration_seconds is {duration:g}s")
 
+
+def _validate_video_job_media_and_rights(data: dict[str, Any], refs: Any, r: Result) -> None:
     env = data.get("environment")
     r.require(isinstance(env, dict), "environment must be an object")
     if isinstance(env, dict):
@@ -1162,17 +1073,12 @@ def validate_video_job(
     if isinstance(edit, dict):
         require_list(r, edit, "change", "edit.")
         require_list(r, edit, "preserve", "edit.")
-        if (
-            data.get("task_type") == "edit_video"
-            or data.get("execution_mode") == "edit"
-        ):
+        if data.get("task_type") == "edit_video" or data.get("execution_mode") == "edit":
             r.warn(nonempty(edit.get("range")), "edit job has no explicit time range")
             r.warn(bool(edit.get("change")), "edit job has no change list")
             r.warn(bool(edit.get("preserve")), "edit job has no preserve list")
     if data.get("task_type") == "extend_video":
-        r.warn(
-            bool(data.get("continuity_locks")), "extension job has no continuity locks"
-        )
+        r.warn(bool(data.get("continuity_locks")), "extension job has no continuity locks")
         r.warn(
             any(ref.get("kind") == "video" for ref in refs if isinstance(ref, dict))
             if isinstance(refs, list)
@@ -1185,15 +1091,43 @@ def validate_video_job(
     rights = data.get("rights")
     r.require(isinstance(rights, dict), "rights must be an object")
     if isinstance(rights, dict):
-        r.require(
-            rights.get("status") in {"CLEARED", "LIMITED", "REJECTED", "UNVERIFIED"},
-            "rights.status is invalid",
-        )
+        r.require(rights.get("status") in {"CLEARED", "LIMITED", "REJECTED", "UNVERIFIED"}, "rights.status is invalid")
         if data.get("status") == "approved":
             r.require(
                 rights.get("status") in {"CLEARED", "LIMITED"},
                 "approved video job cannot have rejected or unverified rights",
             )
+
+
+def validate_video_job(
+    data: dict[str, Any], context: ValidationContext | None = None
+) -> Result:
+    context = context or ValidationContext()
+    r = Result()
+    version = data.get("schema_version")
+    r.require(
+        version in {"creative-craft.video-job.v1", "creative-craft.video-job.v2"},
+        "schema_version must be creative-craft.video-job.v1 or v2",
+    )
+    profile = _validate_video_job_header_and_profile(data, version, context, r)
+    duration = data.get("duration_seconds")
+    duration_ok = isinstance(duration, (int, float)) and not isinstance(duration, bool)
+    r.require(duration_ok and duration > 0, "duration_seconds must be a positive number")
+    if duration_ok and profile:
+        maximum = profile["capabilities"]["single_pass_max_seconds"]
+        r.require(
+            duration <= maximum,
+            f"duration_seconds exceeds the current per-job limit of {maximum}s; use extension jobs",
+        )
+    fmt = data.get("format")
+    r.require(isinstance(fmt, dict), "format must be an object")
+    if isinstance(fmt, dict):
+        for key in ("aspect_ratio", "resolution_target", "language"):
+            require_string(r, fmt, key, "format.")
+    refs = _validate_video_job_references(data, profile, r)
+    require_list(r, data, "continuity_locks")
+    _validate_video_job_timeline(data, duration, r)
+    _validate_video_job_media_and_rights(data, refs, r)
     return r
 
 

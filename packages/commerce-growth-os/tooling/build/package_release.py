@@ -166,43 +166,33 @@ def validate_release_tree(root: Path) -> None:
             raise ReleasePackagingError(f"release tree contains runtime cache artifact: {path}")
 
 
-def validate_quality_evidence(
-    payload: dict[str, Any],
-    *,
-    evidence_path: Path,
-    expected_head: str,
-    expected_input_sha256: dict[str, str],
+def _index_expected_cases(
     expected_selection_cases: list[dict[str, Any]],
     expected_execution_cases: list[dict[str, Any]],
     expected_calibration_cases: list[dict[str, Any]],
-    rubric: dict[str, Any],
-) -> dict[str, Any]:
-    expected_selection_ids = [case["id"] for case in expected_selection_cases]
-    expected_execution_ids = [case["id"] for case in expected_execution_cases]
-    expected_calibration_ids = [case["id"] for case in expected_calibration_cases]
-    selection_cases = {case["id"]: case for case in expected_selection_cases}
-    execution_cases = {case["id"]: case for case in expected_execution_cases}
-    calibration_cases = {case["id"]: case for case in expected_calibration_cases}
-    if any(
-        len(cases) != len(case_ids)
-        for cases, case_ids in (
-            (selection_cases, expected_selection_ids),
-            (execution_cases, expected_execution_ids),
-            (calibration_cases, expected_calibration_ids),
-        )
-    ):
+) -> tuple[dict[str, list[str]], dict[str, dict[str, dict[str, Any]]]]:
+    expected_ids = {
+        "selection": [case["id"] for case in expected_selection_cases],
+        "execution": [case["id"] for case in expected_execution_cases],
+        "calibration": [case["id"] for case in expected_calibration_cases],
+    }
+    indexed = {
+        "selection": {case["id"]: case for case in expected_selection_cases},
+        "execution": {case["id"]: case for case in expected_execution_cases},
+        "calibration": {case["id"]: case for case in expected_calibration_cases},
+    }
+    if any(len(indexed[layer]) != len(expected_ids[layer]) for layer in expected_ids):
         raise ReleasePackagingError("canonical quality case ids must be unique")
+    return expected_ids, indexed
 
-    requested_evidence_path = lexical_absolute(evidence_path)
-    try:
-        run_dir = validate_real_directory(requested_evidence_path.parent)
-        evidence_path = run_dir / requested_evidence_path.name
-        validate_tree(evidence_path, allowed_root=run_dir)
-    except TreeIntegrityError as exc:
-        raise ReleasePackagingError(f"quality evidence path is unsafe: {exc}") from exc
-    if os.path.lexists(run_dir / ".quality-regression.lock"):
-        raise ReleasePackagingError("quality evidence run is still locked or incomplete")
 
+def _validate_quality_metadata(
+    payload: dict[str, Any],
+    *,
+    expected_head: str,
+    expected_input_sha256: dict[str, str],
+    expected_ids: dict[str, list[str]],
+) -> tuple[dict[str, Any], str, dict[str, Any], dict[str, Any], str]:
     metadata = payload.get("metadata")
     if payload.get("schema_version") != 1:
         raise ReleasePackagingError("quality evidence has an unsupported schema_version")
@@ -219,26 +209,33 @@ def validate_quality_evidence(
     if not isinstance(input_hashes, dict):
         raise ReleasePackagingError("quality evidence is missing canonical input hashes")
     mismatched_inputs = [
-        name
-        for name, expected in expected_input_sha256.items()
-        if input_hashes.get(name) != expected
+        name for name, expected in expected_input_sha256.items() if input_hashes.get(name) != expected
     ]
     if mismatched_inputs:
         raise ReleasePackagingError(
-            "quality evidence input hashes do not match canonical source: "
-            + ", ".join(mismatched_inputs)
+            "quality evidence input hashes do not match canonical source: " + ", ".join(mismatched_inputs)
         )
+    plan, requested_model = _validate_quality_plan(metadata, expected_ids)
+    if payload.get("runtime_errors") != [] or payload.get("quality_failures") != []:
+        raise ReleasePackagingError("quality evidence reports runtime or quality failures")
+    return metadata, run_id, input_hashes, plan, requested_model
+
+
+def _validate_quality_plan(
+    metadata: dict[str, Any],
+    expected_ids: dict[str, list[str]],
+) -> tuple[dict[str, Any], str]:
     plan = metadata.get("plan")
     selected = plan.get("selected_case_ids") if isinstance(plan, dict) else None
     if not isinstance(selected, dict):
         raise ReleasePackagingError("quality evidence is missing the selected case plan")
     if plan.get("layers") != ["selection", "execution", "judge", "calibration"]:
         raise ReleasePackagingError("quality evidence did not run all required quality layers")
-    if selected.get("selection") != expected_selection_ids:
+    if selected.get("selection") != expected_ids["selection"]:
         raise ReleasePackagingError("quality evidence does not cover the full selection suite")
-    if selected.get("execution") != expected_execution_ids or selected.get("judge") != expected_execution_ids:
+    if selected.get("execution") != expected_ids["execution"] or selected.get("judge") != expected_ids["execution"]:
         raise ReleasePackagingError("quality evidence does not cover the full execution and judge suites")
-    if selected.get("calibration") != expected_calibration_ids:
+    if selected.get("calibration") != expected_ids["calibration"]:
         raise ReleasePackagingError("quality evidence does not cover the full judge-calibration suite")
     active_install = plan.get("active_install")
     if not isinstance(active_install, dict) or active_install.get("parity_verified") is not True:
@@ -255,23 +252,26 @@ def validate_quality_evidence(
         raise ReleasePackagingError(
             "release quality evidence must bind every layer to one explicit requested model"
         )
+    return plan, requested_model
 
-    if payload.get("runtime_errors") != [] or payload.get("quality_failures") != []:
-        raise ReleasePackagingError("quality evidence reports runtime or quality failures")
 
-    def exact_results(layer: str, expected_ids: list[str]) -> list[dict[str, Any]]:
-        results = payload.get(layer)
-        if not isinstance(results, list) or any(not isinstance(result, dict) for result in results):
-            raise ReleasePackagingError(f"quality evidence {layer} results are missing or invalid")
-        ids = [result.get("id") for result in results]
-        if ids != expected_ids or len(ids) != len(set(ids)):
-            raise ReleasePackagingError(f"quality evidence {layer} results are incomplete or reordered")
-        return results
+def _exact_layer_results(
+    payload: dict[str, Any], layer: str, expected_ids: list[str]
+) -> list[dict[str, Any]]:
+    results = payload.get(layer)
+    if not isinstance(results, list) or any(not isinstance(result, dict) for result in results):
+        raise ReleasePackagingError(f"quality evidence {layer} results are missing or invalid")
+    ids = [result.get("id") for result in results]
+    if ids != expected_ids or len(ids) != len(set(ids)):
+        raise ReleasePackagingError(f"quality evidence {layer} results are incomplete or reordered")
+    return results
 
-    selection = exact_results("selection", expected_selection_ids)
-    execution = exact_results("execution", expected_execution_ids)
-    judged = exact_results("judge", expected_execution_ids)
-    calibration = exact_results("calibration", expected_calibration_ids)
+
+def _validate_selection_results(
+    selection: list[dict[str, Any]],
+    selection_cases: dict[str, dict[str, Any]],
+    requested_model: str,
+) -> None:
     for result in selection:
         case = selection_cases[result["id"]]
         expected = sorted(case.get("expected", []))
@@ -293,14 +293,21 @@ def validate_quality_evidence(
             or len(expected) != len(set(expected))
             or not isinstance(reason, str)
             or result.get("reason") != reason
-            or result.get("prompt_sha256")
-            != hashlib.sha256(case["prompt"].encode("utf-8")).hexdigest()
-            or result.get("response_sha256")
-            != hashlib.sha256(response.encode("utf-8")).hexdigest()
+            or result.get("prompt_sha256") != hashlib.sha256(case["prompt"].encode("utf-8")).hexdigest()
+            or result.get("response_sha256") != hashlib.sha256(response.encode("utf-8")).hexdigest()
             or result.get("model") != requested_model
         ):
             raise ReleasePackagingError("quality evidence contains an invalid selection result")
 
+
+def _validate_execution_results(
+    execution: list[dict[str, Any]],
+    execution_cases: dict[str, dict[str, Any]],
+    expected_execution_ids: list[str],
+    run_dir: Path,
+    input_hashes: dict[str, Any],
+    requested_model: str,
+) -> None:
     try:
         answer_dir = validate_real_directory(run_dir / "answers")
         answer_files = validate_tree(answer_dir, require_directory=True)
@@ -310,7 +317,6 @@ def validate_quality_evidence(
     actual_answer_names = sorted(path.relative_to(answer_dir).as_posix() for path in answer_files)
     if actual_answer_names != sorted(expected_answer_names):
         raise ReleasePackagingError("quality evidence answer files are incomplete or unexpected")
-
     for result in execution:
         case = execution_cases[result["id"]]
         answer_path = answer_dir / f"{result['id']}.txt"
@@ -319,8 +325,7 @@ def validate_quality_evidence(
             result.get("generated") is not True
             or "error" in result
             or digest != sha256_file(answer_path)
-            or result.get("prompt_sha256")
-            != hashlib.sha256(case["prompt"].encode("utf-8")).hexdigest()
+            or result.get("prompt_sha256") != hashlib.sha256(case["prompt"].encode("utf-8")).hexdigest()
             or result.get("skill") != case.get("skill")
             or result.get("domain") != case.get("domain")
             or result.get("model") != requested_model
@@ -333,117 +338,118 @@ def validate_quality_evidence(
                 f"quality evidence answer hash does not match execution result: {result['id']}"
             )
 
-    dimensions = rubric.get("dimensions")
-    scale = rubric.get("scale")
-    pass_contract = rubric.get("pass")
-    if not isinstance(dimensions, dict) or not isinstance(scale, dict) or not isinstance(pass_contract, dict):
-        raise ReleasePackagingError("canonical judge rubric is invalid")
 
-    def validate_judge_result(
-        result: dict[str, Any],
-        case: dict[str, Any],
-        expected_quality: bool,
-        label: str,
-    ) -> int:
-        attempts = result.get("attempts")
-        if (
-            result.get("passed") is not True
-            or result.get("expected_quality_pass") is not expected_quality
-            or result.get("domain") != case.get("domain")
-            or "error" in result
-            or not isinstance(attempts, list)
-            or not attempts
-        ):
-            raise ReleasePackagingError(f"quality evidence contains an invalid {label} result")
-        for attempt in attempts:
-            if not isinstance(attempt, dict) or attempt.get("ok") is not True:
-                raise ReleasePackagingError(f"quality evidence contains an invalid {label} attempt")
-            response = attempt.get("response")
-            try:
-                response_payload = json.loads(response) if isinstance(response, str) else None
-            except json.JSONDecodeError as exc:
-                raise ReleasePackagingError(f"quality evidence contains invalid {label} response JSON") from exc
-            if not isinstance(response_payload, dict):
-                raise ReleasePackagingError(f"quality evidence contains a missing {label} response")
-            scores = response_payload.get("scores")
-            hard_failures = response_payload.get("hard_failures")
-            summary = response_payload.get("summary")
-            if (
-                not isinstance(scores, dict)
-                or set(scores) != set(dimensions)
-                or any(
-                    type(score) is not int or not scale["min"] <= score <= scale["max"]
-                    for score in scores.values()
-                )
-                or not isinstance(hard_failures, list)
-                or any(not isinstance(item, str) for item in hard_failures)
-                or not isinstance(summary, str)
-                or not summary.strip()
-            ):
-                raise ReleasePackagingError(f"quality evidence contains invalid {label} scores")
-            total = sum(scores.values())
-            quality_passed = (
-                total >= pass_contract["minimum_total"]
-                and min(scores.values()) >= pass_contract["minimum_dimension"]
-                and (
-                    not pass_contract["hard_failures_must_be_empty"]
-                    or not hard_failures
-                )
-            )
-            duration = attempt.get("duration_seconds")
-            if (
-                attempt.get("scores") != scores
-                or attempt.get("hard_failures") != hard_failures
-                or attempt.get("summary") != summary
-                or attempt.get("total") != total
-                or attempt.get("quality_passed") is not quality_passed
-                or attempt.get("model") != requested_model
-                or type(duration) not in {int, float}
-                or duration < 0
-                or attempt.get("response_sha256")
-                != hashlib.sha256(response.encode("utf-8")).hexdigest()
-            ):
-                raise ReleasePackagingError(f"quality evidence {label} attempt is internally inconsistent")
-        votes = sum(attempt["quality_passed"] for attempt in attempts)
-        aggregate_quality = votes > len(attempts) / 2
-        median_total = statistics.median(attempt["total"] for attempt in attempts)
-        median_scores = {
-            name: statistics.median(attempt["scores"][name] for attempt in attempts)
-            for name in dimensions
-        }
-        duration_seconds = round(sum(attempt["duration_seconds"] for attempt in attempts), 3)
-        if (
-            result.get("attempt_count") != len(attempts)
-            or result.get("quality_pass_votes") != votes
-            or result.get("quality_passed") is not aggregate_quality
-            or aggregate_quality is not expected_quality
-            or result.get("median_total") != median_total
-            or result.get("median_scores") != median_scores
-            or result.get("duration_seconds") != duration_seconds
-            or result.get("aggregate")
-            != "strict-majority quality verdict; median scores for reporting; ties fail quality"
-        ):
-            raise ReleasePackagingError(f"quality evidence {label} aggregate does not match its attempts")
-        return len(attempts)
-
-    judge_calls = sum(
-        validate_judge_result(result, execution_cases[result["id"]], True, "judge")
-        for result in judged
+def _validate_judge_attempt(
+    attempt: Any,
+    *,
+    dimensions: dict[str, Any],
+    scale: dict[str, Any],
+    pass_contract: dict[str, Any],
+    requested_model: str,
+    label: str,
+) -> None:
+    if not isinstance(attempt, dict) or attempt.get("ok") is not True:
+        raise ReleasePackagingError(f"quality evidence contains an invalid {label} attempt")
+    response = attempt.get("response")
+    try:
+        response_payload = json.loads(response) if isinstance(response, str) else None
+    except json.JSONDecodeError as exc:
+        raise ReleasePackagingError(f"quality evidence contains invalid {label} response JSON") from exc
+    if not isinstance(response_payload, dict):
+        raise ReleasePackagingError(f"quality evidence contains a missing {label} response")
+    scores = response_payload.get("scores")
+    hard_failures = response_payload.get("hard_failures")
+    summary = response_payload.get("summary")
+    if (
+        not isinstance(scores, dict)
+        or set(scores) != set(dimensions)
+        or any(type(score) is not int or not scale["min"] <= score <= scale["max"] for score in scores.values())
+        or not isinstance(hard_failures, list)
+        or any(not isinstance(item, str) for item in hard_failures)
+        or not isinstance(summary, str)
+        or not summary.strip()
+    ):
+        raise ReleasePackagingError(f"quality evidence contains invalid {label} scores")
+    total = sum(scores.values())
+    quality_passed = (
+        total >= pass_contract["minimum_total"]
+        and min(scores.values()) >= pass_contract["minimum_dimension"]
+        and (not pass_contract["hard_failures_must_be_empty"] or not hard_failures)
     )
-    judge_calls += sum(
-        validate_judge_result(
-            result,
-            calibration_cases[result["id"]],
-            False,
-            "judge-calibration",
+    duration = attempt.get("duration_seconds")
+    if (
+        attempt.get("scores") != scores
+        or attempt.get("hard_failures") != hard_failures
+        or attempt.get("summary") != summary
+        or attempt.get("total") != total
+        or attempt.get("quality_passed") is not quality_passed
+        or attempt.get("model") != requested_model
+        or type(duration) not in {int, float}
+        or duration < 0
+        or attempt.get("response_sha256") != hashlib.sha256(response.encode("utf-8")).hexdigest()
+    ):
+        raise ReleasePackagingError(f"quality evidence {label} attempt is internally inconsistent")
+
+
+def _validate_judge_result(
+    result: dict[str, Any],
+    case: dict[str, Any],
+    *,
+    expected_quality: bool,
+    label: str,
+    dimensions: dict[str, Any],
+    scale: dict[str, Any],
+    pass_contract: dict[str, Any],
+    requested_model: str,
+) -> int:
+    attempts = result.get("attempts")
+    if (
+        result.get("passed") is not True
+        or result.get("expected_quality_pass") is not expected_quality
+        or result.get("domain") != case.get("domain")
+        or "error" in result
+        or not isinstance(attempts, list)
+        or not attempts
+    ):
+        raise ReleasePackagingError(f"quality evidence contains an invalid {label} result")
+    for attempt in attempts:
+        _validate_judge_attempt(
+            attempt,
+            dimensions=dimensions,
+            scale=scale,
+            pass_contract=pass_contract,
+            requested_model=requested_model,
+            label=label,
         )
-        for result in calibration
-    )
+    votes = sum(attempt["quality_passed"] for attempt in attempts)
+    aggregate_quality = votes > len(attempts) / 2
+    median_total = statistics.median(attempt["total"] for attempt in attempts)
+    median_scores = {
+        name: statistics.median(attempt["scores"][name] for attempt in attempts) for name in dimensions
+    }
+    duration_seconds = round(sum(attempt["duration_seconds"] for attempt in attempts), 3)
+    if (
+        result.get("attempt_count") != len(attempts)
+        or result.get("quality_pass_votes") != votes
+        or result.get("quality_passed") is not aggregate_quality
+        or aggregate_quality is not expected_quality
+        or result.get("median_total") != median_total
+        or result.get("median_scores") != median_scores
+        or result.get("duration_seconds") != duration_seconds
+        or result.get("aggregate") != "strict-majority quality verdict; median scores for reporting; ties fail quality"
+    ):
+        raise ReleasePackagingError(f"quality evidence {label} aggregate does not match its attempts")
+    return len(attempts)
 
-    expected_calls = len(selection) + len(execution) + judge_calls
-    if payload.get("model_calls") != expected_calls or metadata.get("actual_model_calls") != expected_calls:
-        raise ReleasePackagingError("quality evidence model-call count does not match layer results")
 
+def _validate_quality_checkpoint(
+    run_dir: Path,
+    *,
+    run_id: str,
+    plan: dict[str, Any],
+    expected_calls: int,
+    payload: dict[str, Any],
+) -> None:
     checkpoint_path = run_dir / "checkpoint.json"
     try:
         validate_tree(checkpoint_path, allowed_root=run_dir)
@@ -460,6 +466,70 @@ def validate_quality_evidence(
         or any(checkpoint.get(layer) != payload.get(layer) for layer in ("selection", "execution", "judge", "calibration"))
     ):
         raise ReleasePackagingError("quality evidence checkpoint does not bind the completed passing run")
+
+
+def validate_quality_evidence(
+    payload: dict[str, Any],
+    *,
+    evidence_path: Path,
+    expected_head: str,
+    expected_input_sha256: dict[str, str],
+    expected_selection_cases: list[dict[str, Any]],
+    expected_execution_cases: list[dict[str, Any]],
+    expected_calibration_cases: list[dict[str, Any]],
+    rubric: dict[str, Any],
+) -> dict[str, Any]:
+    expected_ids, indexed = _index_expected_cases(
+        expected_selection_cases, expected_execution_cases, expected_calibration_cases
+    )
+    requested_evidence_path = lexical_absolute(evidence_path)
+    try:
+        run_dir = validate_real_directory(requested_evidence_path.parent)
+        evidence_path = run_dir / requested_evidence_path.name
+        validate_tree(evidence_path, allowed_root=run_dir)
+    except TreeIntegrityError as exc:
+        raise ReleasePackagingError(f"quality evidence path is unsafe: {exc}") from exc
+    if os.path.lexists(run_dir / ".quality-regression.lock"):
+        raise ReleasePackagingError("quality evidence run is still locked or incomplete")
+
+    metadata, run_id, input_hashes, plan, requested_model = _validate_quality_metadata(
+        payload,
+        expected_head=expected_head,
+        expected_input_sha256=expected_input_sha256,
+        expected_ids=expected_ids,
+    )
+    selection = _exact_layer_results(payload, "selection", expected_ids["selection"])
+    execution = _exact_layer_results(payload, "execution", expected_ids["execution"])
+    judged = _exact_layer_results(payload, "judge", expected_ids["execution"])
+    calibration = _exact_layer_results(payload, "calibration", expected_ids["calibration"])
+    _validate_selection_results(selection, indexed["selection"], requested_model)
+    _validate_execution_results(
+        execution, indexed["execution"], expected_ids["execution"], run_dir, input_hashes, requested_model
+    )
+    dimensions, scale, pass_contract = rubric.get("dimensions"), rubric.get("scale"), rubric.get("pass")
+    if not isinstance(dimensions, dict) or not isinstance(scale, dict) or not isinstance(pass_contract, dict):
+        raise ReleasePackagingError("canonical judge rubric is invalid")
+    judge_calls = sum(
+        _validate_judge_result(
+            result, indexed["execution"][result["id"]],
+            expected_quality=True, label="judge",
+            dimensions=dimensions, scale=scale, pass_contract=pass_contract, requested_model=requested_model,
+        )
+        for result in judged
+    ) + sum(
+        _validate_judge_result(
+            result, indexed["calibration"][result["id"]],
+            expected_quality=False, label="judge-calibration",
+            dimensions=dimensions, scale=scale, pass_contract=pass_contract, requested_model=requested_model,
+        )
+        for result in calibration
+    )
+    expected_calls = len(selection) + len(execution) + judge_calls
+    if payload.get("model_calls") != expected_calls or metadata.get("actual_model_calls") != expected_calls:
+        raise ReleasePackagingError("quality evidence model-call count does not match layer results")
+    _validate_quality_checkpoint(
+        run_dir, run_id=run_id, plan=plan, expected_calls=expected_calls, payload=payload
+    )
     return metadata
 
 
@@ -658,453 +728,302 @@ def publish_release_artifact_set(
         raise
 
 
+def _expect_packaging_error(fn: Callable[[], Any], message: str) -> None:
+    try:
+        fn()
+    except ReleasePackagingError:
+        return
+    raise AssertionError(message)
+
+
+def _self_test_archive_determinism(root: Path) -> tuple[Path, Path, Path]:
+    bundles = root / "bundles"
+    skill = bundles / "example"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("example\n", encoding="utf-8")
+    validate_tree(bundles, require_directory=True)
+    first, second = root / "first.tar.gz", root / "second.tar.gz"
+    write_deterministic_archive(bundles, first, "pack-v1.0.0")
+    skill.chmod(0o700)
+    (skill / "SKILL.md").chmod(0o600)
+    write_deterministic_archive(bundles, second, "pack-v1.0.0")
+    if sha256_file(first) != sha256_file(second):
+        raise AssertionError("release archive must be deterministic")
+    cache = skill / "__pycache__"
+    cache.mkdir()
+    (cache / "generated.pyc").write_bytes(b"cache")
+    _expect_packaging_error(
+        lambda: validate_release_tree(skill),
+        "release tree must reject runtime cache artifacts",
+    )
+    return bundles, skill, cache
+
+
+def _build_self_test_quality_fixture(root: Path) -> tuple[dict[str, Any], dict[str, Any]]:
+    quality_run = root / "quality-run"
+    answer_dir = quality_run / "answers"
+    answer_dir.mkdir(parents=True)
+    answer_path = answer_dir / "execution.txt"
+    answer_path.write_text("self-test answer\n", encoding="utf-8")
+    evidence_path = quality_run / "quality-regression.json"
+    rubric = {
+        "scale": {"min": 0, "max": 5},
+        "pass": {"minimum_total": 21, "minimum_dimension": 2, "hard_failures_must_be_empty": True},
+        "dimensions": {f"dimension_{index}": "test" for index in range(6)},
+    }
+    selection_response = json.dumps({"selected_skills": ["example"], "reason": "self-test"}, separators=(",", ":"))
+
+    def judge_attempt(response_scores: dict[str, int], summary: str) -> dict[str, Any]:
+        response = json.dumps({"scores": response_scores, "hard_failures": [], "summary": summary}, separators=(",", ":"))
+        total = sum(response_scores.values())
+        return {
+            "ok": True, "quality_passed": total >= 21 and min(response_scores.values()) >= 2,
+            "total": total, "scores": response_scores, "hard_failures": [], "summary": summary,
+            "model": "fake-model", "duration_seconds": 0.1,
+            "response_sha256": hashlib.sha256(response.encode("utf-8")).hexdigest(), "response": response,
+        }
+
+    def judged_result(case_id: str, attempt: dict[str, Any], expected_quality: bool) -> dict[str, Any]:
+        return {
+            "id": case_id, "domain": "growth", "passed": True,
+            "quality_passed": expected_quality, "expected_quality_pass": expected_quality,
+            "quality_pass_votes": int(expected_quality), "attempt_count": 1, "attempts": [attempt],
+            "aggregate": "strict-majority quality verdict; median scores for reporting; ties fail quality",
+            "median_total": attempt["total"], "median_scores": attempt["scores"], "duration_seconds": 0.1,
+        }
+
+    answer_digest = sha256_file(answer_path)
+    positive_attempt = judge_attempt({name: 4 for name in rubric["dimensions"]}, "passing self-test")
+    negative_attempt = judge_attempt({name: 0 for name in rubric["dimensions"]}, "failing calibration self-test")
+    good = {
+        "schema_version": 1, "run_id": "run-self-test", "passed": True, "model_calls": 4,
+        "runtime_errors": [], "quality_failures": [],
+        "selection": [{
+            "id": "selection", "passed": True, "expected": ["example"], "selected": ["example"],
+            "reason": "self-test", "prompt_sha256": hashlib.sha256(b"selection prompt").hexdigest(),
+            "response_sha256": hashlib.sha256(selection_response.encode("utf-8")).hexdigest(),
+            "response": selection_response, "model": "fake-model",
+        }],
+        "execution": [{
+            "id": "execution", "generated": True, "answer_sha256": answer_digest,
+            "prompt_sha256": hashlib.sha256(b"execution prompt").hexdigest(),
+            "skill": "example", "domain": "growth", "model": "fake-model", "answer_path": str(answer_path),
+        }],
+        "judge": [judged_result("execution", positive_attempt, True)],
+        "calibration": [judged_result("calibration", negative_attempt, False)],
+        "metadata": {
+            "evidence_type": "quality-regression", "git_dirty": False, "git_head": "head",
+            "run_id": "run-self-test", "actual_model_calls": 4, "requested_model": "fake-model",
+            "input_sha256": {
+                "manifest": "manifest", "selection_cases": "selection-cases",
+                "execution_cases": "execution-cases", "judge_rubric": "judge-rubric",
+                "judge_schema": "judge-schema", "answer:execution": answer_digest,
+                "calibration_answer:calibration": "b" * 64,
+            },
+            "plan": {
+                "layers": ["selection", "execution", "judge", "calibration"],
+                "selected_case_ids": {
+                    "selection": ["selection"], "execution": ["execution"],
+                    "judge": ["execution"], "calibration": ["calibration"],
+                },
+                "active_install": {"parity_verified": True},
+                "models": {"selection": "fake-model", "execution": "fake-model", "judge": "fake-model"},
+            },
+        },
+    }
+    checkpoint = {
+        "schema_version": 1, "run_id": "run-self-test", "status": "passed", "stage": "completed",
+        "plan": good["metadata"]["plan"], "model_calls": 4,
+        "selection": good["selection"], "execution": good["execution"],
+        "judge": good["judge"], "calibration": good["calibration"],
+    }
+    evidence_path.write_text(json.dumps(good), encoding="utf-8")
+    (quality_run / "checkpoint.json").write_text(json.dumps(checkpoint), encoding="utf-8")
+    validation_kwargs = {
+        "evidence_path": evidence_path, "expected_head": "head",
+        "expected_input_sha256": {
+            "manifest": "manifest", "selection_cases": "selection-cases",
+            "execution_cases": "execution-cases", "judge_rubric": "judge-rubric",
+            "judge_schema": "judge-schema", "calibration_answer:calibration": "b" * 64,
+        },
+        "expected_selection_cases": [{"id": "selection", "prompt": "selection prompt", "expected": ["example"]}],
+        "expected_execution_cases": [{"id": "execution", "prompt": "execution prompt", "skill": "example", "domain": "growth"}],
+        "expected_calibration_cases": [{"id": "calibration", "domain": "growth", "expected_pass": False}],
+        "rubric": rubric,
+    }
+    return good, validation_kwargs
+
+
+def _self_test_quality_evidence_validation(root: Path) -> None:
+    good, validation_kwargs = _build_self_test_quality_fixture(root)
+    validate_quality_evidence(good, **validation_kwargs)
+    pristine_good = copy.deepcopy(good)
+
+    plan_only = {
+        "schema_version": 1, "passed": True, "runtime_errors": [], "quality_failures": [],
+        "metadata": copy.deepcopy(good["metadata"]),
+    }
+    _expect_packaging_error(lambda: validate_quality_evidence(plan_only, **validation_kwargs), "resultless quality evidence must fail")
+
+    bad_rubric = copy.deepcopy(pristine_good)
+    bad_rubric["metadata"]["input_sha256"]["judge_rubric"] = "substituted-rubric"
+    _expect_packaging_error(lambda: validate_quality_evidence(bad_rubric, **validation_kwargs), "substituted quality contract input must fail")
+
+    dirty_good = copy.deepcopy(pristine_good)
+    dirty_good["metadata"]["git_dirty"] = True
+    _expect_packaging_error(lambda: validate_quality_evidence(dirty_good, **validation_kwargs), "dirty quality evidence must fail")
+
+    forged_aggregate = copy.deepcopy(pristine_good)
+    forged_aggregate["judge"][0]["attempts"][0]["quality_passed"] = False
+    _expect_packaging_error(lambda: validate_quality_evidence(forged_aggregate, **validation_kwargs), "forged judge aggregate must fail")
+
+    forged_model = copy.deepcopy(pristine_good)
+    forged_model["metadata"]["requested_model"] = "definitely-not-run"
+    forged_model["metadata"]["plan"]["models"] = {layer: "definitely-not-run" for layer in ("selection", "execution", "judge")}
+    _expect_packaging_error(lambda: validate_quality_evidence(forged_model, **validation_kwargs), "unexecuted requested model must fail")
+
+    forged_hash = copy.deepcopy(pristine_good)
+    forged_hash["selection"][0]["response_sha256"] = "0" * 64
+    forged_hash["execution"][0]["prompt_sha256"] = "0" * 64
+    forged_hash["judge"][0]["attempts"][0]["response_sha256"] = "0" * 64
+    _expect_packaging_error(lambda: validate_quality_evidence(forged_hash, **validation_kwargs), "all-zero quality hashes must fail recomputation")
+
+    forged_scores = copy.deepcopy(pristine_good)
+    empty_response = json.dumps({"scores": {}, "hard_failures": ["forged"], "summary": "forged"}, separators=(",", ":"))
+    forged_scores["judge"][0]["attempts"][0].update({
+        "scores": {}, "total": 0, "hard_failures": ["forged"], "summary": "forged",
+        "response": empty_response, "response_sha256": hashlib.sha256(empty_response.encode("utf-8")).hexdigest(),
+    })
+    _expect_packaging_error(lambda: validate_quality_evidence(forged_scores, **validation_kwargs), "empty forged judge scores must fail")
+
+
+def _self_test_atomic_publish(root: Path, bundles: Path, skill: Path) -> None:
+    active_digest = active_evidence_tree_digest(skill)
+    active_metadata = {
+        "plan": {
+            "active_install": {
+                "parity_verified": True, "runtime_discovery_override": False,
+                "discovery_mode": "canonical-active-root-parity", "selected_skills": ["example"],
+                "active_bundle_tree_sha256": {"example": active_digest},
+                "discovery_roots": [{"kind": "canonical", "bundles": {"example": {"tree_sha256": active_digest}}}],
+            }
+        }
+    }
+    validate_quality_active_install(active_metadata, bundles, ["example"])
+    active_metadata["plan"]["active_install"]["active_bundle_tree_sha256"]["example"] = "0" * 64
+    _expect_packaging_error(
+        lambda: validate_quality_active_install(active_metadata, bundles, ["example"]),
+        "quality evidence from a different active Bundle tree must fail",
+    )
+
+    bundle_hashes = tree_hashes(skill)
+    attestation_base = {
+        "pack_name": "example-pack", "git_head": "a" * 40, "git_clean": True,
+        "manifest_sha256": "b" * 64, "quality_contract_input_sha256": {"manifest": "b" * 64},
+        "isolated_install_parity_verified": True,
+        "bundle_tree_sha256": {
+            "example": hashlib.sha256(json.dumps(bundle_hashes, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+        },
+        "quality_evidence_sha256": "c" * 64, "quality_evidence_trust": "self-attested-local",
+        "quality_execution_authenticity_verified": False, "quality_regression_passed": True,
+    }
+    output_root = root / "dist-success"
+    release_dir = publish_release_artifact_set(
+        bundle_root=bundles, output_root=output_root, version="1.0.0", attestation_base=attestation_base,
+    )
+    verify_release_directory(release_dir)
+    original_hashes = tree_hashes(release_dir)
+    _expect_packaging_error(
+        lambda: publish_release_artifact_set(bundle_root=bundles, output_root=output_root, version="1.0.0", attestation_base=attestation_base),
+        "an existing release version directory must fail closed",
+    )
+    if tree_hashes(release_dir) != original_hashes:
+        raise AssertionError("a failed duplicate release must not modify the existing artifact set")
+    _self_test_existing_targets_and_faults(root, bundles, attestation_base)
+
+
+def _self_test_existing_targets_and_faults(
+    root: Path, bundles: Path, attestation_base: dict[str, Any]
+) -> None:
+    for target_kind in ("empty_directory", "regular_file"):
+        existing_root = root / f"dist-existing-{target_kind}"
+        existing_root.mkdir()
+        existing_target = existing_root / "v1.0.0"
+        if target_kind == "empty_directory":
+            existing_target.mkdir()
+        else:
+            existing_target.write_text("must-stay\n", encoding="utf-8")
+        _expect_packaging_error(
+            lambda er=existing_root: publish_release_artifact_set(
+                bundle_root=bundles, output_root=er, version="1.0.0", attestation_base=attestation_base,
+            ),
+            f"existing {target_kind} release target must fail closed",
+        )
+        if target_kind == "regular_file" and existing_target.read_text(encoding="utf-8") != "must-stay\n":
+            raise AssertionError("existing release file was modified")
+
+    for event in ("after_archive", "after_attestation", "after_checksum", "after_staging_fsync", "after_verification"):
+        fault_root = root / f"dist-fault-{event}"
+
+        def fail_at(injected_event: str, _: Path, *, expected: str = event) -> None:
+            if injected_event == expected:
+                raise RuntimeError(f"injected release failure: {expected}")
+
+        try:
+            publish_release_artifact_set(
+                bundle_root=bundles, output_root=fault_root, version="1.0.0",
+                attestation_base=attestation_base, fault_injector=fail_at,
+            )
+        except RuntimeError as exc:
+            if "injected release failure" not in str(exc):
+                raise
+        else:
+            raise AssertionError(f"release fault injection did not trigger: {event}")
+        if os.path.lexists(fault_root / "v1.0.0"):
+            raise AssertionError(f"pre-publication failure leaked a final release directory: {event}")
+        if list(fault_root.glob(".*.staged-*")):
+            raise AssertionError(f"pre-publication failure leaked a staging directory: {event}")
+
+    if os.name != "nt":
+        _self_test_posix_release_symlinks(root, bundles, attestation_base)
+
+
+def _self_test_posix_release_symlinks(
+    root: Path, bundles: Path, attestation_base: dict[str, Any]
+) -> None:
+    real_output = root / "real-output"
+    real_output.mkdir()
+    linked_output = root / "linked-output"
+    linked_output.symlink_to(real_output, target_is_directory=True)
+    _expect_packaging_error(
+        lambda: publish_release_artifact_set(
+            bundle_root=bundles, output_root=linked_output, version="1.0.0", attestation_base=attestation_base,
+        ),
+        "release output symlink must fail closed",
+    )
+    for target_kind in ("symlink", "broken_symlink"):
+        existing_root = root / f"dist-existing-{target_kind}"
+        existing_root.mkdir()
+        existing_target = existing_root / "v1.0.0"
+        target = real_output if target_kind == "symlink" else root / "missing-release-target"
+        existing_target.symlink_to(target, target_is_directory=True)
+        _expect_packaging_error(
+            lambda er=existing_root: publish_release_artifact_set(
+                bundle_root=bundles, output_root=er, version="1.0.0", attestation_base=attestation_base,
+            ),
+            f"existing {target_kind} release target must fail closed",
+        )
+        if not existing_target.is_symlink():
+            raise AssertionError(f"existing {target_kind} release target was modified")
+
+
 def self_test() -> None:
     with tempfile.TemporaryDirectory(prefix="release-package-self-test-") as temp:
         root = Path(temp).resolve()
-        bundles = root / "bundles"
-        skill = bundles / "example"
-        skill.mkdir(parents=True)
-        (skill / "SKILL.md").write_text("example\n", encoding="utf-8")
-        validate_tree(bundles, require_directory=True)
-        first = root / "first.tar.gz"
-        second = root / "second.tar.gz"
-        write_deterministic_archive(bundles, first, "pack-v1.0.0")
-        skill.chmod(0o700)
-        (skill / "SKILL.md").chmod(0o600)
-        write_deterministic_archive(bundles, second, "pack-v1.0.0")
-        if sha256_file(first) != sha256_file(second):
-            raise AssertionError("release archive must be deterministic")
-        cache = skill / "__pycache__"
-        cache.mkdir()
-        (cache / "generated.pyc").write_bytes(b"cache")
-        try:
-            validate_release_tree(skill)
-        except ReleasePackagingError:
-            pass
-        else:
-            raise AssertionError("release tree must reject runtime cache artifacts")
-
-        quality_run = root / "quality-run"
-        answer_dir = quality_run / "answers"
-        answer_dir.mkdir(parents=True)
-        answer_path = answer_dir / "execution.txt"
-        answer_path.write_text("self-test answer\n", encoding="utf-8")
-        evidence_path = quality_run / "quality-regression.json"
-        selection_case = {
-            "id": "selection",
-            "prompt": "selection prompt",
-            "expected": ["example"],
-        }
-        execution_case = {
-            "id": "execution",
-            "prompt": "execution prompt",
-            "skill": "example",
-            "domain": "growth",
-        }
-        calibration_case = {
-            "id": "calibration",
-            "domain": "growth",
-            "expected_pass": False,
-        }
-        rubric = {
-            "scale": {"min": 0, "max": 5},
-            "pass": {
-                "minimum_total": 21,
-                "minimum_dimension": 2,
-                "hard_failures_must_be_empty": True,
-            },
-            "dimensions": {f"dimension_{index}": "test" for index in range(6)},
-        }
-        selection_response = json.dumps(
-            {"selected_skills": ["example"], "reason": "self-test"},
-            separators=(",", ":"),
-        )
-        positive_scores = {name: 4 for name in rubric["dimensions"]}
-        negative_scores = {name: 0 for name in rubric["dimensions"]}
-
-        def judge_attempt(response_scores: dict[str, int], summary: str) -> dict[str, Any]:
-            response = json.dumps(
-                {"scores": response_scores, "hard_failures": [], "summary": summary},
-                separators=(",", ":"),
-            )
-            total = sum(response_scores.values())
-            quality_passed = total >= 21 and min(response_scores.values()) >= 2
-            return {
-                "ok": True,
-                "quality_passed": quality_passed,
-                "total": total,
-                "scores": response_scores,
-                "hard_failures": [],
-                "summary": summary,
-                "model": "fake-model",
-                "duration_seconds": 0.1,
-                "response_sha256": hashlib.sha256(response.encode("utf-8")).hexdigest(),
-                "response": response,
-            }
-
-        def judged_result(
-            case_id: str,
-            attempt: dict[str, Any],
-            expected_quality: bool,
-        ) -> dict[str, Any]:
-            return {
-                "id": case_id,
-                "domain": "growth",
-                "passed": True,
-                "quality_passed": expected_quality,
-                "expected_quality_pass": expected_quality,
-                "quality_pass_votes": int(expected_quality),
-                "attempt_count": 1,
-                "attempts": [attempt],
-                "aggregate": "strict-majority quality verdict; median scores for reporting; ties fail quality",
-                "median_total": attempt["total"],
-                "median_scores": attempt["scores"],
-                "duration_seconds": 0.1,
-            }
-
-        answer_digest = sha256_file(answer_path)
-        positive_attempt = judge_attempt(positive_scores, "passing self-test")
-        negative_attempt = judge_attempt(negative_scores, "failing calibration self-test")
-        good = {
-            "schema_version": 1,
-            "run_id": "run-self-test",
-            "passed": True,
-            "model_calls": 4,
-            "runtime_errors": [],
-            "quality_failures": [],
-            "selection": [
-                {
-                    "id": "selection",
-                    "passed": True,
-                    "expected": ["example"],
-                    "selected": ["example"],
-                    "reason": "self-test",
-                    "prompt_sha256": hashlib.sha256(b"selection prompt").hexdigest(),
-                    "response_sha256": hashlib.sha256(selection_response.encode("utf-8")).hexdigest(),
-                    "response": selection_response,
-                    "model": "fake-model",
-                }
-            ],
-            "execution": [
-                {
-                    "id": "execution",
-                    "generated": True,
-                    "answer_sha256": answer_digest,
-                    "prompt_sha256": hashlib.sha256(b"execution prompt").hexdigest(),
-                    "skill": "example",
-                    "domain": "growth",
-                    "model": "fake-model",
-                    "answer_path": str(answer_path),
-                }
-            ],
-            "judge": [judged_result("execution", positive_attempt, True)],
-            "calibration": [judged_result("calibration", negative_attempt, False)],
-            "metadata": {
-                "evidence_type": "quality-regression",
-                "git_dirty": False,
-                "git_head": "head",
-                "run_id": "run-self-test",
-                "actual_model_calls": 4,
-                "requested_model": "fake-model",
-                "input_sha256": {
-                    "manifest": "manifest",
-                    "selection_cases": "selection-cases",
-                    "execution_cases": "execution-cases",
-                    "judge_rubric": "judge-rubric",
-                    "judge_schema": "judge-schema",
-                    "answer:execution": answer_digest,
-                    "calibration_answer:calibration": "b" * 64,
-                },
-                "plan": {
-                    "layers": ["selection", "execution", "judge", "calibration"],
-                    "selected_case_ids": {
-                        "selection": ["selection"],
-                        "execution": ["execution"],
-                        "judge": ["execution"],
-                        "calibration": ["calibration"],
-                    },
-                    "active_install": {"parity_verified": True},
-                    "models": {
-                        "selection": "fake-model",
-                        "execution": "fake-model",
-                        "judge": "fake-model",
-                    },
-                },
-            },
-        }
-        checkpoint = {
-            "schema_version": 1,
-            "run_id": "run-self-test",
-            "status": "passed",
-            "stage": "completed",
-            "plan": good["metadata"]["plan"],
-            "model_calls": 4,
-            "selection": good["selection"],
-            "execution": good["execution"],
-            "judge": good["judge"],
-            "calibration": good["calibration"],
-        }
-        evidence_path.write_text(json.dumps(good), encoding="utf-8")
-        (quality_run / "checkpoint.json").write_text(json.dumps(checkpoint), encoding="utf-8")
-        validation_kwargs = {
-            "evidence_path": evidence_path,
-            "expected_head": "head",
-            "expected_input_sha256": {
-                "manifest": "manifest",
-                "selection_cases": "selection-cases",
-                "execution_cases": "execution-cases",
-                "judge_rubric": "judge-rubric",
-                "judge_schema": "judge-schema",
-                "calibration_answer:calibration": "b" * 64,
-            },
-            "expected_selection_cases": [selection_case],
-            "expected_execution_cases": [execution_case],
-            "expected_calibration_cases": [calibration_case],
-            "rubric": rubric,
-        }
-        validate_quality_evidence(good, **validation_kwargs)
-        pristine_good = copy.deepcopy(good)
-        plan_only = {
-            "schema_version": 1,
-            "passed": True,
-            "runtime_errors": [],
-            "quality_failures": [],
-            "metadata": copy.deepcopy(good["metadata"]),
-        }
-        try:
-            validate_quality_evidence(plan_only, **validation_kwargs)
-        except ReleasePackagingError:
-            pass
-        else:
-            raise AssertionError("resultless quality evidence must fail")
-        good["metadata"]["input_sha256"]["judge_rubric"] = "substituted-rubric"
-        try:
-            validate_quality_evidence(good, **validation_kwargs)
-        except ReleasePackagingError:
-            pass
-        else:
-            raise AssertionError("substituted quality contract input must fail")
-
-        good["metadata"]["input_sha256"]["judge_rubric"] = "judge-rubric"
-        good["metadata"]["git_dirty"] = True
-        try:
-            validate_quality_evidence(good, **validation_kwargs)
-        except ReleasePackagingError:
-            pass
-        else:
-            raise AssertionError("dirty quality evidence must fail")
-
-        forged_aggregate = copy.deepcopy(pristine_good)
-        forged_aggregate["judge"][0]["attempts"][0]["quality_passed"] = False
-        try:
-            validate_quality_evidence(forged_aggregate, **validation_kwargs)
-        except ReleasePackagingError:
-            pass
-        else:
-            raise AssertionError("forged judge aggregate must fail")
-
-        forged_model = copy.deepcopy(pristine_good)
-        forged_model["metadata"]["requested_model"] = "definitely-not-run"
-        forged_model["metadata"]["plan"]["models"] = {
-            layer: "definitely-not-run" for layer in ("selection", "execution", "judge")
-        }
-        try:
-            validate_quality_evidence(forged_model, **validation_kwargs)
-        except ReleasePackagingError:
-            pass
-        else:
-            raise AssertionError("unexecuted requested model must fail")
-
-        forged_hash = copy.deepcopy(pristine_good)
-        forged_hash["selection"][0]["response_sha256"] = "0" * 64
-        forged_hash["execution"][0]["prompt_sha256"] = "0" * 64
-        forged_hash["judge"][0]["attempts"][0]["response_sha256"] = "0" * 64
-        try:
-            validate_quality_evidence(forged_hash, **validation_kwargs)
-        except ReleasePackagingError:
-            pass
-        else:
-            raise AssertionError("all-zero quality hashes must fail recomputation")
-
-        forged_scores = copy.deepcopy(pristine_good)
-        empty_response = json.dumps(
-            {"scores": {}, "hard_failures": ["forged"], "summary": "forged"},
-            separators=(",", ":"),
-        )
-        forged_attempt = forged_scores["judge"][0]["attempts"][0]
-        forged_attempt.update(
-            {
-                "scores": {},
-                "total": 0,
-                "hard_failures": ["forged"],
-                "summary": "forged",
-                "response": empty_response,
-                "response_sha256": hashlib.sha256(empty_response.encode("utf-8")).hexdigest(),
-            }
-        )
-        try:
-            validate_quality_evidence(forged_scores, **validation_kwargs)
-        except ReleasePackagingError:
-            pass
-        else:
-            raise AssertionError("empty forged judge scores must fail")
-
+        bundles, skill, cache = _self_test_archive_determinism(root)
+        _self_test_quality_evidence_validation(root)
         shutil.rmtree(cache)
-        active_digest = active_evidence_tree_digest(skill)
-        active_metadata = {
-            "plan": {
-                "active_install": {
-                    "parity_verified": True,
-                    "runtime_discovery_override": False,
-                    "discovery_mode": "canonical-active-root-parity",
-                    "selected_skills": ["example"],
-                    "active_bundle_tree_sha256": {"example": active_digest},
-                    "discovery_roots": [
-                        {
-                            "kind": "canonical",
-                            "bundles": {"example": {"tree_sha256": active_digest}},
-                        }
-                    ],
-                }
-            }
-        }
-        validate_quality_active_install(active_metadata, bundles, ["example"])
-        active_metadata["plan"]["active_install"]["active_bundle_tree_sha256"]["example"] = "0" * 64
-        try:
-            validate_quality_active_install(active_metadata, bundles, ["example"])
-        except ReleasePackagingError:
-            pass
-        else:
-            raise AssertionError("quality evidence from a different active Bundle tree must fail")
-        bundle_hashes = tree_hashes(skill)
-        attestation_base = {
-            "pack_name": "example-pack",
-            "git_head": "a" * 40,
-            "git_clean": True,
-            "manifest_sha256": "b" * 64,
-            "quality_contract_input_sha256": {"manifest": "b" * 64},
-            "isolated_install_parity_verified": True,
-            "bundle_tree_sha256": {
-                "example": hashlib.sha256(
-                    json.dumps(bundle_hashes, sort_keys=True, separators=(",", ":")).encode("utf-8")
-                ).hexdigest()
-            },
-            "quality_evidence_sha256": "c" * 64,
-            "quality_evidence_trust": "self-attested-local",
-            "quality_execution_authenticity_verified": False,
-            "quality_regression_passed": True,
-        }
-        output_root = root / "dist-success"
-        release_dir = publish_release_artifact_set(
-            bundle_root=bundles,
-            output_root=output_root,
-            version="1.0.0",
-            attestation_base=attestation_base,
-        )
-        verify_release_directory(release_dir)
-        original_hashes = tree_hashes(release_dir)
-        try:
-            publish_release_artifact_set(
-                bundle_root=bundles,
-                output_root=output_root,
-                version="1.0.0",
-                attestation_base=attestation_base,
-            )
-        except ReleasePackagingError:
-            pass
-        else:
-            raise AssertionError("an existing release version directory must fail closed")
-        if tree_hashes(release_dir) != original_hashes:
-            raise AssertionError("a failed duplicate release must not modify the existing artifact set")
-
-        for target_kind in ("empty_directory", "regular_file"):
-            existing_root = root / f"dist-existing-{target_kind}"
-            existing_root.mkdir()
-            existing_target = existing_root / "v1.0.0"
-            if target_kind == "empty_directory":
-                existing_target.mkdir()
-            else:
-                existing_target.write_text("must-stay\n", encoding="utf-8")
-            try:
-                publish_release_artifact_set(
-                    bundle_root=bundles,
-                    output_root=existing_root,
-                    version="1.0.0",
-                    attestation_base=attestation_base,
-                )
-            except ReleasePackagingError:
-                pass
-            else:
-                raise AssertionError(f"existing {target_kind} release target must fail closed")
-            if target_kind == "regular_file" and existing_target.read_text(encoding="utf-8") != "must-stay\n":
-                raise AssertionError("existing release file was modified")
-
-        for event in (
-            "after_archive",
-            "after_attestation",
-            "after_checksum",
-            "after_staging_fsync",
-            "after_verification",
-        ):
-            fault_root = root / f"dist-fault-{event}"
-
-            def fail_at(injected_event: str, _: Path, *, expected: str = event) -> None:
-                if injected_event == expected:
-                    raise RuntimeError(f"injected release failure: {expected}")
-
-            try:
-                publish_release_artifact_set(
-                    bundle_root=bundles,
-                    output_root=fault_root,
-                    version="1.0.0",
-                    attestation_base=attestation_base,
-                    fault_injector=fail_at,
-                )
-            except RuntimeError as exc:
-                if "injected release failure" not in str(exc):
-                    raise
-            else:
-                raise AssertionError(f"release fault injection did not trigger: {event}")
-            if os.path.lexists(fault_root / "v1.0.0"):
-                raise AssertionError(f"pre-publication failure leaked a final release directory: {event}")
-            if list(fault_root.glob(".*.staged-*")):
-                raise AssertionError(f"pre-publication failure leaked a staging directory: {event}")
-
-        if os.name != "nt":
-            real_output = root / "real-output"
-            real_output.mkdir()
-            linked_output = root / "linked-output"
-            linked_output.symlink_to(real_output, target_is_directory=True)
-            try:
-                publish_release_artifact_set(
-                    bundle_root=bundles,
-                    output_root=linked_output,
-                    version="1.0.0",
-                    attestation_base=attestation_base,
-                )
-            except ReleasePackagingError:
-                pass
-            else:
-                raise AssertionError("release output symlink must fail closed")
-            for target_kind in ("symlink", "broken_symlink"):
-                existing_root = root / f"dist-existing-{target_kind}"
-                existing_root.mkdir()
-                existing_target = existing_root / "v1.0.0"
-                target = real_output if target_kind == "symlink" else root / "missing-release-target"
-                existing_target.symlink_to(target, target_is_directory=True)
-                try:
-                    publish_release_artifact_set(
-                        bundle_root=bundles,
-                        output_root=existing_root,
-                        version="1.0.0",
-                        attestation_base=attestation_base,
-                    )
-                except ReleasePackagingError:
-                    pass
-                else:
-                    raise AssertionError(f"existing {target_kind} release target must fail closed")
-                if not existing_target.is_symlink():
-                    raise AssertionError(f"existing {target_kind} release target was modified")
+        _self_test_atomic_publish(root, bundles, skill)
 
 
 def main() -> int:

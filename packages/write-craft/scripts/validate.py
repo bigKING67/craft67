@@ -115,26 +115,13 @@ def behavior_case_digest(case: dict[str, object]) -> str:
     return resolved_case_digest(case, sources)
 
 
-def validate_baseline_integrity(
-    path: Path, baseline: dict[str, object]
+def _validate_baseline_provenance(
+    baseline: dict[str, object], label: str, errors: list[str]
 ) -> list[str]:
-    """Validate immutable evidence without binding it to the current candidate."""
-
-    errors: list[str] = []
-    label = path.relative_to(ROOT).as_posix()
-    match = re.fullmatch(r"pi-v([0-9]+\.[0-9]+\.[0-9]+)\.json", path.name)
-    filename_version = match.group(1) if match else None
-    if filename_version is None:
-        errors.append(f"behavior baseline has an invalid filename: {label}")
-    if baseline.get("schema") != "write-craft.behavior-baseline.v1":
-        errors.append(f"unexpected behavior baseline schema: {label}")
-    if baseline.get("version") != filename_version:
-        errors.append(f"behavior baseline version must match its filename: {label}")
-
     provenance = baseline.get("provenance")
-    raw_artifact_roots: list[str] = []
     if not isinstance(provenance, dict):
         errors.append(f"behavior baseline provenance must be an object: {label}")
+        return []
     else:
         if not isinstance(provenance.get("source_revision"), str) or not COMMIT.fullmatch(
             provenance["source_revision"]
@@ -166,99 +153,104 @@ def validate_baseline_integrity(
             )
         ):
             errors.append(f"behavior baseline raw artifact roots are invalid: {label}")
-        else:
-            raw_artifact_roots = roots
+            return []
+        return roots
 
-    results = baseline.get("results")
-    if not isinstance(results, list) or not results:
-        errors.append(f"behavior baseline results must be a non-empty array: {label}")
-        return errors
 
-    result_ids = [
-        result.get("case_id") if isinstance(result, dict) else None
-        for result in results
-    ]
-    if any(not isinstance(case_id, str) or not case_id for case_id in result_ids):
-        errors.append(f"behavior baseline case ids must be non-empty: {label}")
-    if len(result_ids) != len(set(result_ids)):
-        errors.append(f"behavior baseline case ids must be unique: {label}")
-
-    acceptance = baseline.get("acceptance")
-    expected_full_result = f"{len(results)}/{len(results)} PASS"
+def _validate_baseline_lineage(
+    result: dict[str, object], case_id: object, errors: list[str]
+) -> None:
+    lineage = result.get("lineage")
+    if lineage == "original":
+        if "original_failure" in result:
+            errors.append(f"behavior baseline original result must not claim a failure: {case_id}")
+        return
     if (
-        not isinstance(acceptance, dict)
-        or acceptance.get("full_cases") != expected_full_result
+        isinstance(lineage, str)
+        and lineage.startswith("explicit_rejudge_after_")
+        and lineage != "explicit_rejudge_after_"
     ):
-        errors.append(
-            f"behavior baseline acceptance must match its result count: {label}"
-        )
-    rejudge_count = sum(
-        isinstance(result, dict)
-        and isinstance(result.get("lineage"), str)
-        and result["lineage"].startswith("explicit_rejudge_after_")
-        for result in results
-    )
-    if isinstance(acceptance, dict) and acceptance.get(
-        "explicit_rejudges"
-    ) != f"{rejudge_count}/{rejudge_count} PASS":
-        errors.append(
-            f"behavior baseline acceptance must match explicit rejudge lineage: {label}"
-        )
+        original_failure = result.get("original_failure")
+        if (
+            not isinstance(original_failure, dict)
+            or original_failure.get("status") != "ERROR"
+            or not isinstance(original_failure.get("error"), str)
+            or not original_failure["error"].strip()
+            or not isinstance(original_failure.get("result_sha256"), str)
+            or not SHA256.fullmatch(original_failure["result_sha256"])
+        ):
+            errors.append(f"behavior baseline rejudge lineage is incomplete: {case_id}")
+        return
+    errors.append(f"behavior baseline lineage is invalid: {case_id}")
 
+
+def _validate_baseline_judgment(
+    result: dict[str, object], case_id: object, errors: list[str]
+) -> None:
+    judgment = result.get("judgment")
+    if (
+        not isinstance(judgment, dict)
+        or judgment.get("schema") != "write-craft.judgment.v1"
+        or judgment.get("status") != "PASS"
+    ):
+        errors.append(f"behavior baseline judgment must be PASS: {case_id}")
+        return
+    if result.get("judgment_sha256") != sha256_text(canonical_json(judgment)):
+        errors.append(f"behavior baseline judgment hash mismatch: {case_id}")
+    if judgment.get("case_id") != case_id:
+        errors.append(f"behavior baseline judgment case id mismatch: {case_id}")
+    for field in ("must", "must_not"):
+        checks = judgment.get(field)
+        if (
+            not isinstance(checks, list)
+            or not checks
+            or any(
+                not isinstance(check, dict)
+                or not isinstance(check.get("criterion"), str)
+                or not check["criterion"].strip()
+                or check.get("status") != "PASS"
+                or not isinstance(check.get("evidence"), str)
+                or not check["evidence"].strip()
+                for check in checks
+            )
+        ):
+            errors.append(f"behavior baseline judgment {field} is incomplete: {case_id}")
+    if judgment.get("blocking_issues") != []:
+        errors.append(f"behavior baseline PASS judgment contains blocking issues: {case_id}")
+
+
+def _validate_baseline_source_refs(
+    result: dict[str, object], case_id: object, raw_artifact_roots: list[str], errors: list[str]
+) -> None:
+    if not isinstance(result.get("case_digest"), str) or not SHA256.fullmatch(result["case_digest"]):
+        errors.append(f"behavior baseline case digest is invalid: {case_id}")
+    source_artifact = result.get("source_artifact")
+    if (
+        not isinstance(source_artifact, str)
+        or not source_artifact.startswith(".artifacts/write-craft-evals/")
+        or ".." in Path(source_artifact).parts
+    ):
+        errors.append(f"behavior baseline source artifact is invalid: {case_id}")
+    elif raw_artifact_roots and not any(
+        source_artifact.startswith(f"{artifact_root}/") for artifact_root in raw_artifact_roots
+    ):
+        errors.append(f"behavior baseline source artifact is outside its declared roots: {case_id}")
+    for field in ("source_input_sha256", "source_result_sha256"):
+        value = result.get(field)
+        if not isinstance(value, str) or not SHA256.fullmatch(value):
+            errors.append(f"behavior baseline {field} is invalid: {case_id}")
+
+
+def _validate_baseline_results(
+    results: list[object], label: str, raw_artifact_roots: list[str], errors: list[str]
+) -> None:
     for result in results:
         if not isinstance(result, dict) or result.get("status") != "PASS":
             errors.append(f"every behavior baseline result must be PASS: {label}")
             continue
         case_id = result.get("case_id")
-        if not isinstance(result.get("case_digest"), str) or not SHA256.fullmatch(
-            result["case_digest"]
-        ):
-            errors.append(f"behavior baseline case digest is invalid: {case_id}")
-        source_artifact = result.get("source_artifact")
-        if (
-            not isinstance(source_artifact, str)
-            or not source_artifact.startswith(".artifacts/write-craft-evals/")
-            or ".." in Path(source_artifact).parts
-        ):
-            errors.append(f"behavior baseline source artifact is invalid: {case_id}")
-        elif raw_artifact_roots and not any(
-            source_artifact.startswith(f"{artifact_root}/")
-            for artifact_root in raw_artifact_roots
-        ):
-            errors.append(
-                f"behavior baseline source artifact is outside its declared roots: {case_id}"
-            )
-        for field in ("source_input_sha256", "source_result_sha256"):
-            value = result.get(field)
-            if not isinstance(value, str) or not SHA256.fullmatch(value):
-                errors.append(f"behavior baseline {field} is invalid: {case_id}")
-
-        lineage = result.get("lineage")
-        if lineage == "original":
-            if "original_failure" in result:
-                errors.append(
-                    f"behavior baseline original result must not claim a failure: {case_id}"
-                )
-        elif (
-            isinstance(lineage, str)
-            and lineage.startswith("explicit_rejudge_after_")
-            and lineage != "explicit_rejudge_after_"
-        ):
-            original_failure = result.get("original_failure")
-            if (
-                not isinstance(original_failure, dict)
-                or original_failure.get("status") != "ERROR"
-                or not isinstance(original_failure.get("error"), str)
-                or not original_failure["error"].strip()
-                or not isinstance(original_failure.get("result_sha256"), str)
-                or not SHA256.fullmatch(original_failure["result_sha256"])
-            ):
-                errors.append(
-                    f"behavior baseline rejudge lineage is incomplete: {case_id}"
-                )
-        else:
-            errors.append(f"behavior baseline lineage is invalid: {case_id}")
-
+        _validate_baseline_source_refs(result, case_id, raw_artifact_roots, errors)
+        _validate_baseline_lineage(result, case_id, errors)
         candidate = result.get("candidate")
         if not isinstance(candidate, str) or not candidate.strip():
             errors.append(f"behavior baseline candidate must be non-empty: {case_id}")
@@ -270,42 +262,256 @@ def validate_baseline_integrity(
             or metrics.get("han_characters") != han_character_count(candidate)
         ):
             errors.append(f"behavior baseline candidate metrics are invalid: {case_id}")
+        _validate_baseline_judgment(result, case_id, errors)
 
-        judgment = result.get("judgment")
-        if (
-            not isinstance(judgment, dict)
-            or judgment.get("schema") != "write-craft.judgment.v1"
-            or judgment.get("status") != "PASS"
-        ):
-            errors.append(f"behavior baseline judgment must be PASS: {case_id}")
-            continue
-        if result.get("judgment_sha256") != sha256_text(canonical_json(judgment)):
-            errors.append(f"behavior baseline judgment hash mismatch: {case_id}")
-        if judgment.get("case_id") != case_id:
-            errors.append(f"behavior baseline judgment case id mismatch: {case_id}")
-        for field in ("must", "must_not"):
-            checks = judgment.get(field)
-            if (
-                not isinstance(checks, list)
-                or not checks
-                or any(
-                    not isinstance(check, dict)
-                    or not isinstance(check.get("criterion"), str)
-                    or not check["criterion"].strip()
-                    or check.get("status") != "PASS"
-                    or not isinstance(check.get("evidence"), str)
-                    or not check["evidence"].strip()
-                    for check in checks
-                )
-            ):
-                errors.append(
-                    f"behavior baseline judgment {field} is incomplete: {case_id}"
-                )
-        if judgment.get("blocking_issues") != []:
-            errors.append(
-                f"behavior baseline PASS judgment contains blocking issues: {case_id}"
-            )
+
+def validate_baseline_integrity(
+    path: Path, baseline: dict[str, object]
+) -> list[str]:
+    """Validate immutable evidence without binding it to the current candidate."""
+
+    errors: list[str] = []
+    label = path.relative_to(ROOT).as_posix()
+    match = re.fullmatch(r"pi-v([0-9]+\.[0-9]+\.[0-9]+)\.json", path.name)
+    filename_version = match.group(1) if match else None
+    if filename_version is None:
+        errors.append(f"behavior baseline has an invalid filename: {label}")
+    if baseline.get("schema") != "write-craft.behavior-baseline.v1":
+        errors.append(f"unexpected behavior baseline schema: {label}")
+    if baseline.get("version") != filename_version:
+        errors.append(f"behavior baseline version must match its filename: {label}")
+
+    raw_artifact_roots = _validate_baseline_provenance(baseline, label, errors)
+    results = baseline.get("results")
+    if not isinstance(results, list) or not results:
+        errors.append(f"behavior baseline results must be a non-empty array: {label}")
+        return errors
+
+    result_ids = [result.get("case_id") if isinstance(result, dict) else None for result in results]
+    if any(not isinstance(case_id, str) or not case_id for case_id in result_ids):
+        errors.append(f"behavior baseline case ids must be non-empty: {label}")
+    if len(result_ids) != len(set(result_ids)):
+        errors.append(f"behavior baseline case ids must be unique: {label}")
+
+    acceptance = baseline.get("acceptance")
+    expected_full_result = f"{len(results)}/{len(results)} PASS"
+    if not isinstance(acceptance, dict) or acceptance.get("full_cases") != expected_full_result:
+        errors.append(f"behavior baseline acceptance must match its result count: {label}")
+    rejudge_count = sum(
+        isinstance(result, dict)
+        and isinstance(result.get("lineage"), str)
+        and result["lineage"].startswith("explicit_rejudge_after_")
+        for result in results
+    )
+    if isinstance(acceptance, dict) and acceptance.get("explicit_rejudges") != f"{rejudge_count}/{rejudge_count} PASS":
+        errors.append(f"behavior baseline acceptance must match explicit rejudge lineage: {label}")
+
+    _validate_baseline_results(results, label, raw_artifact_roots, errors)
     return errors
+
+
+def _validate_release_human_acceptance(
+    acceptance: object, release_policy: dict[str, object], errors: list[str]
+) -> None:
+    human_policy = release_policy.get("human_acceptance")
+    human_acceptance = acceptance.get("human_acceptance") if isinstance(acceptance, dict) else None
+    minimum_documents = human_policy.get("minimum_documents") if isinstance(human_policy, dict) else None
+    if (
+        not isinstance(human_acceptance, dict)
+        or human_acceptance.get("status") != "PASS"
+        or type(human_acceptance.get("documents")) is not int
+        or type(minimum_documents) is not int
+        or human_acceptance["documents"] < minimum_documents
+        or not isinstance(human_acceptance.get("independence_recorded"), bool)
+        or human_acceptance.get("independence_recorded") is not True
+        or not isinstance(human_acceptance.get("limitations"), list)
+        or not human_acceptance["limitations"]
+        or not all(isinstance(item, str) and item.strip() for item in human_acceptance["limitations"])
+        or not isinstance(human_acceptance.get("record_sha256"), str)
+        or not SHA256.fullmatch(human_acceptance["record_sha256"])
+    ):
+        errors.append("release baseline must bind the required human acceptance summary")
+
+
+def _validate_release_acceptance(
+    baseline: dict[str, object],
+    release_policy: dict[str, object],
+    judge_fixtures: dict[str, object],
+    regression_cases: dict[str, dict[str, object]],
+    exploration_cases: dict[str, dict[str, object]],
+    errors: list[str],
+) -> None:
+    acceptance = baseline.get("acceptance")
+    expected_regression_result = f"{len(regression_cases)}/{len(regression_cases)} PASS"
+    if not isinstance(acceptance, dict) or acceptance.get("regression_cases") != expected_regression_result:
+        errors.append("release baseline must record every regression case as PASS")
+    if exploration_cases and (
+        not isinstance(acceptance, dict)
+        or not isinstance(acceptance.get("exploration_disclosure"), str)
+        or not acceptance["exploration_disclosure"].strip()
+    ):
+        errors.append("release baseline must disclose exploration results or NOT_RUN")
+    fixture_count = len(judge_fixtures.get("fixtures", []))
+    expected_calibration = f"{fixture_count}/{fixture_count} PASS"
+    fixtures_sha256 = sha256_text(canonical_json(judge_fixtures))
+    if (
+        not isinstance(acceptance, dict)
+        or acceptance.get("judge_calibration") != expected_calibration
+        or acceptance.get("judge_fixtures_sha256") != fixtures_sha256
+    ):
+        errors.append("release baseline must bind a passing current judge calibration")
+    _validate_release_human_acceptance(acceptance, release_policy, errors)
+
+
+def _validate_release_judgment_contract(
+    result: dict[str, object], current_case: dict[str, object], case_id: str, errors: list[str]
+) -> None:
+    judgment = result.get("judgment")
+    expected = current_case.get("expected")
+    if not isinstance(judgment, dict) or not isinstance(expected, dict):
+        errors.append(f"release baseline judgment is invalid: {case_id}")
+        return
+    for field in ("must", "must_not"):
+        criteria = expected.get(field)
+        checks = judgment.get(field)
+        if not isinstance(criteria, list) or not isinstance(checks, list):
+            errors.append(f"release baseline judgment {field} is incomplete: {case_id}")
+            continue
+        if len(checks) != len(criteria) or any(
+            not isinstance(check, dict)
+            or check.get("criterion") != criterion
+            or check.get("status") != "PASS"
+            or not isinstance(check.get("evidence"), str)
+            or not check["evidence"].strip()
+            for criterion, check in zip(criteria, checks)
+        ):
+            errors.append(f"release baseline judgment {field} does not match current contract: {case_id}")
+
+
+def _validate_release_reader_stages(
+    result: dict[str, object],
+    stages: dict[str, object],
+    reader_test: dict[str, object],
+    case_id: str,
+    errors: list[str],
+) -> None:
+    if stages.get("reader") != "PASS" or stages.get("reader_review") != "PASS":
+        errors.append(f"release baseline reader stages did not PASS: {case_id}")
+    reader_response = result.get("reader_response")
+    reader_judgment = result.get("reader_judgment")
+    question_ids = [
+        question.get("id") for question in reader_test.get("questions", []) if isinstance(question, dict)
+    ]
+    if (
+        not isinstance(reader_response, dict)
+        or result.get("reader_response_sha256") != sha256_text(canonical_json(reader_response))
+        or reader_response.get("schema") != "write-craft.reader-response.v1"
+        or reader_response.get("case_id") != case_id
+    ):
+        errors.append(f"release baseline reader response is invalid: {case_id}")
+    else:
+        response_ids = [
+            answer.get("question_id")
+            for answer in reader_response.get("answers", [])
+            if isinstance(answer, dict)
+        ]
+        if response_ids != question_ids:
+            errors.append(f"release baseline reader response coverage is invalid: {case_id}")
+    if (
+        not isinstance(reader_judgment, dict)
+        or result.get("reader_judgment_sha256") != sha256_text(canonical_json(reader_judgment))
+        or reader_judgment.get("schema") != "write-craft.reader-judgment.v1"
+        or reader_judgment.get("case_id") != case_id
+        or reader_judgment.get("status") != "PASS"
+        or reader_judgment.get("blocking_issues") != []
+    ):
+        errors.append(f"release baseline reader judgment is invalid: {case_id}")
+    else:
+        judgment_answers = reader_judgment.get("answers")
+        judgment_ids = (
+            [answer.get("question_id") for answer in judgment_answers if isinstance(answer, dict)]
+            if isinstance(judgment_answers, list)
+            else []
+        )
+        if judgment_ids != question_ids or any(
+            not isinstance(answer, dict) or answer.get("status") != "PASS"
+            for answer in judgment_answers or []
+        ):
+            errors.append(f"release baseline reader judgment coverage is invalid: {case_id}")
+
+
+def _validate_release_result_item(
+    result: object,
+    current_cases: dict[str, dict[str, object]],
+    current_digests: dict[str, str],
+    errors: list[str],
+) -> None:
+    if not isinstance(result, dict):
+        return
+    case_id = result.get("case_id")
+    current_case = current_cases.get(case_id) if isinstance(case_id, str) else None
+    if current_case is None:
+        errors.append(f"release baseline references an invalid case: {case_id!r}")
+        return
+    assert isinstance(case_id, str)
+    digest_matches = result.get("case_digest") == current_digests.get(case_id)
+    if not digest_matches:
+        errors.append(f"release baseline case_digest does not match current case: {case_id}")
+
+    candidate = result.get("candidate")
+    if isinstance(candidate, str) and isinstance(current_case.get("limits"), dict):
+        maximum = current_case["limits"].get("max_han_characters")
+        actual = han_character_count(candidate)
+        metrics = result.get("candidate_metrics")
+        if type(maximum) is int and actual > maximum:
+            errors.append(f"release baseline candidate exceeds max_han_characters: {case_id}")
+        if not isinstance(metrics, dict) or metrics.get("han_characters") != actual:
+            errors.append(f"release baseline candidate metrics are invalid: {case_id}")
+
+    _validate_release_judgment_contract(result, current_case, case_id, errors)
+    if not digest_matches:
+        return
+    stages = result.get("stages")
+    if not isinstance(stages, dict):
+        errors.append(f"release baseline stages are missing: {case_id}")
+        return
+    if stages.get("generation") != "PASS" or stages.get("fact_review") != "PASS":
+        errors.append(f"release baseline required stages did not PASS: {case_id}")
+    reader_test = current_case.get("reader_test")
+    if isinstance(reader_test, dict):
+        _validate_release_reader_stages(result, stages, reader_test, case_id, errors)
+    elif stages.get("reader") != "NOT_RUN" or stages.get("reader_review") != "NOT_RUN":
+        errors.append(f"release baseline undeclared reader stages must be NOT_RUN: {case_id}")
+
+
+def _resolve_release_cases(
+    evals: dict[str, object], errors: list[str]
+) -> tuple[dict[str, dict[str, object]], dict[str, str]] | None:
+    cases = evals.get("cases")
+    if not isinstance(cases, list) or not all(isinstance(case, dict) for case in cases):
+        return None
+    current_cases = {case["id"]: case for case in cases}
+    current_digests: dict[str, str] = {}
+    for case_id, case in current_cases.items():
+        try:
+            current_digests[case_id] = behavior_case_digest(case)
+        except (OSError, ValueError) as exc:
+            errors.append(f"release case digest failed for {case_id}: {exc}")
+    return current_cases, current_digests
+
+
+def _validate_release_result_coverage(
+    results: list[object],
+    regression_cases: dict[str, dict[str, object]],
+    current_cases: dict[str, dict[str, object]],
+    errors: list[str],
+) -> None:
+    result_ids = [result.get("case_id") if isinstance(result, dict) else None for result in results]
+    result_counter = Counter(result_ids)
+    missing_regressions = [case_id for case_id in regression_cases if result_counter[case_id] != 1]
+    invalid_result_ids = [case_id for case_id in result_ids if case_id not in current_cases]
+    if missing_regressions or invalid_result_ids or any(count != 1 for count in result_counter.values()):
+        errors.append("release baseline must contain exactly one result for every regression case")
 
 
 def validate_release_evidence() -> list[str]:
@@ -318,9 +524,7 @@ def validate_release_evidence() -> list[str]:
     version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
     baseline_path = EVAL_BASELINES / f"pi-v{version}.json"
     if not baseline_path.is_file():
-        return [
-            f"missing current release baseline: {baseline_path.relative_to(ROOT)}"
-        ]
+        return [f"missing current release baseline: {baseline_path.relative_to(ROOT)}"]
     try:
         baseline = read_json(baseline_path)
         evals = read_json(ROOT / "evals" / "cases.json")
@@ -329,229 +533,27 @@ def validate_release_evidence() -> list[str]:
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         return [str(exc)]
 
-    cases = evals.get("cases")
-    if not isinstance(cases, list) or not all(isinstance(case, dict) for case in cases):
+    resolved = _resolve_release_cases(evals, errors)
+    if resolved is None:
         return ["current behavior cases are invalid"]
-    current_cases = {case["id"]: case for case in cases}
-    current_digests: dict[str, str] = {}
-    for case_id, case in current_cases.items():
-        try:
-            current_digests[case_id] = behavior_case_digest(case)
-        except (OSError, ValueError) as exc:
-            errors.append(f"release case digest failed for {case_id}: {exc}")
+    current_cases, current_digests = resolved
 
     provenance = baseline.get("provenance")
-    if not isinstance(provenance, dict) or provenance.get("skill_sha256") != tree_digest(
-        SKILL
-    ):
+    if not isinstance(provenance, dict) or provenance.get("skill_sha256") != tree_digest(SKILL):
         errors.append("release baseline skill_sha256 does not match the current Skill")
 
     required_tracks = set(release_policy.get("required_tracks", []))
-    regression_cases = {
-        case_id: case
-        for case_id, case in current_cases.items()
-        if case.get("track") in required_tracks
-    }
-    exploration_cases = {
-        case_id: case
-        for case_id, case in current_cases.items()
-        if case.get("track") == "exploration"
-    }
-    acceptance = baseline.get("acceptance")
-    expected_regression_result = (
-        f"{len(regression_cases)}/{len(regression_cases)} PASS"
-    )
-    if (
-        not isinstance(acceptance, dict)
-        or acceptance.get("regression_cases") != expected_regression_result
-    ):
-        errors.append("release baseline must record every regression case as PASS")
-    if exploration_cases and (
-        not isinstance(acceptance, dict)
-        or not isinstance(acceptance.get("exploration_disclosure"), str)
-        or not acceptance["exploration_disclosure"].strip()
-    ):
-        errors.append("release baseline must disclose exploration results or NOT_RUN")
-
-    fixture_count = len(judge_fixtures.get("fixtures", []))
-    expected_calibration = f"{fixture_count}/{fixture_count} PASS"
-    fixtures_sha256 = sha256_text(canonical_json(judge_fixtures))
-    if (
-        not isinstance(acceptance, dict)
-        or acceptance.get("judge_calibration") != expected_calibration
-        or acceptance.get("judge_fixtures_sha256") != fixtures_sha256
-    ):
-        errors.append("release baseline must bind a passing current judge calibration")
-
-    human_policy = release_policy.get("human_acceptance")
-    human_acceptance = acceptance.get("human_acceptance") if isinstance(acceptance, dict) else None
-    minimum_documents = (
-        human_policy.get("minimum_documents")
-        if isinstance(human_policy, dict)
-        else None
-    )
-    if (
-        not isinstance(human_acceptance, dict)
-        or human_acceptance.get("status") != "PASS"
-        or type(human_acceptance.get("documents")) is not int
-        or type(minimum_documents) is not int
-        or human_acceptance["documents"] < minimum_documents
-        or not isinstance(human_acceptance.get("independence_recorded"), bool)
-        or human_acceptance.get("independence_recorded") is not True
-        or not isinstance(human_acceptance.get("limitations"), list)
-        or not human_acceptance["limitations"]
-        or not all(
-            isinstance(item, str) and item.strip()
-            for item in human_acceptance["limitations"]
-        )
-        or not isinstance(human_acceptance.get("record_sha256"), str)
-        or not SHA256.fullmatch(human_acceptance["record_sha256"])
-    ):
-        errors.append("release baseline must bind the required human acceptance summary")
+    regression_cases = {cid: c for cid, c in current_cases.items() if c.get("track") in required_tracks}
+    exploration_cases = {cid: c for cid, c in current_cases.items() if c.get("track") == "exploration"}
+    _validate_release_acceptance(baseline, release_policy, judge_fixtures, regression_cases, exploration_cases, errors)
 
     results = baseline.get("results")
     if not isinstance(results, list):
         errors.append("release baseline results must be an array")
         return errors
-    result_ids = [
-        result.get("case_id") if isinstance(result, dict) else None
-        for result in results
-    ]
-    result_counter = Counter(result_ids)
-    missing_regressions = [
-        case_id for case_id in regression_cases if result_counter[case_id] != 1
-    ]
-    invalid_result_ids = [
-        case_id for case_id in result_ids if case_id not in current_cases
-    ]
-    if missing_regressions or invalid_result_ids or any(
-        count != 1 for count in result_counter.values()
-    ):
-        errors.append(
-            "release baseline must contain exactly one result for every regression case"
-        )
-
+    _validate_release_result_coverage(results, regression_cases, current_cases, errors)
     for result in results:
-        if not isinstance(result, dict):
-            continue
-        case_id = result.get("case_id")
-        current_case = current_cases.get(case_id) if isinstance(case_id, str) else None
-        if current_case is None:
-            errors.append(f"release baseline references an invalid case: {case_id!r}")
-            continue
-        digest_matches = result.get("case_digest") == current_digests.get(case_id)
-        if not digest_matches:
-            errors.append(
-                f"release baseline case_digest does not match current case: {case_id}"
-            )
-
-        candidate = result.get("candidate")
-        if isinstance(candidate, str) and isinstance(current_case.get("limits"), dict):
-            maximum = current_case["limits"].get("max_han_characters")
-            actual = han_character_count(candidate)
-            metrics = result.get("candidate_metrics")
-            if type(maximum) is int and actual > maximum:
-                errors.append(
-                    f"release baseline candidate exceeds max_han_characters: {case_id}"
-                )
-            if not isinstance(metrics, dict) or metrics.get("han_characters") != actual:
-                errors.append(
-                    f"release baseline candidate metrics are invalid: {case_id}"
-                )
-
-        judgment = result.get("judgment")
-        expected = current_case.get("expected")
-        if not isinstance(judgment, dict) or not isinstance(expected, dict):
-            errors.append(f"release baseline judgment is invalid: {case_id}")
-            continue
-        for field in ("must", "must_not"):
-            criteria = expected.get(field)
-            checks = judgment.get(field)
-            if not isinstance(criteria, list) or not isinstance(checks, list):
-                errors.append(
-                    f"release baseline judgment {field} is incomplete: {case_id}"
-                )
-                continue
-            if len(checks) != len(criteria) or any(
-                not isinstance(check, dict)
-                or check.get("criterion") != criterion
-                or check.get("status") != "PASS"
-                or not isinstance(check.get("evidence"), str)
-                or not check["evidence"].strip()
-                for criterion, check in zip(criteria, checks)
-            ):
-                errors.append(
-                    f"release baseline judgment {field} does not match current contract: {case_id}"
-                )
-
-        if not digest_matches:
-            continue
-        stages = result.get("stages")
-        if not isinstance(stages, dict):
-            errors.append(f"release baseline stages are missing: {case_id}")
-            continue
-        if stages.get("generation") != "PASS" or stages.get("fact_review") != "PASS":
-            errors.append(f"release baseline required stages did not PASS: {case_id}")
-        reader_test = current_case.get("reader_test")
-        if isinstance(reader_test, dict):
-            if stages.get("reader") != "PASS" or stages.get("reader_review") != "PASS":
-                errors.append(f"release baseline reader stages did not PASS: {case_id}")
-            reader_response = result.get("reader_response")
-            reader_judgment = result.get("reader_judgment")
-            question_ids = [
-                question.get("id")
-                for question in reader_test.get("questions", [])
-                if isinstance(question, dict)
-            ]
-            if (
-                not isinstance(reader_response, dict)
-                or result.get("reader_response_sha256")
-                != sha256_text(canonical_json(reader_response))
-                or reader_response.get("schema") != "write-craft.reader-response.v1"
-                or reader_response.get("case_id") != case_id
-            ):
-                errors.append(f"release baseline reader response is invalid: {case_id}")
-            else:
-                response_ids = [
-                    answer.get("question_id")
-                    for answer in reader_response.get("answers", [])
-                    if isinstance(answer, dict)
-                ]
-                if response_ids != question_ids:
-                    errors.append(
-                        f"release baseline reader response coverage is invalid: {case_id}"
-                    )
-            if (
-                not isinstance(reader_judgment, dict)
-                or result.get("reader_judgment_sha256")
-                != sha256_text(canonical_json(reader_judgment))
-                or reader_judgment.get("schema") != "write-craft.reader-judgment.v1"
-                or reader_judgment.get("case_id") != case_id
-                or reader_judgment.get("status") != "PASS"
-                or reader_judgment.get("blocking_issues") != []
-            ):
-                errors.append(f"release baseline reader judgment is invalid: {case_id}")
-            else:
-                judgment_answers = reader_judgment.get("answers")
-                judgment_ids = (
-                    [
-                        answer.get("question_id")
-                        for answer in judgment_answers
-                        if isinstance(answer, dict)
-                    ]
-                    if isinstance(judgment_answers, list)
-                    else []
-                )
-                if judgment_ids != question_ids or any(
-                    not isinstance(answer, dict) or answer.get("status") != "PASS"
-                    for answer in judgment_answers or []
-                ):
-                    errors.append(
-                        f"release baseline reader judgment coverage is invalid: {case_id}"
-                    )
-        elif stages.get("reader") != "NOT_RUN" or stages.get("reader_review") != "NOT_RUN":
-            errors.append(f"release baseline undeclared reader stages must be NOT_RUN: {case_id}")
-
+        _validate_release_result_item(result, current_cases, current_digests, errors)
     return errors
 
 

@@ -129,19 +129,8 @@ def prototype_bodies(text: str) -> list[tuple[int, str]]:
     return found
 
 
-def check_skill(root: Path) -> list[str]:
-    root = Path(root)
-    errors: list[str] = []
-
-    for relative in REQUIRED_FILES:
-        if not (root / relative).is_file():
-            errors.append(f'missing file: {relative}')
-    if errors:
-        return errors
-
-    skill_text = (root / 'SKILL.md').read_text(encoding='utf-8')
+def _check_skill_frontmatter(root: Path, skill_text: str, errors: list[str]) -> None:
     front = read_frontmatter(skill_text)
-
     name = front.get('name', '')
     if not name:
         errors.append('SKILL.md frontmatter is missing name')
@@ -161,6 +150,8 @@ def check_skill(root: Path) -> list[str]:
     if line_count > MAX_SKILL_LINES:
         errors.append(f'SKILL.md has {line_count} lines, limit is {MAX_SKILL_LINES}')
 
+
+def _check_skill_rules_and_references(root: Path, skill_text: str, errors: list[str]) -> None:
     for phrase in IRON_RULES:
         if phrase not in skill_text:
             errors.append(f'SKILL.md is missing iron rule: {phrase}')
@@ -183,12 +174,12 @@ def check_skill(root: Path) -> list[str]:
             if phrase not in text:
                 errors.append(f'{relative} is missing required rule: {phrase}')
 
-    prototypes = [int(number) for number in PROTOTYPE.findall((root / 'references/story-patterns.md').read_text(encoding='utf-8'))]
-    expected = list(range(1, 12))
-    if prototypes != expected:
-        errors.append(f'story-patterns.md must define prototypes P1-P11 in order, found {prototypes}')
 
+def _check_story_patterns_structure(root: Path, errors: list[str]) -> None:
     patterns_text = (root / 'references/story-patterns.md').read_text(encoding='utf-8')
+    prototypes = [int(number) for number in PROTOTYPE.findall(patterns_text)]
+    if prototypes != list(range(1, 12)):
+        errors.append(f'story-patterns.md must define prototypes P1-P11 in order, found {prototypes}')
     for marker in TAXONOMY_MARKERS:
         if marker not in patterns_text:
             errors.append(f'story-patterns.md is missing taxonomy marker: {marker}')
@@ -201,6 +192,8 @@ def check_skill(root: Path) -> list[str]:
                 if field not in body:
                     errors.append(f'main prototype P{number} is missing field: {field}')
 
+
+def _check_skill_links_and_hygiene(root: Path, skill_text: str, errors: list[str]) -> None:
     linked_from_entry = set()
     for target in markdown_links(skill_text):
         normalized = (root / target).resolve()
@@ -232,6 +225,22 @@ def check_skill(root: Path) -> list[str]:
         if reference.resolve() not in linked_from_entry:
             errors.append(f'reference is not linked from SKILL.md: references/{reference.name}')
 
+
+def check_skill(root: Path) -> list[str]:
+    root = Path(root)
+    errors: list[str] = []
+
+    for relative in REQUIRED_FILES:
+        if not (root / relative).is_file():
+            errors.append(f'missing file: {relative}')
+    if errors:
+        return errors
+
+    skill_text = (root / 'SKILL.md').read_text(encoding='utf-8')
+    _check_skill_frontmatter(root, skill_text, errors)
+    _check_skill_rules_and_references(root, skill_text, errors)
+    _check_story_patterns_structure(root, errors)
+    _check_skill_links_and_hygiene(root, skill_text, errors)
     return errors
 
 
