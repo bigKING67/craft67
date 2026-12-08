@@ -460,6 +460,26 @@ class AgentContextCraftTests(unittest.TestCase):
             self.assertIn("## Existing Deterministic Guardrails (L2/L3/L6)", md)
             self.assertIn("`architecture_boundaries`", md)
 
+            # Adding a declarative guardrails.json populates architecture_boundaries and dead_code
+            _write(
+                repo / "contracts/guardrails.json",
+                json.dumps({
+                    "schema": "craft67.static-guardrails.v1",
+                    "scopes": [{
+                        "name": "demo",
+                        "importBoundaries": [{"name": "r1"}],
+                        "deadCode": {"unusedImports": True},
+                        "complexity": {"defaultMaximum": 20},
+                    }],
+                }),
+            )
+            _run_git(repo, "add", "contracts/guardrails.json")
+            _run_git(repo, "commit", "-m", "add guardrails contract")
+            data2 = inventory.collect_inventory(repo)
+            self.assertIn("architecture_boundaries", data2["guardrails"]["present_categories"])
+            self.assertIn("dead_code", data2["guardrails"]["present_categories"])
+            self.assertEqual(data2["guardrails"]["missing_categories"], [])
+
     def test_transcript_efficiency_and_score_hardening_queue(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             base = Path(td)

@@ -324,6 +324,54 @@ def find_runtime_code_references(
     return refs
 
 
+def _probe_json_guardrails(rel: str, name: str, data: dict[str, Any], record: Any) -> None:
+    if name == "package.json":
+        scripts = data.get("scripts")
+        if not isinstance(scripts, dict):
+            return
+        script_names = [str(k).lower() for k in scripts.keys()]
+        for cat, tokens in PACKAGE_JSON_SCRIPT_MARKERS.items():
+            matched = [k for k in script_names if any(tok in k for tok in tokens)]
+            if matched:
+                record(cat, f"{rel} (scripts: {', '.join(sorted(matched)[:3])})")
+    elif name == "guardrails.json":
+        scopes = data.get("scopes")
+        if not isinstance(scopes, list):
+            return
+        if any(isinstance(s, dict) and s.get("importBoundaries") for s in scopes):
+            record("architecture_boundaries", f"{rel} (importBoundaries)")
+        if any(isinstance(s, dict) and s.get("deadCode") for s in scopes):
+            record("dead_code", f"{rel} (deadCode)")
+        if any(isinstance(s, dict) and s.get("complexity") for s in scopes):
+            record("lint_and_format", f"{rel} (complexity)")
+
+
+def _probe_manifest_guardrails(rel: str, full: Path, record: Any) -> None:
+    name = Path(rel).name
+    if name not in {"pyproject.toml", "package.json", "guardrails.json"}:
+        return
+    try:
+        if not full.is_file() or full.is_symlink() or full.stat().st_size > MAX_CODE_SCAN_BYTES:
+            return
+        text = full.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return
+
+    if name == "pyproject.toml":
+        for cat, markers in PYPROJECT_TOOL_MARKERS.items():
+            if any(marker in text for marker in markers):
+                hit = next(marker for marker in markers if marker in text)
+                record(cat, f"{rel} ({hit.strip('[')})")
+        return
+
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        return
+    if isinstance(data, dict):
+        _probe_json_guardrails(rel, name, data, record)
+
+
 def probe_guardrails(root: Path, tracked_files: list[str]) -> dict[str, Any]:
     """Read-only probe of existing deterministic L1/L2/L3/L6 guardrails in the repository."""
     hits: dict[str, list[str]] = {cat: [] for cat in GUARDRAIL_CATEGORY_ORDER}
@@ -340,37 +388,7 @@ def probe_guardrails(root: Path, tracked_files: list[str]) -> dict[str, Any]:
         for cat, globs in GUARDRAIL_FILE_GLOBS.items():
             if any(glob_match(rel, g) for g in globs):
                 _record(cat, rel)
-
-        name = Path(rel).name
-        if name not in {"pyproject.toml", "package.json"}:
-            continue
-        full = root / rel
-        try:
-            if not full.is_file() or full.is_symlink() or full.stat().st_size > MAX_CODE_SCAN_BYTES:
-                continue
-            text = full.read_text(encoding="utf-8", errors="ignore")
-        except OSError:
-            continue
-
-        if name == "pyproject.toml":
-            for cat, markers in PYPROJECT_TOOL_MARKERS.items():
-                for marker in markers:
-                    if marker in text:
-                        _record(cat, f"{rel} ({marker.strip('[')})")
-                        break
-        elif name == "package.json":
-            try:
-                pkg = json.loads(text)
-            except json.JSONDecodeError:
-                continue
-            scripts = pkg.get("scripts") if isinstance(pkg, dict) else None
-            if not isinstance(scripts, dict):
-                continue
-            script_names = [str(k).lower() for k in scripts.keys()]
-            for cat, tokens in PACKAGE_JSON_SCRIPT_MARKERS.items():
-                matched = [k for k in script_names if any(tok in k for tok in tokens)]
-                if matched:
-                    _record(cat, f"{rel} (scripts: {', '.join(sorted(matched)[:3])})")
+        _probe_manifest_guardrails(rel, root / rel, _record)
 
     categories: dict[str, dict[str, Any]] = {}
     present: list[str] = []

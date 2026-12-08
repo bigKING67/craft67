@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.1 — 2026-12-08
+
+- Remove unused private helper `_extract_tool_strings_from_jsonl` from `scripts/ablation.py`
+  (caught by the repository L2 dead-code guardrail).
+- Extend `scripts/inventory.py` `probe_guardrails` with content-based detection of
+  declarative `guardrails.json` contracts (`importBoundaries`, `deadCode`, `complexity`)
+  and refactor manifest probing into a smaller helper.
+
 ## 0.4.0 — 2026-12-08
 
 - Upgrade Phase 1/2 classification to **Pyramid Descent** (`L1 Codebase Shape` >

@@ -493,12 +493,6 @@ def _parse_transcript_jsonl(transcript_path: Path) -> dict[str, Any]:
     }
 
 
-def _extract_tool_strings_from_jsonl(transcript_path: Path) -> tuple[list[str], int]:
-    """Extract strings from tool-call/command records (ignoring injected system prompts)."""
-    parsed = _parse_transcript_jsonl(transcript_path)
-    return parsed["strings"], parsed["lines_parsed"]
-
-
 def _summarize_efficiency(rows: list[dict[str, Any]]) -> dict[str, float | None]:
     turns = [r["assistant_turns"] for r in rows if isinstance(r.get("assistant_turns"), int)]
     calls = [r["tool_calls"] for r in rows if isinstance(r.get("tool_calls"), int)]
