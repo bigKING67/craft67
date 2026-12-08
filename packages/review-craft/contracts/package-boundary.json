@@ -46,6 +46,7 @@
     "package/skills/review-craft/lib/review_craft/run_evidence_validation.py",
     "package/skills/review-craft/lib/review_craft/semantic_evidence.py",
     "package/skills/review-craft/lib/review_craft/score_validation.py",
+    "package/skills/review-craft/lib/review_craft/workflow_proof.py",
     "package/skills/review-craft/references/modes-and-profiles.md",
     "package/skills/review-craft/references/protocol-lifecycle.md",
     "package/skills/review-craft/references/remediation.md",

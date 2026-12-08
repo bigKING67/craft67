@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.7.7 — source update 2026-12-08 (not published)
+
+### Workflow proof intake & security mutation gate
+
+- Add strictly read-only `.workflow/tasks/*/handoff.json` (and legacy `.team-workflow/`)
+  proof-packet inspection in `skills/review-craft/lib/review_craft/workflow_proof.py`,
+  exposed via the new `workflow-proof --target <dir>` CLI subcommand and surfaced as an
+  optional advisory `workflowProof` summary in `preflight` stdout when handoffs exist.
+  Every handoff is treated as untrusted advisory claims (`authoritative: false`,
+  `waivesCoverage: false`, `waivesPriority: false`) with symlink/path-traversal rejection,
+  live Git `HEAD`/dirty freshness classification, independent SHA-256 re-verification of
+  declared `proof_artifacts`, and explicit warnings for `merge_authorized: true`, stale
+  `HEAD`, dirty worktrees, `unit_only_warning`, and `non_hermetic_checks`. Frozen
+  `review-craft.run.v5` schemas and read-only target boundaries are unchanged.
+- Add zero-dependency targeted security & integrity mutation testing in
+  `scripts/mutation_check.py` (22 mutants across `contract_core.py`, `contracts.py`,
+  `score_validation.py`, `review_validation.py`, `run_evidence_validation.py`,
+  `evidence.py`, `assurance.py`, and `workflow_proof.py`, verified with `tests_run >= 1`
+  real assertion kills in isolated temp copies) wired into `scripts/release_gate.py`.
+- Close 6 test blind spots exposed by the initial mutation run in
+  `tests/unit/test_security_invariants.py` (`safe_relative` traversal rejection,
+  `configFingerprint` tampering, unresolved `P0/P1` findings blocking final scorecards,
+  mutated command receipts refused for `E2`, scorecard deduction arithmetic conservation,
+  and `PENDING` coverage rejection on final validation) and ensure `tests/__init__.py`
+  registers the runtime library path for order-independent standalone test runs.
+
+This entry records the source update only. It is not evidence of a published tag, GitHub
+Release, npm package, or new host/model evaluation.
+
 ## 0.7.6 — 2026-12-08
 
 ### Runtime cleanup

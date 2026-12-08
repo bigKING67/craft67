@@ -30,6 +30,10 @@ BASE_COMMANDS = (
             "test_*.py",
         ],
     ),
+    (
+        "mutation check",
+        ["uv", "run", "--locked", "python", "scripts/mutation_check.py"],
+    ),
     ("source validation", ["uv", "run", "--locked", "python", "scripts/validate.py"]),
     ("lint", ["uv", "run", "--locked", "ruff", "check", "."]),
 )

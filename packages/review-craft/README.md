@@ -5,10 +5,18 @@ agent understand a repository, account for review coverage, validate candidate f
 choose proportionate remediation, and preserve well-designed code instead of rewarding issue
 count.
 
-The current release version is **0.7.6** (`review-craft/v0.7.6` on GitHub Releases; npm
-registry publication remains separate). For a pinned installation, use an exact `craft67`
-release tag or verified tarball rather than a moving branch.
-See [CHANGELOG.md](https://github.com/bigKING67/craft67/blob/main/packages/review-craft/CHANGELOG.md) for the 0.7.6 changes and compatibility boundary.
+The current source version is **0.7.7** (latest published GitHub Release tag is
+`review-craft/v0.7.6`; npm registry publication remains separate). For a pinned
+installation, use an exact `craft67` release tag or verified tarball rather than a moving
+branch.
+See [CHANGELOG.md](https://github.com/bigKING67/craft67/blob/main/packages/review-craft/CHANGELOG.md) for the 0.7.7 changes and compatibility boundary.
+
+Version 0.7.7 adds read-only `.workflow/tasks/*/handoff.json` proof-packet inspection
+(`workflow-proof` CLI command and advisory `preflight` summary, strictly non-authoritative
+with live HEAD freshness and proof-artifact SHA-256 verification) plus a 22-mutant
+zero-dependency security mutation gate (`scripts/mutation_check.py`, wired into
+`scripts/release_gate.py`) and 6 direct security-invariant regression tests, while keeping
+all frozen `run.v5` schemas and read-only safety boundaries unchanged.
 
 Version 0.7.6 removes dead private helper wrappers (`_matches`, `_is_in_scope`) left in
 `repository.py` after the 0.7.4 compiled-matcher refactor, keeping all canonical schemas,
@@ -243,7 +251,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 \
 For this candidate the result should include:
 
 ```json
-{"ready": true, "version": "0.7.6"}
+{"ready": true, "version": "0.7.7"}
 ```
 
 Adjust the path for the Codex-only or Claude installation root.

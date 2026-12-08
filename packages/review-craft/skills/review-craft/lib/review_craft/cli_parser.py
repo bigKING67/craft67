@@ -45,6 +45,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     preflight.set_defaults(handler=_lazy("cli_review", "command_preflight"))
 
+    workflow_proof = subparsers.add_parser(
+        "workflow-proof",
+        help="Read-only advisory inspection of .workflow handoff proof packets",
+    )
+    workflow_proof.add_argument("--target", required=True)
+    workflow_proof.set_defaults(handler=_lazy("cli_review", "command_workflow_proof"))
+
     anchor = subparsers.add_parser(
         "anchor-location",
         help="Create one or more source-bound run.v5 candidate or finding locations",

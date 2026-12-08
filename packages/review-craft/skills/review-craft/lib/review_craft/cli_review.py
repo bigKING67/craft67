@@ -40,6 +40,7 @@ from .repository import (
 )
 from .repository_analysis import build_dependency_map, build_module_map, detect_profile
 from .source_anchor import build_run_location, build_run_locations
+from .workflow_proof import inspect_workflow_proof
 
 
 def _repository_name(state_root: Path, remote: str | None) -> str:
@@ -360,19 +361,32 @@ def command_preflight(args: argparse.Namespace) -> int:
         source_fingerprint=source_fingerprint,
         repo_identity=repo_identity,
     )
-    print(
-        json.dumps(
-            {
-                "runId": run_dir.name,
-                "runDir": str(run_dir),
-                "files": len(records),
-                "mode": config["mode"],
-                "profile": profile["resolved"],
-                "assuranceLevel": config["assuranceLevel"],
-            },
-            ensure_ascii=False,
-        )
+    workflow_proof = inspect_workflow_proof(
+        root, current_revision=state.revision, dirty=bool(state.status)
     )
+    summary: dict[str, Any] = {
+        "runId": run_dir.name,
+        "runDir": str(run_dir),
+        "files": len(records),
+        "mode": config["mode"],
+        "profile": profile["resolved"],
+        "assuranceLevel": config["assuranceLevel"],
+    }
+    if workflow_proof["detected"] or workflow_proof["warnings"]:
+        summary["workflowProof"] = workflow_proof
+    print(json.dumps(summary, ensure_ascii=False))
+    return 0
+
+
+def command_workflow_proof(args: argparse.Namespace) -> int:
+    target = Path(args.target).expanduser().resolve(strict=True)
+    if not target.is_dir():
+        raise ValueError("--target: expected a directory")
+    state = inspect_git(target)
+    report = inspect_workflow_proof(
+        state.root, current_revision=state.revision, dirty=bool(state.status)
+    )
+    print(json.dumps(report, ensure_ascii=False, sort_keys=True))
     return 0
 
 def command_validate(args: argparse.Namespace) -> int:
