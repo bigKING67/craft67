@@ -316,8 +316,6 @@ def init_run(args: argparse.Namespace) -> dict[str, Any]:
     if run_dir.exists():
         if not run_dir.is_dir() or any(run_dir.iterdir()):
             raise ValueError("run directory must be absent or empty; refusing to mix stale assets or evidence")
-    for name in ("source", "assets", "evidence", "reports"):
-        (run_dir / name).mkdir(parents=True, exist_ok=True)
     route_args = argparse.Namespace(
         target=args.target,
         intent=args.intent,
@@ -327,6 +325,8 @@ def init_run(args: argparse.Namespace) -> dict[str, Any]:
         evidence_level=args.evidence_level,
     )
     route = build_route(route_args)
+    for name in ("source", "assets", "evidence", "reports"):
+        (run_dir / name).mkdir(parents=True, exist_ok=True)
     created_at = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     run = {
         "schema": "3d-craft.run.v1",
@@ -807,12 +807,14 @@ def copy_file_atomic(source: Path, destination: Path) -> None:
 
 
 def write_json_atomic(path: Path, value: dict[str, Any]) -> None:
+    if path.is_symlink() or path.parent.is_symlink():
+        raise ValueError(f"refusing atomic write through symlink: {path}")
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
     temporary = Path(temporary_name)
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-            json.dump(value, handle, indent=2, sort_keys=True)
+            json.dump(value, handle, indent=2, sort_keys=True, allow_nan=False)
             handle.write("\n")
             handle.flush()
             os.fsync(handle.fileno())
