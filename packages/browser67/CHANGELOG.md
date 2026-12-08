@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Scope `scripts/release-readiness.mjs` post-version commit counting to
+  `packages/browser67` so commits in other monorepo packages do not falsely
+  flag `browser67` release readiness.
+
 ## 0.11.7 - 2026-12-08
 
 - Redact embedded URL Basic Auth credentials (`username`/`password`) in

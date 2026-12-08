@@ -110,7 +110,7 @@ function gitVersionAnchor(version) {
   if (!result.ok || !result.stdout) {
     return { ok: false, commit: null, commits_after: null, error: result.stderr || "version anchor not found" };
   }
-  const count = runGit(["rev-list", "--count", `${result.stdout}..HEAD`]);
+  const count = runGit(["rev-list", "--count", `${result.stdout}..HEAD`, "--", "."]);
   return {
     ok: count.ok,
     commit: result.stdout,
