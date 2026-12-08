@@ -42,4 +42,5 @@ if [[ "${PORTABLE}" == "0" && -n "${EXTERNAL_VALIDATOR}" ]]; then
   python3 "${EXTERNAL_VALIDATOR}" "${SKILL_DIR}"
 fi
 
+python3 scripts/mutation_check.py
 exec python3 -m tools.design_craft validate --profile portable

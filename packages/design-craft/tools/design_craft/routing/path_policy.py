@@ -7,10 +7,14 @@ def normalize_manifest_path(raw_path: object) -> str:
     if not isinstance(raw_path, str) or not raw_path.strip():
         raise ValueError("route-pack manifest file path must be a non-empty string")
     path = raw_path.strip()
+    raw_segments = path.split("/")
     posix_path = PurePosixPath(path)
     if (
         posix_path.is_absolute()
         or "\\" in path
+        or "\x00" in path
+        or not posix_path.parts
+        or any(part in {"", ".", ".."} for part in raw_segments)
         or any(part in {"", ".", ".."} for part in posix_path.parts)
     ):
         raise ValueError(

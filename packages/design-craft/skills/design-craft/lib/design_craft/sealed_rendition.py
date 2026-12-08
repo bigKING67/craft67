@@ -184,10 +184,17 @@ def _absolute_path(value: Any, *, label: str) -> Path:
 
 
 def _safe_relative(value: Any, *, label: str) -> PurePosixPath:
-    if not isinstance(value, str) or not value or "\\" in value:
+    if not isinstance(value, str) or not value or "\\" in value or "\x00" in value:
         raise SealedRenditionError(f"{label} must be a safe POSIX relative path")
+    raw_segments = value.split("/")
     path = PurePosixPath(value)
-    if path.is_absolute() or ".." in path.parts or "." in path.parts:
+    if (
+        path.is_absolute()
+        or not path.parts
+        or any(segment in {"", ".", ".."} for segment in raw_segments)
+        or ".." in path.parts
+        or "." in path.parts
+    ):
         raise SealedRenditionError(f"{label} must be a safe POSIX relative path")
     return path
 

@@ -257,7 +257,10 @@ def workspace_patterns(root: Path) -> tuple[str, ...]:
 
 
 def _pattern_matches(relative: PurePosixPath, pattern: str) -> bool:
-    normalized = pattern.lstrip("./")
+    normalized = pattern
+    while normalized.startswith("./"):
+        normalized = normalized[2:]
+    normalized = normalized.lstrip("/")
     if not normalized or normalized.startswith("!"):
         return False
     if normalized.endswith("/**"):

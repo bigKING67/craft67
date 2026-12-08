@@ -30,11 +30,23 @@ def graph_path(root: Path = REPO_ROOT) -> Path:
     return root.expanduser().resolve() / GRAPH_RELATIVE_PATH
 
 
+def _unique_json_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    payload: dict[str, object] = {}
+    for key, value in pairs:
+        if key in payload:
+            raise ValueError(f"duplicate JSON key: {key}")
+        payload[key] = value
+    return payload
+
+
 def load_graph(root: Path = REPO_ROOT) -> dict[str, object]:
     path = graph_path(root)
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        payload = json.loads(
+            path.read_text(encoding="utf-8"),
+            object_pairs_hook=_unique_json_object,
+        )
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
         raise EvidenceGraphError(f"cannot load {path}: {exc}") from exc
     errors = graph_errors(payload)
     if errors:
@@ -376,7 +388,10 @@ def project_skill_domain(
     destination: Path,
 ) -> Path:
     skill_root = skill_root.expanduser().resolve()
-    destination = destination.expanduser().resolve()
+    raw_destination = destination.expanduser()
+    if raw_destination.is_symlink():
+        raise EvidenceGraphError(f"skill projection destination must not be a symlink: {raw_destination}")
+    destination = raw_destination.resolve()
     if destination.exists():
         raise EvidenceGraphError(f"skill projection destination already exists: {destination}")
     destination.mkdir(parents=True)

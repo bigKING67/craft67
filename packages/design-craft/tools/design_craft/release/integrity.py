@@ -64,6 +64,19 @@ def release_output_lock(output_dir: Path):
                 fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
+def _validate_asset_name(name: str) -> None:
+    if (
+        not isinstance(name, str)
+        or not name
+        or name in {".", ".."}
+        or "/" in name
+        or "\\" in name
+        or "\x00" in name
+        or Path(name).name != name
+    ):
+        raise ValueError(f"release asset name must be a safe filename: {name!r}")
+
+
 def publish_asset_set(
     staging: Path,
     output_dir: Path,
@@ -76,6 +89,7 @@ def publish_asset_set(
     if not selected or len(selected) != len(set(selected)):
         raise ValueError("release asset names must be a non-empty unique sequence")
     for name in selected:
+        _validate_asset_name(name)
         source = staging / name
         if source.is_symlink() or not source.is_file():
             raise FileNotFoundError(f"staged release asset is missing or unsafe: {source}")
