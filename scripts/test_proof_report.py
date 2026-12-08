@@ -29,7 +29,7 @@ class ProofReportTests(unittest.TestCase):
         self.assertEqual(summary["l3_mutation_packages"], 5)
         self.assertEqual(summary["l3_mutants_configured"], 103)
         self.assertTrue(summary["l3_all_baseline_gated"])
-        self.assertEqual(summary["l4_dst_packages"], 3)
+        self.assertEqual(summary["l4_dst_packages"], 5)
 
         by_name = {row["name"]: row for row in report["packages"]}
         for pkg, expected_mutants in (
@@ -46,7 +46,7 @@ class ProofReportTests(unittest.TestCase):
                 self.assertTrue(l3["baseline_gated"])
                 self.assertTrue(l3["wired_in_checks"])
 
-        for pkg in ("workflow-craft", "browser67", "reverse-craft"):
+        for pkg in ("workflow-craft", "review-craft", "reverse-craft", "money-craft", "browser67"):
             with self.subTest(dst_package=pkg):
                 self.assertTrue(by_name[pkg]["l4_dst"]["configured"])
                 self.assertTrue(by_name[pkg]["l4_dst"]["files"])
