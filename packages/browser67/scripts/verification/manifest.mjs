@@ -65,6 +65,14 @@ const entries = [
       "package.json",
     ],
   }),
+  npmEntry("dst-state-machine", "test:dst", {
+    changed_paths: [
+      "src/tab-workspace/navigation-guard.mjs",
+      "src/tmwd-hub/**",
+      "test/dst-state-machine.test.mjs",
+      "package.json",
+    ],
+  }),
   npmEntry("mutation-check", "check:mutation", {
     changed_paths: [
       "src/tab-workspace/**",
@@ -190,12 +198,12 @@ const entries = [
 const tiers = {
   fast: {
     purpose: "Fast static and core runtime feedback for local edits.",
-    steps: ["lint", "type-check", "dependency-boundaries", "syntax", "core-coverage", "security-invariants", "mcp", "browser-runtime", "tool-journal", "browser-content-core", "run-store", "runtime-maintenance", "job-persistence"],
+    steps: ["lint", "type-check", "dependency-boundaries", "syntax", "core-coverage", "security-invariants", "dst-state-machine", "mcp", "browser-runtime", "tool-journal", "browser-content-core", "run-store", "runtime-maintenance", "job-persistence"],
   },
   check: {
     purpose: "Deterministic repository contracts without requiring a real browser profile.",
     steps: [
-      "lint", "type-check", "dependency-boundaries", "syntax", "core-coverage", "security-invariants", "mutation-check", "mcp", "browser-runtime", "tool-journal", "browser-content-core", "run-store", "runtime-maintenance", "job-persistence",
+      "lint", "type-check", "dependency-boundaries", "syntax", "core-coverage", "security-invariants", "dst-state-machine", "mutation-check", "mcp", "browser-runtime", "tool-journal", "browser-content-core", "run-store", "runtime-maintenance", "job-persistence",
       "hub-control", "hub-relay", "doctor-schema", "js-reverse-mcp", "js-reverse-upstream", "js-reverse-upstream-audit-contract",
       "js-reverse-absorption", "active-skill-sync-contract", "skills-roots-audit-contract", "browser67-naming", "readme", "runtime-home",
       "project-structure", "change-set-contract", "setup-extension", "extension-build", "extension-managed-runtime", "extension-debugger-runtime", "extension-install-doctor", "performance-smoke", "screenshot-stability-contract",
