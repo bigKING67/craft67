@@ -288,6 +288,38 @@ class SkillContractTests(unittest.TestCase):
             with self.subTest(forbidden=forbidden):
                 self.assertNotIn(forbidden, reference)
 
+    def test_proof_first_testing_and_verification_selection_guidance_preserves_readonly_contract(
+        self,
+    ) -> None:
+        skill = _skill_text()
+        simplification = (SKILL_ROOT / "references/simplification.md").read_text(
+            encoding="utf-8"
+        )
+        quality = (SKILL_ROOT / "references/quality-model.md").read_text(
+            encoding="utf-8"
+        )
+        findings = (SKILL_ROOT / "references/finding-lifecycle.md").read_text(
+            encoding="utf-8"
+        )
+        state_machines = (SKILL_ROOT / "references/state-machines.md").read_text(
+            encoding="utf-8"
+        )
+
+        self.assertIn("proof-first human summary", skill)
+        self.assertIn("Dual-pattern contagion", simplification)
+        self.assertIn("differential testing", simplification)
+        self.assertIn("syntax-tree codemods", simplification)
+        self.assertIn("mock-heavy unit tests", quality)
+        self.assertIn("never auto-install mutation tooling", quality)
+        self.assertIn("mock-heavy unit tests", findings)
+        self.assertIn("dual-pattern contagion", findings)
+        self.assertIn("Seeded Deterministic Simulation Testing (DST)", state_machines)
+        self.assertIn("SMT / Design-by-Contract", state_machines)
+        self.assertIn(
+            "never auto-install a JVM or TLA+ toolchain or third-party solver",
+            state_machines,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

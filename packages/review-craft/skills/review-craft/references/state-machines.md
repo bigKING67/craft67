@@ -68,8 +68,18 @@ evidence under the normal validation rules in [finding-lifecycle.md](finding-lif
 Keep the target repository strictly read-only. Write any temporary explorer script, formal
 specification, model configuration, or trace output outside the target repository (for
 example, under the run directory or system temporary directory). Never install Java,
-TLA+, or third-party packages by default; `allowInstall` and `allowNetwork` boundaries in
-[authority-and-scope.md](authority-and-scope.md) remain in force.
+TLA+, Z3, or third-party packages by default; `allowInstall` and `allowNetwork` boundaries
+in [authority-and-scope.md](authority-and-scope.md) remain in force.
+
+Choose the lightest verification method that matches the failure class:
+
+| Failure class | Preferred method | Boundary |
+| --- | --- | --- |
+| Small lifecycle/protocol interleavings and deadlocks | Tier 1 zero-dependency BFS/DFS explorer | Default; stdlib only, written outside target |
+| Randomized operation sequences and edge-case invariants | Existing stateful property-based test runner (Hypothesis / fast-check / proptest) | Only when already installed and authorized |
+| Policy, permission, routing, pricing, or interval/overlap constraints | Tier 2 SMT / Design-by-Contract check (e.g., local Z3) | Optional; only when locally installed, never auto-installed |
+| Real-code clock, retry, persistence, or fault-injection interleavings | Seeded Deterministic Simulation Testing (DST) / record-and-replay over real code | Eliminates code-to-model abstraction drift when a read-only harness exists |
+| Critical multi-actor temporal concurrency or crash-recovery protocols | Tier 2 formal model checking (TLA+ / TLC) | Optional; only when explicitly requested or `assured` and locally installed |
 
 ### Tier 1: Zero-dependency bounded exploration (default)
 
@@ -78,26 +88,31 @@ Prefer zero-external-dependency exploration first:
 - author a small, deterministic bounded BFS/DFS state-space explorer outside the target
   repository (for example, using Python standard library) over abstract state tuples and
   events to check Safety invariants and terminal deadlocks within small explicit bounds
-  (such as 2–3 actors, 1–2 keys/resources, and bounded retry counts); or
+  (such as 2–3 actors, 1–2 keys/resources, and bounded retry counts);
+- where a read-only harness can drive the real code with a deterministic PRNG seed,
+  simulated clock, and fault injection (**Seeded DST / record-and-replay**), prefer it to
+  test actual implementation transitions without code-to-model abstraction drift; or
 - reuse an existing stateful property-based test runner (such as Hypothesis, fast-check, or
   proptest) only if already installed in the target environment and authorized.
 
 Keep domains minimal so exploration terminates deterministically and quickly without
 exploding state space.
 
-### Tier 2: Optional formal model checking (TLA+ / TLC)
+### Tier 2: Optional formal model checking (TLA+ / TLC) and SMT (Z3)
 
-Use formal model checking only when explicitly requested by the user or during an
-`assured` review of a critical concurrency or persistence protocol **and** a local `tlc`
-or `tla2tools.jar` installation is already available:
+Use formal model checking or SMT verification only when explicitly requested by the user or
+during an `assured` review of a critical concurrency, policy, or persistence protocol **and**
+a local `tlc`, `tla2tools.jar`, or `z3` installation is already available:
 
-- author a minimal `.tla` specification and `.cfg` model configuration outside the target
-  repository;
-- run TLC read-only and preserve the spec, config, and raw stdout/stderr (including any
-  counterexample trace);
-- never auto-install a JVM or TLA+ toolchain; if formal checking is warranted but
-  unavailable locally, fall back to Tier 1 or record the exact tooling gap rather than
-  claiming formal verification.
+- for temporal state protocols, author a minimal `.tla` specification and `.cfg` model
+  configuration outside the target repository and run TLC read-only;
+- for constraint-heavy policy, permission, routing, or interval invariants, author a minimal
+  read-only SMT script outside the target repository to search for counterexample inputs;
+- preserve the spec, config/script, and raw stdout/stderr (including any counterexample
+  trace or model assignment);
+- never auto-install a JVM or TLA+ toolchain or third-party solver; if formal checking is
+  warranted but unavailable locally, fall back to Tier 1 or record the exact tooling gap
+  rather than claiming formal verification.
 
 ## Stage 3: Counterexample trace-back falsification gate
 

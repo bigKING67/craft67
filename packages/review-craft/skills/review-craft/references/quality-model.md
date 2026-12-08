@@ -113,10 +113,17 @@ When tests support a material claim, check whether their inputs and assertions w
 distinguish the required observable result from a plausible defect on that path.
 For example, a retry test that checks only a success status cannot establish that no
 duplicate durable record was created. Internal call counts or mocks alone may miss the
-claimed outcome. Use the smallest decisive evidence within the review's execution scope.
+claimed outcome: mock-heavy unit tests that assert internal call layout rather than
+observable state, persistence, or wire/contract outcomes cannot prove cross-boundary
+behavior. Flag missing integration, contract, or end-to-end evidence on critical paths as
+a test-gap lead, and use the smallest decisive evidence within the review's execution scope.
 
-For a regression, prefer evidence that the relevant test fails on the faulty behavior
-for the expected reason and passes after the correction. Reuse existing evidence;
-writing or changing tests belongs to authorized remediation. If a practical behavioral
-check is unavailable, preserve the evidence gap rather than adding a test that merely
-mirrors implementation structure or claiming the behavior is verified.
+To evaluate whether a critical-path suite would actually catch a bug, inspect assertion
+sensitivity directly or inspect results from an already-installed mutation runner when
+authorized (keep reviews read-only; never auto-install mutation tooling or mutate target
+source during review). For a regression or authorized remediation, prefer red-before-green
+evidence showing that the relevant test fails on the faulty behavior (or on a targeted
+single-fault mutation) for the expected reason and passes after the correction. Reuse
+existing evidence; writing or changing tests belongs to authorized remediation. If a
+practical behavioral check is unavailable, preserve the evidence gap rather than adding a
+test that merely mirrors implementation structure or claiming the behavior is verified.

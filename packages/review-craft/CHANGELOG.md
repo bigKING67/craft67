@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.7.5 — source update 2026-12-08 (not published)
+
+### Review guidance
+
+- Add **differential testing** (comparing baseline and candidate implementations over a
+  shared corpus of real, boundary, or generated inputs) and **syntax-tree codemods** for
+  multi-site legacy API retirement to `references/simplification.md` (`Verify an
+  authorized cut`).
+- Add **dual-pattern contagion** (surviving legacy APIs, deprecated parallel paths, or
+  comment-as-escape-hatch hacks that cause human and agent edits to copy broken patterns)
+  as an investigation lead in `references/simplification.md` and a future-amplification
+  priority signal in `references/finding-lifecycle.md`.
+- Strengthen anti-tautology test-sensitivity guidance in `references/quality-model.md`
+  and `references/finding-lifecycle.md`: flag mock-heavy unit tests that bypass claimed
+  integration/contract/persistence boundaries, and guide bounded mutation-sensitivity
+  inspection and red-before-green remediation verification while keeping reviews strictly
+  read-only and dependency-free.
+- Expand `references/state-machines.md` Stage 2 with a verification-method selection
+  matrix adding **Seeded Deterministic Simulation Testing (DST) / record-and-replay**
+  over real code and optional local **SMT / Design-by-Contract (Z3)** alongside Tier 1
+  BFS/DFS and Tier 2 TLA+/TLC, while preserving `allowInstall=false` and Stage 3
+  counterexample trace-back gates.
+- Frame `SKILL.md` delivery as **proof-first** (lead with proven invariants, decisive
+  proof artifacts, and unproven/rejected boundaries rather than line-by-line diff
+  commentary) without adding a new schema, mode, or runtime dependency.
+
+This entry records the source version and installed runtime update only. It is not
+evidence of a published tag, GitHub Release, npm package, or new host/model evaluation.
+
 ## 0.7.4 — 2026-12-05
 
 ### Review guidance

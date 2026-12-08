@@ -130,6 +130,9 @@ Use these lenses to generate leads without treating them as findings:
   retired contract.
 - **Feature fossil**: schema, configuration, compatibility code, tests, or records preserve
   a capability whose implementation and product owner are gone.
+- **Dual-pattern contagion**: a surviving legacy API, deprecated parallel path, or
+  comment-as-escape-hatch hack invites future human and agent edits to copy the retired
+  pattern alongside the current one.
 
 Classify investigation depth independently from the candidate's canonical validation
 status:
@@ -273,15 +276,21 @@ is unresolved.
 
 For a structural-only change, establish the affected behavior before editing and compare
 it after the change at supported entrypoints: relevant outputs, errors, persisted effects,
-and lifecycle guarantees. Reuse existing tests and receipts with the
-[test-sensitivity checks](quality-model.md#evidence-quality); preserving helper names or
+and lifecycle guarantees. For a `MERGE`, `REPLACE`, `REWRITE`, or structural refactor with
+preserved semantics, prefer **differential testing** where practical: run the baseline and
+candidate implementations on a shared corpus of real, boundary, or generated inputs and
+compare outputs, errors, and persisted side effects. Reuse existing tests and receipts with
+the [test-sensitivity checks](quality-model.md#evidence-quality); preserving helper names or
 call layout is not proof of behavioral equivalence. If behavior also changes by explicit
 requirement, separate preserved contracts from the newly required outcomes. Report any
 missing baseline or check as a gap in the equivalence claim.
 
 Apply source changes only through the existing Review Craft remediation authorization and
-host editing boundary. Retire one coherent ownership boundary at a time and account for
-the obligation vertically:
+host editing boundary. When retiring a legacy API or pattern across many call sites during
+authorized remediation, prefer syntax-tree codemods or compiler-guided refactors over
+brittle text find-and-replace so shadowed names, comments, and syntax boundaries remain
+intact. Retire one coherent ownership boundary at a time and account for the obligation
+vertically:
 
 - declarations, schemas, commands, options, and manifests;
 - registration, dispatch, parsing, and compatibility paths;

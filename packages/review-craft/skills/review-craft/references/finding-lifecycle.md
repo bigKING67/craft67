@@ -79,7 +79,9 @@ than claiming safe deletion.
 
 For test-gap candidates, uncovered branches are inventory evidence, not impact.
 Promote a gap only when it maps to a critical path or invariant and names a credible
-failure that the current suite would not catch.
+failure that the current suite would not catch — including mock-heavy unit tests that
+mirror implementation structure without exercising the claimed integration, contract, or
+persistence boundary.
 
 For implicit state-machine candidates (read `state-machines.md`), treat a state-space or
 formal model counterexample as a candidate lead, never automatic `CONFIRMED` proof. Map
@@ -124,8 +126,10 @@ retries on unchanged source are separate from these host review rounds; follow
 
 Severity describes the issue itself. Priority describes the current cost-benefit of
 fixing it. Consider impact, probability, affected scope, modification frequency,
-future amplification, repair cost, and regression risk. A high-severity unreachable
-compatibility issue can be P2; a medium issue blocking daily changes can be P1.
+future amplification (including evidenced dual-pattern contagion where surviving legacy
+APIs or comment-justified hacks invite human and agent edits to copy broken patterns),
+repair cost, and regression risk. A high-severity unreachable compatibility issue can be
+P2; a medium issue blocking daily changes can be P1.
 
 ## Decision rules
 

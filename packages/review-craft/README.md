@@ -5,10 +5,21 @@ agent understand a repository, account for review coverage, validate candidate f
 choose proportionate remediation, and preserve well-designed code instead of rewarding issue
 count.
 
-The current release version is **0.7.4** (`review-craft/v0.7.4` on GitHub Releases; npm registry
-publication remains separate). For a pinned installation, use an exact `craft67` release tag
-or verified tarball rather than a moving branch.
-See [CHANGELOG.md](https://github.com/bigKING67/craft67/blob/main/packages/review-craft/CHANGELOG.md) for the 0.7.4 changes and compatibility boundary.
+The current source version is **0.7.5** (latest published GitHub Release tag is
+`review-craft/v0.7.4`; npm registry publication remains separate). For a pinned
+installation, use an exact `craft67` release tag or verified tarball rather than a moving
+branch.
+See [CHANGELOG.md](https://github.com/bigKING67/craft67/blob/main/packages/review-craft/CHANGELOG.md) for the 0.7.5 changes and compatibility boundary.
+
+Version 0.7.5 strengthens proof-first review guidance without changing canonical schemas,
+runtime dependencies, or read-only boundaries: it adds differential-testing equivalence
+proofs, syntax-tree codemod migration guidance, and dual-pattern contagion priority
+signals to `references/simplification.md` and `references/finding-lifecycle.md`; sharpens
+mock-heavy unit-test and mutation-sensitivity checks in `references/quality-model.md`;
+expands `references/state-machines.md` with a verification-method selection matrix
+covering Seeded Deterministic Simulation Testing (DST) and optional local SMT (Z3); and
+updates `SKILL.md` delivery guidance to lead with verifiable proof rather than
+line-by-line diff commentary. No new model-quality or real-host evaluation is claimed.
 
 Version 0.7.4 adds host guidance for change attribution, convergent re-review (reassessing
 after three non-converging review-and-fix rounds), project failure modes and accepted tradeoffs,
@@ -229,7 +240,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 \
 For this candidate the result should include:
 
 ```json
-{"ready": true, "version": "0.7.4"}
+{"ready": true, "version": "0.7.5"}
 ```
 
 Adjust the path for the Codex-only or Claude installation root.

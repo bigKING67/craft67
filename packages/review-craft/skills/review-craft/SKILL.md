@@ -240,15 +240,16 @@ outside the target.
 
 ## Delivery
 
-Return a concise human summary plus the report path. State:
+Return a concise, proof-first human summary (lead with verifiable proof rather than
+line-by-line diff commentary) plus the report path when canonical artifacts exist. State:
 
 - repository identity, revision, and dirty state;
 - evidence level, coverage, score status, and confidence;
 - whether the score covers the full repository, a focused scope, or a Git diff;
+- proven invariants, decisive proof artifacts, and commands actually run with their results;
 - top five validated findings;
 - explicit KEEP/DELETE/MERGE/REPLACE/REWRITE outcomes;
-- commands actually run and their results;
-- remaining gaps, blocked candidates, and unverified environments.
+- remaining gaps, blocked candidates, rejected leads, and unverified environments.
 
 Do not say a review fixed the repository or claim superiority over a host-native review
 or security workflow from a self-score.
