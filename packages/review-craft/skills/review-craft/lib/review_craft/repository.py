@@ -378,11 +378,6 @@ def _filesystem_paths(root: Path) -> list[str]:
     return sorted(set(paths))
 
 
-def repository_paths(root: Path) -> list[str]:
-    is_repo, resolved = _git_root(root)
-    return _git_paths(resolved) if is_repo else _filesystem_paths(resolved)
-
-
 def _binary_preview(preview: bytes, *, complete: bool) -> bool:
     if b"\0" in preview:
         return True
