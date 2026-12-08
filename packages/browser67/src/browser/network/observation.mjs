@@ -24,10 +24,6 @@ function observationStore(runtimeOptions = {}) {
   return runtimeOptions.runtime?.networkObservations ?? defaultNetworkObservationStore;
 }
 
-function getNetworkObservation(observationId, runtimeOptions = {}) {
-  return observationStore(runtimeOptions).get(observationId);
-}
-
 function networkObservationTargetId(preferred = {}) {
   const target = preferred.context?.target ?? {};
   if (preferred.transport === "tmwd_ws" || preferred.transport === "tmwd_link") {
@@ -155,7 +151,6 @@ async function waitForNetworkIdle(args = {}, runtimeOptions = {}) {
 
 export {
   beginNetworkObservation,
-  getNetworkObservation,
   networkObservationTargetId,
   normalizeOptions as normalizeNetworkObservationOptions,
   waitForNetworkIdle,

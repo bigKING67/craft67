@@ -55,12 +55,6 @@ function failedOutcome(error, options = {}) {
   };
 }
 
-function isToolOutcome(value) {
-  return value?.schema === TOOL_OUTCOME_SCHEMA
-    && typeof value?.ok === "boolean"
-    && ["completed", "partial", "failed"].includes(value?.status);
-}
-
 function formatMcpOutcome(outcome) {
   return {
     ...(outcome.ok === false ? { isError: true } : {}),
@@ -78,5 +72,4 @@ export {
   completedOutcome,
   failedOutcome,
   formatMcpOutcome,
-  isToolOutcome,
 };

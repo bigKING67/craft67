@@ -129,15 +129,10 @@ function resolveBrowser67HomePath(options = {}) {
   return resolveBrowser67Home(options).path;
 }
 
-function browser67RuntimePath(...segments) {
-  return path.resolve(resolveBrowser67HomePath(), ...segments);
-}
-
 export {
   BROWSER67_HOME_DIR,
   LEGACY_TMWD_BROWSER_MCP_HOME_DIR,
   browser67DefaultHomePath,
-  browser67RuntimePath,
   expandUserPath,
   legacyTmwdBrowserMcpHomePath,
   resolveBrowser67Home,

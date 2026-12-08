@@ -24,11 +24,6 @@ import {
   releaseManagedTabPolicy,
 } from "./policy-bridge.mjs";
 
-const ADOPTION_TOKEN_TTL_MS = 60_000;
-const CLOSE_TOKEN_TTL_MS = 30_000;
-const ADOPTION_LEASE_MS = 10 * 60_000;
-const ADOPTION_RENEW_MS = 60_000;
-
 const defaultAdoptionRuntime = createAdoptionRuntime();
 
 function configureAdoptionRuntime(state) {
@@ -567,20 +562,11 @@ async function disposeAdoptionState(state) {
   return released;
 }
 
-async function disposeAdoptionRuntime() {
-  configureAdoptionRuntime(defaultAdoptionRuntime);
-  return defaultAdoptionRuntime.dispose();
-}
-
 export {
-  ADOPTION_LEASE_MS,
-  ADOPTION_RENEW_MS,
-  ADOPTION_TOKEN_TTL_MS,
   adoptExisting,
   closeAdopted,
   createAdoptionRuntime,
   defaultAdoptionRuntime,
-  disposeAdoptionRuntime,
   inspectAdoption,
   inspectCloseAdopted,
   releaseAdopted,

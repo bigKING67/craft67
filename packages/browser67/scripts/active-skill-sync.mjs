@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
 const sourceRoot = path.resolve(repoRoot, "skills");
@@ -457,9 +458,17 @@ function main() {
   }
 }
 
-try {
-  main();
-} catch (error) {
-  process.stderr.write(`active-skill-sync failed: ${String(error?.message ?? error)}\n`);
-  process.exitCode = 1;
+if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
+  try {
+    main();
+  } catch (error) {
+    process.stderr.write(`active-skill-sync failed: ${String(error?.message ?? error)}\n`);
+    process.exitCode = 1;
+  }
 }
+
+export {
+  expandHome,
+  listFiles,
+  sha256,
+};

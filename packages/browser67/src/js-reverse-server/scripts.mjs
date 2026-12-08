@@ -44,29 +44,6 @@ async function handleGetScriptSource(args, runtimeOptions = {}) {
   return { ok: result.value?.ok !== false, transport: result.transport, page: result.page, ...result.value };
 }
 
-async function scriptSources(args, limit = 80, runtimeOptions = {}) {
-  const result = await pageEval(args, `
-    const scripts = Array.from(document.scripts).slice(0, input.limit);
-    return await Promise.all(scripts.map(async (script, index) => {
-      if (!script.src) {
-        return { id: 'inline:' + index, source_url: '', inline: true, source: script.textContent || '' };
-      }
-      try {
-        const res = await fetch(script.src, { credentials: 'include', cache: 'force-cache' });
-        const text = await res.text();
-        return { id: 'src:' + index, source_url: script.src, inline: false, source: text, status: res.status };
-      } catch (error) {
-        return { id: 'src:' + index, source_url: script.src, inline: false, source: '', error: error.message || String(error) };
-      }
-    }));
-  `, { limit }, runtimeOptions);
-  return {
-    transport: result.transport,
-    page: result.page,
-    rows: Array.isArray(result.value) ? result.value : [],
-  };
-}
-
 async function handleSearchInScripts(args, runtimeOptions = {}) {
   const keywords = asArray(args?.keywords).length > 0 ? asArray(args.keywords) : COMMON_KEYWORDS;
   const pattern = String(args?.pattern ?? "").trim();
@@ -204,5 +181,4 @@ export {
   handleGetScriptSource,
   handleListScripts,
   handleSearchInScripts,
-  scriptSources,
 };

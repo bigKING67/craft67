@@ -131,13 +131,6 @@ for (const name of [
   JS_REVERSE_HANDLERS[name] = () => unsupportedDebugger(name);
 }
 
-async function handleJsReverseTool(name, args = {}) {
-  const handler = JS_REVERSE_HANDLERS[name];
-  if (typeof handler !== "function") throw new Error(`unknown tool: ${String(name)}`);
-  return handler(args);
-}
-
 export {
   JS_REVERSE_HANDLERS,
-  handleJsReverseTool,
 };

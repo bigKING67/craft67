@@ -1,17 +1,15 @@
 #!/usr/bin/env node
 
-import { createHash } from "node:crypto";
 import {
   existsSync,
   lstatSync,
-  readFileSync,
   readlinkSync,
   realpathSync,
   readdirSync,
   statSync,
 } from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { expandHome, listFiles, sha256 } from "./active-skill-sync.mjs";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
 const sourceRoot = path.resolve(repoRoot, "skills");
@@ -92,38 +90,8 @@ function unique(values) {
   return [...new Set(values)];
 }
 
-function expandHome(input) {
-  const value = String(input ?? "");
-  if (value === "~") return os.homedir();
-  if (value.startsWith("~/")) return path.join(os.homedir(), value.slice(2));
-  return value;
-}
-
 function normalizeRoot(input) {
   return path.resolve(expandHome(input));
-}
-
-function sha256(filePath) {
-  return createHash("sha256").update(readFileSync(filePath)).digest("hex");
-}
-
-function listFiles(root) {
-  if (!existsSync(root)) return [];
-  const rows = [];
-  function walk(current) {
-    for (const entry of readdirSync(current, { withFileTypes: true })) {
-      if (entry.name === ".DS_Store") continue;
-      const absolute = path.resolve(current, entry.name);
-      const relativePath = path.relative(root, absolute).replaceAll("\\", "/");
-      if (entry.isDirectory()) {
-        walk(absolute);
-      } else if (entry.isFile()) {
-        rows.push(relativePath);
-      }
-    }
-  }
-  walk(root);
-  return rows.sort();
 }
 
 function pathKind(absolutePath) {

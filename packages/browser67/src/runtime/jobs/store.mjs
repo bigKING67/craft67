@@ -260,14 +260,6 @@ class JobStore {
   }
 }
 
-const defaultStores = new Map();
-
-function getDefaultJobStore(runRoot) {
-  const resolved = path.resolve(runRoot);
-  if (!defaultStores.has(resolved)) defaultStores.set(resolved, new JobStore({ run_root: resolved }));
-  return defaultStores.get(resolved);
-}
-
 function createJobStore(options = {}) {
   return new JobStore(options);
 }
@@ -279,7 +271,6 @@ export {
   JOB_INDEX_SCHEMA_VERSION,
   JobStore,
   createJobStore,
-  getDefaultJobStore,
   jobReference,
   resolveJobStoreRoot,
 };

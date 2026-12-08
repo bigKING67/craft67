@@ -289,19 +289,11 @@ function createBrowserToolDispatcher(options = {}) {
   });
 }
 
-async function disposeRegisteredBrowserRuntime() {
-  if (!defaultBrowserRuntime) {
-    return createBrowserRuntime({ adoption: { start_timer: false } }).dispose();
-  }
-  return defaultBrowserRuntime.dispose();
-}
-
 export {
   BROWSER_TOOL_REGISTRY,
   createBrowserToolDispatcher,
   createBrowserToolRegistry,
   dispatchRegisteredTool,
-  disposeRegisteredBrowserRuntime,
   listRegisteredTools,
   validateToolArguments,
 };

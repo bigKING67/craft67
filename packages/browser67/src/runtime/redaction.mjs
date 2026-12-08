@@ -173,20 +173,10 @@ function redactBrowserValue(value, options = OPTS_PLAIN, seen = null) {
   return result;
 }
 
-function summarizeSensitiveInput(value) {
-  const text = value === undefined || value === null ? "" : String(value);
-  return {
-    present: text.length > 0,
-    length: text.length,
-    sha256: sha256(text),
-  };
-}
-
 export {
   redactBrowserValue,
   redactString,
   redactUrl,
   redactedValue,
   sha256,
-  summarizeSensitiveInput,
 };

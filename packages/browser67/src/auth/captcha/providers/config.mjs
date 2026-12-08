@@ -4,7 +4,6 @@ import path from "node:path";
 
 import { resolveBrowser67HomePath } from "../../../runtime/paths/home.mjs";
 
-const DEFAULT_CAPTCHA_PROVIDER_CONFIG_DIR = "~/.browser67/captcha-providers";
 const JFBYM_ENV_FILE = "jfbym.env";
 const DEFAULT_JFBYM_BASE_URL = "https://api.jfbym.com/api/YmServer/customApi";
 const DEFAULT_JFBYM_TIMEOUT_MS = 60_000;
@@ -276,7 +275,6 @@ function kindAllowed(config = {}, kind = "") {
 }
 
 export {
-  DEFAULT_CAPTCHA_PROVIDER_CONFIG_DIR,
   DEFAULT_JFBYM_ALLOWED_KINDS,
   DEFAULT_JFBYM_BASE_URL,
   DEFAULT_JFBYM_COORDINATE_TYPE_IDS,

@@ -5,52 +5,11 @@ import { pathToFileURL } from "node:url";
 
 import {
   buildOptionalLiveProofPlan,
+  parseOptionalLiveProofArgs,
 } from "./optional-live-proof-plan.mjs";
 import {
   DEFAULT_OPTIONAL_LIVE_PROOF_DIR,
 } from "./optional-live-proof-audit.mjs";
-
-function parseArgs(argv) {
-  const parsed = {
-    id: "",
-    json: false,
-    proof_dir: process.env.TMWD_OPTIONAL_PROOF_DIR || DEFAULT_OPTIONAL_LIVE_PROOF_DIR,
-  };
-  for (let index = 0; index < argv.length; index += 1) {
-    const token = argv[index] ?? "";
-    if (token === "--json") {
-      parsed.json = true;
-      continue;
-    }
-    if (token === "--id") {
-      const value = String(argv[index + 1] ?? "").trim();
-      if (!value || value.startsWith("--")) {
-        throw new Error("--id requires a proof id");
-      }
-      parsed.id = value;
-      index += 1;
-      continue;
-    }
-    if (token === "--proof-dir") {
-      const value = String(argv[index + 1] ?? "").trim();
-      if (!value || value.startsWith("--")) {
-        throw new Error("--proof-dir requires a directory");
-      }
-      parsed.proof_dir = value;
-      index += 1;
-      continue;
-    }
-    if (!token) {
-      continue;
-    }
-    throw new Error(`unknown argument: ${token}`);
-  }
-  if (!parsed.proof_dir) {
-    throw new Error("proof directory is required");
-  }
-  parsed.proof_dir = resolve(parsed.proof_dir);
-  return parsed;
-}
 
 function proofScope(item = {}) {
   if (item.type === "captcha_physical_live") {
@@ -236,7 +195,7 @@ function outputText(status) {
 }
 
 async function runStatusCommand(argv = process.argv.slice(2)) {
-  const args = parseArgs(argv);
+  const args = parseOptionalLiveProofArgs(argv);
   const status = await buildOptionalLiveProofStatus(args);
   if (args.json) {
     process.stdout.write(`${JSON.stringify(status)}\n`);
