@@ -55,6 +55,29 @@ const entries = [
       "package.json",
     ],
   }),
+  npmEntry("security-invariants", "test:security", {
+    changed_paths: [
+      "src/tab-workspace/**",
+      "src/tmwd-hub/**",
+      "src/auth/profile-store/**",
+      "src/runtime/redaction.mjs",
+      "test/security-invariants.test.mjs",
+      "package.json",
+    ],
+  }),
+  npmEntry("mutation-check", "check:mutation", {
+    changed_paths: [
+      "src/tab-workspace/**",
+      "src/tmwd-hub/**",
+      "src/auth/profile-store/**",
+      "src/runtime/redaction.mjs",
+      "scripts/mutation-check.mjs",
+      "test/security-invariants.test.mjs",
+      "contracts/browser-content-core-contract.mjs",
+      "contracts/browser67-hub-relay-contract.mjs",
+      "package.json",
+    ],
+  }),
   npmEntry("mcp", "check:mcp"),
   npmEntry("browser-runtime", "check:browser-runtime"),
   npmEntry("tool-journal", "check:tool-journal"),
@@ -167,12 +190,12 @@ const entries = [
 const tiers = {
   fast: {
     purpose: "Fast static and core runtime feedback for local edits.",
-    steps: ["lint", "type-check", "dependency-boundaries", "syntax", "core-coverage", "mcp", "browser-runtime", "tool-journal", "browser-content-core", "run-store", "runtime-maintenance", "job-persistence"],
+    steps: ["lint", "type-check", "dependency-boundaries", "syntax", "core-coverage", "security-invariants", "mcp", "browser-runtime", "tool-journal", "browser-content-core", "run-store", "runtime-maintenance", "job-persistence"],
   },
   check: {
     purpose: "Deterministic repository contracts without requiring a real browser profile.",
     steps: [
-      "lint", "type-check", "dependency-boundaries", "syntax", "core-coverage", "mcp", "browser-runtime", "tool-journal", "browser-content-core", "run-store", "runtime-maintenance", "job-persistence",
+      "lint", "type-check", "dependency-boundaries", "syntax", "core-coverage", "security-invariants", "mutation-check", "mcp", "browser-runtime", "tool-journal", "browser-content-core", "run-store", "runtime-maintenance", "job-persistence",
       "hub-control", "hub-relay", "doctor-schema", "js-reverse-mcp", "js-reverse-upstream", "js-reverse-upstream-audit-contract",
       "js-reverse-absorption", "active-skill-sync-contract", "skills-roots-audit-contract", "browser67-naming", "readme", "runtime-home",
       "project-structure", "change-set-contract", "setup-extension", "extension-build", "extension-managed-runtime", "extension-debugger-runtime", "extension-install-doctor", "performance-smoke", "screenshot-stability-contract",
