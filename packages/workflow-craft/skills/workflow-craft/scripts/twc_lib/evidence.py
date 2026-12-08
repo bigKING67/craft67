@@ -166,22 +166,20 @@ def select_checks(checks, selected=(), tier=None, layers=()):
         raise WorkflowError('Use either --check or --tier/--layer selection, not both')
     if selected:
         names = list(selected)
-        if len(set(names)) != len(names) or any(name not in checks for name in names):
+        if len(set(names)) != len(names) or set(names) - set(checks):
             raise WorkflowError('Unknown or duplicate check selection')
         return names
-    names = list(checks)
-    if tier is not None:
-        if tier not in CHECK_TIERS:
-            raise WorkflowError('Check tier must be fast or full')
-        if tier == 'fast':
-            names = [name for name in names if checks[name].get('tier') == 'fast']
-    if layers:
-        layer_list = list(dict.fromkeys(layers))
-        if any(layer not in CHECK_LAYERS for layer in layer_list):
-            raise WorkflowError('Unknown check layer selection')
-        wanted = set(layer_list)
-        names = [name for name in names if checks[name].get('layer') in wanted]
-    if (tier or layers) and not names:
+    if tier is not None and tier not in CHECK_TIERS:
+        raise WorkflowError('Check tier must be fast or full')
+    wanted_layers = set(layers)
+    if wanted_layers - set(CHECK_LAYERS):
+        raise WorkflowError('Unknown check layer selection')
+    names = [
+        name for name, cfg in checks.items()
+        if (tier != 'fast' or cfg.get('tier') == 'fast')
+        and (not wanted_layers or cfg.get('layer') in wanted_layers)
+    ]
+    if (tier or wanted_layers) and not names:
         raise WorkflowError('No configured checks match the requested --tier/--layer filter')
     return names
 

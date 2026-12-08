@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 from . import actors, layout, sessions, tasks
-from .models import (WorkflowError, acceptance_items, digest, envelope, local_target, now,
+from .models import (WorkflowError, acceptance_items, digest, envelope, now,
                      read_json, relative_path, save_local, task_ref, validate_contract)
 from .providers import from_config, ProviderError
 from .workspace import git, inspect, repository_identity

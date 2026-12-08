@@ -8,8 +8,7 @@ from unittest.mock import patch
 
 from test_tasks import TaskFixture
 from test_workflow import RUNTIME
-from twc_lib import context, lifecycle, policy, tasks
-from twc_lib.models import WorkflowError
+from twc_lib import context, policy
 
 
 class ContractInitTests(TaskFixture):

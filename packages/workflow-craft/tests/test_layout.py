@@ -1,14 +1,12 @@
 """Real repository relocation, immutable history, collisions and concurrent writers."""
 import json
-import os
-from pathlib import Path
 import subprocess
 import sys
 from unittest.mock import patch
 
 from test_tasks import TaskFixture
 from test_workflow import RUNTIME
-from twc_lib import context, layout, migration, policy, sessions, statusline, tasks, workspace
+from twc_lib import context, layout, migration, policy, sessions, statusline, workspace
 from twc_lib.models import WorkflowError, relative_path
 
 

@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from test_workflow import RUNTIME
+from test_workflow import RUNTIME  # noqa: F401 (sets sys.path for twc_lib)
 from twc_lib import evidence, lifecycle, policy, tasks
 from twc_lib.models import WorkflowError
 

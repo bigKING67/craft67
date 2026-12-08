@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.1 — Unreleased
+
+- 清理经根仓 L2 静态护栏检出的运行时、开发脚本与测试中的未使用导入，并将 `evidence.select_checks` 化简至复杂度上限内；保持协议 3、Schema v2 与公开 CLI 行为完全兼容。
+
 ## 0.9.0 — Unreleased
 
 - `.workflow/config.toml` 的 `[checks.<name>]` 新增完全向后兼容的可选字段：`layer`（`static/unit/integration/e2e/runtime/eval`）、`tier`（`fast/full`）、`hermetic`（布尔）与无凭据确定性 `env`（校验变量名并拒绝含 `TOKEN/SECRET/PASSWORD/API_KEY/PRIVATE_KEY/CREDENTIAL/AUTH` 的键）；任何变更继续受 `policy_sha256` 绑定。

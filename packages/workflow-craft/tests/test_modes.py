@@ -1,7 +1,6 @@
 """Project onboarding, personal tasks and mode changes without real platforms or hosts."""
 import hashlib
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -10,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from test_workflow import Fixture
-from twc_lib import actors, context, evidence, handoff, modes, policy, tasks, workspace
+from twc_lib import actors, context, modes, policy
 from twc_lib.models import WorkflowError, task_ref
 import twc
 

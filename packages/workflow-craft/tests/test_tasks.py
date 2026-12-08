@@ -1,6 +1,5 @@
 """Task records on the branch: content identity, acceptance status, resume and lint."""
 import json
-from pathlib import Path
 import subprocess
 from unittest.mock import patch
 

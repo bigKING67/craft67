@@ -8,7 +8,6 @@ import os
 from pathlib import Path
 import re
 import stat
-import sys
 
 MAX_BYTES = 1024 * 1024
 IDENTIFIER = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,199}\Z')

@@ -1,6 +1,5 @@
 """Real subprocess/lock contracts, run on Windows and POSIX (no simulated OS)."""
 import hashlib
-import json
 import os
 from pathlib import Path
 import subprocess

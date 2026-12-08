@@ -1,6 +1,5 @@
 """Tests for v0.9.0 layered check tiers, hermetic env, proof summaries, and handoff proof packets."""
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -8,7 +7,7 @@ import tempfile
 import unittest
 
 from test_workflow import RUNTIME
-from twc_lib import context, evidence, handoff, lifecycle, policy, records, tasks
+from twc_lib import context, evidence, handoff, lifecycle, policy, tasks
 from twc_lib.models import WorkflowError
 
 

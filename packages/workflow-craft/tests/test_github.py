@@ -12,7 +12,7 @@ from test_gitea import _GiteaHandler, _FailingOpener
 from test_tasks import TaskFixture
 from test_workflow import RUNTIME
 from twc_lib.providers import GitHub, ProviderError
-from twc_lib import actors, context, evidence, policy
+from twc_lib import actors, context, policy
 
 
 class GitHubAdapterTests(unittest.TestCase):
