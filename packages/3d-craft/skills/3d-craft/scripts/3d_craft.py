@@ -1870,54 +1870,24 @@ def init_visual_review(args: argparse.Namespace) -> dict[str, Any]:
     }
 
 
-def validate_run(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
-    run_dir = Path(args.run_dir).expanduser()
-    if not run_dir.is_absolute():
-        raise ValueError("--run-dir must be absolute")
-    run_dir = run_dir.resolve()
-    skill_root = Path(__file__).resolve().parent.parent
-    run = load_json(run_dir / "run.json")
-    scene = load_json(run_dir / "scene.json")
-    asset = load_json(run_dir / "asset.json")
-    blend = load_json(run_dir / "evidence" / "blend-inspection.json")
-    renders = load_json(run_dir / "evidence" / "render-evidence.json")
-    visual = load_json(run_dir / "evidence" / "visual-review.json")
-    reproduction = load_json(run_dir / "evidence" / "reproduction.json")
-    gltf = load_json(run_dir / "evidence" / "gltf-validation.json")
-    browser = load_json(run_dir / "evidence" / "browser-runtime.json")
-    host_smoke = load_json(run_dir / "evidence" / "host-smoke.json")
-    gate_results: dict[str, dict[str, Any]] = {}
-    issues: list[dict[str, str]] = []
-    run_object = run or {}
-    scene_object = scene or {}
-    asset_object = asset or {}
-    route = run_object.get("route")
-    expected = expected_route(route)
-    route_ok = bool(expected and route == expected)
-    required_gates = expected["hard_gates"] if expected else ["authority", "delivery"]
-    required_capabilities = expected["required_capabilities"] if expected else []
-    target = expected.get("target") if expected else None
-    render_required = "blender.render" in required_capabilities
-
-    asset_blend = run_dir / "assets" / "asset.blend"
-    asset_glb = run_dir / "assets" / "asset.glb"
-    blend_entry = declared_file(asset, asset_blend)
-    glb_entry = declared_file(asset, asset_glb)
-    blend_declared_ok = verified_file_entry(blend_entry, expected_path=asset_blend, root=run_dir / "assets", require_bytes=True)
-    glb_declared_ok = verified_file_entry(glb_entry, expected_path=asset_glb, root=run_dir / "assets", require_bytes=True)
-    blend_hash = sha256_file(asset_blend) if asset_blend.is_file() else None
-    glb_hash = sha256_file(asset_glb) if asset_glb.is_file() else None
-
-    authority_errors: list[str] = []
-    authority_errors.extend(run_contract_errors(run))
+def _authority_route_errors(
+    run: dict[str, Any] | None,
+    scene: dict[str, Any] | None,
+    asset: dict[str, Any] | None,
+    expected: dict[str, Any] | None,
+    route_ok: bool,
+    target: str | None,
+) -> list[str]:
+    errors: list[str] = []
+    errors.extend(run_contract_errors(run))
     if not route_ok:
-        authority_errors.append("run.route does not equal the deterministic route contract")
-    authority_errors.extend(scene_contract_errors(scene))
-    authority_errors.extend(asset_contract_errors(asset))
+        errors.append("run.route does not equal the deterministic route contract")
+    errors.extend(scene_contract_errors(scene))
+    errors.extend(asset_contract_errors(asset))
     if expected and (scene or {}).get("authoring_mode") != expected["authoring_mode"]:
-        authority_errors.append("scene authoring_mode differs from the route")
+        errors.append("scene authoring_mode differs from the route")
     if expected and (asset or {}).get("authority") != expected["authoring_mode"]:
-        authority_errors.append("asset authority differs from the route")
+        errors.append("asset authority differs from the route")
     if expected and scene:
         required_evidence = scene.get("required_evidence")
         routed_evidence = required_evidence_for_route(expected, scene)
@@ -1926,21 +1896,37 @@ def validate_run(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
             or any(not isinstance(item, str) or item not in KNOWN_EVIDENCE for item in required_evidence)
             or set(required_evidence) != routed_evidence
         ):
-            authority_errors.append("scene.required_evidence does not exactly match the routed evidence contract")
+            errors.append("scene.required_evidence does not exactly match the routed evidence contract")
         runtime = as_object(scene.get("runtime"))
         if target == "blender" and runtime != {"engine": "none", "renderer": "none", "target_devices": []}:
-            authority_errors.append("Blender-only routes require runtime engine/renderer none and no target devices")
+            errors.append("Blender-only routes require runtime engine/renderer none and no target devices")
         if target in {"bridge", "web3d"} and (
             runtime.get("engine") not in {"three", "r3f"}
             or runtime.get("renderer") != "webgl"
             or not runtime.get("target_devices")
         ):
-            authority_errors.append("Bridge/Web3D routes require a Three.js or R3F WebGL runtime and target devices")
+            errors.append("Bridge/Web3D routes require a Three.js or R3F WebGL runtime and target devices")
+    return errors
+
+
+def _authority_asset_and_run_errors(
+    run_dir: Path,
+    run_object: dict[str, Any],
+    asset_object: dict[str, Any],
+    *,
+    expected: dict[str, Any] | None,
+    target: str | None,
+    required_capabilities: list[str],
+    required_gates: list[str],
+    blend_declared_ok: bool,
+    glb_declared_ok: bool,
+) -> list[str]:
+    errors: list[str] = []
     scene_hash = sha256_file(run_dir / "scene.json") if (run_dir / "scene.json").is_file() else None
     if as_object(run_object.get("input_hashes")).get("scene_contract") != scene_hash:
-        authority_errors.append("run.input_hashes.scene_contract does not bind scene.json")
+        errors.append("run.input_hashes.scene_contract does not bind scene.json")
     if not verified_file_entry(asset_object.get("source"), require_bytes=True):
-        authority_errors.append("asset source path, byte count, or SHA-256 is invalid")
+        errors.append("asset source path, byte count, or SHA-256 is invalid")
     licenses = asset_object.get("licenses")
     if not isinstance(licenses, list) or not licenses or any(
         not isinstance(item, dict)
@@ -1950,33 +1936,90 @@ def validate_run(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
         or not item.get("license", "").strip()
         for item in licenses
     ):
-        authority_errors.append("asset licenses are missing or incomplete")
+        errors.append("asset licenses are missing or incomplete")
     tool_versions = asset_object.get("tool_versions")
     if not isinstance(tool_versions, dict) or not tool_versions or any(
         not isinstance(value, str) or not value.strip() for value in tool_versions.values()
     ):
-        authority_errors.append("asset tool_versions are missing or incomplete")
+        errors.append("asset tool_versions are missing or incomplete")
     if target in {"blender", "bridge"} and not blend_declared_ok:
-        authority_errors.append("asset.blend is missing or differs from asset.json")
+        errors.append("asset.blend is missing or differs from asset.json")
     if target in {"bridge", "web3d"} and not glb_declared_ok:
-        authority_errors.append("asset.glb is missing or differs from asset.json")
+        errors.append("asset.glb is missing or differs from asset.json")
     run_capabilities = as_object(run_object.get("capabilities"))
-    if expected and any(run_capabilities.get(name) not in {"available", "missing", "unverified"} for name in required_capabilities):
-        authority_errors.append("run.capabilities does not declare every routed capability")
+    if expected and any(
+        run_capabilities.get(name) not in {"available", "missing", "unverified"}
+        for name in required_capabilities
+    ):
+        errors.append("run.capabilities does not declare every routed capability")
     run_stages = run_object.get("stages")
     if expected and (
         not isinstance(run_stages, list)
         or [item.get("id") for item in run_stages if isinstance(item, dict)] != required_gates
     ):
-        authority_errors.append("run.stages does not match the routed hard gates")
+        errors.append("run.stages does not match the routed hard gates")
     if not isinstance(run_object.get("repairs"), list) or len(run_object.get("repairs", [])) > 3:
-        authority_errors.append("run.repairs is invalid or exceeds the three-attempt limit")
+        errors.append("run.repairs is invalid or exceeds the three-attempt limit")
+    return errors
+
+
+def _evaluate_authority_gate(
+    run_dir: Path,
+    run: dict[str, Any] | None,
+    scene: dict[str, Any] | None,
+    asset: dict[str, Any] | None,
+    *,
+    expected: dict[str, Any] | None,
+    route_ok: bool,
+    target: str | None,
+    required_capabilities: list[str],
+    required_gates: list[str],
+    blend_declared_ok: bool,
+    glb_declared_ok: bool,
+    gate_results: dict[str, dict[str, Any]],
+    issues: list[dict[str, str]],
+) -> None:
+    authority_errors = _authority_route_errors(run, scene, asset, expected, route_ok, target)
+    authority_errors.extend(
+        _authority_asset_and_run_errors(
+            run_dir,
+            run or {},
+            asset or {},
+            expected=expected,
+            target=target,
+            required_capabilities=required_capabilities,
+            required_gates=required_gates,
+            blend_declared_ok=blend_declared_ok,
+            glb_declared_ok=glb_declared_ok,
+        )
+    )
     authority_ok = not authority_errors
-    authority_note = "Authority contracts and file hashes are internally consistent." if authority_ok else "; ".join(authority_errors) + "."
-    gate_results["authority"] = gate("authority", "PASS" if authority_ok else "FAIL", ["run.json", "scene.json", "asset.json"] if authority_ok else [], authority_note)
+    authority_note = (
+        "Authority contracts and file hashes are internally consistent."
+        if authority_ok
+        else "; ".join(authority_errors) + "."
+    )
+    gate_results["authority"] = gate(
+        "authority",
+        "PASS" if authority_ok else "FAIL",
+        ["run.json", "scene.json", "asset.json"] if authority_ok else [],
+        authority_note,
+    )
     if not authority_ok:
         issues.append({"severity": "P0", "gate": "authority", "message": authority_note})
 
+
+def _evaluate_reproduction_and_scene_gates(
+    reproduction: dict[str, Any] | None,
+    blend: dict[str, Any] | None,
+    *,
+    required_gates: list[str],
+    target: str | None,
+    asset_blend: Path,
+    blend_hash: str | None,
+    glb_hash: str | None,
+    gate_results: dict[str, dict[str, Any]],
+) -> tuple[bool, bool]:
     reproduction_ok = False
     if "reproduction" in required_gates:
         reproduction_candidate = as_object((reproduction or {}).get("candidate"))
@@ -1995,7 +2038,9 @@ def validate_run(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
             "reproduction",
             reproduction_status,
             ["evidence/reproduction.json"] if reproduction else [],
-            "Two normalized builds match and the report is bound to the candidate." if reproduction_ok else "Clean reproduction is missing, mismatched, or not bound to the candidate.",
+            "Two normalized builds match and the report is bound to the candidate."
+            if reproduction_ok
+            else "Clean reproduction is missing, mismatched, or not bound to the candidate.",
         )
 
     blend_report_ok = bool(
@@ -2010,121 +2055,154 @@ def validate_run(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
             "scene_integrity",
             scene_status,
             ["evidence/blend-inspection.json"] if blend else [],
-            "Blender inspection passed and is bound to asset.blend." if blend_report_ok else "Blender scene inspection is missing, failing, or bound to another file.",
+            "Blender inspection passed and is bound to asset.blend."
+            if blend_report_ok
+            else "Blender scene inspection is missing, failing, or bound to another file.",
         )
+    return reproduction_ok, blend_report_ok
 
+
+def _evaluate_identity_gate(
+    run_dir: Path,
+    scene: dict[str, Any] | None,
+    blend: dict[str, Any] | None,
+    renders: dict[str, Any] | None,
+    visual: dict[str, Any] | None,
+    *,
+    required_gates: list[str],
+    render_required: bool,
+    asset_blend: Path,
+    blend_report_ok: bool,
+    gate_results: dict[str, dict[str, Any]],
+) -> tuple[bool, list[Path]]:
     render_artifact_paths: list[Path] = []
-    render_evidence_ok = False
-    if "identity" in required_gates:
-        coverage_ok = bool(
-            blend_report_ok
-            and as_object(blend.get("coverage")).get("components_percent") == 100
-            and as_object(blend.get("coverage")).get("materials_percent") == 100
+    if "identity" not in required_gates:
+        return False, render_artifact_paths
+    coverage_ok = bool(
+        blend_report_ok
+        and as_object((blend or {}).get("coverage")).get("components_percent") == 100
+        and as_object((blend or {}).get("coverage")).get("materials_percent") == 100
+    )
+    rendered_views: set[Any] = set()
+    render_views = (renders or {}).get("views")
+    for item in render_views if isinstance(render_views, list) else []:
+        artifact = verified_entry_path(item, root=run_dir / "evidence")
+        if artifact:
+            rendered_views.add(item.get("view"))
+            render_artifact_paths.append(artifact)
+    contact_sheet_path = verified_entry_path((renders or {}).get("contact_sheet"), root=run_dir / "evidence")
+    lookdev_path = verified_entry_path((renders or {}).get("lookdev"), root=run_dir / "evidence")
+    for extra in (contact_sheet_path, lookdev_path):
+        if extra:
+            render_artifact_paths.append(extra)
+    render_evidence_ok = bool(
+        renders
+        and renders.get("schema") == "3d-craft.render-evidence.v1"
+        and renders.get("status") == "PASS"
+        and report_file_binding(renders, "blend", asset_blend)
+        and report_file_binding(renders, "scene_contract", run_dir / "scene.json")
+        and set(FIXED_VIEWS) <= rendered_views
+        and contact_sheet_path
+        and lookdev_path
+    )
+    review_status, review_note = (
+        ("UNVERIFIED", "Static evidence cannot prove silhouette or key visual features.")
+        if not render_required
+        else visual_review_state(
+            visual,
+            scene=scene or {},
+            blend_path=asset_blend,
+            render_path=run_dir / "evidence" / "render-evidence.json",
         )
-        required_views = set(FIXED_VIEWS)
-        rendered_views = set()
-        render_views = (renders or {}).get("views")
-        for item in render_views if isinstance(render_views, list) else []:
-            artifact = verified_entry_path(item, root=run_dir / "evidence")
-            if artifact:
-                rendered_views.add(item.get("view"))
-                render_artifact_paths.append(artifact)
-        contact_sheet_path = verified_entry_path((renders or {}).get("contact_sheet"), root=run_dir / "evidence")
-        lookdev_path = verified_entry_path((renders or {}).get("lookdev"), root=run_dir / "evidence")
-        if contact_sheet_path:
-            render_artifact_paths.append(contact_sheet_path)
-        if lookdev_path:
-            render_artifact_paths.append(lookdev_path)
-        render_evidence_ok = bool(
-            renders
-            and renders.get("schema") == "3d-craft.render-evidence.v1"
-            and renders.get("status") == "PASS"
-            and report_file_binding(renders, "blend", asset_blend)
-            and report_file_binding(renders, "scene_contract", run_dir / "scene.json")
-            and required_views <= rendered_views
-            and contact_sheet_path
-            and lookdev_path
+    )
+    if not blend:
+        identity_status, identity_note = "UNVERIFIED", "Blender identity inspection is missing."
+    elif not coverage_ok:
+        identity_status, identity_note = "FAIL", "Required component or material coverage failed."
+    elif not render_required:
+        identity_status, identity_note = "UNVERIFIED", review_note
+    elif not renders:
+        identity_status, identity_note = "UNVERIFIED", "Fixed-view render evidence is missing."
+    elif not render_evidence_ok:
+        identity_status, identity_note = "FAIL", "Fixed-view render evidence is invalid or bound to another asset."
+    else:
+        identity_status, identity_note = review_status, review_note
+    identity_evidence = [
+        rel
+        for rel, present in (
+            ("evidence/blend-inspection.json", bool(blend)),
+            ("evidence/render-evidence.json", bool(renders and render_required)),
+            ("evidence/visual-review.json", bool(visual and render_required)),
         )
-        if not render_required:
-            review_status, review_note = "UNVERIFIED", "Static evidence cannot prove silhouette or key visual features."
-        else:
-            review_status, review_note = visual_review_state(
-                visual,
-                scene=scene or {},
-                blend_path=asset_blend,
-                render_path=run_dir / "evidence" / "render-evidence.json",
-            )
-        if not blend:
-            identity_status = "UNVERIFIED"
-            identity_note = "Blender identity inspection is missing."
-        elif not coverage_ok:
-            identity_status = "FAIL"
-            identity_note = "Required component or material coverage failed."
-        elif not render_required:
-            identity_status = "UNVERIFIED"
-            identity_note = review_note
-        elif not renders:
-            identity_status = "UNVERIFIED"
-            identity_note = "Fixed-view render evidence is missing."
-        elif not render_evidence_ok:
-            identity_status = "FAIL"
-            identity_note = "Fixed-view render evidence is invalid or bound to another asset."
-        else:
-            identity_status = review_status
-            identity_note = review_note
-        identity_evidence = []
-        if blend:
-            identity_evidence.append("evidence/blend-inspection.json")
-        if renders and render_required:
-            identity_evidence.append("evidence/render-evidence.json")
-        if visual and render_required:
-            identity_evidence.append("evidence/visual-review.json")
-        gate_results["identity"] = gate("identity", identity_status, identity_evidence, identity_note)
+        if present
+    ]
+    gate_results["identity"] = gate("identity", identity_status, identity_evidence, identity_note)
+    return render_evidence_ok, render_artifact_paths
 
-    gltf_core_ok = False
-    if "gltf" in required_gates:
-        gltf_summary = as_object((gltf or {}).get("semantic"))
-        declared_summary = as_object(asset_object.get("gltf_summary"))
-        summary_keys = ("nodes", "meshes", "primitives", "materials", "textures", "animations", "triangles", "extensions")
-        actual_extensions = gltf_summary.get("extensions")
-        declared_extensions = declared_summary.get("extensions")
-        semantic_match = bool(
-            isinstance(actual_extensions, list)
-            and isinstance(declared_extensions, list)
-            and sorted(actual_extensions) == sorted(declared_extensions)
-            and all(gltf_summary.get(name) == declared_summary.get(name) for name in summary_keys if name != "extensions")
-        )
-        gltf_core_ok = bool(
-            gltf
-            and gltf.get("schema") == "3d-craft.gltf-validation.v1"
-            and gltf.get("status") == "PASS"
-            and as_object(as_object(gltf.get("validator")).get("issues")).get("numErrors") == 0
-            and report_file_binding(gltf, "asset", asset_glb)
-            and semantic_match
-        )
-        gltf_budgets = approved_budgets(scene, ("asset_bytes", "triangles"))
-        gltf_bytes = gltf_summary.get("bytes")
-        gltf_triangles = gltf_summary.get("triangles")
-        gltf_budget_ok = bool(
-            gltf_budgets
-            and is_number(gltf_bytes)
-            and is_number(gltf_triangles)
-            and gltf_bytes <= gltf_budgets["asset_bytes"]
-            and gltf_triangles <= gltf_budgets["triangles"]
-        )
-        if gltf_core_ok and gltf_budget_ok:
-            gltf_status = "PASS"
-        elif not gltf:
-            gltf_status = "UNVERIFIED"
-        elif gltf_core_ok and gltf_budgets is None:
-            gltf_status = "UNVERIFIED"
-        else:
-            gltf_status = "FAIL"
-        gltf_note = "Khronos validation, semantic manifest, candidate binding, and approved asset budgets passed."
-        if gltf_status != "PASS":
-            gltf_note = "GLB validity, semantic identity, candidate binding, or approved asset budgets are missing or failing."
-        gate_results["gltf"] = gate("gltf", gltf_status, ["evidence/gltf-validation.json"] if gltf else [], gltf_note)
 
+def _evaluate_gltf_gate(
+    scene: dict[str, Any] | None,
+    asset_object: dict[str, Any],
+    gltf: dict[str, Any] | None,
+    *,
+    required_gates: list[str],
+    asset_glb: Path,
+    gate_results: dict[str, dict[str, Any]],
+) -> bool:
+    if "gltf" not in required_gates:
+        return False
+    gltf_summary = as_object((gltf or {}).get("semantic"))
+    declared_summary = as_object(asset_object.get("gltf_summary"))
+    summary_keys = ("nodes", "meshes", "primitives", "materials", "textures", "animations", "triangles", "extensions")
+    actual_extensions = gltf_summary.get("extensions")
+    declared_extensions = declared_summary.get("extensions")
+    semantic_match = bool(
+        isinstance(actual_extensions, list)
+        and isinstance(declared_extensions, list)
+        and sorted(actual_extensions) == sorted(declared_extensions)
+        and all(gltf_summary.get(name) == declared_summary.get(name) for name in summary_keys if name != "extensions")
+    )
+    gltf_core_ok = bool(
+        gltf
+        and gltf.get("schema") == "3d-craft.gltf-validation.v1"
+        and gltf.get("status") == "PASS"
+        and as_object(as_object(gltf.get("validator")).get("issues")).get("numErrors") == 0
+        and report_file_binding(gltf, "asset", asset_glb)
+        and semantic_match
+    )
+    gltf_budgets = approved_budgets(scene, ("asset_bytes", "triangles"))
+    gltf_bytes = gltf_summary.get("bytes")
+    gltf_triangles = gltf_summary.get("triangles")
+    gltf_budget_ok = bool(
+        gltf_budgets
+        and is_number(gltf_bytes)
+        and is_number(gltf_triangles)
+        and gltf_bytes <= gltf_budgets["asset_bytes"]
+        and gltf_triangles <= gltf_budgets["triangles"]
+    )
+    if gltf_core_ok and gltf_budget_ok:
+        gltf_status = "PASS"
+    elif not gltf or (gltf_core_ok and gltf_budgets is None):
+        gltf_status = "UNVERIFIED"
+    else:
+        gltf_status = "FAIL"
+    gltf_note = (
+        "Khronos validation, semantic manifest, candidate binding, and approved asset budgets passed."
+        if gltf_status == "PASS"
+        else "GLB validity, semantic identity, candidate binding, or approved asset budgets are missing or failing."
+    )
+    gate_results["gltf"] = gate("gltf", gltf_status, ["evidence/gltf-validation.json"] if gltf else [], gltf_note)
+    return gltf_core_ok
+
+
+def _evaluate_browser_context(
+    run_dir: Path,
+    browser: dict[str, Any] | None,
+    *,
+    asset_glb: Path,
+    glb_hash: str | None,
+    issues: list[dict[str, str]],
+) -> dict[str, Any]:
     profile_binding = (browser or {}).get("profile_observation")
     profile_binding_path = (
         verified_entry_path(profile_binding, root=run_dir / "evidence", require_bytes=True)
@@ -2134,20 +2212,20 @@ def validate_run(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
     profile_binding_ok = profile_binding is None or bool(
         profile_binding_path == (run_dir / "evidence" / "browser-profile-observation.json").resolve()
     )
-    if profile_binding is not None and profile_binding_ok:
+    if profile_binding is not None and profile_binding_ok and profile_binding_path is not None:
         observation = load_json(profile_binding_path)
-        profile_desktop = as_object(browser.get("desktop_screenshot"))
+        profile_desktop = as_object((browser or {}).get("desktop_screenshot"))
         profile_binding_ok = bool(
             observation
             and not web_profile_observation_errors(observation)
             and observation.get("status") == "PASS"
             and observation.get("asset") == {
-                "url": as_object(browser.get("asset")).get("url"),
-                "sha256": as_object(browser.get("asset")).get("sha256"),
+                "url": as_object((browser or {}).get("asset")).get("url"),
+                "sha256": as_object((browser or {}).get("asset")).get("sha256"),
             }
-            and observation.get("metrics") == browser.get("metrics")
-            and observation.get("performance_profile") == browser.get("performance_profile")
-            and observation.get("resource_stability") == as_object(browser.get("lifecycle")).get("resource_stability")
+            and observation.get("metrics") == (browser or {}).get("metrics")
+            and observation.get("performance_profile") == (browser or {}).get("performance_profile")
+            and observation.get("resource_stability") == as_object((browser or {}).get("lifecycle")).get("resource_stability")
             and observation.get("page") == {
                 "viewport": profile_desktop.get("css_viewport"),
                 "device_pixel_ratio": profile_desktop.get("device_pixel_ratio"),
@@ -2160,24 +2238,21 @@ def validate_run(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
             "gate": "web_runtime",
             "message": "Linked profile evidence is missing, invalid, or inconsistent with the browser report.",
         })
-    browser_contract_ok = bool(
-        browser
-        and not browser_runtime_errors(browser)
-        and profile_binding_ok
-    )
+    browser_contract_ok = bool(browser and not browser_runtime_errors(browser) and profile_binding_ok)
     browser_asset = as_object((browser or {}).get("asset"))
     browser_network = as_object((browser or {}).get("network"))
+    glb_size = asset_glb.stat().st_size if glb_hash and asset_glb.is_file() else None
     browser_asset_ok = bool(
         browser_contract_ok
         and glb_hash
         and browser_asset.get("sha256") == glb_hash
-        and browser_asset.get("bytes") == asset_glb.stat().st_size
+        and browser_asset.get("bytes") == glb_size
     )
     browser_network_asset_ok = bool(
         browser_asset_ok
         and browser_network.get("status") == "PASS"
         and browser_network.get("sha256") == glb_hash
-        and browser_network.get("bytes") == asset_glb.stat().st_size
+        and browser_network.get("bytes") == glb_size
     )
     browser_blocked = bool(browser and browser.get("status") == "BLOCKED")
     browser_page_ready = bool(browser and (browser.get("status") == "ready" or browser.get("page_status") == "ready"))
@@ -2190,195 +2265,252 @@ def validate_run(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
         and browser_asset_ok
     )
     desktop_screenshot = (browser or {}).get("desktop_screenshot")
-    desktop_screenshot_path = verified_entry_path(
-        desktop_screenshot,
-        root=run_dir / "evidence",
-        require_bytes=True,
-    )
+    desktop_screenshot_path = verified_entry_path(desktop_screenshot, root=run_dir / "evidence", require_bytes=True)
     desktop_screenshot_ok = bool(
         desktop_screenshot_path
+        and isinstance(desktop_screenshot, dict)
         and desktop_screenshot.get("visual_review") == "PASS"
     )
-    browser_artifact_paths: list[Path] = [desktop_screenshot_path] if desktop_screenshot_path else []
-    if profile_binding_path:
-        browser_artifact_paths.append(profile_binding_path)
-    cross_budgets = approved_budgets(scene, ("required_node_coverage_percent", "bbox_drift_percent"))
-    if "cross_runtime" in required_gates:
-        cross_metrics = as_object((browser or {}).get("cross_runtime"))
-        cross_core_ok = bool(
-            browser
-            and browser_contract_ok
-            and browser.get("schema") == "3d-craft.browser-runtime.v1"
-            and browser.get("runtime") == "browser67"
-            and browser_asset_ok
-            and desktop_screenshot_ok
-        )
-        node_coverage = cross_metrics.get("required_node_coverage_percent")
-        bbox_drift = cross_metrics.get("bbox_drift_percent")
-        cross_budget_ok = bool(
-            cross_budgets
-            and is_number(node_coverage)
-            and is_number(bbox_drift)
-            and node_coverage >= cross_budgets["required_node_coverage_percent"]
-            and bbox_drift <= cross_budgets["bbox_drift_percent"]
-        )
-        if browser_blocked:
-            cross_status = "BLOCKED"
-        elif cross_core_ok and cross_budget_ok:
-            cross_status = "PASS"
-        elif not browser:
-            cross_status = "UNVERIFIED"
-        elif cross_core_ok and cross_budgets is None:
-            cross_status = "UNVERIFIED"
-        else:
-            cross_status = "FAIL"
-        cross_note = "Browser and GLB identity passed approved parity budgets."
-        if cross_status == "BLOCKED":
-            cross_note = f"Browser evidence is blocked: {browser.get('blocker', 'unspecified prerequisite')}."
-        elif cross_status != "PASS":
-            cross_note = "Cross-runtime identity, screenshot evidence, candidate binding, or approved parity budgets are missing or failing."
-        gate_results["cross_runtime"] = gate(
-            "cross_runtime",
-            cross_status,
-            ["evidence/browser-runtime.json"] if browser else [],
-            cross_note,
-        )
+    artifact_paths: list[Path] = [p for p in (desktop_screenshot_path, profile_binding_path) if p]
+    return {
+        "contract_ok": browser_contract_ok,
+        "asset_ok": browser_asset_ok,
+        "network_asset_ok": browser_network_asset_ok,
+        "blocked": browser_blocked,
+        "base_ok": browser_base_ok,
+        "desktop_screenshot_ok": desktop_screenshot_ok,
+        "artifact_paths": artifact_paths,
+    }
 
-    performance_profile_evidenced = False
-    if "web_runtime" in required_gates:
-        web_metrics = as_object((browser or {}).get("metrics"))
-        web_budgets = approved_budgets(scene, ("draw_calls", "textures", "frame_p95_ms"))
-        lifecycle = as_object((browser or {}).get("lifecycle"))
-        context_loss = as_object(lifecycle.get("context_loss"))
-        context_loss_failed = context_loss.get("test_status") == "FAIL"
-        performance_profile = as_object((browser or {}).get("performance_profile"))
-        resource_stability = as_object(lifecycle.get("resource_stability"))
-        performance_budget = (
-            as_object(as_object(scene_object.get("budgets")).get("performance_profile"))
-            if as_object(scene_object.get("budgets")).get("status") == "approved"
-            else {}
+
+def _evaluate_cross_runtime_gate(
+    scene: dict[str, Any] | None,
+    browser: dict[str, Any] | None,
+    browser_ctx: dict[str, Any],
+    *,
+    required_gates: list[str],
+    gate_results: dict[str, dict[str, Any]],
+) -> None:
+    if "cross_runtime" not in required_gates:
+        return
+    cross_budgets = approved_budgets(scene, ("required_node_coverage_percent", "bbox_drift_percent"))
+    cross_metrics = as_object((browser or {}).get("cross_runtime"))
+    cross_core_ok = bool(
+        browser
+        and browser_ctx["contract_ok"]
+        and browser.get("schema") == "3d-craft.browser-runtime.v1"
+        and browser.get("runtime") == "browser67"
+        and browser_ctx["asset_ok"]
+        and browser_ctx["desktop_screenshot_ok"]
+    )
+    node_coverage = cross_metrics.get("required_node_coverage_percent")
+    bbox_drift = cross_metrics.get("bbox_drift_percent")
+    cross_budget_ok = bool(
+        cross_budgets
+        and is_number(node_coverage)
+        and is_number(bbox_drift)
+        and node_coverage >= cross_budgets["required_node_coverage_percent"]
+        and bbox_drift <= cross_budgets["bbox_drift_percent"]
+    )
+    if browser_ctx["blocked"]:
+        cross_status = "BLOCKED"
+    elif cross_core_ok and cross_budget_ok:
+        cross_status = "PASS"
+    elif not browser or (cross_core_ok and cross_budgets is None):
+        cross_status = "UNVERIFIED"
+    else:
+        cross_status = "FAIL"
+    cross_note = "Browser and GLB identity passed approved parity budgets."
+    if cross_status == "BLOCKED":
+        cross_note = f"Browser evidence is blocked: {(browser or {}).get('blocker', 'unspecified prerequisite')}."
+    elif cross_status != "PASS":
+        cross_note = "Cross-runtime identity, screenshot evidence, candidate binding, or approved parity budgets are missing or failing."
+    gate_results["cross_runtime"] = gate(
+        "cross_runtime",
+        cross_status,
+        ["evidence/browser-runtime.json"] if browser else [],
+        cross_note,
+    )
+
+
+def _is_plain_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _performance_profile_state(
+    scene_object: dict[str, Any], browser: dict[str, Any] | None
+) -> dict[str, bool]:
+    lifecycle = as_object((browser or {}).get("lifecycle"))
+    performance_profile = as_object((browser or {}).get("performance_profile"))
+    resource_stability = as_object(lifecycle.get("resource_stability"))
+    performance_budget = (
+        as_object(as_object(scene_object.get("budgets")).get("performance_profile"))
+        if as_object(scene_object.get("budgets")).get("status") == "approved"
+        else {}
+    )
+    required = bool(performance_budget)
+    evidenced = bool(
+        performance_profile.get("test_status") == "PASS"
+        and resource_stability.get("test_status") == "PASS"
+    )
+    missing = bool(
+        required
+        and (
+            performance_profile.get("test_status") in {None, "UNVERIFIED"}
+            or resource_stability.get("test_status") in {None, "UNVERIFIED"}
         )
-        performance_profile_required = bool(performance_budget)
-        performance_profile_failed = performance_profile.get("test_status") == "FAIL"
-        resource_stability_failed = resource_stability.get("test_status") == "FAIL"
-        performance_profile_evidenced = bool(
-            performance_profile.get("test_status") == "PASS"
-            and resource_stability.get("test_status") == "PASS"
+    )
+    budget_ok = bool(
+        not required
+        or (
+            evidenced
+            and performance_profile.get("viewport") == performance_budget.get("viewport")
+            and performance_profile.get("device_pixel_ratio") == performance_budget.get("device_pixel_ratio")
+            and is_number(performance_profile.get("warmup_ms"))
+            and performance_profile["warmup_ms"] >= performance_budget.get("warmup_ms", math.inf)
+            and is_number(performance_profile.get("sample_ms"))
+            and performance_profile["sample_ms"] >= performance_budget.get("sample_ms", math.inf)
+            and _is_plain_int(resource_stability.get("cycles"))
+            and resource_stability["cycles"] >= performance_budget.get("resource_reload_cycles", math.inf)
+            and _is_plain_int(resource_stability.get("geometry_delta"))
+            and resource_stability["geometry_delta"] <= performance_budget.get("max_geometry_delta", -math.inf)
+            and _is_plain_int(resource_stability.get("texture_delta"))
+            and resource_stability["texture_delta"] <= performance_budget.get("max_texture_delta", -math.inf)
         )
-        performance_profile_missing = bool(
-            performance_profile_required
-            and (
-                performance_profile.get("test_status") in {None, "UNVERIFIED"}
-                or resource_stability.get("test_status") in {None, "UNVERIFIED"}
-            )
+    )
+    return {
+        "required": required,
+        "failed": performance_profile.get("test_status") == "FAIL" or resource_stability.get("test_status") == "FAIL",
+        "evidenced": evidenced,
+        "missing": missing,
+        "budget_ok": budget_ok,
+    }
+
+
+def _web_runtime_note(
+    web_status: str,
+    browser: dict[str, Any] | None,
+    *,
+    performance_required: bool,
+    context_loss_passed: bool,
+) -> str:
+    if web_status == "BLOCKED":
+        return f"Browser evidence is blocked: {(browser or {}).get('blocker', 'unspecified prerequisite')}."
+    if web_status != "PASS":
+        return "Browser runtime, lifecycle, responsive evidence, candidate binding, or approved budgets are missing or failing."
+    if context_loss_passed:
+        return (
+            "browser67 bounded performance, resource stability, context-loss recovery, lifecycle, responsive evidence, and approved desktop budgets passed."
+            if performance_required
+            else "browser67 runtime, context-loss recovery, lifecycle, responsive evidence, and approved desktop budgets passed."
         )
-        performance_profile_budget_ok = bool(
-            not performance_profile_required
-            or (
-                performance_profile_evidenced
-                and performance_profile.get("viewport") == performance_budget.get("viewport")
-                and performance_profile.get("device_pixel_ratio") == performance_budget.get("device_pixel_ratio")
-                and is_number(performance_profile.get("warmup_ms"))
-                and performance_profile["warmup_ms"] >= performance_budget.get("warmup_ms", math.inf)
-                and is_number(performance_profile.get("sample_ms"))
-                and performance_profile["sample_ms"] >= performance_budget.get("sample_ms", math.inf)
-                and isinstance(resource_stability.get("cycles"), int)
-                and not isinstance(resource_stability.get("cycles"), bool)
-                and resource_stability["cycles"] >= performance_budget.get("resource_reload_cycles", math.inf)
-                and isinstance(resource_stability.get("geometry_delta"), int)
-                and not isinstance(resource_stability.get("geometry_delta"), bool)
-                and resource_stability["geometry_delta"] <= performance_budget.get("max_geometry_delta", -math.inf)
-                and isinstance(resource_stability.get("texture_delta"), int)
-                and not isinstance(resource_stability.get("texture_delta"), bool)
-                and resource_stability["texture_delta"] <= performance_budget.get("max_texture_delta", -math.inf)
-            )
-        )
-        target_devices_value = as_object(scene_object.get("runtime")).get("target_devices")
-        target_devices = target_devices_value if isinstance(target_devices_value, list) else []
-        mobile_required = "mobile" in target_devices
-        mobile_screenshot = (browser or {}).get("mobile_screenshot")
-        mobile_screenshot_path = verified_entry_path(
-            mobile_screenshot,
-            root=run_dir / "evidence",
-            require_bytes=True,
-        )
-        mobile_screenshot_ok = bool(
-            mobile_screenshot_path
+    if performance_required:
+        return "browser67 bounded performance, resource stability, lifecycle, responsive evidence, and approved desktop budgets passed."
+    return "browser67 runtime, lifecycle, responsive evidence, and approved desktop budgets passed."
+
+
+def _evaluate_web_runtime_gate(
+    run_dir: Path,
+    scene: dict[str, Any] | None,
+    browser: dict[str, Any] | None,
+    browser_ctx: dict[str, Any],
+    *,
+    required_gates: list[str],
+    gate_results: dict[str, dict[str, Any]],
+) -> bool:
+    if "web_runtime" not in required_gates:
+        return False
+    scene_object = scene or {}
+    web_metrics = as_object((browser or {}).get("metrics"))
+    web_budgets = approved_budgets(scene, ("draw_calls", "textures", "frame_p95_ms"))
+    lifecycle = as_object((browser or {}).get("lifecycle"))
+    context_loss = as_object(lifecycle.get("context_loss"))
+    perf = _performance_profile_state(scene_object, browser)
+
+    target_devices_value = as_object(scene_object.get("runtime")).get("target_devices")
+    mobile_required = "mobile" in (target_devices_value if isinstance(target_devices_value, list) else [])
+    mobile_screenshot = (browser or {}).get("mobile_screenshot")
+    mobile_screenshot_path = verified_entry_path(mobile_screenshot, root=run_dir / "evidence", require_bytes=True)
+    if mobile_screenshot_path:
+        browser_ctx["artifact_paths"].append(mobile_screenshot_path)
+    responsive = as_object((browser or {}).get("responsive_layout"))
+    mobile_ok = bool(
+        not mobile_required
+        or (
+            responsive.get("status") == "PASS"
+            and responsive.get("horizontal_overflow") is False
+            and mobile_screenshot_path
+            and isinstance(mobile_screenshot, dict)
             and mobile_screenshot.get("visual_review") == "PASS"
         )
-        if mobile_screenshot_path:
-            browser_artifact_paths.append(mobile_screenshot_path)
-        mobile_ok = bool(
-            not mobile_required
-            or (
-                as_object((browser or {}).get("responsive_layout")).get("status") == "PASS"
-                and as_object((browser or {}).get("responsive_layout")).get("horizontal_overflow") is False
-                and mobile_screenshot_ok
-            )
-        )
-        web_core_ok = bool(
-            browser
-            and browser_contract_ok
-            and browser.get("schema") == "3d-craft.browser-runtime.v1"
-            and browser.get("runtime") == "browser67"
-            and browser.get("status") == "ready"
-            and browser.get("console_errors") == 0
-            and browser_asset_ok
-            and browser_network_asset_ok
-            and is_number(as_object(browser.get("raf")).get("delta"))
-            and as_object(browser.get("raf")).get("delta") > 0
-            and lifecycle.get("remount_test_status") == "PASS"
-            and lifecycle.get("ready_after_clean_reload") is True
-            and not context_loss_failed
-            and not performance_profile_failed
-            and not resource_stability_failed
-            and mobile_ok
-        )
-        draw_calls = web_metrics.get("draw_calls")
-        texture_count = web_metrics.get("textures")
-        frame_p95_ms = web_metrics.get("frame_p95_ms")
-        web_budget_ok = bool(
-            web_budgets
-            and is_number(draw_calls)
-            and is_number(texture_count)
-            and is_number(frame_p95_ms)
-            and draw_calls <= web_budgets["draw_calls"]
-            and texture_count <= web_budgets["textures"]
-            and frame_p95_ms <= web_budgets["frame_p95_ms"]
-            and performance_profile_budget_ok
-        )
-        if browser_blocked:
-            web_status = "BLOCKED"
-        elif web_core_ok and web_budget_ok:
-            web_status = "PASS"
-        elif not browser:
-            web_status = "UNVERIFIED"
-        elif web_core_ok and performance_profile_missing:
-            web_status = "UNVERIFIED"
-        elif web_core_ok and web_budgets is None:
-            web_status = "UNVERIFIED"
-        else:
-            web_status = "FAIL"
-        web_note = "browser67 runtime, lifecycle, responsive evidence, and approved desktop budgets passed."
-        if web_status == "PASS" and performance_profile_required:
-            web_note = "browser67 bounded performance, resource stability, lifecycle, responsive evidence, and approved desktop budgets passed."
-        if web_status == "PASS" and context_loss.get("test_status") == "PASS":
-            web_note = (
-                "browser67 bounded performance, resource stability, context-loss recovery, lifecycle, responsive evidence, and approved desktop budgets passed."
-                if performance_profile_required
-                else "browser67 runtime, context-loss recovery, lifecycle, responsive evidence, and approved desktop budgets passed."
-            )
-        if web_status == "BLOCKED":
-            web_note = f"Browser evidence is blocked: {browser.get('blocker', 'unspecified prerequisite')}."
-        elif web_status != "PASS":
-            web_note = "Browser runtime, lifecycle, responsive evidence, candidate binding, or approved budgets are missing or failing."
-        gate_results["web_runtime"] = gate(
-            "web_runtime",
-            web_status,
-            ["evidence/browser-runtime.json"] if browser else [],
-            web_note,
-        )
+    )
+    raf_delta = as_object((browser or {}).get("raf")).get("delta")
+    web_core_ok = bool(
+        browser
+        and browser_ctx["contract_ok"]
+        and browser.get("schema") == "3d-craft.browser-runtime.v1"
+        and browser.get("runtime") == "browser67"
+        and browser.get("status") == "ready"
+        and browser.get("console_errors") == 0
+        and browser_ctx["asset_ok"]
+        and browser_ctx["network_asset_ok"]
+        and is_number(raf_delta)
+        and raf_delta > 0
+        and lifecycle.get("remount_test_status") == "PASS"
+        and lifecycle.get("ready_after_clean_reload") is True
+        and context_loss.get("test_status") != "FAIL"
+        and not perf["failed"]
+        and mobile_ok
+    )
+    draw_calls = web_metrics.get("draw_calls")
+    texture_count = web_metrics.get("textures")
+    frame_p95_ms = web_metrics.get("frame_p95_ms")
+    web_budget_ok = bool(
+        web_budgets
+        and is_number(draw_calls)
+        and is_number(texture_count)
+        and is_number(frame_p95_ms)
+        and draw_calls <= web_budgets["draw_calls"]
+        and texture_count <= web_budgets["textures"]
+        and frame_p95_ms <= web_budgets["frame_p95_ms"]
+        and perf["budget_ok"]
+    )
+    if browser_ctx["blocked"]:
+        web_status = "BLOCKED"
+    elif web_core_ok and web_budget_ok:
+        web_status = "PASS"
+    elif not browser or (web_core_ok and (perf["missing"] or web_budgets is None)):
+        web_status = "UNVERIFIED"
+    else:
+        web_status = "FAIL"
+    web_note = _web_runtime_note(
+        web_status,
+        browser,
+        performance_required=perf["required"],
+        context_loss_passed=context_loss.get("test_status") == "PASS",
+    )
+    gate_results["web_runtime"] = gate(
+        "web_runtime",
+        web_status,
+        ["evidence/browser-runtime.json"] if browser else [],
+        web_note,
+    )
+    return perf["evidenced"]
 
+
+def _evaluate_delivery_gate(
+    run_dir: Path,
+    *,
+    target: str | None,
+    route_ok: bool,
+    required_gates: list[str],
+    render_required: bool,
+    asset_blend: Path,
+    asset_glb: Path,
+    render_artifact_paths: list[Path],
+    browser_artifact_paths: list[Path],
+    gate_results: dict[str, dict[str, Any]],
+) -> list[Path]:
     core_delivery_files = [run_dir / "run.json", run_dir / "scene.json", run_dir / "asset.json"]
     if target in {"blender", "bridge"}:
         core_delivery_files.append(asset_blend)
@@ -2399,7 +2531,9 @@ def validate_run(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
         required_evidence_files.add(run_dir / "evidence" / "visual-review.json")
     evidence_artifacts = sorted(set([*render_artifact_paths, *browser_artifact_paths]))
     delivery_files = [*core_delivery_files, *sorted(required_evidence_files), *evidence_artifacts]
-    upstream_gates = [gate_results[gate_id] for gate_id in required_gates if gate_id != "delivery" and gate_id in gate_results]
+    upstream_gates = [
+        gate_results[gate_id] for gate_id in required_gates if gate_id != "delivery" and gate_id in gate_results
+    ]
     upstream_complete = len(upstream_gates) == len([gate_id for gate_id in required_gates if gate_id != "delivery"])
     files_complete = all(path.is_file() for path in delivery_files)
     if not route_ok or not upstream_complete or any(item["status"] == "FAIL" for item in upstream_gates):
@@ -2423,54 +2557,122 @@ def validate_run(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
         if delivery_status == "PASS"
         else "The routed delivery set is incomplete, unverified, blocked, or an upstream hard gate failed.",
     )
+    return delivery_files
 
-    if run and route_ok and not run_contract_errors(run):
-        evidenced_capabilities: set[str] = set()
-        if blend_report_ok:
-            evidenced_capabilities.update(("blender.version", "blender.inspect"))
-        if reproduction_ok and target in {"blender", "bridge"} and expected["intent"] in {"build", "repair"}:
-            evidenced_capabilities.add("blender.execute")
-        if render_evidence_ok:
-            evidenced_capabilities.add("blender.render")
-        if reproduction_ok and gltf_core_ok and target == "bridge":
-            evidenced_capabilities.add("blender.export")
-        if gltf_core_ok:
-            evidenced_capabilities.update(("asset.gltf.validate", "asset.gltf.inspect"))
-        if browser_base_ok:
-            evidenced_capabilities.add("browser.navigate")
-        if browser_base_ok and isinstance(browser.get("console_errors"), int):
+
+def _sync_run_manifest_capabilities(
+    run_dir: Path,
+    run: dict[str, Any] | None,
+    scene_object: dict[str, Any],
+    browser: dict[str, Any] | None,
+    browser_ctx: dict[str, Any],
+    *,
+    expected: dict[str, Any] | None,
+    route_ok: bool,
+    target: str | None,
+    required_capabilities: list[str],
+    required_gates: list[str],
+    blend_report_ok: bool,
+    reproduction_ok: bool,
+    render_evidence_ok: bool,
+    gltf_core_ok: bool,
+    performance_profile_evidenced: bool,
+    gate_results: dict[str, dict[str, Any]],
+) -> None:
+    if not (run and route_ok and expected and not run_contract_errors(run)):
+        return
+    evidenced_capabilities: set[str] = set()
+    if blend_report_ok:
+        evidenced_capabilities.update(("blender.version", "blender.inspect"))
+    if reproduction_ok and target in {"blender", "bridge"} and expected["intent"] in {"build", "repair"}:
+        evidenced_capabilities.add("blender.execute")
+    if render_evidence_ok:
+        evidenced_capabilities.add("blender.render")
+    if reproduction_ok and gltf_core_ok and target == "bridge":
+        evidenced_capabilities.add("blender.export")
+    if gltf_core_ok:
+        evidenced_capabilities.update(("asset.gltf.validate", "asset.gltf.inspect"))
+    if browser_ctx["base_ok"] and browser is not None:
+        evidenced_capabilities.add("browser.navigate")
+        if isinstance(browser.get("console_errors"), int):
             evidenced_capabilities.add("browser.console.read")
-        if browser_base_ok and as_object(browser.get("network")).get("status") in {"PASS", "FAIL"}:
+        if as_object(browser.get("network")).get("status") in {"PASS", "FAIL"}:
             evidenced_capabilities.add("browser.network.read")
-        if browser_base_ok and (
-            performance_profile_evidenced
-            or (
-                not as_object(as_object(scene_object.get("budgets")).get("performance_profile"))
-                and all(name in as_object(browser.get("metrics")) for name in ("draw_calls", "textures", "frame_p95_ms"))
-            )
+        if performance_profile_evidenced or (
+            not as_object(as_object(scene_object.get("budgets")).get("performance_profile"))
+            and all(name in as_object(browser.get("metrics")) for name in ("draw_calls", "textures", "frame_p95_ms"))
         ):
             evidenced_capabilities.add("browser.performance.profile")
-        if browser_base_ok and desktop_screenshot_ok:
+        if browser_ctx["desktop_screenshot_ok"]:
             evidenced_capabilities.add("browser.capture")
-        for capability in required_capabilities:
-            prior = run["capabilities"].get(capability)
-            run["capabilities"][capability] = (
-                "available" if capability in evidenced_capabilities else "missing" if prior == "missing" else "unverified"
-            )
-        run["unverified"] = [
-            capability
-            for capability in required_capabilities
-            if run["capabilities"].get(capability) != "available"
-        ]
-        run["stages"] = [
-            {"id": gate_id, "status": gate_results[gate_id]["status"].lower()}
-            for gate_id in required_gates
-            if gate_id in gate_results
-        ]
-        run["evidence"] = observed_evidence(run_dir)
-        write_json_atomic(run_dir / "run.json", run)
+    for capability in required_capabilities:
+        prior = run["capabilities"].get(capability)
+        run["capabilities"][capability] = (
+            "available" if capability in evidenced_capabilities else "missing" if prior == "missing" else "unverified"
+        )
+    run["unverified"] = [
+        capability for capability in required_capabilities if run["capabilities"].get(capability) != "available"
+    ]
+    run["stages"] = [
+        {"id": gate_id, "status": gate_results[gate_id]["status"].lower()}
+        for gate_id in required_gates
+        if gate_id in gate_results
+    ]
+    run["evidence"] = observed_evidence(run_dir)
+    write_json_atomic(run_dir / "run.json", run)
 
-    gates = [gate_results[gate_id] for gate_id in GATES if gate_id in required_gates and gate_id in gate_results]
+
+def _build_validation_commands(
+    run_dir: Path,
+    skill_root: Path,
+    asset_object: dict[str, Any],
+    *,
+    expected: dict[str, Any] | None,
+    target: str | None,
+    render_required: bool,
+) -> list[str]:
+    source_value = as_object(asset_object.get("source")).get("path")
+    source_path = Path(source_value if isinstance(source_value, str) and source_value else "<declared-source>")
+    commands: list[str] = []
+    if expected and expected["intent"] in {"build", "repair"} and expected["authoring_mode"] == "procedural":
+        commands.append(" ".join(shlex.quote(part) for part in [
+            "blender", "--background", "--factory-startup", "--python-exit-code", "2",
+            "--python", str(source_path), "--", "--output-dir", str(run_dir / "assets"),
+        ]))
+    if target in {"blender", "bridge"}:
+        commands.append(" ".join(shlex.quote(part) for part in [
+            "blender", "--background", str(run_dir / "assets" / "asset.blend"),
+            "--python-exit-code", "2", "--python", str(skill_root / "scripts" / "blend_inspect.py"),
+            "--", "--scene-contract", str(run_dir / "scene.json"),
+            "--output", str(run_dir / "evidence" / "blend-inspection.json"),
+        ]))
+    if render_required:
+        commands.append(" ".join(shlex.quote(part) for part in [
+            "blender", "--background", str(run_dir / "assets" / "asset.blend"),
+            "--python-exit-code", "2", "--python", str(skill_root / "scripts" / "render_evidence.py"),
+            "--", "--scene-contract", str(run_dir / "scene.json"),
+            "--output-dir", str(run_dir / "evidence"),
+        ]))
+    if target in {"bridge", "web3d"}:
+        commands.append(" ".join(shlex.quote(part) for part in [
+            "node", str(skill_root / "scripts" / "gltf_validate.mjs"),
+            str(run_dir / "assets" / "asset.glb"),
+            "--output", str(run_dir / "evidence" / "gltf-validation.json"),
+        ]))
+    commands.append(" ".join(shlex.quote(part) for part in [
+        "python3", str(skill_root / "scripts" / "3d_craft.py"), "validate", "--run-dir", str(run_dir), "--json",
+    ]))
+    return commands
+
+
+def _collect_report_issues(
+    gates: list[dict[str, Any]],
+    run_object: dict[str, Any],
+    browser: dict[str, Any] | None,
+    host_smoke: dict[str, Any] | None,
+    skill_root: Path,
+    issues: list[dict[str, str]],
+) -> tuple[bool, list[Any]]:
     for item in gates:
         if item["status"] == "FAIL" and not any(issue.get("gate") == item["id"] for issue in issues):
             issues.append({"severity": "P1", "gate": item["id"], "message": item["note"]})
@@ -2479,12 +2681,10 @@ def validate_run(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
         elif item["status"] == "UNVERIFIED":
             issues.append({"severity": "P2", "gate": item["id"], "message": item["note"]})
     optional_unverified = list(
-        dict.fromkeys(
-            [
-                *(run_object.get("unverified") if isinstance(run_object.get("unverified"), list) else []),
-                *((browser or {}).get("unverified") if isinstance((browser or {}).get("unverified"), list) else []),
-            ]
-        )
+        dict.fromkeys([
+            *(run_object.get("unverified") if isinstance(run_object.get("unverified"), list) else []),
+            *((browser or {}).get("unverified") if isinstance((browser or {}).get("unverified"), list) else []),
+        ])
     )
     browser_warnings = (browser or {}).get("warnings")
     for warning in browser_warnings if isinstance(browser_warnings, list) else []:
@@ -2496,84 +2696,55 @@ def validate_run(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
     )
     if host_smoke and not host_smoke_current:
         issues.append({"severity": "P2", "gate": "delivery", "message": "Optional host smoke targets a different Skill tree and was not credited."})
+    return host_smoke_current, optional_unverified
+
+
+def _build_delivery_section(
+    delivery_files: list[Path],
+    commands: list[str],
+    gates: list[dict[str, Any]],
+    optional_unverified: list[Any],
+) -> dict[str, Any]:
+    return {
+        "files": [
+            {"path": str(path), "sha256": sha256_file(path), "bytes": path.stat().st_size}
+            for path in delivery_files
+            if path.is_file()
+        ],
+        "commands": commands,
+        "unverified": list(dict.fromkeys([
+            *[item["id"] for item in gates if item["status"] != "PASS"],
+            *optional_unverified,
+        ])),
+    }
+
+
+def _assemble_validation_report(
+    run_dir: Path,
+    skill_root: Path,
+    run_object: dict[str, Any],
+    asset_object: dict[str, Any],
+    browser: dict[str, Any] | None,
+    host_smoke: dict[str, Any] | None,
+    *,
+    expected: dict[str, Any] | None,
+    target: str | None,
+    render_required: bool,
+    required_gates: list[str],
+    asset_blend: Path,
+    asset_glb: Path,
+    delivery_files: list[Path],
+    gate_results: dict[str, dict[str, Any]],
+    issues: list[dict[str, str]],
+) -> tuple[dict[str, Any], int]:
+    gates = [gate_results[gate_id] for gate_id in GATES if gate_id in required_gates and gate_id in gate_results]
+    host_smoke_current, optional_unverified = _collect_report_issues(
+        gates, run_object, browser, host_smoke, skill_root, issues
+    )
     overall = max((item["status"] for item in gates), key=lambda status: STATUS_RANK[status])
-    source_value = as_object(asset_object.get("source")).get("path")
-    source_path = Path(source_value if isinstance(source_value, str) and source_value else "<declared-source>")
-    commands = []
-    if expected and expected["intent"] in {"build", "repair"} and expected["authoring_mode"] == "procedural":
-        commands.append(" ".join(
-            shlex.quote(part)
-            for part in [
-                "blender",
-                "--background",
-                "--factory-startup",
-                "--python-exit-code",
-                "2",
-                "--python",
-                str(source_path),
-                "--",
-                "--output-dir",
-                str(run_dir / "assets"),
-            ]
-        ))
-    if target in {"blender", "bridge"}:
-        commands.append(" ".join(
-            shlex.quote(part)
-            for part in [
-                "blender",
-                "--background",
-                str(run_dir / "assets" / "asset.blend"),
-                "--python-exit-code",
-                "2",
-                "--python",
-                str(skill_root / "scripts" / "blend_inspect.py"),
-                "--",
-                "--scene-contract",
-                str(run_dir / "scene.json"),
-                "--output",
-                str(run_dir / "evidence" / "blend-inspection.json"),
-            ]
-        ))
-    if render_required:
-        commands.append(" ".join(
-            shlex.quote(part)
-            for part in [
-                "blender",
-                "--background",
-                str(run_dir / "assets" / "asset.blend"),
-                "--python-exit-code",
-                "2",
-                "--python",
-                str(skill_root / "scripts" / "render_evidence.py"),
-                "--",
-                "--scene-contract",
-                str(run_dir / "scene.json"),
-                "--output-dir",
-                str(run_dir / "evidence"),
-            ]
-        ))
-    if target in {"bridge", "web3d"}:
-        commands.append(" ".join(
-            shlex.quote(part)
-            for part in [
-                "node",
-                str(skill_root / "scripts" / "gltf_validate.mjs"),
-                str(run_dir / "assets" / "asset.glb"),
-                "--output",
-                str(run_dir / "evidence" / "gltf-validation.json"),
-            ]
-        ))
-    commands.append(" ".join(
-            shlex.quote(part)
-            for part in [
-                "python3",
-                str(skill_root / "scripts" / "3d_craft.py"),
-                "validate",
-                "--run-dir",
-                str(run_dir),
-                "--json",
-            ]
-        ))
+    commands = _build_validation_commands(
+        run_dir, skill_root, asset_object, expected=expected, target=target, render_required=render_required
+    )
     candidate_path = asset_glb if target in {"bridge", "web3d"} else asset_blend
     candidate_hash = sha256_file(candidate_path) if candidate_path.is_file() else "0" * 64
     report = {
@@ -2582,26 +2753,113 @@ def validate_run(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
         "candidate_sha256": candidate_hash,
         "status": overall,
         "gates": gates,
-        "evidence": sorted(
-            {
-                *{evidence for item in gates for evidence in item["evidence"]},
-                *({"evidence/host-smoke.json"} if host_smoke_current else set()),
-            }
-        ),
+        "evidence": sorted({
+            *{evidence for item in gates for evidence in item["evidence"]},
+            *({"evidence/host-smoke.json"} if host_smoke_current else set()),
+        }),
         "issues": issues,
         "repairs": run_object.get("repairs") if isinstance(run_object.get("repairs"), list) else [],
-        "delivery": {
-            "files": [{"path": str(path), "sha256": sha256_file(path), "bytes": path.stat().st_size} for path in delivery_files if path.is_file()],
-            "commands": commands,
-            "unverified": list(dict.fromkeys([
-                *[item["id"] for item in gates if item["status"] != "PASS"],
-                *optional_unverified,
-            ])),
-        },
+        "delivery": _build_delivery_section(delivery_files, commands, gates, optional_unverified),
     }
     report_path = run_dir / "reports" / "validation.json"
     write_json_atomic(report_path, {k: v for k, v in report.items() if k != "command"})
     return report, 0 if overall == "PASS" else 2
+
+
+def validate_run(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
+    run_dir = Path(args.run_dir).expanduser()
+    if not run_dir.is_absolute():
+        raise ValueError("--run-dir must be absolute")
+    run_dir = run_dir.resolve()
+    skill_root = Path(__file__).resolve().parent.parent
+    run = load_json(run_dir / "run.json")
+    scene = load_json(run_dir / "scene.json")
+    asset = load_json(run_dir / "asset.json")
+    blend = load_json(run_dir / "evidence" / "blend-inspection.json")
+    renders = load_json(run_dir / "evidence" / "render-evidence.json")
+    visual = load_json(run_dir / "evidence" / "visual-review.json")
+    reproduction = load_json(run_dir / "evidence" / "reproduction.json")
+    gltf = load_json(run_dir / "evidence" / "gltf-validation.json")
+    browser = load_json(run_dir / "evidence" / "browser-runtime.json")
+    host_smoke = load_json(run_dir / "evidence" / "host-smoke.json")
+
+    gate_results: dict[str, dict[str, Any]] = {}
+    issues: list[dict[str, str]] = []
+    run_object = run or {}
+    scene_object = scene or {}
+    asset_object = asset or {}
+    route = run_object.get("route")
+    expected = expected_route(route)
+    route_ok = bool(expected and route == expected)
+    required_gates = expected["hard_gates"] if expected else ["authority", "delivery"]
+    required_capabilities = expected["required_capabilities"] if expected else []
+    target = expected.get("target") if expected else None
+    render_required = "blender.render" in required_capabilities
+
+    asset_blend = run_dir / "assets" / "asset.blend"
+    asset_glb = run_dir / "assets" / "asset.glb"
+    blend_declared_ok = verified_file_entry(
+        declared_file(asset, asset_blend), expected_path=asset_blend, root=run_dir / "assets", require_bytes=True
+    )
+    glb_declared_ok = verified_file_entry(
+        declared_file(asset, asset_glb), expected_path=asset_glb, root=run_dir / "assets", require_bytes=True
+    )
+    blend_hash = sha256_file(asset_blend) if asset_blend.is_file() else None
+    glb_hash = sha256_file(asset_glb) if asset_glb.is_file() else None
+
+    _evaluate_authority_gate(
+        run_dir, run, scene, asset,
+        expected=expected, route_ok=route_ok, target=target,
+        required_capabilities=required_capabilities, required_gates=required_gates,
+        blend_declared_ok=blend_declared_ok, glb_declared_ok=glb_declared_ok,
+        gate_results=gate_results, issues=issues,
+    )
+    reproduction_ok, blend_report_ok = _evaluate_reproduction_and_scene_gates(
+        reproduction, blend,
+        required_gates=required_gates, target=target,
+        asset_blend=asset_blend, blend_hash=blend_hash, glb_hash=glb_hash,
+        gate_results=gate_results,
+    )
+    render_evidence_ok, render_artifact_paths = _evaluate_identity_gate(
+        run_dir, scene, blend, renders, visual,
+        required_gates=required_gates, render_required=render_required,
+        asset_blend=asset_blend, blend_report_ok=blend_report_ok,
+        gate_results=gate_results,
+    )
+    gltf_core_ok = _evaluate_gltf_gate(
+        scene, asset_object, gltf,
+        required_gates=required_gates, asset_glb=asset_glb, gate_results=gate_results,
+    )
+    browser_ctx = _evaluate_browser_context(
+        run_dir, browser, asset_glb=asset_glb, glb_hash=glb_hash, issues=issues
+    )
+    _evaluate_cross_runtime_gate(
+        scene, browser, browser_ctx, required_gates=required_gates, gate_results=gate_results
+    )
+    performance_profile_evidenced = _evaluate_web_runtime_gate(
+        run_dir, scene, browser, browser_ctx, required_gates=required_gates, gate_results=gate_results
+    )
+    delivery_files = _evaluate_delivery_gate(
+        run_dir,
+        target=target, route_ok=route_ok, required_gates=required_gates,
+        render_required=render_required, asset_blend=asset_blend, asset_glb=asset_glb,
+        render_artifact_paths=render_artifact_paths, browser_artifact_paths=browser_ctx["artifact_paths"],
+        gate_results=gate_results,
+    )
+    _sync_run_manifest_capabilities(
+        run_dir, run, scene_object, browser, browser_ctx,
+        expected=expected, route_ok=route_ok, target=target,
+        required_capabilities=required_capabilities, required_gates=required_gates,
+        blend_report_ok=blend_report_ok, reproduction_ok=reproduction_ok,
+        render_evidence_ok=render_evidence_ok, gltf_core_ok=gltf_core_ok,
+        performance_profile_evidenced=performance_profile_evidenced, gate_results=gate_results,
+    )
+    return _assemble_validation_report(
+        run_dir, skill_root, run_object, asset_object, browser, host_smoke,
+        expected=expected, target=target, render_required=render_required,
+        required_gates=required_gates, asset_blend=asset_blend, asset_glb=asset_glb,
+        delivery_files=delivery_files, gate_results=gate_results, issues=issues,
+    )
 
 
 def add_route_arguments(parser: argparse.ArgumentParser) -> None:

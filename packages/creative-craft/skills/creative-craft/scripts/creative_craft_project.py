@@ -851,31 +851,10 @@ def _project_reference_cross_checks(graph: ProjectGraph) -> None:
                     )
 
 
-def _project_cross_checks(graph: ProjectGraph) -> None:
-    _project_brand_cross_checks(graph)
-    _project_reference_cross_checks(graph)
-    copy_required = (
-        graph.manifest.get("schema_version") == "creative-craft.project-manifest.v2"
-        and graph.manifest.get("copy_policy") == "required"
-    )
-    bound_brand_packs = [
-        record["data"]
-        for (kind, _), record in graph.records.items()
-        if kind == "brand-pack"
-    ]
-    has_brand_binding = any(kind == "brand-binding" for kind, _ in graph.records)
+def _index_project_assets_and_routes(
+    graph: ProjectGraph,
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, dict[str, Any]]]]:
     assets: dict[str, dict[str, Any]] = {}
-    for (artifact_type, _), record in graph.records.items():
-        if artifact_type == "asset-ledger":
-            for asset in record["data"].get("assets", []):
-                if isinstance(asset, dict) and isinstance(asset.get("asset_id"), str):
-                    asset_id = asset["asset_id"]
-                    graph.result.require(
-                        asset_id not in assets,
-                        f"duplicate asset_id across ledgers: {asset_id}",
-                    )
-                    assets[asset_id] = asset
-
     routes_by_brief: dict[str, dict[str, dict[str, Any]]] = {}
     for (artifact_type, _), record in graph.records.items():
         data = record["data"]
@@ -884,7 +863,15 @@ def _project_cross_checks(graph: ProjectGraph) -> None:
                 data.get("project_id") == graph.manifest.get("project_id"),
                 "asset ledger project_id differs from project manifest",
             )
-        if artifact_type == "concept-routes":
+            for asset in data.get("assets", []):
+                if isinstance(asset, dict) and isinstance(asset.get("asset_id"), str):
+                    asset_id = asset["asset_id"]
+                    graph.result.require(
+                        asset_id not in assets,
+                        f"duplicate asset_id across ledgers: {asset_id}",
+                    )
+                    assets[asset_id] = asset
+        elif artifact_type == "concept-routes":
             brief_id = data.get("brief_id")
             _require_record(
                 graph,
@@ -900,474 +887,562 @@ def _project_cross_checks(graph: ProjectGraph) -> None:
                         f"duplicate route_id across route artifacts: {route['route_id']}",
                     )
                     route_map[route["route_id"]] = route
+    return assets, routes_by_brief
+
+
+def _check_direction_record(
+    graph: ProjectGraph,
+    artifact_id: str,
+    data: dict[str, Any],
+    routes_by_brief: dict[str, dict[str, dict[str, Any]]],
+    assets: dict[str, dict[str, Any]],
+) -> None:
+    brief_id = data.get("brief_id")
+    route_id = data.get("selected_route_id")
+    _require_record(
+        graph,
+        "brief",
+        brief_id,
+        f"direction {artifact_id} references missing brief_id {brief_id!r}",
+    )
+    graph.result.require(
+        route_id in routes_by_brief.get(str(brief_id), {}),
+        f"direction {artifact_id} selected_route_id does not belong to its brief",
+    )
+    selected_route = routes_by_brief.get(str(brief_id), {}).get(str(route_id))
+    if selected_route:
+        graph.result.require(
+            selected_route.get("decision") in {"SELECT", "SELECT_FOR_TEST"},
+            f"direction {artifact_id} selected route is not selected for production",
+        )
+    for ref in data.get("reference_roles", []):
+        if isinstance(ref, dict):
+            graph.result.require(
+                ref.get("asset_id") in assets,
+                f"direction {artifact_id} references unknown asset {ref.get('asset_id')!r}",
+            )
+
+
+def _check_copy_sheet_record(
+    graph: ProjectGraph, artifact_id: str, data: dict[str, Any]
+) -> None:
+    brief_id = data.get("brief_id")
+    direction = _require_record(
+        graph,
+        "creative-direction",
+        data.get("direction_id"),
+        f"copy sheet {artifact_id} references missing direction_id {data.get('direction_id')!r}",
+    )
+    _require_record(
+        graph,
+        "brief",
+        brief_id,
+        f"copy sheet {artifact_id} references missing brief_id {brief_id!r}",
+    )
+    if direction:
+        graph.result.require(
+            direction["data"].get("brief_id") == brief_id,
+            f"copy sheet {artifact_id} brief_id differs from direction",
+        )
+        graph.result.require(
+            direction["data"].get("selected_route_id") == data.get("selected_route_id"),
+            f"copy sheet {artifact_id} selected_route_id differs from direction",
+        )
+    evidence_groups = [
+        data.get("strategy", {}),
+        *data.get("proof_hierarchy", []),
+        *data.get("copy_routes", []),
+        *data.get("copy_units", []),
+    ]
+    for evidence_item in evidence_groups:
+        if not isinstance(evidence_item, dict):
+            continue
+        for reference in evidence_item.get("evidence_refs", []):
+            ok, _, message = resolve_evidence_ref(graph, reference)
+            graph.result.require(
+                ok, f"copy sheet {artifact_id} evidence_ref is invalid: {message}"
+            )
+
+
+def _check_job_copy_binding(
+    graph: ProjectGraph, artifact_id: str, data: dict[str, Any], brief_id: Any
+) -> None:
+    copy_sheet_id = data.get("copy_sheet_id")
+    graph.result.require(
+        nonempty(copy_sheet_id),
+        f"copy-bound job {artifact_id} requires copy_sheet_id",
+    )
+    graph.result.require(
+        isinstance(data.get("copy_unit_refs"), list),
+        f"copy-bound job {artifact_id} requires copy_unit_refs",
+    )
+    copy_sheet = _require_record(
+        graph,
+        "copy-sheet",
+        copy_sheet_id,
+        f"job {artifact_id} references missing copy_sheet_id {copy_sheet_id!r}",
+    )
+    if not copy_sheet:
+        return
+    sheet_data = copy_sheet["data"]
+    graph.result.require(
+        sheet_data.get("brief_id") == brief_id,
+        f"job {artifact_id} brief_id differs from copy sheet",
+    )
+    graph.result.require(
+        sheet_data.get("direction_id") == data.get("direction_id"),
+        f"job {artifact_id} direction_id differs from copy sheet",
+    )
+    graph.result.require(
+        sheet_data.get("selected_route_id") == data.get("selected_route_id"),
+        f"job {artifact_id} selected_route_id differs from copy sheet",
+    )
+    unit_ids = {
+        str(item.get("unit_id"))
+        for item in sheet_data.get("copy_units", [])
+        if isinstance(item, dict)
+    }
+    for unit_id in data.get("copy_unit_refs", []):
+        graph.result.require(
+            unit_id in unit_ids,
+            f"job {artifact_id} references unknown copy unit {unit_id!r}",
+        )
+    if data.get("declared_status") == "ready":
+        graph.result.require(
+            sheet_data.get("status") in {"reviewed", "approved"},
+            f"ready job {artifact_id} requires a reviewed or approved copy sheet",
+        )
+        if sheet_data.get("use_scope") == "public":
+            approval = sheet_data.get("approval", {})
+            graph.result.require(
+                sheet_data.get("status") == "approved"
+                and approval.get("status") == "approved"
+                and nonempty(approval.get("approved_by")),
+                f"public ready job {artifact_id} requires named owner approval",
+            )
+
+
+def _check_job_v2_record(
+    graph: ProjectGraph,
+    artifact_type: str,
+    artifact_id: str,
+    data: dict[str, Any],
+    assets: dict[str, dict[str, Any]],
+    *,
+    copy_required: bool,
+    has_brand_binding: bool,
+    bound_brand_packs: list[dict[str, Any]],
+) -> None:
+    brief_id = data.get("brief_id")
+    direction = _require_record(
+        graph,
+        "creative-direction",
+        data.get("direction_id"),
+        f"job {artifact_id} references missing direction_id {data.get('direction_id')!r}",
+    )
+    brief = _require_record(
+        graph,
+        "brief",
+        brief_id,
+        f"job {artifact_id} references missing brief_id {brief_id!r}",
+    )
+    if direction:
+        graph.result.require(
+            direction["data"].get("brief_id") == brief_id,
+            f"job {artifact_id} brief_id differs from direction",
+        )
+        graph.result.require(
+            direction["data"].get("selected_route_id") == data.get("selected_route_id"),
+            f"job {artifact_id} selected_route_id differs from direction",
+        )
+    if copy_required:
+        _check_job_copy_binding(graph, artifact_id, data, brief_id)
+    ref_list = (
+        data.get("prompt", {}).get("references", [])
+        if artifact_type == "image"
+        else data.get("references", [])
+    )
+    referenced_assets = set(data.get("asset_refs", []))
+    referenced_assets.update(
+        ref.get("asset_id") for ref in ref_list if isinstance(ref, dict)
+    )
+    for asset_id_ref in referenced_assets:
+        graph.result.require(
+            asset_id_ref in assets,
+            f"job {artifact_id} references unknown asset {asset_id_ref!r}",
+        )
+    if data.get("declared_status") != "ready":
+        return
+    if has_brand_binding:
+        graph.result.require(
+            len(bound_brand_packs) == 1
+            and bound_brand_packs[0].get("status") == "approved",
+            f"ready job {artifact_id} requires an approved bound brand pack",
+        )
+    graph.result.require(
+        bool(brief and brief["data"].get("status") == "locked"),
+        f"ready job {artifact_id} requires a locked brief",
+    )
+    graph.result.require(
+        bool(direction and direction["data"].get("status") in {"locked", "approved"}),
+        f"ready job {artifact_id} requires a locked or approved direction",
+    )
+    graph.result.require(
+        data.get("rights", {}).get("status") in {"CLEARED", "LIMITED"},
+        f"ready job {artifact_id} has unresolved rights",
+    )
+    for asset_id_ref in referenced_assets:
+        asset = assets.get(str(asset_id_ref), {})
+        graph.result.require(
+            asset.get("rights_status") in {"CLEARED", "LIMITED"},
+            f"ready job {artifact_id} asset {asset_id_ref!r} has unresolved rights",
+        )
+        graph.result.require(
+            asset.get("consent_status") in {"CLEARED", "LIMITED", "NOT_APPLICABLE"},
+            f"ready job {artifact_id} asset {asset_id_ref!r} has unresolved consent",
+        )
+
+
+def _check_receipt_record(
+    graph: ProjectGraph, artifact_id: str, data: dict[str, Any]
+) -> None:
+    job = graph.record("image", str(data.get("job_id"))) or graph.record(
+        "video", str(data.get("job_id"))
+    )
+    graph.result.require(
+        job is not None,
+        f"receipt {artifact_id} references missing job_id {data.get('job_id')!r}",
+    )
+    if job:
+        graph.result.require(
+            job["data"].get("schema_version")
+            in {"creative-craft.image-job.v2", "creative-craft.video-job.v2"},
+            f"receipt {artifact_id} requires a v2 job",
+        )
+        graph.result.require(
+            data.get("job_sha256") == job["sha256"],
+            f"receipt {artifact_id} job_sha256 does not match job artifact",
+        )
+        graph.result.require(
+            data.get("provider_profile") == job["data"].get("provider_profile"),
+            f"receipt {artifact_id} provider_profile differs from job",
+        )
+        graph.result.require(
+            data.get("execution_surface") == job["data"].get("execution_surface"),
+            f"receipt {artifact_id} execution_surface differs from job",
+        )
+    for output in data.get("outputs", []):
+        if not isinstance(output, dict):
+            continue
+        output_path, error = _safe_project_path(graph.root, output.get("path"))
+        graph.result.require(error is None, f"receipt {artifact_id}: {error}")
+        if output_path and output_path.is_file():
+            graph.result.require(
+                sha256_file(output_path) == output.get("sha256"),
+                f"receipt {artifact_id} output digest mismatch: {output.get('path')}",
+            )
+            graph.result.require(
+                output_path.stat().st_size == output.get("bytes"),
+                f"receipt {artifact_id} output byte size mismatch: {output.get('path')}",
+            )
+        else:
+            graph.result.errors.append(
+                f"receipt {artifact_id} output file does not exist: {output.get('path')!r}"
+            )
+
+
+def _check_inspection_record(
+    graph: ProjectGraph, artifact_id: str, data: dict[str, Any]
+) -> None:
+    receipt = _require_record(
+        graph,
+        "execution-receipt",
+        data.get("receipt_id"),
+        f"inspection {artifact_id} references missing receipt_id {data.get('receipt_id')!r}",
+    )
+    if not receipt:
+        return
+    graph.result.require(
+        receipt["data"].get("job_id") == data.get("job_id"),
+        f"inspection {artifact_id} job_id differs from receipt",
+    )
+    matching = [
+        output
+        for output in receipt["data"].get("outputs", [])
+        if isinstance(output, dict)
+        and output.get("asset_id") == data.get("output_asset_id")
+    ]
+    graph.result.require(
+        bool(matching),
+        f"inspection {artifact_id} output_asset_id is absent from receipt",
+    )
+    if matching:
+        graph.result.require(
+            matching[0].get("sha256") == data.get("output_sha256"),
+            f"inspection {artifact_id} output_sha256 differs from receipt",
+        )
+
+
+def _check_revision_record(
+    graph: ProjectGraph, artifact_id: str, data: dict[str, Any]
+) -> None:
+    for key in ("parent_output_ref", "parent_inspection_ref"):
+        ok, _, message = resolve_evidence_ref(graph, data.get(key))
+        graph.result.require(ok, f"revision {artifact_id}: {message}")
+    for key in ("new_job_ref", "new_receipt_ref", "new_output_ref"):
+        reference = data.get(key)
+        if reference:
+            ok, _, message = resolve_evidence_ref(graph, reference)
+            graph.result.require(ok, f"revision {artifact_id}: {message}")
+
+
+def _check_evaluation_v2_record(
+    graph: ProjectGraph, artifact_id: str, data: dict[str, Any]
+) -> None:
+    ok, _, message = resolve_evidence_ref(graph, data.get("target_ref"))
+    graph.result.require(ok, f"evaluation {artifact_id}: {message}")
+    _require_record(
+        graph,
+        "brief",
+        data.get("brief_id"),
+        f"evaluation {artifact_id} references missing brief_id",
+    )
+    for dimension in data.get("dimensions", []):
+        if isinstance(dimension, dict):
+            for reference in dimension.get("evidence_refs", []):
+                ok, _, message = resolve_evidence_ref(graph, reference)
+                graph.result.require(ok, f"evaluation {artifact_id}: {message}")
+
+
+def _check_delivery_public_copy(
+    graph: ProjectGraph, artifact_id: str, data: dict[str, Any]
+) -> None:
+    for reference in data.get("job_refs", []):
+        match = CC_REF_PATTERN.fullmatch(str(reference))
+        if not match:
+            continue
+        job_type, job_id, _ = match.groups()
+        if job_type not in {"image", "video"}:
+            continue
+        job = graph.record(job_type, job_id)
+        if not job:
+            continue
+        copy_sheet = graph.record("copy-sheet", str(job["data"].get("copy_sheet_id")))
+        graph.result.require(
+            copy_sheet is not None,
+            f"public delivery {artifact_id} job {job_id!r} lacks a copy sheet",
+        )
+        if copy_sheet:
+            sheet_data = copy_sheet["data"]
+            approval = sheet_data.get("approval", {})
+            graph.result.require(
+                sheet_data.get("status") == "approved"
+                and sheet_data.get("use_scope") == "public"
+                and approval.get("status") == "approved"
+                and nonempty(approval.get("approved_by")),
+                f"public delivery {artifact_id} job {job_id!r} requires an approved Copy Sheet with named owner",
+            )
+
+
+def _check_delivery_file(
+    graph: ProjectGraph,
+    artifact_id: str,
+    data: dict[str, Any],
+    index: int,
+    item: dict[str, Any],
+) -> None:
+    job = graph.record("image", str(item.get("job_id"))) or graph.record(
+        "video", str(item.get("job_id"))
+    )
+    receipt = graph.record("execution-receipt", str(item.get("receipt_id")))
+    graph.result.require(
+        job is not None, f"delivery {artifact_id} files[{index}] job does not exist"
+    )
+    graph.result.require(
+        receipt is not None,
+        f"delivery {artifact_id} files[{index}] receipt does not exist",
+    )
+    if job:
+        job_type = str(job["entry"].get("artifact_type"))
+        graph.result.require(
+            f"cc://{job_type}/{item.get('job_id')}#" in data.get("job_refs", []),
+            f"delivery {artifact_id} files[{index}] job is absent from job_refs",
+        )
+    graph.result.require(
+        f"cc://execution-receipt/{item.get('receipt_id')}#"
+        in data.get("receipt_refs", []),
+        f"delivery {artifact_id} files[{index}] receipt is absent from receipt_refs",
+    )
+    graph.result.require(
+        f"cc://output-inspection/{item.get('inspection_id')}#"
+        in data.get("inspection_refs", []),
+        f"delivery {artifact_id} files[{index}] inspection is absent from inspection_refs",
+    )
+    if receipt:
+        graph.result.require(
+            receipt["data"].get("job_id") == item.get("job_id"),
+            f"delivery {artifact_id} files[{index}] receipt/job mismatch",
+        )
+        matching_output = next(
+            (
+                output
+                for output in receipt["data"].get("outputs", [])
+                if isinstance(output, dict)
+                and output.get("asset_id") == item.get("asset_id")
+            ),
+            None,
+        )
+        graph.result.require(
+            matching_output is not None,
+            f"delivery {artifact_id} files[{index}] asset is absent from receipt",
+        )
+        if matching_output:
+            graph.result.require(
+                matching_output.get("sha256") == item.get("sha256"),
+                f"delivery {artifact_id} files[{index}] digest differs from receipt",
+            )
+    output_path, error = _safe_project_path(graph.root, item.get("path"))
+    graph.result.require(error is None, f"delivery {artifact_id}: {error}")
+    if output_path and output_path.is_file():
+        graph.result.require(
+            sha256_file(output_path) == item.get("sha256"),
+            f"delivery {artifact_id} files[{index}] digest mismatch",
+        )
+        graph.result.require(
+            output_path.stat().st_size == item.get("bytes"),
+            f"delivery {artifact_id} files[{index}] byte size mismatch",
+        )
+    elif data.get("status") == "delivered":
+        graph.result.errors.append(
+            f"delivery {artifact_id} file does not exist: {item.get('path')!r}"
+        )
+    inspection = graph.record("output-inspection", str(item.get("inspection_id")))
+    graph.result.require(
+        inspection is not None,
+        f"delivery {artifact_id} files[{index}] inspection does not exist",
+    )
+    if inspection:
+        graph.result.require(
+            inspection["data"].get("job_id") == item.get("job_id"),
+            f"delivery {artifact_id} files[{index}] inspection/job mismatch",
+        )
+        graph.result.require(
+            inspection["data"].get("receipt_id") == item.get("receipt_id"),
+            f"delivery {artifact_id} files[{index}] inspection/receipt mismatch",
+        )
+        graph.result.require(
+            inspection["data"].get("output_asset_id") == item.get("asset_id"),
+            f"delivery {artifact_id} files[{index}] inspection/asset mismatch",
+        )
+        graph.result.require(
+            inspection["data"].get("decision") == "approved",
+            f"delivery {artifact_id} files[{index}] inspection is not approved",
+        )
+        graph.result.require(
+            inspection["data"].get("output_sha256") == item.get("sha256"),
+            f"delivery {artifact_id} files[{index}] digest differs from inspection",
+        )
+
+
+def _check_delivery_v2_record(
+    graph: ProjectGraph,
+    artifact_id: str,
+    data: dict[str, Any],
+    *,
+    copy_required: bool,
+) -> None:
+    graph.result.require(
+        data.get("project_id") == graph.manifest.get("project_id"),
+        f"delivery {artifact_id} project_id differs from manifest",
+    )
+    direction = _require_record(
+        graph,
+        "creative-direction",
+        data.get("direction_id"),
+        f"delivery {artifact_id} references missing direction_id",
+    )
+    if direction:
+        graph.result.require(
+            direction["data"].get("brief_id") == data.get("brief_id"),
+            f"delivery {artifact_id} brief_id differs from direction",
+        )
+        graph.result.require(
+            direction["data"].get("selected_route_id") == data.get("selected_route_id"),
+            f"delivery {artifact_id} selected_route_id differs from direction",
+        )
+    for ref_key in (
+        "job_refs",
+        "receipt_refs",
+        "inspection_refs",
+        "revision_refs",
+        "evaluation_refs",
+    ):
+        for reference in data.get(ref_key, []):
+            ok, _, message = resolve_evidence_ref(graph, reference)
+            graph.result.require(ok, f"delivery {artifact_id}: {message}")
+    if copy_required and data.get("status") in {"ready", "delivered"}:
+        _check_delivery_public_copy(graph, artifact_id, data)
+    for index, item in enumerate(data.get("files", [])):
+        if isinstance(item, dict):
+            _check_delivery_file(graph, artifact_id, data, index, item)
+
+
+def _project_cross_checks(graph: ProjectGraph) -> None:
+    _project_brand_cross_checks(graph)
+    _project_reference_cross_checks(graph)
+    copy_required = (
+        graph.manifest.get("schema_version") == "creative-craft.project-manifest.v2"
+        and graph.manifest.get("copy_policy") == "required"
+    )
+    bound_brand_packs = [
+        record["data"]
+        for (kind, _), record in graph.records.items()
+        if kind == "brand-pack"
+    ]
+    has_brand_binding = any(kind == "brand-binding" for kind, _ in graph.records)
+    assets, routes_by_brief = _index_project_assets_and_routes(graph)
 
     for (artifact_type, artifact_id), record in graph.records.items():
         data = record["data"]
+        schema_version = str(data.get("schema_version", ""))
         if artifact_type == "creative-direction":
-            brief_id = data.get("brief_id")
-            route_id = data.get("selected_route_id")
-            _require_record(
-                graph,
-                "brief",
-                brief_id,
-                f"direction {artifact_id} references missing brief_id {brief_id!r}",
-            )
-            graph.result.require(
-                route_id in routes_by_brief.get(str(brief_id), {}),
-                f"direction {artifact_id} selected_route_id does not belong to its brief",
-            )
-            selected_route = routes_by_brief.get(str(brief_id), {}).get(str(route_id))
-            if selected_route:
-                graph.result.require(
-                    selected_route.get("decision") in {"SELECT", "SELECT_FOR_TEST"},
-                    f"direction {artifact_id} selected route is not selected for production",
-                )
-            for ref in data.get("reference_roles", []):
-                if isinstance(ref, dict):
-                    graph.result.require(
-                        ref.get("asset_id") in assets,
-                        f"direction {artifact_id} references unknown asset {ref.get('asset_id')!r}",
-                    )
-
-        if artifact_type == "copy-sheet":
-            brief_id = data.get("brief_id")
-            direction = _require_record(
-                graph,
-                "creative-direction",
-                data.get("direction_id"),
-                f"copy sheet {artifact_id} references missing direction_id {data.get('direction_id')!r}",
-            )
-            _require_record(
-                graph,
-                "brief",
-                brief_id,
-                f"copy sheet {artifact_id} references missing brief_id {brief_id!r}",
-            )
-            if direction:
-                graph.result.require(
-                    direction["data"].get("brief_id") == brief_id,
-                    f"copy sheet {artifact_id} brief_id differs from direction",
-                )
-                graph.result.require(
-                    direction["data"].get("selected_route_id")
-                    == data.get("selected_route_id"),
-                    f"copy sheet {artifact_id} selected_route_id differs from direction",
-                )
-            evidence_groups = [data.get("strategy", {})]
-            evidence_groups.extend(data.get("proof_hierarchy", []))
-            evidence_groups.extend(data.get("copy_routes", []))
-            evidence_groups.extend(data.get("copy_units", []))
-            for evidence_item in evidence_groups:
-                if not isinstance(evidence_item, dict):
-                    continue
-                for reference in evidence_item.get("evidence_refs", []):
-                    ok, _, message = resolve_evidence_ref(graph, reference)
-                    graph.result.require(
-                        ok,
-                        f"copy sheet {artifact_id} evidence_ref is invalid: {message}",
-                    )
-
-        if artifact_type == "critique":
+            _check_direction_record(graph, artifact_id, data, routes_by_brief, assets)
+        elif artifact_type == "copy-sheet":
+            _check_copy_sheet_record(graph, artifact_id, data)
+        elif artifact_type == "critique":
             graph.result.require(
                 data.get("asset_id") in assets,
                 f"critique {artifact_id} references unknown asset {data.get('asset_id')!r}",
             )
-
-        if artifact_type in {"image", "video"} and data.get(
-            "schema_version", ""
-        ).endswith(".v2"):
-            brief_id = data.get("brief_id")
-            direction = _require_record(
+        elif artifact_type in {"image", "video"} and schema_version.endswith(".v2"):
+            _check_job_v2_record(
                 graph,
-                "creative-direction",
-                data.get("direction_id"),
-                f"job {artifact_id} references missing direction_id {data.get('direction_id')!r}",
+                artifact_type,
+                artifact_id,
+                data,
+                assets,
+                copy_required=copy_required,
+                has_brand_binding=has_brand_binding,
+                bound_brand_packs=bound_brand_packs,
             )
-            brief = _require_record(
-                graph,
-                "brief",
-                brief_id,
-                f"job {artifact_id} references missing brief_id {brief_id!r}",
-            )
-            if direction:
-                graph.result.require(
-                    direction["data"].get("brief_id") == brief_id,
-                    f"job {artifact_id} brief_id differs from direction",
-                )
-                graph.result.require(
-                    direction["data"].get("selected_route_id")
-                    == data.get("selected_route_id"),
-                    f"job {artifact_id} selected_route_id differs from direction",
-                )
-            if copy_required:
-                copy_sheet_id = data.get("copy_sheet_id")
-                graph.result.require(
-                    nonempty(copy_sheet_id),
-                    f"copy-bound job {artifact_id} requires copy_sheet_id",
-                )
-                graph.result.require(
-                    isinstance(data.get("copy_unit_refs"), list),
-                    f"copy-bound job {artifact_id} requires copy_unit_refs",
-                )
-                copy_sheet = _require_record(
-                    graph,
-                    "copy-sheet",
-                    copy_sheet_id,
-                    f"job {artifact_id} references missing copy_sheet_id {copy_sheet_id!r}",
-                )
-                if copy_sheet:
-                    sheet_data = copy_sheet["data"]
-                    graph.result.require(
-                        sheet_data.get("brief_id") == brief_id,
-                        f"job {artifact_id} brief_id differs from copy sheet",
-                    )
-                    graph.result.require(
-                        sheet_data.get("direction_id") == data.get("direction_id"),
-                        f"job {artifact_id} direction_id differs from copy sheet",
-                    )
-                    graph.result.require(
-                        sheet_data.get("selected_route_id")
-                        == data.get("selected_route_id"),
-                        f"job {artifact_id} selected_route_id differs from copy sheet",
-                    )
-                    unit_ids = {
-                        str(item.get("unit_id"))
-                        for item in sheet_data.get("copy_units", [])
-                        if isinstance(item, dict)
-                    }
-                    for unit_id in data.get("copy_unit_refs", []):
-                        graph.result.require(
-                            unit_id in unit_ids,
-                            f"job {artifact_id} references unknown copy unit {unit_id!r}",
-                        )
-                    if data.get("declared_status") == "ready":
-                        graph.result.require(
-                            sheet_data.get("status") in {"reviewed", "approved"},
-                            f"ready job {artifact_id} requires a reviewed or approved copy sheet",
-                        )
-                        if sheet_data.get("use_scope") == "public":
-                            approval = sheet_data.get("approval", {})
-                            graph.result.require(
-                                sheet_data.get("status") == "approved"
-                                and approval.get("status") == "approved"
-                                and nonempty(approval.get("approved_by")),
-                                f"public ready job {artifact_id} requires named owner approval",
-                            )
-            referenced_assets = set(data.get("asset_refs", []))
-            if artifact_type == "image":
-                referenced_assets.update(
-                    ref.get("asset_id")
-                    for ref in data.get("prompt", {}).get("references", [])
-                    if isinstance(ref, dict)
-                )
-            else:
-                referenced_assets.update(
-                    ref.get("asset_id")
-                    for ref in data.get("references", [])
-                    if isinstance(ref, dict)
-                )
-            for asset_id_ref in referenced_assets:
-                graph.result.require(
-                    asset_id_ref in assets,
-                    f"job {artifact_id} references unknown asset {asset_id_ref!r}",
-                )
-            if data.get("declared_status") == "ready":
-                if has_brand_binding:
-                    graph.result.require(
-                        len(bound_brand_packs) == 1
-                        and bound_brand_packs[0].get("status") == "approved",
-                        f"ready job {artifact_id} requires an approved bound brand pack",
-                    )
-                graph.result.require(
-                    bool(brief and brief["data"].get("status") == "locked"),
-                    f"ready job {artifact_id} requires a locked brief",
-                )
-                graph.result.require(
-                    bool(
-                        direction
-                        and direction["data"].get("status") in {"locked", "approved"}
-                    ),
-                    f"ready job {artifact_id} requires a locked or approved direction",
-                )
-                graph.result.require(
-                    data.get("rights", {}).get("status") in {"CLEARED", "LIMITED"},
-                    f"ready job {artifact_id} has unresolved rights",
-                )
-                for asset_id_ref in referenced_assets:
-                    asset = assets.get(str(asset_id_ref), {})
-                    graph.result.require(
-                        asset.get("rights_status") in {"CLEARED", "LIMITED"},
-                        f"ready job {artifact_id} asset {asset_id_ref!r} has unresolved rights",
-                    )
-                    graph.result.require(
-                        asset.get("consent_status")
-                        in {"CLEARED", "LIMITED", "NOT_APPLICABLE"},
-                        f"ready job {artifact_id} asset {asset_id_ref!r} has unresolved consent",
-                    )
-
-        if artifact_type == "execution-receipt":
-            job = graph.record("image", str(data.get("job_id"))) or graph.record(
-                "video", str(data.get("job_id"))
-            )
-            graph.result.require(
-                job is not None,
-                f"receipt {artifact_id} references missing job_id {data.get('job_id')!r}",
-            )
-            if job:
-                graph.result.require(
-                    job["data"].get("schema_version")
-                    in {"creative-craft.image-job.v2", "creative-craft.video-job.v2"},
-                    f"receipt {artifact_id} requires a v2 job",
-                )
-                graph.result.require(
-                    data.get("job_sha256") == job["sha256"],
-                    f"receipt {artifact_id} job_sha256 does not match job artifact",
-                )
-                graph.result.require(
-                    data.get("provider_profile") == job["data"].get("provider_profile"),
-                    f"receipt {artifact_id} provider_profile differs from job",
-                )
-                graph.result.require(
-                    data.get("execution_surface")
-                    == job["data"].get("execution_surface"),
-                    f"receipt {artifact_id} execution_surface differs from job",
-                )
-            for output in data.get("outputs", []):
-                if not isinstance(output, dict):
-                    continue
-                output_path, error = _safe_project_path(graph.root, output.get("path"))
-                graph.result.require(error is None, f"receipt {artifact_id}: {error}")
-                if output_path and output_path.is_file():
-                    graph.result.require(
-                        sha256_file(output_path) == output.get("sha256"),
-                        f"receipt {artifact_id} output digest mismatch: {output.get('path')}",
-                    )
-                    graph.result.require(
-                        output_path.stat().st_size == output.get("bytes"),
-                        f"receipt {artifact_id} output byte size mismatch: {output.get('path')}",
-                    )
-                else:
-                    graph.result.errors.append(
-                        f"receipt {artifact_id} output file does not exist: {output.get('path')!r}"
-                    )
-
-        if artifact_type == "output-inspection":
-            receipt = _require_record(
-                graph,
-                "execution-receipt",
-                data.get("receipt_id"),
-                f"inspection {artifact_id} references missing receipt_id {data.get('receipt_id')!r}",
-            )
-            if receipt:
-                graph.result.require(
-                    receipt["data"].get("job_id") == data.get("job_id"),
-                    f"inspection {artifact_id} job_id differs from receipt",
-                )
-                matching = [
-                    output
-                    for output in receipt["data"].get("outputs", [])
-                    if isinstance(output, dict)
-                    and output.get("asset_id") == data.get("output_asset_id")
-                ]
-                graph.result.require(
-                    bool(matching),
-                    f"inspection {artifact_id} output_asset_id is absent from receipt",
-                )
-                if matching:
-                    graph.result.require(
-                        matching[0].get("sha256") == data.get("output_sha256"),
-                        f"inspection {artifact_id} output_sha256 differs from receipt",
-                    )
-
-        if artifact_type == "revision-lineage":
-            for key in ("parent_output_ref", "parent_inspection_ref"):
-                ok, _, message = resolve_evidence_ref(graph, data.get(key))
-                graph.result.require(ok, f"revision {artifact_id}: {message}")
-            for key in ("new_job_ref", "new_receipt_ref", "new_output_ref"):
-                reference = data.get(key)
-                if reference:
-                    ok, _, message = resolve_evidence_ref(graph, reference)
-                    graph.result.require(ok, f"revision {artifact_id}: {message}")
-
-        if (
+        elif artifact_type == "execution-receipt":
+            _check_receipt_record(graph, artifact_id, data)
+        elif artifact_type == "output-inspection":
+            _check_inspection_record(graph, artifact_id, data)
+        elif artifact_type == "revision-lineage":
+            _check_revision_record(graph, artifact_id, data)
+        elif (
             artifact_type == "evaluation"
-            and data.get("schema_version") == "creative-craft.evaluation.v2"
+            and schema_version == "creative-craft.evaluation.v2"
         ):
-            ok, _, message = resolve_evidence_ref(graph, data.get("target_ref"))
-            graph.result.require(ok, f"evaluation {artifact_id}: {message}")
-            _require_record(
-                graph,
-                "brief",
-                data.get("brief_id"),
-                f"evaluation {artifact_id} references missing brief_id",
-            )
-            for dimension in data.get("dimensions", []):
-                if isinstance(dimension, dict):
-                    for reference in dimension.get("evidence_refs", []):
-                        ok, _, message = resolve_evidence_ref(graph, reference)
-                        graph.result.require(ok, f"evaluation {artifact_id}: {message}")
-
-        if (
+            _check_evaluation_v2_record(graph, artifact_id, data)
+        elif (
             artifact_type == "delivery"
-            and data.get("schema_version") == "creative-craft.delivery.v2"
+            and schema_version == "creative-craft.delivery.v2"
         ):
-            graph.result.require(
-                data.get("project_id") == graph.manifest.get("project_id"),
-                f"delivery {artifact_id} project_id differs from manifest",
+            _check_delivery_v2_record(
+                graph, artifact_id, data, copy_required=copy_required
             )
-            direction = _require_record(
-                graph,
-                "creative-direction",
-                data.get("direction_id"),
-                f"delivery {artifact_id} references missing direction_id",
-            )
-            if direction:
-                graph.result.require(
-                    direction["data"].get("brief_id") == data.get("brief_id"),
-                    f"delivery {artifact_id} brief_id differs from direction",
-                )
-                graph.result.require(
-                    direction["data"].get("selected_route_id")
-                    == data.get("selected_route_id"),
-                    f"delivery {artifact_id} selected_route_id differs from direction",
-                )
-            for ref_key in (
-                "job_refs",
-                "receipt_refs",
-                "inspection_refs",
-                "revision_refs",
-                "evaluation_refs",
-            ):
-                for reference in data.get(ref_key, []):
-                    ok, _, message = resolve_evidence_ref(graph, reference)
-                    graph.result.require(ok, f"delivery {artifact_id}: {message}")
-            if copy_required and data.get("status") in {"ready", "delivered"}:
-                for reference in data.get("job_refs", []):
-                    match = CC_REF_PATTERN.fullmatch(str(reference))
-                    if not match:
-                        continue
-                    job_type, job_id, _ = match.groups()
-                    if job_type not in {"image", "video"}:
-                        continue
-                    job = graph.record(job_type, job_id)
-                    if not job:
-                        continue
-                    copy_sheet = graph.record(
-                        "copy-sheet", str(job["data"].get("copy_sheet_id"))
-                    )
-                    graph.result.require(
-                        copy_sheet is not None,
-                        f"public delivery {artifact_id} job {job_id!r} lacks a copy sheet",
-                    )
-                    if copy_sheet:
-                        sheet_data = copy_sheet["data"]
-                        approval = sheet_data.get("approval", {})
-                        graph.result.require(
-                            sheet_data.get("status") == "approved"
-                            and sheet_data.get("use_scope") == "public"
-                            and approval.get("status") == "approved"
-                            and nonempty(approval.get("approved_by")),
-                            f"public delivery {artifact_id} job {job_id!r} requires an approved Copy Sheet with named owner",
-                        )
-            for index, item in enumerate(data.get("files", [])):
-                if not isinstance(item, dict):
-                    continue
-                job = graph.record("image", str(item.get("job_id"))) or graph.record(
-                    "video", str(item.get("job_id"))
-                )
-                receipt = graph.record("execution-receipt", str(item.get("receipt_id")))
-                graph.result.require(
-                    job is not None,
-                    f"delivery {artifact_id} files[{index}] job does not exist",
-                )
-                graph.result.require(
-                    receipt is not None,
-                    f"delivery {artifact_id} files[{index}] receipt does not exist",
-                )
-                if job:
-                    job_type = str(job["entry"].get("artifact_type"))
-                    graph.result.require(
-                        f"cc://{job_type}/{item.get('job_id')}#"
-                        in data.get("job_refs", []),
-                        f"delivery {artifact_id} files[{index}] job is absent from job_refs",
-                    )
-                graph.result.require(
-                    f"cc://execution-receipt/{item.get('receipt_id')}#"
-                    in data.get("receipt_refs", []),
-                    f"delivery {artifact_id} files[{index}] receipt is absent from receipt_refs",
-                )
-                graph.result.require(
-                    f"cc://output-inspection/{item.get('inspection_id')}#"
-                    in data.get("inspection_refs", []),
-                    f"delivery {artifact_id} files[{index}] inspection is absent from inspection_refs",
-                )
-                if receipt:
-                    graph.result.require(
-                        receipt["data"].get("job_id") == item.get("job_id"),
-                        f"delivery {artifact_id} files[{index}] receipt/job mismatch",
-                    )
-                    matching_output = next(
-                        (
-                            output
-                            for output in receipt["data"].get("outputs", [])
-                            if isinstance(output, dict)
-                            and output.get("asset_id") == item.get("asset_id")
-                        ),
-                        None,
-                    )
-                    graph.result.require(
-                        matching_output is not None,
-                        f"delivery {artifact_id} files[{index}] asset is absent from receipt",
-                    )
-                    if matching_output:
-                        graph.result.require(
-                            matching_output.get("sha256") == item.get("sha256"),
-                            f"delivery {artifact_id} files[{index}] digest differs from receipt",
-                        )
-                output_path, error = _safe_project_path(graph.root, item.get("path"))
-                graph.result.require(error is None, f"delivery {artifact_id}: {error}")
-                if output_path and output_path.is_file():
-                    graph.result.require(
-                        sha256_file(output_path) == item.get("sha256"),
-                        f"delivery {artifact_id} files[{index}] digest mismatch",
-                    )
-                    graph.result.require(
-                        output_path.stat().st_size == item.get("bytes"),
-                        f"delivery {artifact_id} files[{index}] byte size mismatch",
-                    )
-                elif data.get("status") == "delivered":
-                    graph.result.errors.append(
-                        f"delivery {artifact_id} file does not exist: {item.get('path')!r}"
-                    )
-                inspection = graph.record(
-                    "output-inspection", str(item.get("inspection_id"))
-                )
-                graph.result.require(
-                    inspection is not None,
-                    f"delivery {artifact_id} files[{index}] inspection does not exist",
-                )
-                if inspection:
-                    graph.result.require(
-                        inspection["data"].get("job_id") == item.get("job_id"),
-                        f"delivery {artifact_id} files[{index}] inspection/job mismatch",
-                    )
-                    graph.result.require(
-                        inspection["data"].get("receipt_id") == item.get("receipt_id"),
-                        f"delivery {artifact_id} files[{index}] inspection/receipt mismatch",
-                    )
-                    graph.result.require(
-                        inspection["data"].get("output_asset_id")
-                        == item.get("asset_id"),
-                        f"delivery {artifact_id} files[{index}] inspection/asset mismatch",
-                    )
-                    graph.result.require(
-                        inspection["data"].get("decision") == "approved",
-                        f"delivery {artifact_id} files[{index}] inspection is not approved",
-                    )
-                    graph.result.require(
-                        inspection["data"].get("output_sha256") == item.get("sha256"),
-                        f"delivery {artifact_id} files[{index}] digest differs from inspection",
-                    )
 
 
 def _project_job_statuses(graph: ProjectGraph) -> None:

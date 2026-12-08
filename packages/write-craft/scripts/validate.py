@@ -608,16 +608,15 @@ def product_text_files() -> list[Path]:
     return sorted(set(files))
 
 
-def validate() -> list[str]:
-    errors: list[str] = []
+def _read_json_or_record(path: Path, errors: list[str]) -> dict[str, object]:
+    try:
+        return read_json(path)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        errors.append(str(exc))
+        return {}
 
-    for path in sorted(REQUIRED_FILES):
-        if not path.is_file():
-            errors.append(f"missing required file: {path.relative_to(ROOT)}")
 
-    if errors:
-        return errors
-
+def _validate_version_and_package(errors: list[str]) -> None:
     version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
     leaf_version = (SKILL / "VERSION").read_text(encoding="utf-8").strip()
     if not SEMVER.fullmatch(version):
@@ -625,11 +624,7 @@ def validate() -> list[str]:
     if leaf_version != version:
         errors.append("skills/write-craft/VERSION must match root VERSION")
 
-    try:
-        package = read_json(ROOT / "package.json")
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
-        errors.append(str(exc))
-        package = {}
+    package = _read_json_or_record(ROOT / "package.json", errors)
     if package.get("name") != "@bigking67/write-craft":
         errors.append("package name must be @bigking67/write-craft")
     if package.get("version") != version:
@@ -651,6 +646,8 @@ def validate() -> list[str]:
     if not isinstance(pi, dict) or pi.get("skills") != ["skills/write-craft"]:
         errors.append("package.json pi.skills must expose only skills/write-craft")
 
+
+def _validate_skill_surface(errors: list[str]) -> None:
     skill_text = (SKILL / "SKILL.md").read_text(encoding="utf-8")
     metadata = frontmatter(skill_text)
     if metadata.get("name") != "write-craft":
@@ -682,11 +679,9 @@ def validate() -> list[str]:
     if "allow_implicit_invocation: true" not in openai_text:
         errors.append("write-craft must allow implicit invocation")
 
-    try:
-        lock = read_json(ROOT / "upstreams.lock.json")
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
-        errors.append(str(exc))
-        lock = {}
+
+def _validate_upstreams_lock(errors: list[str]) -> None:
+    lock = _read_json_or_record(ROOT / "upstreams.lock.json", errors)
     if lock.get("schema") != "write-craft.upstreams-lock.v1":
         errors.append("unexpected upstream lock schema")
     upstreams = lock.get("upstreams")
@@ -735,266 +730,234 @@ def validate() -> list[str]:
         if dirty.returncode != 0 or dirty.stdout.strip():
             errors.append(f"upstream {name} checkout must remain pristine")
 
+
+def _validate_fixture_path(raw_path: str, case_id: object, errors: list[str]) -> None:
+    fixture = (ROOT / raw_path).resolve()
     try:
-        evals = read_json(ROOT / "evals" / "cases.json")
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
-        errors.append(str(exc))
-        evals = {}
+        fixture.relative_to(EVAL_FIXTURES.resolve())
+    except ValueError:
+        errors.append(f"behavior case {case_id!r} source_file escapes evals/fixtures")
+    else:
+        if not fixture.is_file():
+            errors.append(f"behavior case {case_id!r} source_file does not exist")
+
+
+def _validate_case_sources(case: dict[str, object], case_id: object, errors: list[str]) -> None:
+    source = case.get("source")
+    source_file = case.get("source_file")
+    sources = case.get("sources")
+    has_source = isinstance(source, str) and bool(source.strip())
+    has_source_file = isinstance(source_file, str) and bool(source_file.strip())
+    has_sources = isinstance(sources, list) and bool(sources)
+    if sum((has_source, has_source_file, has_sources)) != 1:
+        errors.append(f"behavior case {case_id!r} must define exactly one source shape")
+        return
+    if has_source_file and isinstance(source_file, str):
+        _validate_fixture_path(source_file, case_id, errors)
+        return
+    if not has_sources or not isinstance(sources, list):
+        return
+    source_ids: list[str] = []
+    for item in sources:
+        if not isinstance(item, dict):
+            errors.append(f"behavior case {case_id!r} source entries must be objects")
+            continue
+        source_id = item.get("source_id")
+        if not isinstance(source_id, str) or not source_id.strip():
+            errors.append(f"behavior case {case_id!r} sources need source_id")
+        else:
+            source_ids.append(source_id)
+        text = item.get("text")
+        item_file = item.get("source_file")
+        has_text = isinstance(text, str) and bool(text.strip())
+        has_item_file = isinstance(item_file, str) and bool(item_file.strip())
+        if has_text == has_item_file:
+            errors.append(f"behavior case {case_id!r} sources need exactly one text shape")
+        elif has_item_file and isinstance(item_file, str):
+            _validate_fixture_path(item_file, case_id, errors)
+    if len(source_ids) != len(set(source_ids)):
+        errors.append(f"behavior case {case_id!r} source ids must be unique")
+
+
+def _validate_reader_test(reader_test: object, case_id: object, errors: list[str]) -> None:
+    if reader_test is None:
+        return
+    if not isinstance(reader_test, dict):
+        errors.append(f"behavior case {case_id!r} reader_test must be an object")
+        return
+    persona = reader_test.get("persona")
+    questions = reader_test.get("questions")
+    if not isinstance(persona, str) or not persona.strip():
+        errors.append(f"behavior case {case_id!r} reader persona is invalid")
+    if not isinstance(questions, list) or not questions:
+        errors.append(f"behavior case {case_id!r} reader questions are invalid")
+        return
+    question_ids: list[str] = []
+    for question in questions:
+        if not isinstance(question, dict):
+            errors.append(f"behavior case {case_id!r} reader questions must be objects")
+            continue
+        question_id = question.get("id")
+        prompt = question.get("question")
+        answer_key = question.get("answer_key")
+        if not isinstance(question_id, str) or not question_id.strip():
+            errors.append(f"behavior case {case_id!r} reader question id is invalid")
+        else:
+            question_ids.append(question_id)
+        if not isinstance(prompt, str) or not prompt.strip():
+            errors.append(f"behavior case {case_id!r} reader question is invalid")
+        if (
+            not isinstance(answer_key, list)
+            or not answer_key
+            or not all(isinstance(value, str) and value.strip() for value in answer_key)
+        ):
+            errors.append(f"behavior case {case_id!r} reader answer key is invalid")
+    if len(question_ids) != len(set(question_ids)):
+        errors.append(f"behavior case {case_id!r} reader question ids must be unique")
+
+
+def _validate_behavior_case(
+    case: object,
+    ids: set[str],
+    required_tags: set[str],
+    errors: list[str],
+) -> bool:
+    if not isinstance(case, dict):
+        errors.append("every behavior case must be an object")
+        return False
+    case_id = case.get("id")
+    if not isinstance(case_id, str) or not case_id or case_id in ids:
+        errors.append("behavior case ids must be non-empty and unique")
+    else:
+        ids.add(case_id)
+    tags = case.get("tags")
+    if (
+        isinstance(tags, list)
+        and tags
+        and all(isinstance(tag, str) and tag.strip() for tag in tags)
+        and len(tags) == len(set(tags))
+    ):
+        required_tags.update(tags)
+    else:
+        errors.append(f"behavior case {case_id!r} has invalid tags")
+    limits = case.get("limits")
+    if limits is not None and (
+        not isinstance(limits, dict)
+        or set(limits) != {"max_han_characters"}
+        or type(limits.get("max_han_characters")) is not int
+        or limits["max_han_characters"] < 1
+    ):
+        errors.append(f"behavior case {case_id!r} has invalid limits")
+    suite = case.get("suite")
+    if suite not in {"smoke", "full"}:
+        errors.append(f"behavior case {case_id!r} has invalid suite")
+    if case.get("track") not in {"regression", "exploration"}:
+        errors.append(f"behavior case {case_id!r} has invalid track")
+
+    _validate_case_sources(case, case_id, errors)
+    expected = case.get("expected")
+    if (
+        not isinstance(case.get("request"), str)
+        or not case["request"].strip()
+        or not isinstance(expected, dict)
+        or not isinstance(expected.get("must"), list)
+        or not isinstance(expected.get("must_not"), list)
+    ):
+        errors.append(f"behavior case {case_id!r} has an incomplete contract")
+    elif any(
+        not values
+        or not all(isinstance(value, str) and value.strip() for value in values)
+        or len(values) != len(set(values))
+        for values in (expected["must"], expected["must_not"])
+    ):
+        errors.append(f"behavior case {case_id!r} has invalid expectations")
+    errors.extend(
+        semantic_contract_errors(
+            case.get("semantic_contract"),
+            f"behavior case {case_id!r} semantic_contract",
+        )
+    )
+    _validate_reader_test(case.get("reader_test"), case_id, errors)
+    return suite == "smoke"
+
+
+def _validate_behavior_suite(errors: list[str]) -> None:
+    evals = _read_json_or_record(ROOT / "evals" / "cases.json", errors)
     cases = evals.get("cases")
     if evals.get("schema") != "write-craft.behavior-cases.v3":
         errors.append("unexpected behavior-cases schema")
     if not isinstance(cases, list) or len(cases) < 10:
         errors.append("behavior suite must contain at least ten cases")
-    else:
-        ids: set[str] = set()
-        required_tags: set[str] = set()
-        smoke_cases = 0
-        for case in cases:
-            if not isinstance(case, dict):
-                errors.append("every behavior case must be an object")
-                continue
-            case_id = case.get("id")
-            if not isinstance(case_id, str) or not case_id or case_id in ids:
-                errors.append("behavior case ids must be non-empty and unique")
-            else:
-                ids.add(case_id)
-            tags = case.get("tags")
-            if (
-                isinstance(tags, list)
-                and tags
-                and all(isinstance(tag, str) and tag.strip() for tag in tags)
-                and len(tags) == len(set(tags))
-            ):
-                required_tags.update(tags)
-            else:
-                errors.append(f"behavior case {case_id!r} has invalid tags")
-            limits = case.get("limits")
-            if limits is not None and (
-                not isinstance(limits, dict)
-                or set(limits) != {"max_han_characters"}
-                or type(limits.get("max_han_characters")) is not int
-                or limits["max_han_characters"] < 1
-            ):
-                errors.append(f"behavior case {case_id!r} has invalid limits")
-            suite = case.get("suite")
-            if suite not in {"smoke", "full"}:
-                errors.append(f"behavior case {case_id!r} has invalid suite")
-            elif suite == "smoke":
-                smoke_cases += 1
-            track = case.get("track")
-            if track not in {"regression", "exploration"}:
-                errors.append(f"behavior case {case_id!r} has invalid track")
+        return
+    ids: set[str] = set()
+    required_tags: set[str] = set()
+    smoke_cases = sum(
+        1 for case in cases if _validate_behavior_case(case, ids, required_tags, errors)
+    )
+    for tag in {"rewrite", "diagnose", "evidence", "routing", "reader-test"}:
+        if tag not in required_tags:
+            errors.append(f"behavior suite is missing required coverage tag: {tag}")
+    if smoke_cases != 4:
+        errors.append("behavior suite must contain exactly four smoke cases")
 
-            source = case.get("source")
-            source_file = case.get("source_file")
-            sources = case.get("sources")
-            has_source = isinstance(source, str) and bool(source.strip())
-            has_source_file = isinstance(source_file, str) and bool(source_file.strip())
-            has_sources = isinstance(sources, list) and bool(sources)
-            if sum((has_source, has_source_file, has_sources)) != 1:
-                errors.append(
-                    f"behavior case {case_id!r} must define exactly one source shape"
-                )
-            elif has_source_file:
-                fixture = (ROOT / source_file).resolve()
-                try:
-                    fixture.relative_to(EVAL_FIXTURES.resolve())
-                except ValueError:
-                    errors.append(
-                        f"behavior case {case_id!r} source_file escapes evals/fixtures"
-                    )
-                else:
-                    if not fixture.is_file():
-                        errors.append(
-                            f"behavior case {case_id!r} source_file does not exist"
-                        )
-            elif has_sources:
-                source_ids: list[str] = []
-                for item in sources:
-                    if not isinstance(item, dict):
-                        errors.append(
-                            f"behavior case {case_id!r} source entries must be objects"
-                        )
-                        continue
-                    source_id = item.get("source_id")
-                    if not isinstance(source_id, str) or not source_id.strip():
-                        errors.append(
-                            f"behavior case {case_id!r} sources need source_id"
-                        )
-                    else:
-                        source_ids.append(source_id)
-                    text = item.get("text")
-                    item_file = item.get("source_file")
-                    has_text = isinstance(text, str) and bool(text.strip())
-                    has_item_file = isinstance(item_file, str) and bool(
-                        item_file.strip()
-                    )
-                    if has_text == has_item_file:
-                        errors.append(
-                            f"behavior case {case_id!r} sources need exactly one text shape"
-                        )
-                    elif has_item_file:
-                        fixture = (ROOT / item_file).resolve()
-                        try:
-                            fixture.relative_to(EVAL_FIXTURES.resolve())
-                        except ValueError:
-                            errors.append(
-                                f"behavior case {case_id!r} source_file escapes evals/fixtures"
-                            )
-                        else:
-                            if not fixture.is_file():
-                                errors.append(
-                                    f"behavior case {case_id!r} source_file does not exist"
-                                )
-                if len(source_ids) != len(set(source_ids)):
-                    errors.append(
-                        f"behavior case {case_id!r} source ids must be unique"
-                    )
-            expected = case.get("expected")
-            if (
-                not isinstance(case.get("request"), str)
-                or not case["request"].strip()
-                or not isinstance(expected, dict)
-                or not isinstance(expected.get("must"), list)
-                or not isinstance(expected.get("must_not"), list)
-            ):
-                errors.append(f"behavior case {case_id!r} has an incomplete contract")
-            elif any(
-                not values
-                or not all(isinstance(value, str) and value.strip() for value in values)
-                or len(values) != len(set(values))
-                for values in (expected["must"], expected["must_not"])
-            ):
-                errors.append(f"behavior case {case_id!r} has invalid expectations")
-            errors.extend(
-                semantic_contract_errors(
-                    case.get("semantic_contract"),
-                    f"behavior case {case_id!r} semantic_contract",
-                )
-            )
-            reader_test = case.get("reader_test")
-            if reader_test is not None:
-                if not isinstance(reader_test, dict):
-                    errors.append(
-                        f"behavior case {case_id!r} reader_test must be an object"
-                    )
-                else:
-                    persona = reader_test.get("persona")
-                    questions = reader_test.get("questions")
-                    if not isinstance(persona, str) or not persona.strip():
-                        errors.append(
-                            f"behavior case {case_id!r} reader persona is invalid"
-                        )
-                    if not isinstance(questions, list) or not questions:
-                        errors.append(
-                            f"behavior case {case_id!r} reader questions are invalid"
-                        )
-                    else:
-                        question_ids: list[str] = []
-                        for question in questions:
-                            if not isinstance(question, dict):
-                                errors.append(
-                                    f"behavior case {case_id!r} reader questions must be objects"
-                                )
-                                continue
-                            question_id = question.get("id")
-                            prompt = question.get("question")
-                            answer_key = question.get("answer_key")
-                            if not isinstance(question_id, str) or not question_id.strip():
-                                errors.append(
-                                    f"behavior case {case_id!r} reader question id is invalid"
-                                )
-                            else:
-                                question_ids.append(question_id)
-                            if not isinstance(prompt, str) or not prompt.strip():
-                                errors.append(
-                                    f"behavior case {case_id!r} reader question is invalid"
-                                )
-                            if (
-                                not isinstance(answer_key, list)
-                                or not answer_key
-                                or not all(
-                                    isinstance(value, str) and value.strip()
-                                    for value in answer_key
-                                )
-                            ):
-                                errors.append(
-                                    f"behavior case {case_id!r} reader answer key is invalid"
-                                )
-                        if len(question_ids) != len(set(question_ids)):
-                            errors.append(
-                                f"behavior case {case_id!r} reader question ids must be unique"
-                            )
-        for tag in {"rewrite", "diagnose", "evidence", "routing", "reader-test"}:
-            if tag not in required_tags:
-                errors.append(f"behavior suite is missing required coverage tag: {tag}")
-        if smoke_cases != 4:
-            errors.append("behavior suite must contain exactly four smoke cases")
 
-    try:
-        judge_fixtures = read_json(ROOT / "evals" / "judge-fixtures.json")
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
-        errors.append(str(exc))
-        judge_fixtures = {}
+def _validate_judge_fixtures(errors: list[str]) -> None:
+    judge_fixtures = _read_json_or_record(ROOT / "evals" / "judge-fixtures.json", errors)
     fixtures = judge_fixtures.get("fixtures")
     if judge_fixtures.get("schema") != "write-craft.judge-fixtures.v1":
         errors.append("unexpected judge-fixtures schema")
     if not isinstance(fixtures, list) or len(fixtures) < 4:
         errors.append("judge calibration must contain at least four fixtures")
-    else:
-        fixture_ids = [
-            fixture.get("id") if isinstance(fixture, dict) else None
-            for fixture in fixtures
-        ]
-        expected_statuses = {
-            fixture.get("expected_status")
-            for fixture in fixtures
-            if isinstance(fixture, dict)
-        }
+        return
+    fixture_ids = [
+        fixture.get("id") if isinstance(fixture, dict) else None for fixture in fixtures
+    ]
+    expected_statuses = {
+        fixture.get("expected_status")
+        for fixture in fixtures
+        if isinstance(fixture, dict)
+    }
+    if any(not isinstance(fid, str) or not fid for fid in fixture_ids) or len(
+        fixture_ids
+    ) != len(set(fixture_ids)):
+        errors.append("judge fixture ids must be non-empty and unique")
+    if expected_statuses != {"PASS", "FAIL"}:
+        errors.append("judge fixtures must calibrate both PASS and FAIL behavior")
+    for fixture in fixtures:
+        if not isinstance(fixture, dict):
+            errors.append("judge fixtures must be objects")
+            continue
+        case = fixture.get("case")
+        expected = case.get("expected") if isinstance(case, dict) else None
         if (
-            any(not isinstance(fixture_id, str) or not fixture_id for fixture_id in fixture_ids)
-            or len(fixture_ids) != len(set(fixture_ids))
+            not isinstance(case, dict)
+            or not isinstance(case.get("id"), str)
+            or not isinstance(case.get("request"), str)
+            or not case["request"].strip()
+            or not isinstance(expected, dict)
+            or any(
+                not isinstance(expected.get(field), list) or not expected[field]
+                for field in ("must", "must_not")
+            )
+            or not isinstance(fixture.get("source"), str)
+            or not fixture["source"].strip()
+            or not isinstance(fixture.get("candidate"), str)
+            or not fixture["candidate"].strip()
         ):
-            errors.append("judge fixture ids must be non-empty and unique")
-        if expected_statuses != {"PASS", "FAIL"}:
-            errors.append("judge fixtures must calibrate both PASS and FAIL behavior")
-        for fixture in fixtures:
-            if not isinstance(fixture, dict):
-                errors.append("judge fixtures must be objects")
-                continue
-            case = fixture.get("case")
-            expected = case.get("expected") if isinstance(case, dict) else None
-            if (
-                not isinstance(case, dict)
-                or not isinstance(case.get("id"), str)
-                or not isinstance(case.get("request"), str)
-                or not case["request"].strip()
-                or not isinstance(expected, dict)
-                or any(
-                    not isinstance(expected.get(field), list) or not expected[field]
-                    for field in ("must", "must_not")
+            errors.append(
+                f"judge fixture {fixture.get('id')!r} has an incomplete contract"
+            )
+        else:
+            errors.extend(
+                semantic_contract_errors(
+                    case.get("semantic_contract"),
+                    f"judge fixture {fixture.get('id')!r} semantic_contract",
                 )
-                or not isinstance(fixture.get("source"), str)
-                or not fixture["source"].strip()
-                or not isinstance(fixture.get("candidate"), str)
-                or not fixture["candidate"].strip()
-            ):
-                errors.append(
-                    f"judge fixture {fixture.get('id')!r} has an incomplete contract"
-                )
-            elif isinstance(case, dict):
-                errors.extend(
-                    semantic_contract_errors(
-                        case.get("semantic_contract"),
-                        f"judge fixture {fixture.get('id')!r} semantic_contract",
-                    )
-                )
+            )
 
-    try:
-        release_policy = read_json(ROOT / "evals" / "release-policy.json")
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
-        errors.append(str(exc))
-        release_policy = {}
+
+def _validate_release_policy(errors: list[str]) -> None:
+    release_policy = _read_json_or_record(ROOT / "evals" / "release-policy.json", errors)
     if release_policy.get("schema") != "write-craft.release-policy.v1":
         errors.append("unexpected release-policy schema")
     if release_policy.get("required_tracks") != ["regression"]:
@@ -1042,6 +1005,8 @@ def validate() -> list[str]:
     ) is not True:
         errors.append("release policy package boundary gate is incomplete")
 
+
+def _validate_baselines_and_hygiene(errors: list[str]) -> None:
     baseline_paths = sorted(EVAL_BASELINES.glob("pi-v*.json"))
     if not baseline_paths:
         errors.append("at least one immutable behavior baseline is required")
@@ -1056,7 +1021,9 @@ def validate() -> list[str]:
     for path in product_text_files():
         text = path.read_text(encoding="utf-8")
         if PUBLIC_HOME.search(text):
-            errors.append(f"public text contains an absolute user-home path: {path.relative_to(ROOT)}")
+            errors.append(
+                f"public text contains an absolute user-home path: {path.relative_to(ROOT)}"
+            )
         if PLACEHOLDER.search(text):
             errors.append(f"unfinished scaffold placeholder: {path.relative_to(ROOT)}")
 
@@ -1065,6 +1032,22 @@ def validate() -> list[str]:
         if marker not in notices:
             errors.append(f"THIRD_PARTY_NOTICES.md is missing {marker}")
 
+
+def validate() -> list[str]:
+    errors: list[str] = []
+    for path in sorted(REQUIRED_FILES):
+        if not path.is_file():
+            errors.append(f"missing required file: {path.relative_to(ROOT)}")
+    if errors:
+        return errors
+
+    _validate_version_and_package(errors)
+    _validate_skill_surface(errors)
+    _validate_upstreams_lock(errors)
+    _validate_behavior_suite(errors)
+    _validate_judge_fixtures(errors)
+    _validate_release_policy(errors)
+    _validate_baselines_and_hygiene(errors)
     return errors
 
 

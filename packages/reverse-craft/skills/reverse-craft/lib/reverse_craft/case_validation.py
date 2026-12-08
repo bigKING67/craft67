@@ -173,55 +173,66 @@ def build_manifest(directory: Path) -> dict[str, Any]:
     return {"files": files, "manifest_sha256": sha256_bytes(canonical_json(files))}
 
 
-def validate_case_directory(case_id: str, directory: Path) -> dict[str, Any]:
-    errors: list[str] = []
-    warnings: list[str] = []
+def _validate_case_document(
+    case_id: str, directory: Path, errors: list[str], warnings: list[str]
+) -> dict[str, Any]:
     case_document = _load_validation_json(directory / "case.json", "case document", errors)
     case: dict[str, Any] = case_document if isinstance(case_document, dict) else {}
     if case_document is not None and not isinstance(case_document, dict):
         errors.append("case document is not an object")
-    if isinstance(case_document, dict):
-        missing = sorted(CASE_REQUIRED_FIELDS - set(case))
-        unexpected = sorted(set(case) - CASE_ALLOWED_FIELDS)
-        if missing:
-            errors.append(f"case missing fields: {', '.join(missing)}")
-        if unexpected:
-            errors.append(f"case has unexpected fields: {', '.join(unexpected)}")
-        if case.get("schema") != "reverse-craft.case.v1":
-            errors.append("unsupported case schema")
-        if case.get("id") != case_id:
-            errors.append("case identity mismatch")
-        if not _is_non_empty_string(case.get("title")):
-            errors.append("invalid case title")
-        if not _is_non_empty_string(case.get("scope")):
-            errors.append("invalid case scope")
-        if case.get("route_id") is not None and (
-            not isinstance(case.get("route_id"), str) or case.get("route_id") not in ROUTE_IDS
-        ):
-            errors.append("invalid case route id")
-        if not isinstance(case.get("state"), str) or case.get("state") not in {"open", "sealed"}:
-            errors.append("invalid case state")
-        _validate_timestamp(case.get("created_at"), "case created_at", errors)
-        _validate_timestamp(case.get("updated_at"), "case updated_at", errors)
-        if case.get("state") == "sealed":
-            _validate_timestamp(case.get("sealed_at"), "case sealed_at", errors)
-        elif case.get("sealed_at") is not None:
-            errors.append("open case has sealed_at")
-        has_count = "event_count" in case
-        has_hash = "last_event_hash" in case
-        if has_count != has_hash:
-            errors.append("case event anchor is incomplete")
-        elif not has_count:
-            warnings.append("legacy case has no event tail anchor")
-        else:
-            event_count = case.get("event_count")
-            last_event_hash = case.get("last_event_hash")
-            if not _is_integer(event_count) or event_count < 0:
-                errors.append("invalid case event_count")
-            if event_count == 0 and last_event_hash is not None:
-                errors.append("empty case event anchor has a hash")
-            if _is_integer(event_count) and event_count > 0 and not _is_sha256(last_event_hash):
-                errors.append("invalid case last_event_hash")
+    if not isinstance(case_document, dict):
+        return case
+    missing = sorted(CASE_REQUIRED_FIELDS - set(case))
+    unexpected = sorted(set(case) - CASE_ALLOWED_FIELDS)
+    if missing:
+        errors.append(f"case missing fields: {', '.join(missing)}")
+    if unexpected:
+        errors.append(f"case has unexpected fields: {', '.join(unexpected)}")
+    if case.get("schema") != "reverse-craft.case.v1":
+        errors.append("unsupported case schema")
+    if case.get("id") != case_id:
+        errors.append("case identity mismatch")
+    if not _is_non_empty_string(case.get("title")):
+        errors.append("invalid case title")
+    if not _is_non_empty_string(case.get("scope")):
+        errors.append("invalid case scope")
+    if case.get("route_id") is not None and (
+        not isinstance(case.get("route_id"), str) or case.get("route_id") not in ROUTE_IDS
+    ):
+        errors.append("invalid case route id")
+    if not isinstance(case.get("state"), str) or case.get("state") not in {"open", "sealed"}:
+        errors.append("invalid case state")
+    _validate_timestamp(case.get("created_at"), "case created_at", errors)
+    _validate_timestamp(case.get("updated_at"), "case updated_at", errors)
+    if case.get("state") == "sealed":
+        _validate_timestamp(case.get("sealed_at"), "case sealed_at", errors)
+    elif case.get("sealed_at") is not None:
+        errors.append("open case has sealed_at")
+    _validate_case_event_anchor(case, errors, warnings)
+    return case
+
+
+def _validate_case_event_anchor(
+    case: dict[str, Any], errors: list[str], warnings: list[str]
+) -> None:
+    has_count = "event_count" in case
+    has_hash = "last_event_hash" in case
+    if has_count != has_hash:
+        errors.append("case event anchor is incomplete")
+    elif not has_count:
+        warnings.append("legacy case has no event tail anchor")
+    else:
+        event_count = case.get("event_count")
+        last_event_hash = case.get("last_event_hash")
+        if not _is_integer(event_count) or event_count < 0:
+            errors.append("invalid case event_count")
+        if event_count == 0 and last_event_hash is not None:
+            errors.append("empty case event anchor has a hash")
+        if _is_integer(event_count) and event_count > 0 and not _is_sha256(last_event_hash):
+            errors.append("invalid case last_event_hash")
+
+
+def _load_case_collections(directory: Path, errors: list[str]) -> dict[str, list[dict[str, Any]]]:
     collections: dict[str, list[dict[str, Any]]] = {}
     for name, schema in (
         ("evidence", "reverse-craft.evidence.v1"),
@@ -240,8 +251,37 @@ def validate_case_directory(case_id: str, directory: Path) -> dict[str, Any]:
             collections[name] = []
         else:
             collections[name] = document["items"]
+    return collections
+
+
+def _validate_evidence_metadata(item: dict[str, Any], evidence_id: str, errors: list[str]) -> Any:
+    if not _is_non_empty_string(item.get("kind")) or not _is_non_empty_string(item.get("source")):
+        errors.append(f"invalid evidence metadata: {evidence_id}")
+    _validate_timestamp(item.get("observed_at"), f"evidence {evidence_id} observed_at", errors)
+    if not isinstance(item.get("acquisition"), str) or item.get("acquisition") not in {
+        "verified-copy", "external-reference",
+    }:
+        errors.append(f"invalid evidence acquisition: {evidence_id}")
+    if not _is_integer(item.get("size")) or item.get("size", -1) < 0:
+        errors.append(f"invalid evidence size: {evidence_id}")
+    digest = item.get("sha256")
+    if not _is_sha256(digest):
+        errors.append(f"invalid evidence sha256: {evidence_id}")
+    stored_path = item.get("stored_path")
+    external_path = item.get("external_path")
+    if item.get("note") is not None and not isinstance(item.get("note"), str):
+        errors.append(f"invalid evidence note: {evidence_id}")
+    if not ((isinstance(stored_path, str) and bool(stored_path) and external_path is None) or
+            (stored_path is None and isinstance(external_path, str) and bool(external_path))):
+        errors.append(f"evidence must have exactly one stored/external path: {evidence_id}")
+    return digest
+
+
+def _validate_evidence_collection(
+    directory: Path, items: list[dict[str, Any]], errors: list[str]
+) -> set[str]:
     evidence_ids: set[str] = set()
-    for index, item in enumerate(collections["evidence"], 1):
+    for index, item in enumerate(items, 1):
         if not isinstance(item, dict):
             errors.append(f"evidence item {index} is not an object")
             continue
@@ -254,25 +294,9 @@ def validate_case_directory(case_id: str, directory: Path) -> dict[str, Any]:
             errors.append(f"invalid or duplicate evidence id: {evidence_id}")
             continue
         evidence_ids.add(evidence_id)
-        if not _is_non_empty_string(item.get("kind")) or not _is_non_empty_string(item.get("source")):
-            errors.append(f"invalid evidence metadata: {evidence_id}")
-        _validate_timestamp(item.get("observed_at"), f"evidence {evidence_id} observed_at", errors)
-        if not isinstance(item.get("acquisition"), str) or item.get("acquisition") not in {
-            "verified-copy", "external-reference",
-        }:
-            errors.append(f"invalid evidence acquisition: {evidence_id}")
-        if not _is_integer(item.get("size")) or item.get("size", -1) < 0:
-            errors.append(f"invalid evidence size: {evidence_id}")
-        digest = item.get("sha256")
-        if not _is_sha256(digest):
-            errors.append(f"invalid evidence sha256: {evidence_id}")
+        digest = _validate_evidence_metadata(item, evidence_id, errors)
         stored_path = item.get("stored_path")
         external_path = item.get("external_path")
-        if item.get("note") is not None and not isinstance(item.get("note"), str):
-            errors.append(f"invalid evidence note: {evidence_id}")
-        if not ((isinstance(stored_path, str) and bool(stored_path) and external_path is None) or
-                (stored_path is None and isinstance(external_path, str) and bool(external_path))):
-            errors.append(f"evidence must have exactly one stored/external path: {evidence_id}")
         artifact_path: Path | None = None
         if isinstance(stored_path, str) and stored_path:
             try:
@@ -308,9 +332,15 @@ def validate_case_directory(case_id: str, directory: Path) -> dict[str, Any]:
                 errors.append(f"evidence hash mismatch: {evidence_id}")
         except OSError:
             errors.append(f"evidence artifact unreadable: {evidence_id}")
+    return evidence_ids
+
+
+def _validate_findings_collection(
+    items: list[dict[str, Any]], evidence_ids: set[str], errors: list[str]
+) -> tuple[set[str], dict[str, str]]:
     finding_ids: set[str] = set()
     finding_status: dict[str, str] = {}
-    for index, item in enumerate(collections["findings"], 1):
+    for index, item in enumerate(items, 1):
         if not isinstance(item, dict):
             errors.append(f"finding item {index} is not an object")
             continue
@@ -348,8 +378,17 @@ def validate_case_directory(case_id: str, directory: Path) -> dict[str, Any]:
             errors.append(f"finding {finding_id} lacks required evidence")
         if status_value == "confirmed" and item.get("confidence") != "high" and not item.get("reproduction"):
             errors.append(f"confirmed finding {finding_id} lacks high confidence or reproduction")
+    return finding_ids, finding_status
+
+
+def _validate_paths_collection(
+    items: list[dict[str, Any]],
+    finding_ids: set[str],
+    finding_status: dict[str, str],
+    errors: list[str],
+) -> set[str]:
     path_ids: set[str] = set()
-    for index, item in enumerate(collections["paths"], 1):
+    for index, item in enumerate(items, 1):
         if not isinstance(item, dict):
             errors.append(f"path item {index} is not an object")
             continue
@@ -384,6 +423,95 @@ def validate_case_directory(case_id: str, directory: Path) -> dict[str, Any]:
             refuted = [finding_id for finding_id in refs if finding_status.get(finding_id) == "refuted"]
             if refuted:
                 errors.append(f"path {path_id} includes refuted findings: {', '.join(refuted)}")
+    return path_ids
+
+
+def _validate_event_snapshot_parity(
+    events: list[Any],
+    collections: dict[str, list[dict[str, Any]]],
+    evidence_ids: set[str],
+    finding_ids: set[str],
+    path_ids: set[str],
+    errors: list[str],
+) -> None:
+    expected_event_ids = {
+        "evidence.added": evidence_ids,
+        "finding.added": finding_ids,
+        "path.added": path_ids,
+    }
+    for event_type, expected_ids in expected_event_ids.items():
+        observed_values = [
+            event["data"].get("id")
+            for event in events
+            if isinstance(event, dict) and event.get("type") == event_type and isinstance(event.get("data"), dict)
+        ]
+        if any(not isinstance(value, str) for value in observed_values):
+            errors.append(f"invalid {event_type} event id")
+        observed_ids = [value for value in observed_values if isinstance(value, str)]
+        if len(observed_ids) != len(set(observed_ids)):
+            errors.append(f"duplicate {event_type} event ids")
+        if set(observed_ids) != expected_ids:
+            errors.append(f"{event_type} events do not match the snapshot")
+    snapshot_by_event = {
+        "evidence.added": {
+            item["id"]: {"id": item["id"], "sha256": item.get("sha256"), "size": item.get("size")}
+            for item in collections["evidence"] if isinstance(item, dict) and isinstance(item.get("id"), str)
+        },
+        "finding.added": {
+            item["id"]: {"id": item["id"], "status": item.get("status"), "evidence_ids": item.get("evidence_ids")}
+            for item in collections["findings"] if isinstance(item, dict) and isinstance(item.get("id"), str)
+        },
+        "path.added": {
+            item["id"]: {"id": item["id"], "status": item.get("status"), "finding_ids": item.get("finding_ids")}
+            for item in collections["paths"] if isinstance(item, dict) and isinstance(item.get("id"), str)
+        },
+    }
+    for event in events:
+        if (
+            not isinstance(event, dict) or not isinstance(event.get("type"), str) or
+            event.get("type") not in snapshot_by_event or not isinstance(event.get("data"), dict)
+        ):
+            continue
+        event_type = event["type"]
+        event_id = event["data"].get("id")
+        expected_data = snapshot_by_event[event_type].get(event_id) if isinstance(event_id, str) else None
+        if expected_data is not None and event["data"] != expected_data:
+            errors.append(f"{event_type} event data does not match snapshot item {event_id}")
+
+
+def _validate_report_events(directory: Path, events: list[Any], errors: list[str]) -> None:
+    for event in events:
+        if (
+            not isinstance(event, dict) or event.get("type") != "report.rendered" or
+            not isinstance(event.get("data"), dict)
+        ):
+            continue
+        report_path = event["data"].get("path")
+        report_digest = event["data"].get("sha256")
+        if not isinstance(report_path, str) or not report_path or not _is_sha256(report_digest):
+            errors.append("invalid report.rendered event data")
+            continue
+        try:
+            candidate = (directory / report_path).resolve()
+            reports_root = (directory / "reports").resolve()
+            if Path(report_path).is_absolute() or reports_root not in candidate.parents or not candidate.is_file():
+                errors.append("report.rendered artifact is missing or outside the case")
+            elif sha256_file(candidate) != report_digest:
+                errors.append("report.rendered artifact hash mismatch")
+        except OSError:
+            errors.append("report.rendered artifact is unreadable")
+
+
+def _validate_case_events(
+    case_id: str,
+    case: dict[str, Any],
+    directory: Path,
+    collections: dict[str, list[dict[str, Any]]],
+    evidence_ids: set[str],
+    finding_ids: set[str],
+    path_ids: set[str],
+    errors: list[str],
+) -> None:
     events, event_errors = _validated_events(directory)
     errors.extend(event_errors)
     if events:
@@ -395,69 +523,8 @@ def validate_case_directory(case_id: str, directory: Path) -> dict[str, Any]:
             "id": case_id, "route_id": case.get("route_id"),
         }:
             errors.append("case.initialized event data does not match the case snapshot")
-        expected_event_ids = {
-            "evidence.added": evidence_ids,
-            "finding.added": finding_ids,
-            "path.added": path_ids,
-        }
-        for event_type, expected_ids in expected_event_ids.items():
-            observed_values = [
-                event["data"].get("id")
-                for event in events
-                if isinstance(event, dict) and event.get("type") == event_type and isinstance(event.get("data"), dict)
-            ]
-            if any(not isinstance(value, str) for value in observed_values):
-                errors.append(f"invalid {event_type} event id")
-            observed_ids = [value for value in observed_values if isinstance(value, str)]
-            if len(observed_ids) != len(set(observed_ids)):
-                errors.append(f"duplicate {event_type} event ids")
-            if set(observed_ids) != expected_ids:
-                errors.append(f"{event_type} events do not match the snapshot")
-        snapshot_by_event = {
-            "evidence.added": {
-                item["id"]: {"id": item["id"], "sha256": item.get("sha256"), "size": item.get("size")}
-                for item in collections["evidence"] if isinstance(item, dict) and isinstance(item.get("id"), str)
-            },
-            "finding.added": {
-                item["id"]: {"id": item["id"], "status": item.get("status"), "evidence_ids": item.get("evidence_ids")}
-                for item in collections["findings"] if isinstance(item, dict) and isinstance(item.get("id"), str)
-            },
-            "path.added": {
-                item["id"]: {"id": item["id"], "status": item.get("status"), "finding_ids": item.get("finding_ids")}
-                for item in collections["paths"] if isinstance(item, dict) and isinstance(item.get("id"), str)
-            },
-        }
-        for event in events:
-            if (
-                not isinstance(event, dict) or not isinstance(event.get("type"), str) or
-                event.get("type") not in snapshot_by_event or not isinstance(event.get("data"), dict)
-            ):
-                continue
-            event_type = event["type"]
-            event_id = event["data"].get("id")
-            expected_data = snapshot_by_event[event_type].get(event_id) if isinstance(event_id, str) else None
-            if expected_data is not None and event["data"] != expected_data:
-                errors.append(f"{event_type} event data does not match snapshot item {event_id}")
-        for event in events:
-            if (
-                not isinstance(event, dict) or event.get("type") != "report.rendered" or
-                not isinstance(event.get("data"), dict)
-            ):
-                continue
-            report_path = event["data"].get("path")
-            report_digest = event["data"].get("sha256")
-            if not isinstance(report_path, str) or not report_path or not _is_sha256(report_digest):
-                errors.append("invalid report.rendered event data")
-                continue
-            try:
-                candidate = (directory / report_path).resolve()
-                reports_root = (directory / "reports").resolve()
-                if Path(report_path).is_absolute() or reports_root not in candidate.parents or not candidate.is_file():
-                    errors.append("report.rendered artifact is missing or outside the case")
-                elif sha256_file(candidate) != report_digest:
-                    errors.append("report.rendered artifact hash mismatch")
-            except OSError:
-                errors.append("report.rendered artifact is unreadable")
+        _validate_event_snapshot_parity(events, collections, evidence_ids, finding_ids, path_ids, errors)
+        _validate_report_events(directory, events, errors)
         sealed_events = [event for event in events if isinstance(event, dict) and event.get("type") == "case.sealed"]
         if case.get("state") == "sealed":
             if len(sealed_events) != 1 or not isinstance(events[-1], dict) or events[-1].get("type") != "case.sealed":
@@ -476,8 +543,30 @@ def validate_case_directory(case_id: str, directory: Path) -> dict[str, Any]:
             errors.append("case event_count does not match the event stream")
         if case.get("last_event_hash") != actual_hash:
             errors.append("case last_event_hash does not match the event stream")
-    if not evidence_ids:
-        warnings.append("case has no evidence")
+
+
+def _validate_seal_files(seal_files: Any, errors: list[str]) -> None:
+    if not isinstance(seal_files, list):
+        errors.append("invalid seal files")
+        return
+    for index, item in enumerate(seal_files, 1):
+        if not isinstance(item, dict):
+            errors.append(f"seal file {index} is not an object")
+            continue
+        _validate_exact_fields(
+            item, MANIFEST_FILE_REQUIRED_FIELDS, f"seal file {index}", errors,
+        )
+        if not _is_non_empty_string(item.get("path")):
+            errors.append(f"invalid seal file path: {index}")
+        if not _is_integer(item.get("size")) or item.get("size", -1) < 0:
+            errors.append(f"invalid seal file size: {index}")
+        if not _is_sha256(item.get("sha256")):
+            errors.append(f"invalid seal file sha256: {index}")
+
+
+def _validate_case_seal(
+    case_id: str, case: dict[str, Any], directory: Path, errors: list[str]
+) -> None:
     if case.get("state") == "sealed":
         seal_path = directory / "seal.json"
         if not seal_path.is_file():
@@ -494,23 +583,7 @@ def validate_case_directory(case_id: str, directory: Path) -> dict[str, Any]:
             _validate_timestamp(seal.get("sealed_at"), "seal sealed_at", errors)
             if seal.get("sealed_at") != case.get("sealed_at"):
                 errors.append("seal timestamp does not match the case snapshot")
-            seal_files = seal.get("files")
-            if not isinstance(seal_files, list):
-                errors.append("invalid seal files")
-            else:
-                for index, item in enumerate(seal_files, 1):
-                    if not isinstance(item, dict):
-                        errors.append(f"seal file {index} is not an object")
-                        continue
-                    _validate_exact_fields(
-                        item, MANIFEST_FILE_REQUIRED_FIELDS, f"seal file {index}", errors,
-                    )
-                    if not _is_non_empty_string(item.get("path")):
-                        errors.append(f"invalid seal file path: {index}")
-                    if not _is_integer(item.get("size")) or item.get("size", -1) < 0:
-                        errors.append(f"invalid seal file size: {index}")
-                    if not _is_sha256(item.get("sha256")):
-                        errors.append(f"invalid seal file sha256: {index}")
+            _validate_seal_files(seal.get("files"), errors)
             if not _is_sha256(seal.get("manifest_sha256")):
                 errors.append("invalid seal manifest sha256")
             try:
@@ -525,6 +598,26 @@ def validate_case_directory(case_id: str, directory: Path) -> dict[str, Any]:
                     errors.append("seal manifest mismatch")
     elif (directory / "seal.json").exists():
         errors.append("open case unexpectedly has seal.json")
+
+
+def validate_case_directory(case_id: str, directory: Path) -> dict[str, Any]:
+    errors: list[str] = []
+    warnings: list[str] = []
+    case = _validate_case_document(case_id, directory, errors, warnings)
+    collections = _load_case_collections(directory, errors)
+    evidence_ids = _validate_evidence_collection(directory, collections["evidence"], errors)
+    finding_ids, finding_status = _validate_findings_collection(
+        collections["findings"], evidence_ids, errors
+    )
+    path_ids = _validate_paths_collection(
+        collections["paths"], finding_ids, finding_status, errors
+    )
+    _validate_case_events(
+        case_id, case, directory, collections, evidence_ids, finding_ids, path_ids, errors
+    )
+    if not evidence_ids:
+        warnings.append("case has no evidence")
+    _validate_case_seal(case_id, case, directory, errors)
     return {
         "schema": "reverse-craft.case-validation.v1",
         "case_id": case_id,

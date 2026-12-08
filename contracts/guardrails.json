@@ -595,12 +595,6 @@
           },
           {
             "path": "skills/3d-craft/scripts/3d_craft.py",
-            "function": "validate_run",
-            "observed": 169,
-            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/3d-craft/scripts/3d_craft.py",
             "function": "visual_review_state",
             "observed": 28,
             "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
@@ -663,12 +657,6 @@
         "defaultMaximum": 20,
         "ceilings": [],
         "debtExceptions": [
-          {
-            "path": "skills/reverse-craft/lib/reverse_craft/case_validation.py",
-            "function": "validate_case_directory",
-            "observed": 132,
-            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
-          },
           {
             "path": "skills/reverse-craft/lib/reverse_craft/routing.py",
             "function": "route",
@@ -768,12 +756,6 @@
             "path": "scripts/eval_behavior.py",
             "function": "validate_payload",
             "observed": 36,
-            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "scripts/validate.py",
-            "function": "validate",
-            "observed": 115,
             "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
           },
           {
@@ -1070,12 +1052,6 @@
           },
           {
             "path": "skills/creative-craft/scripts/creative_craft_project.py",
-            "function": "_project_cross_checks",
-            "observed": 80,
-            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/creative-craft/scripts/creative_craft_project.py",
             "function": "_project_reference_cross_checks",
             "observed": 38,
             "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
@@ -1191,12 +1167,6 @@
             "path": "skills/money-craft/scripts/earnings_update.py",
             "function": "_build_update",
             "observed": 26,
-            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/money-craft/scripts/financial_reconciliation.py",
-            "function": "audit_payload",
-            "observed": 91,
             "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
           },
           {

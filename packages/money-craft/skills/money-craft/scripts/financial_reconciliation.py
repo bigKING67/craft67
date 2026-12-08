@@ -130,16 +130,11 @@ def audit_assessment(
         )
 
 
-def audit_payload(
+def _audit_identity_header(
     payload: dict[str, Any],
-    *,
-    expected_contract: dict[str, Any] | None = None,
-    expected_identity: dict[str, str] | None = None,
-    allowed_source_ids: set[str] | None = None,
-) -> dict[str, Any]:
-    errors: list[str] = []
-    warnings: list[str] = []
-    checks: list[dict[str, Any]] = []
+    expected_identity: dict[str, str] | None,
+    errors: list[str],
+) -> None:
     if payload.get("schema") != SCHEMA:
         errors.append(f"schema must be {SCHEMA}")
     security = nonempty_text(payload.get("security"), "security", errors)
@@ -162,24 +157,26 @@ def audit_payload(
     if not isinstance(base_currency, str) or not report_audit.CURRENCY_RE.fullmatch(base_currency):
         errors.append("base_currency must be a three-letter uppercase currency code")
     if expected_identity:
-        expected = {
-            "security": expected_identity.get("security"),
-            "security_id": expected_identity.get("security_id"),
-            "as_of": expected_identity.get("as_of"),
-            "base_currency": expected_identity.get("base_currency"),
-        }
         actual = {
             "security": security,
             "security_id": security_id,
             "as_of": as_of,
             "base_currency": base_currency,
         }
-        for field, value in expected.items():
-            if actual.get(field) != value:
+        for field in ("security", "security_id", "as_of", "base_currency"):
+            if actual.get(field) != expected_identity.get(field):
                 errors.append(f"{field} must match plan.json")
 
+
+def _audit_required_checks(
+    payload: dict[str, Any],
+    expected_contract: dict[str, Any] | None,
+    errors: list[str],
+) -> list[str]:
     required_checks = payload.get("required_checks")
-    if not isinstance(required_checks, list) or any(not isinstance(kind, str) or kind not in CHECK_INPUTS for kind in required_checks):
+    if not isinstance(required_checks, list) or any(
+        not isinstance(kind, str) or kind not in CHECK_INPUTS for kind in required_checks
+    ):
         errors.append("required_checks contains an unsupported reconciliation kind")
         required_checks = []
     elif len(set(required_checks)) != len(required_checks):
@@ -189,7 +186,68 @@ def audit_payload(
         errors.append("required_checks is missing: " + ", ".join(missing_mandatory))
     if expected_contract and required_checks != expected_contract.get("required_checks"):
         errors.append("required_checks must match plan.json")
+    return required_checks
 
+
+def _audit_comparable_calculation(
+    calculation: Any,
+    *,
+    label: str,
+    period: Any,
+    seen_calculation_ids: set[str],
+    checks: list[dict[str, Any]],
+    errors: list[str],
+) -> None:
+    if not isinstance(calculation, dict):
+        errors.append(f"{label}.calculation is required for comparable-estimate")
+        return
+    calculation_id = calculation.get("id")
+    if (
+        not isinstance(calculation_id, str)
+        or not re.fullmatch(r"C\d{2,7}", calculation_id)
+        or calculation_id in seen_calculation_ids
+    ):
+        errors.append(f"{label}.calculation.id must be a unique Cxx identifier")
+    else:
+        seen_calculation_ids.add(calculation_id)
+    try:
+        operation = calculation.get("operation")
+        inputs = calculation.get("inputs")
+        if not isinstance(operation, str) or not isinstance(inputs, list):
+            raise CalculationError("calculation requires operation and inputs")
+        expected_value = decimal_value(calculation.get("expected"))
+        tolerance = decimal_value(calculation.get("tolerance", "0.000001"))
+        if tolerance < 0 or tolerance > Decimal("0.05"):
+            raise CalculationError("tolerance must be between 0 and 0.05")
+        actual_value = calculate(operation, inputs)
+        error = relative_error(actual_value, expected_value)
+        passed = error <= tolerance
+        checks.append(
+            {
+                "id": calculation_id,
+                "kind": "comparable-estimate",
+                "period": period,
+                "lhs": str(actual_value),
+                "rhs": str(expected_value),
+                "relative_error": str(error),
+                "tolerance": str(tolerance),
+                "passed": passed,
+            }
+        )
+        if not passed:
+            errors.append(f"{calculation_id}: comparable estimate differs from expected value")
+    except (CalculationError, TypeError) as exc:
+        errors.append(f"{label}.calculation: {exc}")
+
+
+def _audit_period_basis(
+    payload: dict[str, Any],
+    *,
+    expected_contract: dict[str, Any] | None,
+    allowed_source_ids: set[str] | None,
+    checks: list[dict[str, Any]],
+    errors: list[str],
+) -> list[Any]:
     basis = payload.get("period_basis")
     expected_basis = expected_contract.get("period_basis") if expected_contract else None
     if not isinstance(basis, list) or len(basis) != 2:
@@ -219,81 +277,74 @@ def audit_payload(
         nonempty_text(item.get("notes"), f"{label}.notes", errors)
         calculation = item.get("calculation")
         if basis_kind == "comparable-estimate":
-            if not isinstance(calculation, dict):
-                errors.append(f"{label}.calculation is required for comparable-estimate")
-            else:
-                calculation_id = calculation.get("id")
-                if (
-                    not isinstance(calculation_id, str)
-                    or not re.fullmatch(r"C\d{2,7}", calculation_id)
-                    or calculation_id in seen_calculation_ids
-                ):
-                    errors.append(f"{label}.calculation.id must be a unique Cxx identifier")
-                else:
-                    seen_calculation_ids.add(calculation_id)
-                try:
-                    operation = calculation.get("operation")
-                    inputs = calculation.get("inputs")
-                    if not isinstance(operation, str) or not isinstance(inputs, list):
-                        raise CalculationError("calculation requires operation and inputs")
-                    expected_value = decimal_value(calculation.get("expected"))
-                    tolerance = decimal_value(calculation.get("tolerance", "0.000001"))
-                    if tolerance < 0 or tolerance > Decimal("0.05"):
-                        raise CalculationError("tolerance must be between 0 and 0.05")
-                    actual_value = calculate(operation, inputs)
-                    error = relative_error(actual_value, expected_value)
-                    passed = error <= tolerance
-                    checks.append(
-                        {
-                            "id": calculation_id,
-                            "kind": "comparable-estimate",
-                            "period": period,
-                            "lhs": str(actual_value),
-                            "rhs": str(expected_value),
-                            "relative_error": str(error),
-                            "tolerance": str(tolerance),
-                            "passed": passed,
-                        }
-                    )
-                    if not passed:
-                        errors.append(f"{calculation_id}: comparable estimate differs from expected value")
-                except (CalculationError, TypeError) as exc:
-                    errors.append(f"{label}.calculation: {exc}")
+            _audit_comparable_calculation(
+                calculation,
+                label=label,
+                period=period,
+                seen_calculation_ids=seen_calculation_ids,
+                checks=checks,
+                errors=errors,
+            )
         elif calculation is not None:
             errors.append(f"{label}.calculation is only allowed for comparable-estimate")
     if seen_roles != {"current", "comparison"}:
         errors.append("period_basis must contain current and comparison roles")
     if isinstance(expected_basis, list):
-        actual_roles = {item.get("role"): item.get("period") for item in basis
-                        if isinstance(item, dict) and isinstance(item.get("role"), str)}
-        expected_roles = {item.get("role"): item.get("period") for item in expected_basis if isinstance(item, dict)}
+        actual_roles = {
+            item.get("role"): item.get("period")
+            for item in basis
+            if isinstance(item, dict) and isinstance(item.get("role"), str)
+        }
+        expected_roles = {
+            item.get("role"): item.get("period") for item in expected_basis if isinstance(item, dict)
+        }
         if actual_roles != expected_roles:
             errors.append("period_basis roles and periods must match plan.json")
+    return basis
 
+
+def _audit_restatement_assessment(
+    payload: dict[str, Any],
+    basis: list[Any],
+    *,
+    allowed_source_ids: set[str] | None,
+    errors: list[str],
+) -> None:
     restatement = payload.get("restatement_assessment")
     if not isinstance(restatement, dict):
         errors.append("restatement_assessment must be an object")
-    else:
-        status = restatement.get("status")
-        if not isinstance(status, str) or status not in {"none-disclosed", "restated", "unverified"}:
-            errors.append("restatement_assessment.status is invalid")
-        elif status == "unverified":
-            errors.append("restatement_assessment.status must be resolved before finalization")
-        source_ids(
-            restatement.get("source_ids"),
-            "restatement_assessment.source_ids",
-            errors,
-            allowed_source_ids=allowed_source_ids,
-        )
-        nonempty_text(restatement.get("notes"), "restatement_assessment.notes", errors)
-        if status == "restated" and not any(
-            isinstance(item, dict) and item.get("basis") in ("restated", "comparable-estimate") for item in basis
-        ):
-            errors.append("a restated assessment requires a restated or comparable-estimate basis row")
+        return
+    status = restatement.get("status")
+    if not isinstance(status, str) or status not in {"none-disclosed", "restated", "unverified"}:
+        errors.append("restatement_assessment.status is invalid")
+    elif status == "unverified":
+        errors.append("restatement_assessment.status must be resolved before finalization")
+    source_ids(
+        restatement.get("source_ids"),
+        "restatement_assessment.source_ids",
+        errors,
+        allowed_source_ids=allowed_source_ids,
+    )
+    nonempty_text(restatement.get("notes"), "restatement_assessment.notes", errors)
+    if status == "restated" and not any(
+        isinstance(item, dict) and item.get("basis") in ("restated", "comparable-estimate")
+        for item in basis
+    ):
+        errors.append("a restated assessment requires a restated or comparable-estimate basis row")
 
+
+def _audit_material_disclosures(
+    payload: dict[str, Any],
+    *,
+    expected_contract: dict[str, Any] | None,
+    allowed_source_ids: set[str] | None,
+    errors: list[str],
+) -> None:
     disclosures = payload.get("material_disclosure_assessment")
     expected_disclosures = (
-        expected_contract.get("material_disclosure_source_ids") if expected_contract else ["S18", "S19", "S20"]
+        expected_contract.get("material_disclosure_source_ids")
+        if expected_contract
+        else ["S18", "S19", "S20"]
     )
     if not isinstance(disclosures, list):
         errors.append("material_disclosure_assessment must be an array")
@@ -329,6 +380,115 @@ def audit_payload(
     if actual_disclosures != expected_disclosures:
         errors.append("material_disclosure_assessment must match the plan's conditional source order")
 
+
+def _audit_cash_adjustments(
+    item: dict[str, Any],
+    kind: str,
+    label: str,
+    *,
+    allowed_source_ids: set[str] | None,
+    errors: list[str],
+) -> list[dict[str, Any]]:
+    adjustments: list[dict[str, Any]] = []
+    if "cash_adjustments" not in item:
+        return adjustments
+    if kind != "cash-balance-tie":
+        errors.append(f"{label}.cash_adjustments is only valid for cash-balance-tie")
+    raw_adjustments = item["cash_adjustments"]
+    if not isinstance(raw_adjustments, list) or not 1 <= len(raw_adjustments) <= 20:
+        errors.append(f"{label}.cash_adjustments must contain 1 to 20 items")
+        return adjustments
+    adjustment_ids: set[str] = set()
+    for adjustment_index, adjustment in enumerate(raw_adjustments):
+        adjustment_label = f"{label}.cash_adjustments[{adjustment_index}]"
+        if not isinstance(adjustment, dict) or set(adjustment) != {"id", "amount", "reason", "source_ids"}:
+            errors.append(f"{adjustment_label} must contain exactly id, amount, reason, source_ids")
+            continue
+        adjustment_id = adjustment["id"]
+        if (
+            not isinstance(adjustment_id, str)
+            or not re.fullmatch(r"CA\d{2,4}", adjustment_id)
+            or adjustment_id in adjustment_ids
+        ):
+            errors.append(f"{adjustment_label}.id must be a unique CAxx identifier")
+        else:
+            adjustment_ids.add(adjustment_id)
+        reason = nonempty_text(adjustment["reason"], f"{adjustment_label}.reason", errors)
+        sources = source_ids(
+            adjustment["source_ids"],
+            f"{adjustment_label}.source_ids",
+            errors,
+            allowed_source_ids=allowed_source_ids,
+        )
+        try:
+            amount = decimal_value(adjustment["amount"])
+        except CalculationError as exc:
+            errors.append(f"{adjustment_label}.amount: {exc}")
+            continue
+        adjustments.append(
+            {"id": adjustment_id, "amount": str(amount), "reason": reason, "source_ids": sources}
+        )
+    return adjustments
+
+
+def _validate_check_header(
+    item: dict[str, Any],
+    label: str,
+    basis: list[Any],
+    *,
+    seen_ids: set[str],
+    seen_kinds: set[str],
+    allowed_source_ids: set[str] | None,
+    errors: list[str],
+) -> tuple[Any, str | None, Any]:
+    check_id = item.get("id")
+    kind = item.get("kind")
+    if not isinstance(check_id, str) or not CHECK_ID_RE.fullmatch(check_id) or check_id in seen_ids:
+        errors.append(f"{label}.id must be a unique FRxx identifier")
+    else:
+        seen_ids.add(check_id)
+    if not isinstance(kind, str) or kind not in CHECK_INPUTS:
+        errors.append(f"{label}.kind is unsupported")
+        return check_id, None, None
+    if kind in seen_kinds:
+        errors.append(f"duplicate reconciliation kind: {kind}")
+    seen_kinds.add(kind)
+    period = item.get("period")
+    if not isinstance(period, str) or not PERIOD_RE.fullmatch(period):
+        errors.append(f"{label}.period is invalid")
+    elif period not in [row.get("period") for row in basis if isinstance(row, dict)]:
+        errors.append(f"{label}.period must belong to period_basis")
+    if kind == "quarter-from-ytd" and period not in [
+        row.get("period") for row in basis if isinstance(row, dict) and row.get("role") == "current"
+    ]:
+        errors.append(f"{label}.period must match current period_basis for quarter-from-ytd")
+    nonempty_text(item.get("unit"), f"{label}.unit", errors)
+    source_ids(item.get("source_ids"), f"{label}.source_ids", errors, allowed_source_ids=allowed_source_ids)
+    return check_id, kind, period
+
+
+def _compute_statement_tie(
+    kind: str,
+    values: dict[str, Decimal],
+    adjustments: list[dict[str, Any]],
+) -> tuple[Decimal, Decimal]:
+    if kind == "balance-sheet-equation":
+        return values["assets"], calculate("add", [values["liabilities"], values["equity"]])
+    if kind == "cash-balance-tie":
+        lhs = calculate("add", [values["balance_sheet_cash"], *[Decimal(row["amount"]) for row in adjustments]])
+        return lhs, values["cash_flow_ending_cash"]
+    return calculate("subtract", [values["current_ytd"], values["previous_period_ytd"]]), values["reported_quarter"]
+
+
+def _audit_statement_checks(
+    payload: dict[str, Any],
+    basis: list[Any],
+    required_checks: list[str],
+    *,
+    allowed_source_ids: set[str] | None,
+    checks: list[dict[str, Any]],
+    errors: list[str],
+) -> None:
     raw_checks = payload.get("checks")
     if not isinstance(raw_checks, list):
         errors.append("checks must be an array")
@@ -340,56 +500,20 @@ def audit_payload(
         if not isinstance(item, dict):
             errors.append(f"{label} must be an object")
             continue
-        check_id = item.get("id")
-        kind = item.get("kind")
-        if not isinstance(check_id, str) or not CHECK_ID_RE.fullmatch(check_id) or check_id in seen_ids:
-            errors.append(f"{label}.id must be a unique FRxx identifier")
-        else:
-            seen_ids.add(check_id)
-        if not isinstance(kind, str) or kind not in CHECK_INPUTS:
-            errors.append(f"{label}.kind is unsupported")
+        check_id, kind, period = _validate_check_header(
+            item,
+            label,
+            basis,
+            seen_ids=seen_ids,
+            seen_kinds=seen_kinds,
+            allowed_source_ids=allowed_source_ids,
+            errors=errors,
+        )
+        if kind is None:
             continue
-        if kind in seen_kinds:
-            errors.append(f"duplicate reconciliation kind: {kind}")
-        seen_kinds.add(kind)
-        period = item.get("period")
-        if not isinstance(period, str) or not PERIOD_RE.fullmatch(period):
-            errors.append(f"{label}.period is invalid")
-        elif period not in [row.get("period") for row in basis if isinstance(row, dict)]:
-            errors.append(f"{label}.period must belong to period_basis")
-        if kind == "quarter-from-ytd" and period not in [
-            row.get("period") for row in basis if isinstance(row, dict) and row.get("role") == "current"
-        ]:
-            errors.append(f"{label}.period must match current period_basis for quarter-from-ytd")
-        nonempty_text(item.get("unit"), f"{label}.unit", errors)
-        source_ids(item.get("source_ids"), f"{label}.source_ids", errors, allowed_source_ids=allowed_source_ids)
-        adjustments = []
-        if "cash_adjustments" in item:
-            if kind != "cash-balance-tie":
-                errors.append(f"{label}.cash_adjustments is only valid for cash-balance-tie")
-            raw_adjustments = item["cash_adjustments"]
-            if not isinstance(raw_adjustments, list) or not 1 <= len(raw_adjustments) <= 20:
-                errors.append(f"{label}.cash_adjustments must contain 1 to 20 items")
-            else:
-                adjustment_ids: set[str] = set()
-                for adjustment_index, adjustment in enumerate(raw_adjustments):
-                    adjustment_label = f"{label}.cash_adjustments[{adjustment_index}]"
-                    if not isinstance(adjustment, dict) or set(adjustment) != {"id", "amount", "reason", "source_ids"}:
-                        errors.append(f"{adjustment_label} must contain exactly id, amount, reason, source_ids")
-                        continue
-                    adjustment_id = adjustment["id"]
-                    if not isinstance(adjustment_id, str) or not re.fullmatch(r"CA\d{2,4}", adjustment_id) or adjustment_id in adjustment_ids:
-                        errors.append(f"{adjustment_label}.id must be a unique CAxx identifier")
-                    else:
-                        adjustment_ids.add(adjustment_id)
-                    reason = nonempty_text(adjustment["reason"], f"{adjustment_label}.reason", errors)
-                    sources = source_ids(adjustment["source_ids"], f"{adjustment_label}.source_ids", errors, allowed_source_ids=allowed_source_ids)
-                    try:
-                        amount = decimal_value(adjustment["amount"])
-                    except CalculationError as exc:
-                        errors.append(f"{adjustment_label}.amount: {exc}")
-                        continue
-                    adjustments.append({"id": adjustment_id, "amount": str(amount), "reason": reason, "source_ids": sources})
+        adjustments = _audit_cash_adjustments(
+            item, kind, label, allowed_source_ids=allowed_source_ids, errors=errors
+        )
         inputs = item.get("inputs")
         names = CHECK_INPUTS[kind]
         if not isinstance(inputs, dict) or set(inputs) != set(names):
@@ -400,15 +524,7 @@ def audit_payload(
             tolerance = decimal_value(item.get("tolerance", "0.000001"))
             if tolerance < 0 or tolerance > Decimal("0.05"):
                 raise CalculationError("tolerance must be between 0 and 0.05")
-            if kind == "balance-sheet-equation":
-                lhs = values["assets"]
-                rhs = calculate("add", [values["liabilities"], values["equity"]])
-            elif kind == "cash-balance-tie":
-                lhs = calculate("add", [values["balance_sheet_cash"], *[Decimal(row["amount"]) for row in adjustments]])
-                rhs = values["cash_flow_ending_cash"]
-            else:
-                lhs = calculate("subtract", [values["current_ytd"], values["previous_period_ytd"]])
-                rhs = values["reported_quarter"]
+            lhs, rhs = _compute_statement_tie(kind, values, adjustments)
             error = relative_error(lhs, rhs)
             passed = error <= tolerance
             checks.append(
@@ -424,7 +540,10 @@ def audit_payload(
                 }
             )
             if kind == "cash-balance-tie" and "cash_adjustments" in item:
-                checks[-1].update(balance_sheet_cash=str(values["balance_sheet_cash"]), cash_adjustments=adjustments)
+                checks[-1].update(
+                    balance_sheet_cash=str(values["balance_sheet_cash"]),
+                    cash_adjustments=adjustments,
+                )
             if not passed:
                 errors.append(f"{check_id}: {kind} does not reconcile")
         except (CalculationError, KeyError, TypeError) as exc:
@@ -436,6 +555,43 @@ def audit_payload(
     if unexpected_checks:
         errors.append("checks contains undeclared kinds: " + ", ".join(unexpected_checks))
 
+
+def audit_payload(
+    payload: dict[str, Any],
+    *,
+    expected_contract: dict[str, Any] | None = None,
+    expected_identity: dict[str, str] | None = None,
+    allowed_source_ids: set[str] | None = None,
+) -> dict[str, Any]:
+    errors: list[str] = []
+    warnings: list[str] = []
+    checks: list[dict[str, Any]] = []
+    _audit_identity_header(payload, expected_identity, errors)
+    required_checks = _audit_required_checks(payload, expected_contract, errors)
+    basis = _audit_period_basis(
+        payload,
+        expected_contract=expected_contract,
+        allowed_source_ids=allowed_source_ids,
+        checks=checks,
+        errors=errors,
+    )
+    _audit_restatement_assessment(
+        payload, basis, allowed_source_ids=allowed_source_ids, errors=errors
+    )
+    _audit_material_disclosures(
+        payload,
+        expected_contract=expected_contract,
+        allowed_source_ids=allowed_source_ids,
+        errors=errors,
+    )
+    _audit_statement_checks(
+        payload,
+        basis,
+        required_checks,
+        allowed_source_ids=allowed_source_ids,
+        checks=checks,
+        errors=errors,
+    )
     audit_assessment(
         payload.get("presentation_to_economics"),
         label="presentation_to_economics",
