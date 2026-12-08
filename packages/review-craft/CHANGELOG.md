@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.7.7 — source update 2026-12-08 (not published)
+## 0.7.7 — 2026-12-08
 
 ### Workflow proof intake & security mutation gate
 
@@ -26,8 +26,8 @@
   and `PENDING` coverage rejection on final validation) and ensure `tests/__init__.py`
   registers the runtime library path for order-independent standalone test runs.
 
-This entry records the source update only. It is not evidence of a published tag, GitHub
-Release, npm package, or new host/model evaluation.
+This release does not claim npm registry publication or a new model-quality/real-host
+evaluation.
 
 ## 0.7.6 — 2026-12-08
 
