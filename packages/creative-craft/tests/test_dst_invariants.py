@@ -227,7 +227,6 @@ class CreativeCraftVideoDSTTests(unittest.TestCase):
 
                 # Stage 7 & 8: randomized inspect <-> revise loop (including cap + optional extension)
                 planned_revisions = rng.randint(0, max_rounds + 1)
-                expected_rounds = 0
                 for step_idx in range(planned_revisions):
                     qa_path = root / f"qa/revise-{step_idx}.json"
                     qa_path.parent.mkdir(parents=True, exist_ok=True)
@@ -239,7 +238,7 @@ class CreativeCraftVideoDSTTests(unittest.TestCase):
                         root, data, "inspect", "render-qa", f"qa/revise-{step_idx}.json"
                     )
                     inspect_gate = cc.video.complete_stage(root, data, "inspect")
-                    if expected_rounds >= data["policy"]["max_revision_rounds"]:
+                    if step_idx >= data["policy"]["max_revision_rounds"]:
                         self.assertEqual("blocked", inspect_gate.outcome)
                         self.assertEqual("blocked", cc.video._stage(data, "revise")["status"])
                         # Extend rounds once and continue cleanly
@@ -268,8 +267,7 @@ class CreativeCraftVideoDSTTests(unittest.TestCase):
                     self.assertEqual(
                         "completed", cc.video.complete_stage(root, data, "revise").outcome
                     )
-                    expected_rounds += 1
-                    self.assertEqual(expected_rounds, data["revision_rounds"])
+                    self.assertEqual(step_idx + 1, data["revision_rounds"])
                     self._step_ledger_oracle(rng, data, ledger_shadow, ledger_counter)
 
                 # If we never revised, r1 is 20s (outside 12..18s); verify duration promise fails on r1 or pass via revised cut

@@ -582,9 +582,7 @@ def record_export_render(
 
 __all__ = [
     "FPS",
-    "ROOT",
     "build_talking_head_production",
-    "copy",
     "edit_document",
     "generate_beat",
     "production",
