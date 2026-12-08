@@ -54,6 +54,8 @@ def validate_source() -> None:
 def build(output: Path) -> dict[str, object]:
     if not output.is_absolute():
         raise ValueError("--output must be an absolute path")
+    if output.is_symlink():
+        raise ValueError("--output must not be a symlink")
     output = output.resolve()
     if output.suffix.lower() != ".zip":
         raise ValueError("--output must end in .zip")

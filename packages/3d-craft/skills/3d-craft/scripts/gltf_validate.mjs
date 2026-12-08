@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { createHash } from 'node:crypto';
-import { access, readFile, writeFile, mkdir } from 'node:fs/promises';
+import { lstat, readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import * as validator from '../vendor/gltf-validator/module.mjs';
@@ -148,7 +148,7 @@ async function main() {
   const output = path.resolve(args.output);
   if (input === output) throw new Error('--output must not overwrite the input GLB');
   try {
-    await access(output);
+    await lstat(output);
     throw new Error('validation output already exists; create a new run for a new candidate');
   } catch (error) {
     if (error?.code !== 'ENOENT') throw error;

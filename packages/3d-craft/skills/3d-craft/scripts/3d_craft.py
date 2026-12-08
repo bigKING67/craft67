@@ -305,10 +305,12 @@ def init_run(args: argparse.Namespace) -> dict[str, Any]:
     if not RUN_ID_PATTERN.fullmatch(run_id):
         raise ValueError("run-id must match ^[A-Za-z0-9][A-Za-z0-9_-]{7,95}$")
     if args.run_dir:
-        run_dir = Path(args.run_dir).expanduser()
-        if not run_dir.is_absolute():
+        raw_run_dir = Path(args.run_dir).expanduser()
+        if not raw_run_dir.is_absolute():
             raise ValueError("--run-dir must be absolute")
-        run_dir = run_dir.resolve()
+        if raw_run_dir.is_symlink():
+            raise ValueError("--run-dir must not be a symlink")
+        run_dir = raw_run_dir.resolve()
     else:
         run_dir = (default_run_root() / args.project_key / run_id).resolve()
     if run_dir.exists():
@@ -351,12 +353,24 @@ def init_run(args: argparse.Namespace) -> dict[str, Any]:
     }
 
 
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    payload: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in payload:
+            raise ValueError(f"duplicate JSON key: {key}")
+        payload[key] = value
+    return payload
+
+
 def load_json(path: Path) -> dict[str, Any] | None:
     if not path.is_file():
         return None
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+        value = json.loads(
+            path.read_text(encoding="utf-8"),
+            object_pairs_hook=_unique_json_object,
+        )
+    except (OSError, ValueError, json.JSONDecodeError):
         return None
     return value if isinstance(value, dict) else None
 
@@ -415,8 +429,10 @@ def verified_file_entry(
             return False
     if root is not None and not path_is_within(path, root.expanduser().resolve()):
         return False
-    if require_bytes and entry.get("bytes") != path.stat().st_size:
-        return False
+    if require_bytes:
+        declared_bytes = entry.get("bytes")
+        if isinstance(declared_bytes, bool) or declared_bytes != path.stat().st_size:
+            return False
     return sha256_file(path) == claimed_hash
 
 
