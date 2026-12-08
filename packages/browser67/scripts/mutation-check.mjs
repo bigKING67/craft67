@@ -340,6 +340,48 @@ const MUTANTS = Object.freeze([
     command: ["node", "contracts/browser-content-core-contract.mjs"],
     reason: "redactBrowserValue must redact sensitive keys such as password, cookie, and token",
   },
+  {
+    id: "redaction_leak_url_credentials",
+    path: "src/runtime/redaction.mjs",
+    target: '    if (url.username || url.password) {\n      if (url.username) {\n        url.username = "[REDACTED]";\n      }\n      if (url.password) {\n        url.password = "[REDACTED]";\n      }\n    }\n',
+    replacement: "    if (false) {\n      void url;\n    }\n",
+    command: [
+      "node",
+      "--test",
+      "--test-name-pattern",
+      "^property: redactUrl never leaks embedded URL credentials across randomized URLs$",
+      "test/security-invariants.test.mjs",
+    ],
+    reason: "redactUrl must redact embedded Basic Auth username and password credentials",
+  },
+  {
+    id: "nav_guard_accept_expired_authorization",
+    path: "src/tab-workspace/navigation-guard.mjs",
+    target: "    if (isAuthorizationExpired(record.navigation_authorized_until, now)) {\n",
+    replacement: "    if (false) {\n",
+    command: [
+      "node",
+      "--test",
+      "--test-name-pattern",
+      "^property: reconcileAdoptedNavigation enforces TTL expiry across randomized timestamps$",
+      "test/security-invariants.test.mjs",
+    ],
+    reason: "reconcileAdoptedNavigation must fail closed when navigation_authorized_until has expired",
+  },
+  {
+    id: "nav_guard_unsuspend_already_suspended",
+    path: "src/tab-workspace/navigation-guard.mjs",
+    target: "    if (record.suspended === true) {\n",
+    replacement: "    if (false) {\n",
+    command: [
+      "node",
+      "--test",
+      "--test-name-pattern",
+      "^reconcileAdoptedNavigation never unsuspends an already-suspended adopted tab$",
+      "test/security-invariants.test.mjs",
+    ],
+    reason: "reconcileAdoptedNavigation must never silently clear suspended=true on an already-suspended adopted tab",
+  },
 ]);
 
 function copyPackageToSandbox(packageRoot, sandboxDir) {

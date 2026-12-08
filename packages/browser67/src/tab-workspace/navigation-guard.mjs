@@ -46,6 +46,19 @@ function navigationStatusFromPolicy(raw = {}) {
   };
 }
 
+function isAuthorizationExpired(authorizedUntilRaw, observedAtRaw) {
+  const untilText = String(authorizedUntilRaw ?? "").trim();
+  if (!untilText) {
+    return false;
+  }
+  const authorizedUntilMs = Date.parse(untilText);
+  const observedAtMs = Date.parse(String(observedAtRaw ?? ""));
+  if (!Number.isFinite(authorizedUntilMs) || !Number.isFinite(observedAtMs)) {
+    return true;
+  }
+  return observedAtMs > authorizedUntilMs;
+}
+
 function reconcileAdoptedNavigation(record, observation = {}, options = {}) {
   if (record?.ownership_origin !== "user_adopted") {
     return { record, changed: false, status: "not_applicable" };
@@ -113,6 +126,26 @@ function reconcileAdoptedNavigation(record, observation = {}, options = {}) {
     if (!authorized) {
       return suspend("out_of_band_navigation", {
         navigation_generation: policy.navigation_generation,
+        last_navigation_actor: policy.last_navigation_actor,
+        last_navigation_at: policy.last_navigation_at,
+      });
+    }
+    if (isAuthorizationExpired(record.navigation_authorized_until, now)) {
+      return suspend("navigation_authorization_expired", {
+        navigation_generation: policy.navigation_generation,
+        navigation_authorization_id: "",
+        navigation_authorized_until: "",
+        navigation_authorized_reason: "",
+        last_navigation_actor: policy.last_navigation_actor,
+        last_navigation_at: policy.last_navigation_at,
+      });
+    }
+    if (record.suspended === true) {
+      return suspend(record.suspension_reason || "adopted_tab_suspended", {
+        navigation_generation: policy.navigation_generation,
+        navigation_authorization_id: "",
+        navigation_authorized_until: "",
+        navigation_authorized_reason: "",
         last_navigation_actor: policy.last_navigation_actor,
         last_navigation_at: policy.last_navigation_at,
       });

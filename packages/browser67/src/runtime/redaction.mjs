@@ -64,6 +64,14 @@ function redactUrl(value) {
   }
   try {
     const url = new URL(text);
+    if (url.username || url.password) {
+      if (url.username) {
+        url.username = "[REDACTED]";
+      }
+      if (url.password) {
+        url.password = "[REDACTED]";
+      }
+    }
     if (url.search.length > 1) {
       for (const key of [...url.searchParams.keys()]) {
         url.searchParams.set(key, "[REDACTED]");

@@ -18,7 +18,11 @@ const {
   sanitizeProfileId,
   validateExactHttpOrigin,
 } = await import("../src/auth/profile-store/validation.mjs");
-const { redactBrowserValue, redactString } = await import("../src/runtime/redaction.mjs");
+const { redactBrowserValue, redactString, redactUrl } = await import("../src/runtime/redaction.mjs");
+const {
+  createNavigationAuthorization,
+  reconcileAdoptedNavigation,
+} = await import("../src/tab-workspace/navigation-guard.mjs");
 const {
   adoptExisting,
   closeAdopted,
@@ -341,4 +345,139 @@ test("redaction scrubs Bearer tokens inside plain non-sensitive fields", () => {
   const payload = redactBrowserValue({ note: `captured Bearer ${rawToken}` });
   assert.equal(payload.note.includes(rawToken), false);
   assert.equal(payload.note.includes("[REDACTED]"), true);
+});
+
+test("property: redactUrl never leaks embedded URL credentials across randomized URLs", () => {
+  let state = 0x517cc1b7;
+  const nextInt = (max) => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state % max;
+  };
+  const alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_";
+  const randToken = (len) => {
+    let out = "";
+    for (let i = 0; i < len; i += 1) out += alphabet[nextInt(alphabet.length)];
+    return out;
+  };
+  for (let i = 0; i < 100; i += 1) {
+    const scheme = i % 2 === 0 ? "https" : "http";
+    const user = i % 5 === 0 ? "" : `usr_${randToken(8 + (i % 6))}`;
+    const pass = i % 3 === 0 ? "" : `pwd_${randToken(10 + (i % 8))}`;
+    if (!user && !pass) continue;
+    const auth = pass ? `${user}:${pass}` : user;
+    const host = `srv-${i}.internal.example`;
+    const port = i % 4 === 0 ? `:${8000 + i}` : "";
+    const query = i % 2 === 0 ? `?token=tok_${randToken(8)}` : "";
+    const rawUrl = `${scheme}://${auth}@${host}${port}/v1/items/${i}${query}`;
+    const scrubbed = redactUrl(rawUrl);
+    if (user) {
+      assert.equal(scrubbed.includes(user), false, `leaked username on case ${i}: ${scrubbed}`);
+    }
+    if (pass) {
+      assert.equal(scrubbed.includes(pass), false, `leaked password on case ${i}: ${scrubbed}`);
+    }
+    assert.equal(scrubbed.includes(host), true, `host should remain intact on case ${i}`);
+    const viaObject = redactBrowserValue({ url: rawUrl, target_href: rawUrl });
+    if (user) {
+      assert.equal(viaObject.url.includes(user), false);
+      assert.equal(viaObject.target_href.includes(user), false);
+    }
+    if (pass) {
+      assert.equal(viaObject.url.includes(pass), false);
+      assert.equal(viaObject.target_href.includes(pass), false);
+    }
+  }
+  assert.equal(
+    redactUrl("https://clean.example/path/only"),
+    "https://clean.example/path/only",
+  );
+});
+
+test("property: reconcileAdoptedNavigation enforces TTL expiry across randomized timestamps", () => {
+  const baseRecord = {
+    tab_id: "tab-ttl",
+    browser_instance_id: "inst-ttl",
+    ownership_origin: "user_adopted",
+    ownership_generation: "own-1",
+    lease_id: "lease-1",
+    connection_generation: "tmwd_ws:ws://127.0.0.1:9:1",
+    navigation_generation: 4,
+    suspended: false,
+    suspension_reason: "",
+    url: "https://app.example/home",
+  };
+  for (let i = 0; i < 40; i += 1) {
+    const startMs = 1_750_000_000_000 + i * 10_000;
+    const ttlMs = 500 + (i % 10) * 500;
+    const auth = createNavigationAuthorization(baseRecord, "agent_nav", {
+      now_ms: startMs,
+      ttl_ms: ttlMs,
+    });
+    const armed = { ...baseRecord, ...auth };
+    const observation = {
+      url: `https://app.example/next/${i}`,
+      connection_generation: baseRecord.connection_generation,
+      policy_status: {
+        managed: true,
+        ownership_generation: baseRecord.ownership_generation,
+        lease_id: baseRecord.lease_id,
+        navigation_generation: baseRecord.navigation_generation + 1,
+        last_navigation_actor: "agent_authorized",
+        last_navigation_authorization_id: auth.navigation_authorization_id,
+        last_navigation_url: `https://app.example/next/${i}`,
+      },
+    };
+    const valid = reconcileAdoptedNavigation(armed, observation, {
+      now: new Date(startMs + ttlMs).toISOString(),
+    });
+    assert.equal(valid.status, "authorized_navigation_accepted");
+    assert.equal(valid.record.suspended, false);
+
+    const expired = reconcileAdoptedNavigation(armed, observation, {
+      now: new Date(startMs + ttlMs + 1 + i * 37).toISOString(),
+    });
+    assert.equal(expired.status, "suspended");
+    assert.equal(expired.reason, "navigation_authorization_expired");
+    assert.equal(expired.record.suspended, true);
+    assert.equal(expired.record.navigation_authorization_id, "");
+  }
+});
+
+test("reconcileAdoptedNavigation never unsuspends an already-suspended adopted tab", () => {
+  const startMs = 1_760_000_000_000;
+  const suspendedRecord = {
+    tab_id: "tab-susp",
+    browser_instance_id: "inst-susp",
+    ownership_origin: "user_adopted",
+    ownership_generation: "own-susp",
+    lease_id: "lease-susp",
+    connection_generation: "tmwd_ws:ws://127.0.0.1:9:1",
+    navigation_generation: 2,
+    suspended: true,
+    suspension_reason: "out_of_band_navigation",
+    url: "https://app.example/start",
+  };
+  const auth = createNavigationAuthorization(suspendedRecord, "agent_nav", { now_ms: startMs });
+  const armed = { ...suspendedRecord, ...auth };
+  const result = reconcileAdoptedNavigation(
+    armed,
+    {
+      url: "https://app.example/after",
+      connection_generation: armed.connection_generation,
+      policy_status: {
+        managed: true,
+        ownership_generation: armed.ownership_generation,
+        lease_id: armed.lease_id,
+        navigation_generation: armed.navigation_generation + 1,
+        last_navigation_actor: "agent_authorized",
+        last_navigation_authorization_id: auth.navigation_authorization_id,
+        last_navigation_url: "https://app.example/after",
+      },
+    },
+    { now: new Date(startMs + 500).toISOString() },
+  );
+  assert.equal(result.status, "suspended");
+  assert.equal(result.record.suspended, true);
+  assert.equal(result.reason, "out_of_band_navigation");
+  assert.equal(result.record.navigation_authorization_id, "");
 });

@@ -351,8 +351,9 @@ test("L4 DST: 100-seed adopted tab navigation guard and suspension state-machine
     let lastConsumedAuthId = "";
 
     for (let step = 0; step < 40; step += 1) {
-      const action = Math.floor(rng() * 8);
+      const action = Math.floor(rng() * 9);
       const nextUrl = `https://app.example/step-${step}`;
+      const stepNowMs = 1_700_000_000_000 + step * 1_000;
       const basePolicy = {
         managed: true,
         ownership_generation: record.ownership_generation,
@@ -361,38 +362,83 @@ test("L4 DST: 100-seed adopted tab navigation guard and suspension state-machine
         last_navigation_actor: record.last_navigation_actor ?? "none",
         last_navigation_authorization_id: "",
         last_navigation_url: record.observed_url,
-        last_navigation_at: `2026-12-08T00:00:${String(step % 60).padStart(2, "0")}Z`,
+        last_navigation_at: new Date(stepNowMs).toISOString(),
       };
 
       if (action === 0) {
-        // Authorized agent navigation on current record: MUST advance generation, clear single-use auth id.
-        const auth = createNavigationAuthorization(record, "agent_navigate", { now_ms: 1_700_000_000_000 + step * 1000 });
+        // Authorized agent navigation within TTL:
+        // - If record is NOT suspended: MUST advance generation and clear single-use auth id.
+        // - If record IS ALREADY suspended: MUST remain suspended until explicit re-adoption.
+        const wasSuspended = record.suspended === true;
+        const auth = createNavigationAuthorization(record, "agent_navigate", { now_ms: stepNowMs });
         const armed = { ...record, ...auth };
-        const result = reconcileAdoptedNavigation(armed, {
-          url: nextUrl,
-          title: `Step ${step}`,
-          connection_generation: armed.connection_generation,
-          policy_status: {
-            ...basePolicy,
-            navigation_generation: armed.navigation_generation + 1,
-            last_navigation_actor: "agent_authorized",
-            last_navigation_authorization_id: auth.navigation_authorization_id,
-            last_navigation_url: nextUrl,
-          },
-        });
-        assert.equal(result.status, "authorized_navigation_accepted", `seed=${seed} step=${step}`);
-        assert.equal(result.record.suspended, false);
-        assert.equal(result.record.navigation_generation, armed.navigation_generation + 1);
-        assert.equal(result.record.navigation_authorization_id, "");
-        assert.equal(
-          result.record.adopted_document_identity,
-          browserDocumentIdentity({
-            browser_instance_id: armed.browser_instance_id,
-            tab_id: armed.tab_id,
+        const result = reconcileAdoptedNavigation(
+          armed,
+          {
             url: nextUrl,
-          }),
+            title: `Step ${step}`,
+            connection_generation: armed.connection_generation,
+            policy_status: {
+              ...basePolicy,
+              navigation_generation: armed.navigation_generation + 1,
+              last_navigation_actor: "agent_authorized",
+              last_navigation_authorization_id: auth.navigation_authorization_id,
+              last_navigation_url: nextUrl,
+            },
+          },
+          { now: new Date(stepNowMs + 1_000).toISOString() },
         );
+        if (wasSuspended) {
+          assert.equal(
+            result.status,
+            "suspended",
+            `seed=${seed} step=${step}: already-suspended record must never be unsuspended by navigation`,
+          );
+          assert.equal(result.record.suspended, true);
+          assert.equal(result.record.navigation_authorization_id, "");
+        } else {
+          assert.equal(result.status, "authorized_navigation_accepted", `seed=${seed} step=${step}`);
+          assert.equal(result.record.suspended, false);
+          assert.equal(result.record.navigation_generation, armed.navigation_generation + 1);
+          assert.equal(result.record.navigation_authorization_id, "");
+          assert.equal(
+            result.record.adopted_document_identity,
+            browserDocumentIdentity({
+              browser_instance_id: armed.browser_instance_id,
+              tab_id: armed.tab_id,
+              url: nextUrl,
+            }),
+          );
+        }
         lastConsumedAuthId = auth.navigation_authorization_id;
+        record = result.record;
+      } else if (action === 8) {
+        // Expired navigation authorization MUST fail closed and suspend even with matching auth id.
+        const auth = createNavigationAuthorization(record, "agent_navigate", {
+          now_ms: stepNowMs,
+          ttl_ms: 1_000,
+        });
+        const armed = { ...record, ...auth };
+        const result = reconcileAdoptedNavigation(
+          armed,
+          {
+            url: nextUrl,
+            title: `Expired ${step}`,
+            connection_generation: armed.connection_generation,
+            policy_status: {
+              ...basePolicy,
+              navigation_generation: armed.navigation_generation + 1,
+              last_navigation_actor: "agent_authorized",
+              last_navigation_authorization_id: auth.navigation_authorization_id,
+              last_navigation_url: nextUrl,
+            },
+          },
+          { now: new Date(stepNowMs + 1_001 + Math.floor(rng() * 60_000)).toISOString() },
+        );
+        assert.equal(result.status, "suspended", `seed=${seed} step=${step}: expired auth must suspend`);
+        assert.equal(result.reason, "navigation_authorization_expired");
+        assert.equal(result.record.suspended, true);
+        assert.equal(result.record.navigation_authorization_id, "");
         record = result.record;
       } else if (action === 1) {
         // Out-of-band navigation (or replay of an ALREADY-CONSUMED auth id): MUST suspend.
