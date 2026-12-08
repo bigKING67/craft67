@@ -139,7 +139,10 @@ def _mutation_wired_in_checks(package_dir: Path, package_entry: dict[str, Any], 
     for candidate in (
         package_dir / "scripts" / "check.py",
         package_dir / "scripts" / "release_gate.py",
+        package_dir / "scripts" / "validate.sh",
         package_dir / "scripts" / "verification" / "manifest.mjs",
+        package_dir / "tooling" / "validation" / "validate_repo.py",
+        package_dir / "Makefile",
         package_dir / "package.json",
     ):
         if candidate.is_file():
@@ -177,7 +180,7 @@ def _inspect_l4_dst(package_dir: Path) -> dict[str, Any]:
         if not test_dir.is_dir():
             continue
         for path in sorted(test_dir.rglob("*")):
-            if path.is_file() and path.suffix in {".py", ".mjs"} and "dst" in path.name.lower():
+            if path.is_file() and path.suffix in {".py", ".mjs", ".ts"} and "dst" in path.name.lower():
                 files.append(path.relative_to(package_dir).as_posix())
     return {
         "configured": bool(files),

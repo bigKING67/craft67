@@ -26,10 +26,10 @@ class ProofReportTests(unittest.TestCase):
         self.assertTrue(summary["l2_ok"])
         self.assertEqual(summary["l2_guardrail_scopes"], 14)
         self.assertGreaterEqual(summary["l2_scanned_files"], 1100)
-        self.assertEqual(summary["l3_mutation_packages"], 5)
-        self.assertEqual(summary["l3_mutants_configured"], 103)
+        self.assertEqual(summary["l3_mutation_packages"], 8)
+        self.assertEqual(summary["l3_mutants_configured"], 161)
         self.assertTrue(summary["l3_all_baseline_gated"])
-        self.assertEqual(summary["l4_dst_packages"], 5)
+        self.assertEqual(summary["l4_dst_packages"], 8)
 
         by_name = {row["name"]: row for row in report["packages"]}
         for pkg, expected_mutants in (
@@ -38,6 +38,9 @@ class ProofReportTests(unittest.TestCase):
             ("reverse-craft", 18),
             ("money-craft", 22),
             ("browser67", 25),
+            ("whoami", 21),
+            ("design-craft", 19),
+            ("commerce-growth-os", 18),
         ):
             with self.subTest(package=pkg):
                 l3 = by_name[pkg]["l3_mutation"]
@@ -46,7 +49,16 @@ class ProofReportTests(unittest.TestCase):
                 self.assertTrue(l3["baseline_gated"])
                 self.assertTrue(l3["wired_in_checks"])
 
-        for pkg in ("workflow-craft", "review-craft", "reverse-craft", "money-craft", "browser67"):
+        for pkg in (
+            "workflow-craft",
+            "review-craft",
+            "reverse-craft",
+            "money-craft",
+            "browser67",
+            "whoami",
+            "design-craft",
+            "commerce-growth-os",
+        ):
             with self.subTest(dst_package=pkg):
                 self.assertTrue(by_name[pkg]["l4_dst"]["configured"])
                 self.assertTrue(by_name[pkg]["l4_dst"]["files"])
