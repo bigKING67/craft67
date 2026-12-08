@@ -452,18 +452,22 @@ function isNodeTestCommand(command) {
   return command.includes("--test");
 }
 
+function cleanNodeTestOutput(output) {
+  return output.replace(ANSI_ESCAPE_RE, "").replaceAll("\r\n", "\n");
+}
+
 function parseNodeTestsRun(output) {
-  const match = NODE_TESTS_RE.exec(output.replace(ANSI_ESCAPE_RE, ""));
+  const match = NODE_TESTS_RE.exec(cleanNodeTestOutput(output));
   return match ? Number(match[1]) : 0;
 }
 
 function parseNodeTestsPassed(output) {
-  const match = NODE_PASS_RE.exec(output.replace(ANSI_ESCAPE_RE, ""));
+  const match = NODE_PASS_RE.exec(cleanNodeTestOutput(output));
   return match ? Number(match[1]) : 0;
 }
 
 function parseNodeTestsFailed(output) {
-  const match = NODE_FAIL_RE.exec(output.replace(ANSI_ESCAPE_RE, ""));
+  const match = NODE_FAIL_RE.exec(cleanNodeTestOutput(output));
   return match ? Number(match[1]) : 0;
 }
 
@@ -532,7 +536,7 @@ async function runMutant(packageRoot, mutant) {
         error: `target file missing: ${mutant.path}`,
       };
     }
-    const source = readFileSync(targetFile, "utf8");
+    const source = readFileSync(targetFile, "utf8").replaceAll("\r\n", "\n");
     const occurrences = source.split(mutant.target).length - 1;
     if (occurrences !== 1) {
       return {
