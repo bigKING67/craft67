@@ -12,6 +12,34 @@ PRERELEASE = rf'(?:{NUMBER}|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
 SEMVER = re.compile(rf'{NUMBER}\.{NUMBER}\.{NUMBER}(?:-{PRERELEASE}(?:\.{PRERELEASE})*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?')
 
 
+def _collect_mirrors(directory):
+    mirrors = {}
+    for name in ('package.json', 'package-lock.json'):
+        path = directory / name
+        if path.exists():
+            metadata = json.loads(path.read_text())
+            if not isinstance(metadata, dict):
+                raise ValueError(f'{name}: root JSON must be an object')
+            mirrors[name] = metadata.get('version')
+            if name == 'package-lock.json' and 'packages' in metadata:
+                pkgs = metadata['packages']
+                if not isinstance(pkgs, dict):
+                    raise ValueError('package-lock.json: packages must be an object')
+                root_pkg = pkgs.get('', {})
+                mirrors['package-lock.json packages[""]'] = root_pkg.get('version') if isinstance(root_pkg, dict) else None
+    pyproject = directory / 'pyproject.toml'
+    if pyproject.exists():
+        project = tomllib.loads(pyproject.read_text()).get('project', {})
+        if isinstance(project, dict) and 'version' in project:
+            mirrors['pyproject.toml project.version'] = project['version']
+    skills_dir = directory / 'skills'
+    if skills_dir.is_dir():
+        for vfile in sorted(skills_dir.glob('*/VERSION')):
+            if vfile.is_file():
+                mirrors[vfile.relative_to(directory).as_posix()] = vfile.read_text().strip()
+    return mirrors
+
+
 def inspect_package(root, package):
     directory = root / package['path']
     source = package['version_source']
@@ -19,26 +47,16 @@ def inspect_package(root, package):
     if source['format'] == 'text':
         version = text.strip()
     elif source['format'] == 'json':
-        version = json.loads(text)[source['field']]
+        parsed = json.loads(text)
+        if not isinstance(parsed, dict):
+            raise ValueError(f"{source['path']}: root JSON must be an object")
+        version = parsed[source['field']]
     else:
         raise ValueError(f"unsupported version format: {source['format']}")
     errors = []
     if not isinstance(version, str) or not SEMVER.fullmatch(version):
         errors.append(f'invalid package version: {version!r}')
-    mirrors = {}
-    for name in ('package.json', 'package-lock.json'):
-        path = directory / name
-        if path.exists():
-            metadata = json.loads(path.read_text())
-            mirrors[name] = metadata.get('version')
-            if name == 'package-lock.json' and 'packages' in metadata:
-                mirrors['package-lock.json packages[""]'] = metadata['packages'].get('', {}).get('version')
-    pyproject = directory / 'pyproject.toml'
-    if pyproject.exists():
-        project = tomllib.loads(pyproject.read_text()).get('project', {})
-        if 'version' in project:
-            mirrors['pyproject.toml project.version'] = project['version']
-    for name, value in mirrors.items():
+    for name, value in _collect_mirrors(directory).items():
         if value != version:
             errors.append(f'{name}: {value!r} differs from {version!r}')
     return version, errors
@@ -58,7 +76,7 @@ def main():
             version, problems = inspect_package(ROOT, package)
             versions[package['name']] = version
             errors.extend(f"{package['name']}: {problem}" for problem in problems)
-        except (OSError, ValueError, KeyError, TypeError) as error:
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
             errors.append(f"{package['name']}: {error}")
     if args.check:
         print(json.dumps({'ok': not errors, 'versions': versions, 'errors': errors}, indent=2))

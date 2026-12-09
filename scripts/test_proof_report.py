@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
@@ -14,8 +15,12 @@ import proof_report  # noqa: E402
 
 
 class ProofReportTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.report = proof_report.build_proof_report(proof_report.ROOT)
+
     def test_build_proof_report_covers_all_catalog_packages_and_layers(self) -> None:
-        report = proof_report.build_proof_report(proof_report.ROOT)
+        report = self.report
         self.assertEqual(report["schema"], proof_report.SCHEMA)
         self.assertTrue(report["ok"], report)
         summary = report["summary"]
@@ -74,8 +79,7 @@ class ProofReportTests(unittest.TestCase):
                 self.assertTrue(by_name[pkg]["l4_dst"]["files"])
 
     def test_render_markdown_and_output_append(self) -> None:
-        report = proof_report.build_proof_report(proof_report.ROOT)
-        markdown = proof_report.render_markdown(report)
+        markdown = proof_report.render_markdown(self.report)
         self.assertIn("## craft67 Review Proof Matrix (PASS)", markdown)
         self.assertIn("`review-craft`", markdown)
         self.assertIn("22 mutants (wired)", markdown)
@@ -84,12 +88,13 @@ class ProofReportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out_path = Path(tmp) / "summary.md"
             out_path.write_text("# Header\n", encoding="utf-8")
-            rc = proof_report.main([
-                "--format", "markdown",
-                "--output", str(out_path),
-                "--append",
-                "--check",
-            ])
+            with patch.object(proof_report, "build_proof_report", return_value=self.report):
+                rc = proof_report.main([
+                    "--format", "markdown",
+                    "--output", str(out_path),
+                    "--append",
+                    "--check",
+                ])
             self.assertEqual(rc, 0)
             written = out_path.read_text(encoding="utf-8")
             self.assertTrue(written.startswith("# Header\n## craft67 Review Proof Matrix (PASS)"))
@@ -111,7 +116,8 @@ class ProofReportTests(unittest.TestCase):
     def test_cli_json_output_is_valid_json(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             out_path = Path(tmp) / "proof.json"
-            rc = proof_report.main(["--format", "json", "--output", str(out_path), "--check"])
+            with patch.object(proof_report, "build_proof_report", return_value=self.report):
+                rc = proof_report.main(["--format", "json", "--output", str(out_path), "--check"])
             self.assertEqual(rc, 0)
             payload = json.loads(out_path.read_text(encoding="utf-8"))
             self.assertEqual(payload["schema"], proof_report.SCHEMA)

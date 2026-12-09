@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import tempfile
@@ -64,12 +65,18 @@ def build_whoami(directory, version):
         temporary = Path(temporary)
         exported = temporary / 'exported'
         subprocess.run(['node', 'scripts/pack-skill.mjs', str(exported)], cwd=source, check=True)
-        with zipfile.ZipFile(archive_path, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+        with zipfile.ZipFile(archive_path, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
             for path in sorted(exported.rglob('*')):
                 if path.is_symlink():
                     raise ValueError('Whoami export must not contain symlinks')
                 if path.is_file():
-                    archive.write(path, 'whoami/' + path.relative_to(exported).as_posix())
+                    arcname = 'whoami/' + path.relative_to(exported).as_posix()
+                    info = zipfile.ZipInfo(arcname, date_time=(2020, 1, 1, 0, 0, 0))
+                    info.compress_type = zipfile.ZIP_DEFLATED
+                    info.create_system = 3
+                    info.flag_bits |= 0x800
+                    info.external_attr = (stat.S_IFREG | 0o644) << 16
+                    archive.writestr(info, path.read_bytes())
         # Verify the archive bytes, not the original staging directory.
         extracted = temporary / 'extracted'
         with zipfile.ZipFile(archive_path) as archive:
@@ -109,6 +116,7 @@ def build_npm_candidate(package, directory):
 
 
 def build(package, directory):
+    directory = Path(directory).expanduser().resolve()
     if directory == ROOT or ROOT in directory.parents:
         raise ValueError('candidate output must be outside the repository')
     if directory.exists():

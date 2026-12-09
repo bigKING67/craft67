@@ -56,36 +56,49 @@ def _git_metadata(root: Path) -> dict[str, Any]:
     }
 
 
+def _semver_sort_key(raw: str) -> tuple[int, int, int, int, tuple[tuple[int, int | str], ...], str]:
+    core_and_pre = raw.split("+", 1)[0]
+    if "-" in core_and_pre:
+        core, pre_str = core_and_pre.split("-", 1)
+        is_release = 0
+        pre_parts: list[tuple[int, int | str]] = []
+        for ident in pre_str.split("."):
+            if ident.isdigit():
+                pre_parts.append((0, int(ident)))
+            else:
+                pre_parts.append((1, ident))
+        pre_key = tuple(pre_parts)
+    else:
+        core = core_and_pre
+        is_release = 1
+        pre_key = ()
+    parts = core.split(".")
+    nums = [int(part) if part.isdigit() else 0 for part in parts[:3]]
+    while len(nums) < 3:
+        nums.append(0)
+    return (nums[0], nums[1], nums[2], is_release, pre_key, raw)
+
+
 def _latest_package_tag(tags: set[str], package_name: str) -> str | None:
     prefix = f"{package_name}/v"
     matching = [tag for tag in tags if tag.startswith(prefix)]
     if not matching:
         return None
-
-    def _semver_key(tag: str) -> tuple[int, int, int, str]:
-        raw = tag[len(prefix) :].split("-", 1)[0]
-        parts = raw.split(".")
-        nums = [int(part) if part.isdigit() else 0 for part in parts[:3]]
-        while len(nums) < 3:
-            nums.append(0)
-        return (nums[0], nums[1], nums[2], tag)
-
-    return max(matching, key=_semver_key)
+    return max(matching, key=lambda tag: _semver_sort_key(tag[len(prefix) :]))
 
 
 def _ast_python_mutant_count(script_path: Path) -> int | None:
     tree = ast.parse(script_path.read_text(encoding="utf-8"))
     for node in tree.body:
-        if (
-            isinstance(node, ast.AnnAssign)
-            and isinstance(node.target, ast.Name)
-            and node.target.id == "MUTANTS"
-            and isinstance(node.value, (ast.List, ast.Tuple))
-        ):
-            return len(node.value.elts)
-        if isinstance(node, ast.Assign) and isinstance(node.value, (ast.List, ast.Tuple)):
-            if any(isinstance(t, ast.Name) and t.id == "MUTANTS" for t in node.targets):
-                return len(node.value.elts)
+        value = None
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id == "MUTANTS":
+            value = node.value
+        elif isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "MUTANTS" for t in node.targets):
+            value = node.value
+        if isinstance(value, (ast.List, ast.Tuple)):
+            if any(isinstance(elt, ast.Starred) for elt in value.elts):
+                return None
+            return len(value.elts)
     return None
 
 
@@ -232,14 +245,15 @@ def _build_package_row(
         None if git_info["shallow"] and not tags else (expected_tag in tags)
     )
     scope = guardrail_by_name.get(name)
+    comp_status = scope.get("complexity", {}).get("status") if scope else None
     l2_info = {
         "configured": scope is not None,
         "ok": bool(scope and scope["ok"]),
         "scanned_files": scope["scannedFiles"] if scope else 0,
         "complexity_mode": (
-            "delegated"
-            if scope and scope.get("complexity", {}).get("status") == "delegated"
-            else "ast"
+            "none"
+            if scope is None
+            else comp_status if comp_status in ("delegated", "disabled") else "ast"
         ),
     }
     return {

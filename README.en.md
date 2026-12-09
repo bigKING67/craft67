@@ -73,7 +73,7 @@ git submodule update --init --recursive
 python3 scripts/verify-layout.py --check-checkouts
 ```
 
-The default structure check compares the catalog, directories, the root `.gitmodules`, and the pins in the current Git index. It does not treat uninitialized checkouts as verified. The historical migration audit is kept separately in `scripts/verify-migration.py` and is not part of the day-to-day development gate.
+The default structure check compares the catalog, directories, the root `.gitmodules`, and the pins in the current Git index. It does not treat uninitialized checkouts as verified.
 
 ## CI and versions
 

@@ -16,8 +16,9 @@
         "scripts/guardrails.py",
         "scripts/proof_report.py",
         "scripts/verify-layout.py",
-        "scripts/verify-migration.py",
         "scripts/versions.py",
+        "scripts/prove_invariants.py",
+        "scripts/test_bug_properties.py",
         "scripts/test_candidate.py",
         "scripts/test_design_workflows.py",
         "scripts/test_guardrails.py",
@@ -29,13 +30,15 @@
         {
           "name": "root-scripts-stdlib-and-local-only",
           "files": [
-            "scripts/*.py"
+            "scripts/**/*.py"
           ],
           "stdlibOnly": true,
           "allowLocalModules": [
             "candidate",
+            "check",
             "guardrails",
             "proof_report",
+            "prove_invariants",
             "versions"
           ],
           "forbidImports": [
@@ -68,14 +71,7 @@
             "reason": "Version mirror inspection remains bounded."
           }
         ],
-        "debtExceptions": [
-          {
-            "path": "scripts/verify-migration.py",
-            "function": "main",
-            "observed": 24,
-            "reason": "Historical migration audit script; ratchet ceiling prevents growth."
-          }
-        ]
+        "debtExceptions": []
       }
     },
     {

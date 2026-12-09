@@ -306,9 +306,9 @@ node scripts/task-template.mjs render --template js-reverse-task --task-id demo 
 ### 案例库（`references/cases/`）
 | 文件 | 场景 |
 |------|------|
-| `case-ast-deobfuscation.md` | AST 去混淆全流程（字符串表/控制流/死代码） |
-| `case-signature-node-template.md` | 签名算法 Node 补环境通用模板 |
-| `case-window-honeypot.md` | window/navigator 蜜罐检测与补丁 |
+| `references/cases/case-ast-deobfuscation.md` | AST 去混淆全流程（字符串表/控制流/死代码） |
+| `references/cases/case-signature-node-template.md` | 签名算法 Node 补环境通用模板 |
+| `references/cases/case-window-honeypot.md` | window/navigator 蜜罐检测与补丁 |
 
 ### Schema（`references/schemas/`）
 - `reverse-task-input.schema.json` — 结构化任务输入 JSON Schema

@@ -21,7 +21,7 @@ def _tracked_hygiene_errors(tracked_paths):
         pure = PurePosixPath(path)
         if (any(part in FORBIDDEN_TRACKED_PARTS for part in pure.parts)
                 or pure.name in FORBIDDEN_TRACKED_NAMES
-                or pure.suffix in FORBIDDEN_TRACKED_SUFFIXES
+                or pure.suffix.lower() in FORBIDDEN_TRACKED_SUFFIXES
                 or path.endswith('.codex/config.toml')):
             errors.append(f'forbidden tracked artifact: {path}')
     return errors
@@ -34,7 +34,7 @@ def _validate_version_source(package, directory, name):
     source = package['version_source']
     if (not contained_file(directory, source['path'])
             or source['format'] not in ('text', 'json')
-            or (source['format'] == 'json' and not isinstance(source.get('field'), str))):
+            or (source['format'] == 'json' and (not isinstance(source.get('field'), str) or not source.get('field')))):
         errors.append(f'invalid version source: {name}')
     return errors
 
@@ -150,7 +150,8 @@ def _inspect_submodule_checkouts(root, links):
 
 def inspect_layout(root, check_checkouts=False):
     catalog = json.loads((root / 'catalog.json').read_text())
-    if catalog.get('schema_version') != 1:
+    schema_version = catalog.get('schema_version')
+    if type(schema_version) is not int or schema_version != 1:
         raise ValueError('unsupported catalog schema_version')
     packages = catalog['packages']
     if not isinstance(packages, list) or not packages:
@@ -161,7 +162,11 @@ def inspect_layout(root, check_checkouts=False):
         errors.extend(pkg_errors)
         if matrix_entry is not None:
             matrix.append(matrix_entry)
-    actual = {p.name for p in (root / 'packages').iterdir() if p.is_dir()}
+    entries = list((root / 'packages').iterdir())
+    actual = {p.name for p in entries if p.is_dir() and not p.is_symlink()}
+    stray = sorted(p.name for p in entries if not p.is_dir() or p.is_symlink())
+    if stray:
+        errors.append(f'stray or symlinked entries under packages/: {stray}')
     if actual != names:
         errors.append(f'package directory/catalog mismatch: {sorted(actual ^ names)}')
 

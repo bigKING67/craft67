@@ -73,7 +73,7 @@ git submodule update --init --recursive
 python3 scripts/verify-layout.py --check-checkouts
 ```
 
-默认结构检查核对 catalog、目录、根 `.gitmodules` 和当前 Git index 的 pin；不会把未初始化的 checkout 当作已验证。历史迁移审计独立保留在 `scripts/verify-migration.py`，不用于日常开发门禁。
+默认结构检查核对 catalog、目录、根 `.gitmodules` 和当前 Git index 的 pin；不会把未初始化的 checkout 当作已验证。
 
 ## CI 与版本
 
