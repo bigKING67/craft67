@@ -1,6 +1,6 @@
 # 发布流程迁移
 
-本页描述 craft67 的发布准备入口与尚未迁移的门禁。2026-12-09 核对时，13 个包中已有 12 个包在 [craft67 Releases](https://github.com/bigKING67/craft67/releases) 具备当前版本的 `<包名>/v<版本>` Release（仅 `commerce-growth-os` 需洁净 HEAD 的在线质量回归证据）；具体版本始终读取 catalog 指定的来源，正式发布遵循 [版本与发布](versioning.md)。
+本页描述 craft67 的发布准备入口与尚未迁移的门禁。2026-12-09 核对时，13 个包已全部在 [craft67 Releases](https://github.com/bigKING67/craft67/releases) 具备当前版本的 `<包名>/v<版本>` Release；具体版本始终读取 catalog 指定的来源，正式发布遵循 [版本与发布](versioning.md)。
 
 ## 离线候选构建
 
@@ -41,7 +41,7 @@ python3 scripts/candidate.py verify --package review-craft --directory /tmp/revi
 | money-craft | 根 Offline candidates → 原包检查与 `scripts/package_smoke.py` | 已接入实际打包和隔离 smoke；数据源 live 与研究质量证据仍需独立验收 |
 | whoami | 根 Offline candidates → 原 `pack-skill.mjs` | 已接入精简导出、解包后生产依赖安装和 CLI 样例验证；宿主解读与真实行为证据仍需独立验收 |
 | browser67 | 根 `browser67-platform.yml`；原 `npm run release:ready` | 已接入手动跨平台、remote-CDP 与覆盖率工作流；运行结果按精确 SHA 核对。真实 TMWD/live 发布门禁仍需完成 |
-| commerce-growth-os | `scripts/build_release.sh <quality-evidence>` | 绑定有效质量回归证据，保留八 bundle 安装校验与 archive verifier；不以普通 validate 替代质量证据 |
+| commerce-growth-os | `scripts/build_release.sh <quality-evidence>` | 已在洁净 `HEAD`（`d446a51`）完成 50-call 质量回归并发布 `commerce-growth-os/v2.2.1`（8 bundle / 219 文件 + `attestation.json`）；证据属本地自证（`self-attested-local`），不替代第三方独立认证或线上投放执行 |
 | 3d-craft | 根 Offline candidates → 原 `scripts/release_gate.py` | 本轮接入离线候选；Blender、实际宿主与视觉声明仍按目标验收 |
 | reverse-craft | 根 Offline candidates → `check:all` 与 exact-package smoke | 已接入源码字节核对及解包后 CLI 流程；真实宿主、browser67 和目标环境验收仍需独立执行 |
 | drama-craft | 根 Offline candidates → `scripts/build_release.py` | 已接入离线可复现 ZIP 打包与解包核验并发布 `drama-craft/v0.3.2`；真实会话生成质量与未探针宿主仍需独立验收 |
@@ -54,7 +54,7 @@ python3 scripts/candidate.py verify --package review-craft --directory /tmp/revi
 ## 剩余四包的证据核对（2026-10-06）
 
 - **Write Craft：发布检查失败（2026-10-06）；2026-10-09 起 0.3.0 已通过。** 当日在 `a15cc0c` 上 Skill 摘要、用例 digest 与旧基线不一致，缺完整 PASS、探索披露、评审器校准与真人阅读摘要。之后重新采集了证据：冻结的 0.3.0 Skill 在 Sonnet 5.5 生成、火山方舟 DeepSeek Flash 评审下 21 条回归用例全部通过，评审器校准 35/35，3 份真实文档真人验收的记录以 sha256 绑定（`packages/write-craft/evals/baselines/pi-v0.3.0.json`）。没有复制旧 PASS、改摘要或放宽门禁。2026-10-10 起 0.3.1 通过：31 条用例首次运行全部 PASS、无重评，评审器校准 35/35（同版本首次为 34/35），3 份真实文档真人验收记录以 sha256 绑定（`packages/write-craft/evals/baselines/pi-v0.3.1.json`）。同日 0.3.2 通过：21 条回归用例首次运行全部 PASS、无重评，10 条探索用例 9 条 PASS（`readme-translation-keeps-parity` 失败并已披露），评审器校准 35/35，真人验收记录以 sha256 绑定（`pi-v0.3.2.json`）。
-- **Commerce：证据输入待准备。** `tooling/build/package_release.py` 明确要求 quality-regression 通过、干净当前 HEAD、完整选择/执行/评审/校准层、活跃安装一致性，以及同一个显式指定模型。当前未提供符合新 HEAD 的质量证据包；未执行正式打包或触发付费模型评测。仓库中的评测用例不是通过证据。
+- **Commerce：2026-10-06 时证据输入待准备；2026-12-09 已完成 `v2.2.1` 证据采集并发布。** `tooling/build/package_release.py` 明确要求 quality-regression 通过、干净当前 HEAD、完整选择/执行/评审/校准层、活跃安装一致性，以及同一个显式指定模型。2026-12-09 已在洁净 `HEAD`（`d446a51`）上使用 `gpt-6.2-sol` 完成全部 50 次调用（22 selection / 9 execution / 9 judge / 10 calibration 全过），通过 `scripts/build_release.sh` 与 `verify_release.py` 后发布 `commerce-growth-os/v2.2.1`；其 `attestation.json` 仍如实标明 `quality_evidence_trust: self-attested-local`。
 - **Design：认证链迁移尚未完成（2026-10-06）；2026-10-12 起 0.8.0 已取得 `operational_95`。** operational/certified 产物构建需要 native observation、benchmark observation/result、证据目录及后续标签绑定校验。0.8.0 的标签触发 native、标签绑定基准与根认证运行均成功，2026-10-14 由根发布工作流发布带来源证明的合同资产，见 [Design 认证清单](design-certification-checklist.md)。`certified_100` 仍缺物理设备与四宿主证据。
 - **Browser67：先恢复平台验证入口。** 根 [Browser67 platform checks](../.github/workflows/browser67-platform.yml) 保留旧四格系统/Node 矩阵、Ubuntu 隔离 Chrome remote-CDP、覆盖率附件；只手动触发。它不访问用户浏览器配置，不运行真实 TMWD/Profile 验收，不代替 `release:ready` 中的 live、上游当前性与截图稳定性条件，因此暂不加入离线候选支持名单。
 
