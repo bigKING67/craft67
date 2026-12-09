@@ -43,7 +43,7 @@ cd craft67
 
 日常开发在 `packages/<name>/` 内进行，Git 操作属于 craft67 根仓库。改动前读取根及包内 `AGENTS.md`。
 
-根检查器使用 Python 3.12+ 和 Git。JavaScript 包的统一 CI 使用 Node 24；Whoami 的固定验收证据绑定 **Node 24.18.0**。Review Craft 还需要 uv；其他依赖和平台要求见各包 README。检查器不代替依赖安装。
+根检查器使用 Python 3.12+ 和 Git。JavaScript 包的统一 CI 与候选构建使用 **Node 24.22.1**（见 [.node-version](.node-version)），Whoami 当前固定验收基线亦对齐该运行时（历史冻结夹具保留其原始身份）。Review Craft 还需要 uv；其他依赖和平台要求见各包 README。检查器不代替依赖安装。
 
 ```sh
 # 查看版本、检查命令与当前目录/注册关系
@@ -51,8 +51,10 @@ python3 scripts/versions.py
 python3 scripts/check.py --list
 python3 scripts/verify-layout.py
 
-# 根元数据与检查器回归
+# 根元数据、L1/L2 静态护栏、证据矩阵与检查器回归
 python3 scripts/versions.py --check
+python3 scripts/guardrails.py
+python3 scripts/proof_report.py --format markdown --check
 python3 -m unittest discover -s scripts -p 'test_*.py'
 
 # 示例：准备 Whoami 依赖后运行其门禁
@@ -75,7 +77,7 @@ python3 scripts/verify-layout.py --check-checkouts
 
 ## CI 与版本
 
-[根统一工作流](.github/workflows/check.yml) 先验证结构和版本元数据，再从 catalog 生成所有包的检查矩阵；同一事件与分支的新运行会取消尚未完成的旧运行。Browser67 另有手动触发的 [多平台与隔离浏览器检查](.github/workflows/browser67-platform.yml)。Design 的 [性能采集/候选验证](.github/workflows/benchmark.yml)、[认证入口](.github/workflows/release-certify.yml)和[发布入口](.github/workflows/release-publish.yml)采用手动触发，[native 证据](.github/workflows/native-runtime.yml)另在推送 `design-craft/v*` 标签时运行；入口存在不代表认证通过，具体前提见发布迁移文档。结果见 [Actions](https://github.com/bigKING67/craft67/actions/workflows/check.yml)。包内 `.github/` 保留原工程合同和发布参考，不会被 GitHub 自动作为根工作流执行。
+[根统一工作流](.github/workflows/check.yml) 先验证结构、版本元数据、L1/L2 静态护栏与证据矩阵，再从 catalog 生成所有包的检查矩阵（含全部已锁 `package-lock.json` 的 `npm audit --audit-level=low` 门禁）；同一事件与分支的新运行会取消尚未完成的旧运行。离线候选构建通过手动触发的 [Offline candidates](.github/workflows/candidate.yml) 覆盖 7 个离线可打包项目（含 `drama-craft`）。Browser67 另有手动触发的 [多平台与隔离浏览器检查](.github/workflows/browser67-platform.yml)。Design 的 [性能采集/候选验证](.github/workflows/benchmark.yml)、[认证入口](.github/workflows/release-certify.yml)和[发布入口](.github/workflows/release-publish.yml)采用手动触发，[native 证据](.github/workflows/native-runtime.yml)另在推送 `design-craft/v*` 标签时运行；入口存在不代表认证通过，具体前提见发布迁移文档。结果见 [Actions](https://github.com/bigKING67/craft67/actions/workflows/check.yml)。包内 `.github/` 保留原工程合同和发布参考，不会被 GitHub 自动作为根工作流执行。
 
 各包独立版本，标签采用 `<包名>/v<版本>`；craft67 整体快照由 commit SHA 标识。版本来源、镜像同步和发布约束见 [版本与发布](docs/versioning.md)。源码版本、CI 通过、正式 Release、已安装文件和宿主运行态是不同状态；离线 CI 不替代真实浏览器、目标平台或正式安装验收。原发布工作流尚未全部切换到本仓库；候选构建入口与逐包缺口见 [发布流程迁移](docs/release-migration.md)。
 

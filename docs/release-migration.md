@@ -1,17 +1,18 @@
 # 发布流程迁移
 
-本页描述 craft67 的发布准备入口与尚未迁移的门禁。2026-10-14 核对时，GitHub Release 有 Write Craft 0.3.0–0.3.2 与 Design Craft 0.8.0；其余包的版本文件存在不表示已发布。具体版本始终读取 catalog 指定的来源，正式发布遵循 [版本与发布](versioning.md)。
+本页描述 craft67 的发布准备入口与尚未迁移的门禁。2026-12-09 核对时，13 个包中已有 12 个包在 [craft67 Releases](https://github.com/bigKING67/craft67/releases) 具备当前版本的 `<包名>/v<版本>` Release（仅 `commerce-growth-os` 需洁净 HEAD 的在线质量回归证据）；具体版本始终读取 catalog 指定的来源，正式发布遵循 [版本与发布](versioning.md)。
 
 ## 离线候选构建
 
-根 [Offline candidates 工作流](../.github/workflows/candidate.yml) 只接受手动触发，当前支持 Review Craft、3D Craft、Creative Craft、Whoami、Money Craft 与 Reverse Craft。使用各包已有候选门禁，不取代它们：
+根 [Offline candidates 工作流](../.github/workflows/candidate.yml) 只接受手动触发，当前支持 Review Craft、3D Craft、Creative Craft、Whoami、Money Craft、Reverse Craft 与 Drama Craft 共 7 个包。使用各包已有候选门禁，不取代它们：
 
 - Review Craft：运行完整 `scripts/release_gate.py`，保留经过隔离安装、doctor 与工程 E2E 的同一份 tarball 和回执。
 - Creative Craft：运行原 `scripts/build_release.py`，保留 lint、schema、host package smoke、exact-package smoke、校验文件与原构建回执。host package smoke 是离线安装合同，不等于真实宿主模型调用。
 - Money Craft：先运行 catalog 中的源码与测试门禁，再对实际保留的 tarball 执行原 `package_smoke.py`，覆盖隔离原子安装、自测、禁用 Provider 的研究工作区与财报流水线。
 - Reverse Craft：先运行 `check:all`，再对实际 tarball 核对源码允许清单与逐字节一致性；在临时目录运行解包后的隔离 Python CLI，验证路由、案例、证据、发现、路径、报告与封存流程。npm 仍为 private。
-- Whoami：运行源码检查和原 `pack-skill.mjs` 精简导出器，将 ZIP 解包后只安装生产依赖，验证 CLI 帮助及合成样例计算与源码一致。CI 固定 Node 24.18.0；这不证明命理现实预测有效。
+- Whoami：运行源码检查和原 `pack-skill.mjs` 精简导出器，将 ZIP 解包后只安装生产依赖，验证 CLI 帮助及合成样例计算与源码一致。CI 固定 **Node 24.22.1**（见 `.node-version`）；这不证明命理现实预测有效。
 - 3D Craft：运行 `scripts/release_gate.py`，两次构建 ZIP 比较 SHA-256，验证独立解包副本、glTF 校验器与 doctor，保留原候选证明。
+- Drama Craft：运行 `scripts/build_release.py`，双次构建字节可复现 ZIP 并生成 `.sha256` 与 `package-receipt.json`，在干净临时目录验证解压安全、字节一致与隔离 `check_skill`；不代表真实会话生成质量或未探针宿主已验收。
 
 根封装额外要求干净源码、构建前后 SHA 不变，记录包版本、完整源码 SHA、包路径与各产物 SHA-256。产物存于 runner 临时目录，通过 Actions 附件保留 7 天；独立下载任务重新核对身份、完整文件集合与校验值，校验不符直接失败。校验值用于发现文件变化，不构成独立签名或供应链认证。
 
@@ -43,6 +44,9 @@ python3 scripts/candidate.py verify --package review-craft --directory /tmp/revi
 | commerce-growth-os | `scripts/build_release.sh <quality-evidence>` | 绑定有效质量回归证据，保留八 bundle 安装校验与 archive verifier；不以普通 validate 替代质量证据 |
 | 3d-craft | 根 Offline candidates → 原 `scripts/release_gate.py` | 本轮接入离线候选；Blender、实际宿主与视觉声明仍按目标验收 |
 | reverse-craft | 根 Offline candidates → `check:all` 与 exact-package smoke | 已接入源码字节核对及解包后 CLI 流程；真实宿主、browser67 和目标环境验收仍需独立执行 |
+| drama-craft | 根 Offline candidates → `scripts/build_release.py` | 已接入离线可复现 ZIP 打包与解包核验并发布 `drama-craft/v0.3.2`；真实会话生成质量与未探针宿主仍需独立验收 |
+| workflow-craft | `scripts/build.py` + `workflow-craft-platform.yml` | 已具备三平台 CI、可复现 ZIP/manifest 构建与正式 Release；真实远端 provider 同步仍按目标验收 |
+| agent-context-craft | 离线可复现 ZIP + 隔离 `unittest` | 已发布 `agent-context-craft/v0.4.2` 并同步 OpenViking；跨模型真实 L7 消融按具体目标仓单独执行 |
 | write-craft | `scripts/release_check.py` | 先通过当前 Skill/用例摘要绑定的真实行为基线、评审器校准与真人阅读证据，再接入候选构建 |
 
 包内旧 `.github/workflows/` 是历史参考，不会被 GitHub 自动执行。根 `check.yml` 当前是 Ubuntu 包级离线矩阵；不能据此声称旧多平台、native、benchmark 或发布工作流已经迁移。本页列出的是实际入口及缺口，不是所有门禁已通过的声明。

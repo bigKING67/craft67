@@ -43,7 +43,7 @@ Installation differs by package. Design / Creative / Money / 3D use their existi
 
 Day-to-day development happens inside `packages/<name>/`; Git operations belong to the craft67 root repository. Before making changes, read `AGENTS.md` at the root and inside the package.
 
-The root checker requires Python 3.12+ and Git. The unified CI for JavaScript packages uses Node 24; Whoami's pinned acceptance evidence is tied to **Node 24.18.0**. Review Craft also needs uv; other dependencies and platform requirements are in each package's README. The checker does not install dependencies for you.
+The root checker requires Python 3.12+ and Git. Unified CI and candidate builds for JavaScript packages use **Node 24.22.1** (see [.node-version](.node-version)), and Whoami's active acceptance baseline is pinned to the same runtime (historical frozen fixtures retain their original identity). Review Craft also needs uv; other dependencies and platform requirements are in each package's README. The checker does not install dependencies for you.
 
 ```sh
 # Show versions, check commands, and the current directory/registration relationships
@@ -51,8 +51,10 @@ python3 scripts/versions.py
 python3 scripts/check.py --list
 python3 scripts/verify-layout.py
 
-# Root metadata and checker regression tests
+# Root metadata, L1/L2 static guardrails, proof matrix, and checker regression tests
 python3 scripts/versions.py --check
+python3 scripts/guardrails.py
+python3 scripts/proof_report.py --format markdown --check
 python3 -m unittest discover -s scripts -p 'test_*.py'
 
 # Example: prepare Whoami's dependencies, then run its gate
@@ -75,7 +77,7 @@ The default structure check compares the catalog, directories, the root `.gitmod
 
 ## CI and versions
 
-The [root unified workflow](.github/workflows/check.yml) first verifies structure and version metadata, then generates the check matrix for all packages from the catalog; a new run on the same event and branch cancels any older run still in progress. Browser67 also has a manually triggered [multi-platform and isolated-browser check](.github/workflows/browser67-platform.yml). Design's [performance collection / candidate verification](.github/workflows/benchmark.yml), [certification entry](.github/workflows/release-certify.yml), and [publication entry](.github/workflows/release-publish.yml) are likewise manually triggered, while [native evidence](.github/workflows/native-runtime.yml) also runs when a `design-craft/v*` tag is pushed; the existence of an entry point does not mean certification has passed, and the prerequisites are described in the release migration document. Results are on [Actions](https://github.com/bigKING67/craft67/actions/workflows/check.yml). The `.github/` directories inside packages keep the original engineering contracts and release references; GitHub does not run them automatically as root workflows.
+The [root unified workflow](.github/workflows/check.yml) first verifies structure, version metadata, L1/L2 static guardrails, and the proof matrix, then generates the check matrix for all packages from the catalog (including `npm audit --audit-level=low` across all tracked `package-lock.json` files); a new run on the same event and branch cancels any older run still in progress. Offline candidate packaging is verified through the manually triggered [Offline candidates](.github/workflows/candidate.yml) workflow across 7 offline-packageable projects (including `drama-craft`). Browser67 also has a manually triggered [multi-platform and isolated-browser check](.github/workflows/browser67-platform.yml). Design's [performance collection / candidate verification](.github/workflows/benchmark.yml), [certification entry](.github/workflows/release-certify.yml), and [publication entry](.github/workflows/release-publish.yml) are likewise manually triggered, while [native evidence](.github/workflows/native-runtime.yml) also runs when a `design-craft/v*` tag is pushed; the existence of an entry point does not mean certification has passed, and the prerequisites are described in the release migration document. Results are on [Actions](https://github.com/bigKING67/craft67/actions/workflows/check.yml). The `.github/` directories inside packages keep the original engineering contracts and release references; GitHub does not run them automatically as root workflows.
 
 Each package is versioned independently, with tags in the form `<package>/v<version>`; a snapshot of craft67 as a whole is identified by its commit SHA. For version sources, mirror sync, and release constraints, see [Versioning and releases](docs/versioning.md). Source version, passing CI, an official Release, installed files, and the host's runtime state are distinct states; offline CI does not replace real-browser, target-platform, or formal installation acceptance. Not all of the original release workflows have been moved to this repository yet; for the candidate-build entry points and the per-package gaps, see [Release process migration](docs/release-migration.md).
 
