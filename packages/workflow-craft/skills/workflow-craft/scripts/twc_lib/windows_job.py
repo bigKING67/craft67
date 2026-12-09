@@ -104,6 +104,15 @@ class WindowsJob:
         _checked(self.api.QueryInformationJobObject(self.handle, 1, ctypes.byref(stats), ctypes.sizeof(stats), None))
         return stats.active != 0
 
+    def settled_alive(self, timeout=0.25):
+        # Windows updates job ActiveProcesses asynchronously right after launcher wait returns.
+        deadline = time.monotonic() + timeout
+        while self.alive():
+            if time.monotonic() >= deadline:
+                return True
+            time.sleep(0.01)
+        return False
+
     def stop(self):
         _checked(self.api.TerminateJobObject(self.handle, 1))
         deadline = time.monotonic() + 5

@@ -90,6 +90,19 @@ class ProcessTreeTests(unittest.TestCase):
         self.assertEqual(result['status'], 'incomplete')
         self.assertFalse((self.root / 'leaked').exists())
 
+    def test_windows_job_settle_ignores_transient_exit_accounting_and_blocks_lingering_child(self):
+        from twc_lib import windows_job
+
+        transient = windows_job.WindowsJob.__new__(windows_job.WindowsJob)
+        with patch.object(transient, 'alive', side_effect=[True, True, False]) as probe:
+            self.assertFalse(evidence._group_alive(None, transient))
+        self.assertEqual(probe.call_count, 3)
+
+        lingering = windows_job.WindowsJob.__new__(windows_job.WindowsJob)
+        with patch.object(lingering, 'alive', return_value=True) as probe:
+            self.assertTrue(lingering.settled_alive(timeout=0.05))
+        self.assertGreaterEqual(probe.call_count, 2)
+
     def test_lock_released_after_owner_is_killed_and_nested_use_is_safe(self):
         subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
         (self.root / '.gitignore').write_text('.workflow/local/\n')

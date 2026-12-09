@@ -53,7 +53,7 @@ def _stop(process, job=None):
 
 def _group_alive(process, job=None):
     if job is not None:
-        return job.alive()
+        return job.settled_alive()
     if os.name != 'posix':
         return None
     try:

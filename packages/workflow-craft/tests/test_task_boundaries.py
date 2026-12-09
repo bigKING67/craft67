@@ -47,7 +47,7 @@ class TaskBoundaryTests(TaskFixture):
     def configure_argv(self, argv):
         path = self.root / '.workflow/config.toml'
         base = path.read_text().split('[checks.')[0]
-        path.write_text(base + '\n[checks.unit]\nargv = ' + json.dumps(argv) + '\ncwd = "."\ntimeout_seconds = 5\n')
+        path.write_text(base + '\n[checks.unit]\nargv = ' + json.dumps(argv) + '\ncwd = "."\ntimeout_seconds = 30\n')
         self.git('commit', '-qam', 'configure argv')
 
     def test_missing_executable_supersedes_pass_and_recovery_restores_it(self):

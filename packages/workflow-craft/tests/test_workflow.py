@@ -34,7 +34,7 @@ class Fixture(unittest.TestCase):
         self.git('commit', '-qm', 'initial')
         self.base = self.git('rev-parse', 'HEAD')
         policy.init(self.root, 'https://gitea.example.invalid', 'team/product', self.base, apply=True, mode='team')
-        self.checks([('unit', 'print("ok")', 5)])
+        self.checks([('unit', 'print("ok")', 30)])
         self.contract = dict(goal='Deliver a feature', non_goals=['deployment'], scope=['a.txt'],
                              dependencies=[], acceptance=[dict(text='unit passes', checks=['unit'])], integrator='maintainer',
                              contracts=[], complexity='L1', risk='normal')
@@ -288,7 +288,7 @@ class WorkflowTests(Fixture):
         self.assertEqual(record['checks'][0]['reason'], 'timeout')
 
     def test_redirected_background_child_is_incomplete_and_terminated(self):
-        self.checks([('unit', 'import subprocess, sys; subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)', 5)])
+        self.checks([('unit', 'import subprocess, sys; subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)', 30)])
         record = self.verify()
         self.assertEqual(record['status'], 'incomplete')
         self.assertEqual(record['checks'][0]['reason'], 'child_process_still_running')

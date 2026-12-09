@@ -1,6 +1,8 @@
 name: Workflow Craft platform checks
 on:
   push:
+    branches:
+      - main
     paths:
       - 'packages/workflow-craft/**'
       - '.github/workflows/workflow-craft-platform.yml'

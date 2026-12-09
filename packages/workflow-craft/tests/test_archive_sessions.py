@@ -23,8 +23,9 @@ class ArchiveSessionTests(TaskFixture):
         self.create(task, session, parent)
         self.move('start', session=session)
         config, sha = self.configuration()
-        self.assertEqual(evidence.verify(self.root, config, sha, execute_commands=True,
-                                        approved_policy=sha, session=session)['status'], 'passed')
+        record = evidence.verify(self.root, config, sha, execute_commands=True,
+                                 approved_policy=sha, session=session)
+        self.assertEqual(record['status'], 'passed', record)
         self.assertEqual(self.move('complete', session=session)['execution_state'], 'completed')
 
     def record_path(self, task='local:one', root=None):
@@ -60,8 +61,9 @@ class ArchiveSessionTests(TaskFixture):
         self.create('local:parent', 'parent')
         self.move('start', session='parent')
         config, sha = self.configuration()
-        self.assertEqual(evidence.verify(self.root, config, sha, execute_commands=True,
-                                        approved_policy=sha, session='parent')['status'], 'passed')
+        record = evidence.verify(self.root, config, sha, execute_commands=True,
+                                 approved_policy=sha, session='parent')
+        self.assertEqual(record['status'], 'passed', record)
         self.complete('local:child', 'child', 'local:parent')
         self.assertEqual(self.move('complete', session='parent')['execution_state'], 'completed')
         self.move('finish', session='parent')
