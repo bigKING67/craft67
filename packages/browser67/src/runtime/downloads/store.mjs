@@ -1,9 +1,14 @@
 const DEFAULT_DOWNLOAD_SESSION_TTL_MS = 60 * 60_000;
 const MAX_DOWNLOAD_SESSIONS = 64;
 
+function finiteMin(raw, fallback, min) {
+  const value = Number(raw ?? fallback);
+  return Number.isFinite(value) ? Math.max(min, value) : fallback;
+}
+
 function createDownloadSessionStore(options = {}) {
-  const ttlMs = Math.max(1_000, Number(options.ttl_ms ?? DEFAULT_DOWNLOAD_SESSION_TTL_MS));
-  const maxSessions = Math.max(1, Number(options.max_sessions ?? MAX_DOWNLOAD_SESSIONS));
+  const ttlMs = finiteMin(options.ttl_ms, DEFAULT_DOWNLOAD_SESSION_TTL_MS, 1_000);
+  const maxSessions = Math.floor(finiteMin(options.max_sessions, MAX_DOWNLOAD_SESSIONS, 1));
   const sessions = new Map();
 
   function prune(reservedSlots = 0) {

@@ -314,8 +314,8 @@ runpy.run_path(cli, run_name='__main__')
                 commands = [("finalize", []), ("status", []), ("collect", ["--resume"]),
                     ("import-official", ["--source-id", "S18", "--file", str(workspace / "report.md"), "--url", "https://example.invalid/source"])]
                 for command, extra in commands:
-                    result = subprocess.run([sys.executable, str(SCRIPT_DIR / "money_craft.py"), "research", command,
-                        "--workspace", str(workspace), *extra], capture_output=True, text=True, timeout=10)
+                    result = subprocess.run([sys.executable, "-B", str(SCRIPT_DIR / "money_craft.py"), "research", command,
+                        "--workspace", str(workspace), *extra], env=HOOKED_CLI_ENV, capture_output=True, text=True, timeout=10)
                     self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
                     self.assertEqual(json.loads(result.stdout)["error"]["kind"], "workspace_busy")
                     self.assertEqual(before, {str(p.relative_to(workspace)): p.read_bytes() for p in workspace.rglob("*") if p.is_file()})
@@ -355,12 +355,12 @@ runpy.run_path(cli, run_name='__main__')
             self.assertTrue(workspace.with_name(f".{workspace.name}.research.lock").is_file())
         with tempfile.TemporaryDirectory() as directory:
             workspace = self.initialize(directory, provider_mode="disabled")
-            command = [sys.executable, str(SCRIPT_DIR / "money_craft.py"), "research", "collect", "--workspace", str(workspace)]
+            command = [sys.executable, "-B", str(SCRIPT_DIR / "money_craft.py"), "research", "collect", "--workspace", str(workspace)]
             with research_run.workspace_lock(workspace):
-                busy = subprocess.run(command, capture_output=True, text=True, timeout=10)
+                busy = subprocess.run(command, env=HOOKED_CLI_ENV, capture_output=True, text=True, timeout=10)
                 self.assertEqual(busy.returncode, 4)
                 self.assertEqual(json.loads(busy.stdout)["error"]["kind"], "workspace_busy")
-            released = subprocess.run(command, capture_output=True, text=True, timeout=10)
+            released = subprocess.run(command, env=HOOKED_CLI_ENV, capture_output=True, text=True, timeout=10)
             self.assertEqual(json.loads(released.stdout)["error"]["kind"], "provider_disabled")
 
     def test_workspace_lock_rejects_unsafe_targets_and_unsupported_platform(self):
@@ -443,8 +443,8 @@ runpy.run_path(cli, run_name='__main__')
                 args = ["--resume"] if command == "collect" else ["--source-id", "S18", "--file", str(source),
                     "--url", "https://example.invalid/S18", "--retrieved-on", "2026-08-23"]
                 before = {str(p.relative_to(workspace)): p.read_bytes() for p in workspace.rglob("*") if p.is_file()}
-                result = subprocess.run([sys.executable, str(SCRIPT_DIR / "money_craft.py"), "research", command,
-                    "--workspace", str(workspace), *args, "--json"], capture_output=True, text=True, timeout=30)
+                result = subprocess.run([sys.executable, "-B", str(SCRIPT_DIR / "money_craft.py"), "research", command,
+                    "--workspace", str(workspace), *args, "--json"], env=HOOKED_CLI_ENV, capture_output=True, text=True, timeout=30)
                 self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
                 self.assertEqual(json.loads(result.stdout)["error"]["kind"], "finalized_workspace")
                 self.assertEqual(before, {str(p.relative_to(workspace)): p.read_bytes() for p in workspace.rglob("*") if p.is_file()})
@@ -468,8 +468,8 @@ runpy.run_path(cli, run_name='__main__')
 
             def call(stage: str, command: str, *args: str, target: Path = workspace, code: int = 0):
                 process = subprocess.run(
-                    [sys.executable, str(runtime), "research", command, "--workspace", str(target), *args, "--json"],
-                    cwd=base, capture_output=True, text=True, timeout=30,
+                    [sys.executable, "-B", str(runtime), "research", command, "--workspace", str(target), *args, "--json"],
+                    cwd=base, env=HOOKED_CLI_ENV, capture_output=True, text=True, timeout=30,
                 )
                 self.assertEqual(process.returncode, code, process.stdout + process.stderr)
                 payload = json.loads(process.stdout)
@@ -515,7 +515,7 @@ runpy.run_path(cli, run_name='__main__')
             self.assertFalse(status["network_used_by_status"])
             self.assertTrue(call("idempotent-finalize", "finalize")["valid"])
             self.assertEqual(frozen, snapshot(workspace))
-            for variant in ("legacy", "receipt", "path", "url", "evidence"):
+            def run_variant(variant: str):
                 clone = base / variant
                 shutil.copytree(workspace, clone)
                 if variant in {"legacy", "receipt"}:
@@ -536,7 +536,23 @@ runpy.run_path(cli, run_name='__main__')
                 else:
                     (clone / "evidence/S11-official.pdf").write_bytes(b"%PDF-1.7\nchanged")
                 before = snapshot(clone)
-                result = call(variant + "-status", "status", target=clone, code=4 if variant in {"path", "evidence"} else 0)
+                status_proc = subprocess.run(
+                    [sys.executable, "-B", str(runtime), "research", "status", "--workspace", str(clone), "--json"],
+                    cwd=base, env=HOOKED_CLI_ENV, capture_output=True, text=True, timeout=30,
+                )
+                finalize_proc = subprocess.run(
+                    [sys.executable, "-B", str(runtime), "research", "finalize", "--workspace", str(clone), "--json"],
+                    cwd=base, env=HOOKED_CLI_ENV, capture_output=True, text=True, timeout=30,
+                )
+                return variant, before, snapshot(clone), status_proc, finalize_proc
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
+                variant_outcomes = list(pool.map(run_variant, ("legacy", "receipt", "path", "url", "evidence")))
+            for variant, before, after, status_proc, finalize_proc in variant_outcomes:
+                expected_status_code = 4 if variant in {"path", "evidence"} else 0
+                self.assertEqual(status_proc.returncode, expected_status_code, status_proc.stdout + status_proc.stderr)
+                result = json.loads(status_proc.stdout)
+                receipts.append({"stage": variant + "-status", "command": "status", "exit_code": status_proc.returncode})
                 if variant not in {"path", "evidence"}:
                     self.assertEqual(result["complete"], variant == "legacy")
                 if variant == "receipt":
@@ -545,13 +561,16 @@ runpy.run_path(cli, run_name='__main__')
                     self.assertEqual(result["assessment"]["citation_binding"], "INVALID")
                 elif variant in {"path", "evidence"}:
                     self.assertEqual(result["error"]["kind"], "invalid_case" if variant == "path" else "evidence_drift")
-                finalized = call(variant + "-finalize", "finalize", target=clone, code=0 if variant == "legacy" else 4)
+                expected_fin_code = 0 if variant == "legacy" else 4
+                self.assertEqual(finalize_proc.returncode, expected_fin_code, finalize_proc.stdout + finalize_proc.stderr)
+                finalized = json.loads(finalize_proc.stdout)
+                receipts.append({"stage": variant + "-finalize", "command": "finalize", "exit_code": finalize_proc.returncode})
                 if variant == "legacy":
                     self.assertTrue(finalized["valid"])
                 else:
                     expected_error = {"path": "invalid_case", "evidence": "evidence_drift"}.get(variant, "finalized_workspace")
                     self.assertEqual(finalized["error"]["kind"], expected_error)
-                self.assertEqual(before, snapshot(clone))
+                self.assertEqual(before, after)
             self.assertEqual(frozen, snapshot(workspace))
         return receipts
 
@@ -1102,7 +1121,7 @@ runpy.run_path(cli, run_name='__main__')
                         self.assertLess(time.monotonic(), deadline)
                         time.sleep(0.01)
                     self.assertFalse(workspace.exists())
-                    other = subprocess.run([sys.executable, cli, *args], capture_output=True, text=True, timeout=10)
+                    other = subprocess.run([sys.executable, "-B", cli, *args], env=HOOKED_CLI_ENV, capture_output=True, text=True, timeout=10)
                     self.assertEqual(other.returncode, 4, other.stdout + other.stderr)
                     self.assertEqual(json.loads(other.stdout)["error"]["kind"], "workspace_busy")
                     self.assertFalse(workspace.exists())
@@ -1115,11 +1134,11 @@ runpy.run_path(cli, run_name='__main__')
                         process.kill()
                     process.communicate(timeout=10)
                 if terminate:
-                    retry = subprocess.run([sys.executable, cli, *args], capture_output=True, text=True, timeout=10)
+                    retry = subprocess.run([sys.executable, "-B", cli, *args], env=HOOKED_CLI_ENV, capture_output=True, text=True, timeout=10)
                     self.assertEqual(retry.returncode, 0, retry.stdout + retry.stderr)
                 self.assertTrue(research_run.research_status(workspace)["valid"])
                 before = {str(p.relative_to(workspace)): p.read_bytes() for p in workspace.rglob("*") if p.is_file()}
-                duplicate = subprocess.run([sys.executable, cli, *args], capture_output=True, text=True, timeout=10)
+                duplicate = subprocess.run([sys.executable, "-B", cli, *args], env=HOOKED_CLI_ENV, capture_output=True, text=True, timeout=10)
                 self.assertEqual(duplicate.returncode, 4)
                 self.assertEqual(json.loads(duplicate.stdout)["error"]["kind"], "existing_workspace")
                 self.assertEqual(before, {str(p.relative_to(workspace)): p.read_bytes() for p in workspace.rglob("*") if p.is_file()})
@@ -1246,10 +1265,10 @@ runpy.run_path(cli, run_name='__main__')
                 if process.poll() is None: process.kill()
                 process.communicate(timeout=10)
             before = {str(p.relative_to(workspace)): p.read_bytes() for p in workspace.rglob("*") if p.is_file()}
-            status = subprocess.run([sys.executable, cli, "research", "status", "--workspace", str(workspace)], capture_output=True, text=True, timeout=10)
+            status = subprocess.run([sys.executable, "-B", cli, "research", "status", "--workspace", str(workspace)], env=HOOKED_CLI_ENV, capture_output=True, text=True, timeout=10)
             self.assertEqual(status.returncode, 0, status.stderr)
             self.assertFalse(json.loads(status.stdout)["complete"])
-            retry = subprocess.run([sys.executable, cli, "research", "finalize", "--workspace", str(workspace)], capture_output=True, text=True, timeout=10)
+            retry = subprocess.run([sys.executable, "-B", cli, "research", "finalize", "--workspace", str(workspace)], env=HOOKED_CLI_ENV, capture_output=True, text=True, timeout=10)
             self.assertEqual(retry.returncode, 0, retry.stdout + retry.stderr)
             after = {str(p.relative_to(workspace)): p.read_bytes() for p in workspace.rglob("*") if p.is_file()}
             self.assertEqual(set(before), set(after))
@@ -1578,9 +1597,10 @@ runpy.run_path(cli, run_name='__main__')
                 text=True,
                 capture_output=True,
                 check=False,
+                env=HOOKED_CLI_ENV,
             )
             self.assertEqual(init.returncode, 0, init.stdout)
-            environment = dict(os.environ)
+            environment = dict(HOOKED_CLI_ENV)
             environment.pop("FUYAO_API_KEY", None)
             collect = subprocess.run(
                 [sys.executable, str(runtime), "research", "collect", "--workspace", str(workspace), "--json"],
@@ -1598,7 +1618,7 @@ runpy.run_path(cli, run_name='__main__')
         with tempfile.TemporaryDirectory() as directory:
             output_root = Path(directory) / "money"
             runtime = ROOT / "skills" / "money-craft" / "scripts" / "money_craft.py"
-            environment = dict(os.environ)
+            environment = dict(HOOKED_CLI_ENV)
             environment[research_run.OUTPUT_ROOT_ENV] = str(output_root)
             initialized = subprocess.run(
                 [

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import gzip
 import hashlib
 import json
@@ -12,7 +13,7 @@ import sys
 import tarfile
 import tempfile
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, Iterator
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -29,6 +30,7 @@ from tooling.installation.tree_integrity import (
 
 MAX_ARCHIVE_FILES = 10_000
 MAX_ARCHIVE_BYTES = 100 * 1024 * 1024
+MAX_ARCHIVE_STREAM_BYTES = MAX_ARCHIVE_BYTES + 20 * 1024 * 1024
 HEX_64 = re.compile(r"\A[0-9a-f]{64}\Z")
 GIT_SHA = re.compile(r"\A[0-9a-f]{40,64}\Z")
 SEMVER = re.compile(r"\A(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\Z")
@@ -61,6 +63,9 @@ def require_artifact_name(value: object, field: str) -> str:
     if (
         not isinstance(value, str)
         or not value
+        or "/" in value
+        or "\\" in value
+        or "\x00" in value
         or Path(value).name != value
         or value in {".", ".."}
     ):
@@ -110,13 +115,24 @@ def read_attestation(release_dir: Path) -> tuple[Path, dict[str, Any]]:
         )
     except (OSError, json.JSONDecodeError) as exc:
         raise ReleaseVerificationError(f"cannot read release attestation: {exc}") from exc
-    if not isinstance(payload, dict) or payload.get("schema_version") != 1:
+    if (
+        not isinstance(payload, dict)
+        or type(payload.get("schema_version")) is not int
+        or payload.get("schema_version") != 1
+    ):
         raise ReleaseVerificationError("release attestation has an unsupported schema_version")
     return path, payload
 
 
 def _validate_archive_inputs(prefix: str, expected_tree_digests: dict[str, str]) -> None:
-    if not isinstance(prefix, str) or not prefix or "/" in prefix or prefix in {".", ".."}:
+    if (
+        not isinstance(prefix, str)
+        or not prefix
+        or "/" in prefix
+        or "\\" in prefix
+        or "\x00" in prefix
+        or prefix in {".", ".."}
+    ):
         raise ReleaseVerificationError("archive prefix must be one plain path component")
     if not expected_tree_digests:
         raise ReleaseVerificationError("attestation bundle tree digest map is empty")
@@ -189,6 +205,42 @@ def _verify_skill_digests(
             raise ReleaseVerificationError(f"release archive tree digest mismatch: {skill}")
 
 
+class _LimitedReader:
+    """Bound total decompressed bytes read from a gzip tar stream."""
+
+    def __init__(self, stream: Any, limit: int) -> None:
+        self._stream = stream
+        self._remaining = limit
+
+    def read(self, size: int = -1) -> bytes:
+        to_read = self._remaining + 1 if size is None or size < 0 else min(size, self._remaining + 1)
+        chunk = self._stream.read(to_read)
+        self._remaining -= len(chunk)
+        if self._remaining < 0:
+            raise ReleaseVerificationError(
+                "release archive decompressed stream exceeds offline verification limits"
+            )
+        return chunk
+
+
+def _archive_stream_limit() -> int:
+    return min(MAX_ARCHIVE_STREAM_BYTES, MAX_ARCHIVE_BYTES * 2 + 65536)
+
+
+@contextlib.contextmanager
+def _open_limited_tar(archive: Path) -> Iterator[tarfile.TarFile]:
+    try:
+        with archive.open("rb") as raw:
+            with gzip.GzipFile(fileobj=raw, mode="rb") as compressed:
+                limited = _LimitedReader(compressed, _archive_stream_limit())
+                with tarfile.open(fileobj=limited, mode="r|") as archive_handle:
+                    yield archive_handle
+                while limited.read(65536):
+                    pass
+    except (EOFError, OSError, tarfile.TarError) as exc:
+        raise ReleaseVerificationError(f"cannot open release archive: {exc}") from exc
+
+
 def verify_archive(
     archive: Path,
     *,
@@ -200,17 +252,14 @@ def verify_archive(
     member_names: set[str] = set()
     file_hashes: dict[str, dict[str, str]] = {skill: {} for skill in expected_tree_digests}
     seen_skills: set[str] = set()
+    member_count = 0
     file_count = 0
     total_bytes = 0
-    try:
-        archive_handle = tarfile.open(archive, mode="r:gz")
-    except (OSError, tarfile.TarError) as exc:
-        raise ReleaseVerificationError(f"cannot open release archive: {exc}") from exc
-    with archive_handle:
-        members = archive_handle.getmembers()
-        if len(members) > MAX_ARCHIVE_FILES * 2:
-            raise ReleaseVerificationError("release archive has too many members")
-        for member in members:
+    with _open_limited_tar(archive) as archive_handle:
+        for member in archive_handle:
+            member_count += 1
+            if member_count > MAX_ARCHIVE_FILES * 2:
+                raise ReleaseVerificationError("release archive has too many members")
             relative = _validate_archive_member_header(member, prefix, member_names)
             if not relative:
                 continue

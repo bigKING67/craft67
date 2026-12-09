@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -39,15 +40,46 @@ def ignored(path: Path) -> bool:
     )
 
 
+UTC_TIMESTAMP_RE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z", re.ASCII)
+
+
+def _valid_utc_timestamp(value: object) -> bool:
+    if not isinstance(value, str) or not UTC_TIMESTAMP_RE.fullmatch(value):
+        return False
+    try:
+        parsed = datetime.fromisoformat(value[:-1] + "+00:00")
+    except ValueError:
+        return False
+    return parsed.tzinfo is not None
+
+
 def snapshot(root: Path) -> dict[str, str]:
     values: dict[str, str] = {}
+    if root.is_symlink():
+        raise ValueError(f"symlink is not allowed in skill tree: {root}")
     if not root.is_dir():
         return values
-    for path in sorted(root.rglob("*")):
-        if not path.is_file() or ignored(path):
-            continue
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        values[path.relative_to(root).as_posix()] = digest
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        base = Path(dirpath)
+        dirnames.sort()
+        filenames.sort()
+        for name in list(dirnames):
+            candidate = base / name
+            if ignored(candidate):
+                dirnames.remove(name)
+                continue
+            if candidate.is_symlink():
+                raise ValueError(f"symlink is not allowed in skill tree: {candidate}")
+        for name in filenames:
+            candidate = base / name
+            if ignored(candidate):
+                continue
+            if candidate.is_symlink():
+                raise ValueError(f"symlink is not allowed in skill tree: {candidate}")
+            if not candidate.is_file():
+                continue
+            digest = hashlib.sha256(candidate.read_bytes()).hexdigest()
+            values[candidate.relative_to(root).as_posix()] = digest
     return values
 
 
@@ -118,7 +150,7 @@ def validate_metadata(
     expected_release_state: str,
 ) -> tuple[dict, list[str]]:
     path = installed / METADATA_NAME
-    if not path.is_file():
+    if path.is_symlink() or not path.is_file():
         return {}, [f"missing installation metadata: {path}"]
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
@@ -194,7 +226,7 @@ def validate_metadata(
         if not isinstance(payload.get("repo_dirty"), bool):
             errors.append("metadata repo_dirty must be boolean")
 
-    if not isinstance(payload.get("installed_at"), str) or not payload["installed_at"].endswith("Z"):
+    if not _valid_utc_timestamp(payload.get("installed_at")):
         errors.append("metadata installed_at must be a UTC timestamp ending in Z")
     expected_installer_version = 3 if metadata_schema == METADATA_SCHEMA_V2 else 2
     if payload.get("installer_version") != expected_installer_version:
@@ -220,8 +252,17 @@ def verify(
     expected_version: str | None,
     require_metadata: bool,
 ) -> dict:
-    source_files = snapshot(source)
-    installed_files = snapshot(installed)
+    errors: list[str] = []
+    try:
+        source_files = snapshot(source)
+    except ValueError as exc:
+        source_files = {}
+        errors.append(str(exc))
+    try:
+        installed_files = snapshot(installed)
+    except ValueError as exc:
+        installed_files = {}
+        errors.append(str(exc))
     source_root, source_commit, repo_dirty, skill_source_dirty = source_provenance(source)
     release_state = source_release_state(
         source_root,
@@ -251,7 +292,6 @@ def verify(
             expected_release_state=release_state,
         )
 
-    errors: list[str] = []
     if not source.is_dir():
         errors.append(f"source directory missing: {source}")
     if not installed.is_dir():

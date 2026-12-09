@@ -56,6 +56,7 @@ export function canonicalJson(value: unknown): string {
   if (value && typeof value === "object") {
     const object = value as Record<string, unknown>;
     return `{${Object.keys(object)
+      .filter((key) => object[key] !== undefined)
       .sort()
       .map((key) => `${JSON.stringify(key)}:${canonicalJson(object[key])}`)
       .join(",")}}`;
@@ -119,23 +120,41 @@ export function readTrustedEd25519PublicKey(path: string) {
       "trusted runtime key 文件不可读",
     );
   }
+  const pemText = pem.toString("utf8");
+  const spkiMatch =
+    /^\s*-----BEGIN PUBLIC KEY-----\r?\n([A-Za-z0-9+/=\r\n]+)-----END PUBLIC KEY-----\s*$/u.exec(
+      pemText,
+    );
   if (
     pem.byteLength > MAX_TRUSTED_KEY_BYTES ||
-    !pem.toString("utf8").includes("-----BEGIN PUBLIC KEY-----")
+    /PRIVATE KEY/iu.test(pemText) ||
+    !spkiMatch
   )
+    throw new InputError(
+      "INVALID_ACCEPTANCE_RECEIPT",
+      "trusted runtime key 必须是 PEM SPKI 公钥",
+    );
+  const spkiBase64 = spkiMatch[1]!.replace(/\s+/gu, "");
+  const spkiDer = Buffer.from(spkiBase64, "base64");
+  if (!spkiDer.length || spkiDer.toString("base64") !== spkiBase64)
     throw new InputError(
       "INVALID_ACCEPTANCE_RECEIPT",
       "trusted runtime key 必须是 PEM SPKI 公钥",
     );
   let key: KeyObject;
   try {
-    key = createPublicKey(pem);
+    key = createPublicKey({ key: spkiDer, format: "der", type: "spki" });
   } catch {
     throw new InputError(
       "INVALID_ACCEPTANCE_RECEIPT",
       "trusted runtime key 无法解析",
     );
   }
+  if (key.type !== "public")
+    throw new InputError(
+      "INVALID_ACCEPTANCE_RECEIPT",
+      "trusted runtime key 必须是 PEM SPKI 公钥",
+    );
   if (key.asymmetricKeyType !== "ed25519")
     throw new InputError(
       "INVALID_ACCEPTANCE_RECEIPT",

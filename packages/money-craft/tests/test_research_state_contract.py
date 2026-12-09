@@ -1,9 +1,13 @@
 import copy
+from concurrent.futures import ThreadPoolExecutor
 import json
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 import test_research_run as fixtures
 from test_research_run import research_run as rr
 
@@ -20,14 +24,23 @@ class StateContractTests(unittest.TestCase):
             for key in ('created_at','revision'):
                 state=copy.deepcopy(original);del state[key];cases.append(state)
             state=copy.deepcopy(original);del state['events'][0]['at'];cases.append(state)
-            for index,state in enumerate(cases):
+            env=dict(os.environ,MONEY_CRAFT_DATA_RUNTIME_ACTIVE='1')
+            def run_case(item):
+                index,st=item
+                clone=Path(directory)/f'clone-{index}'
+                shutil.copytree(root,clone)
+                cpath=clone/'run-state.json'
+                cpath.write_text(json.dumps(st));before=cpath.read_bytes()
+                result=subprocess.run([sys.executable,'-B',str(fixtures.SCRIPT_DIR/'money_craft.py'),'research','status','--workspace',str(clone)],env=env,capture_output=True,text=True,timeout=10)
+                return index,result,before,cpath.read_bytes()
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                outcomes=list(pool.map(run_case,enumerate(cases)))
+            for index,result,before,after in outcomes:
                 with self.subTest(index=index):
-                    path.write_text(json.dumps(state));before=path.read_bytes()
-                    result=subprocess.run([sys.executable,str(fixtures.SCRIPT_DIR/'money_craft.py'),'research','status','--workspace',str(root)],capture_output=True,text=True,timeout=10)
                     self.assertNotEqual(result.returncode,0)
                     self.assertEqual(json.loads(result.stdout)['error']['kind'],'invalid_state')
                     self.assertNotIn('Traceback',result.stderr)
-                    self.assertEqual(path.read_bytes(),before)
+                    self.assertEqual(after,before)
 
     def test_valid_timezone_timestamps_and_clock_rollback_remain_valid(self):
         helper=fixtures.ResearchRunTests()

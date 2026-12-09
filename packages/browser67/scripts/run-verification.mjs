@@ -1,20 +1,36 @@
 #!/usr/bin/env node
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { resolveTier, tiers } from "./verification/manifest.mjs";
 
+const DEFAULT_MAX_WORKERS = 4;
+
+function defaultWorkers() {
+  const cpuCount = typeof availableParallelism === "function" ? availableParallelism() : 4;
+  return Math.max(1, Math.min(DEFAULT_MAX_WORKERS, cpuCount));
+}
+
 function parseArgs(argv = []) {
-  const args = { tier: "fast", changed: false, list: false, json: false };
+  const args = { tier: "fast", changed: false, list: false, json: false, workers: defaultWorkers() };
   for (let index = 0; index < argv.length; index += 1) {
     const token = String(argv[index] ?? "");
     if (token === "--tier") {
       args.tier = String(argv[index + 1] ?? "").trim();
       if (!args.tier) throw new Error("--tier requires a value");
+      index += 1;
+      continue;
+    }
+    if (token === "--workers") {
+      const raw = Number(argv[index + 1]);
+      if (!Number.isInteger(raw) || raw < 1 || raw > 16) {
+        throw new Error("--workers requires an integer between 1 and 16");
+      }
+      args.workers = raw;
       index += 1;
       continue;
     }
@@ -41,7 +57,7 @@ function parseArgs(argv = []) {
 
 function usage() {
   return [
-    "Usage: node scripts/run-verification.mjs --tier <tier> [--changed] [--list] [--json]",
+    "Usage: node scripts/run-verification.mjs --tier <tier> [--workers <1-16>] [--changed] [--list] [--json]",
     "",
     `Tiers: ${Object.keys(tiers).join(", ")}`,
   ].join("\n");
@@ -189,33 +205,186 @@ function serializablePlan(result) {
   };
 }
 
-function main() {
+function partitionExecutionBatches(entries = [], workers = 1) {
+  const batches = [];
+  if (workers <= 1) {
+    for (const entry of entries) batches.push({ parallel: false, entries: [entry] });
+    return batches;
+  }
+  let currentParallel = [];
+  for (const entry of entries) {
+    if (entry.parallel_safe === true) {
+      currentParallel.push(entry);
+    } else {
+      if (currentParallel.length > 0) {
+        batches.push({ parallel: currentParallel.length > 1, entries: currentParallel });
+        currentParallel = [];
+      }
+      batches.push({ parallel: false, entries: [entry] });
+    }
+  }
+  if (currentParallel.length > 0) {
+    batches.push({ parallel: currentParallel.length > 1, entries: currentParallel });
+  }
+  return batches;
+}
+
+function runCommandBuffered(invocation) {
+  return new Promise((resolvePromise) => {
+    const child = spawn(invocation.command, invocation.args, {
+      cwd: process.cwd(),
+      env: process.env,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    let spawnError = null;
+    child.stdout?.on("data", (chunk) => {
+      stdout += String(chunk);
+    });
+    child.stderr?.on("data", (chunk) => {
+      stderr += String(chunk);
+    });
+    child.on("error", (error) => {
+      spawnError = error;
+    });
+    child.on("close", (status, signal) => {
+      resolvePromise({
+        status,
+        signal,
+        error: spawnError,
+        stdout,
+        stderr,
+      });
+    });
+  });
+}
+
+async function runParallelBatch(entries, context, workers) {
+  const outcomes = new Array(entries.length);
+  let nextIndex = 0;
+  let stopScheduling = false;
+
+  async function worker() {
+    while (!stopScheduling) {
+      const idx = nextIndex;
+      nextIndex += 1;
+      if (idx >= entries.length) return;
+      const entry = entries[idx];
+      const [command, ...args] = commandWithPlaceholders(entry, context);
+      const invocation = resolveSpawnInvocation(command, args);
+      const result = await runCommandBuffered(invocation);
+      const exitCode = spawnResultExitCode(result);
+      outcomes[idx] = { entry, invocation, result, exitCode };
+      if (exitCode !== 0) {
+        stopScheduling = true;
+      }
+    }
+  }
+
+  const count = Math.max(1, Math.min(workers, entries.length));
+  await Promise.all(Array.from({ length: count }, () => worker()));
+  return outcomes;
+}
+
+async function runVerificationAsync(options = {}) {
+  const plan = verificationPlan(options);
+  if (options.list) {
+    return { ok: true, executed: false, ...plan };
+  }
+  const workers = Math.max(1, Number.isInteger(options.workers) ? options.workers : defaultWorkers());
+  const tempDir = mkdtempSync(path.join(tmpdir(), "browser67-gate-"));
+  const context = { managed_baseline: path.join(tempDir, "managed-tabs-baseline.json") };
+  const completed = [];
+  try {
+    const batches = partitionExecutionBatches(plan.entries, workers);
+    for (const batch of batches) {
+      if (!batch.parallel) {
+        for (const entry of batch.entries) {
+          const [command, ...args] = commandWithPlaceholders(entry, context);
+          process.stdout.write(`\n>>> [${entry.id}] ${entry.label}\n`);
+          const invocation = resolveSpawnInvocation(command, args);
+          const result = spawnSync(invocation.command, invocation.args, {
+            cwd: process.cwd(),
+            env: process.env,
+            stdio: "inherit",
+          });
+          const exitCode = spawnResultExitCode(result);
+          if (exitCode !== 0) {
+            process.stderr.write(
+              `verification failed at: ${entry.id} (${spawnFailureDetails(result, invocation)})\n`,
+            );
+            return {
+              ok: false,
+              executed: true,
+              ...plan,
+              completed,
+              failed: entry.id,
+              exit_code: exitCode,
+            };
+          }
+          completed.push(entry.id);
+        }
+        continue;
+      }
+      const outcomes = await runParallelBatch(batch.entries, context, workers);
+      for (const outcome of outcomes) {
+        if (!outcome) continue;
+        process.stdout.write(`\n>>> [${outcome.entry.id}] ${outcome.entry.label}\n`);
+        if (outcome.result.stdout) process.stdout.write(outcome.result.stdout);
+        if (outcome.result.stderr) process.stderr.write(outcome.result.stderr);
+        if (outcome.exitCode !== 0) {
+          process.stderr.write(
+            `verification failed at: ${outcome.entry.id} (${spawnFailureDetails(outcome.result, outcome.invocation)})\n`,
+          );
+          return {
+            ok: false,
+            executed: true,
+            ...plan,
+            completed,
+            failed: outcome.entry.id,
+            exit_code: outcome.exitCode,
+          };
+        }
+        completed.push(outcome.entry.id);
+      }
+    }
+    process.stdout.write(`\nverification tier ${plan.tier} ok (${completed.length} steps)\n`);
+    return { ok: true, executed: true, ...plan, completed, exit_code: 0 };
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
     process.stdout.write(`${usage()}\n`);
     return 0;
   }
-  const result = runVerification(args);
+  const result = await runVerificationAsync(args);
   if (args.json) process.stdout.write(`${JSON.stringify(serializablePlan(result))}\n`);
   return result.ok ? 0 : result.exit_code ?? 1;
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  try {
-    process.exitCode = main();
-  } catch (error) {
+  main().then((code) => {
+    process.exitCode = code;
+  }).catch((error) => {
     process.stderr.write(`verification runner failed: ${String(error?.stack ?? error)}\n`);
     process.exitCode = 1;
-  }
+  });
 }
 
 export {
   changedPaths,
   entryMatchesPaths,
   parseArgs,
+  partitionExecutionBatches,
   resolveSpawnInvocation,
   runVerification,
+  runVerificationAsync,
   spawnFailureDetails,
   spawnResultExitCode,
   verificationPlan,

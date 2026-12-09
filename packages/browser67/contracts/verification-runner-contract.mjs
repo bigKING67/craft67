@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 
 import {
+  parseArgs,
+  partitionExecutionBatches,
   resolveSpawnInvocation,
   spawnFailureDetails,
   spawnResultExitCode,
@@ -58,6 +60,28 @@ assert.match(failureDetails, /strategy=npm_execpath/);
 assert.match(failureDetails, /status=null/);
 assert.match(failureDetails, /signal=SIGTERM/);
 assert.match(failureDetails, /spawn_error=EINVAL:spawn EINVAL/);
+
+assert.equal(parseArgs(["--tier", "check", "--workers", "4"]).workers, 4);
+assert.throws(() => parseArgs(["--workers", "0"]), /--workers requires/);
+const batches = partitionExecutionBatches([
+  { id: "a", parallel_safe: true },
+  { id: "b", parallel_safe: true },
+  { id: "c", parallel_safe: false },
+  { id: "d", parallel_safe: true },
+], 4);
+assert.deepEqual(
+  batches.map((batch) => ({ parallel: batch.parallel, ids: batch.entries.map((entry) => entry.id) })),
+  [
+    { parallel: true, ids: ["a", "b"] },
+    { parallel: false, ids: ["c"] },
+    { parallel: false, ids: ["d"] },
+  ],
+);
+assert.equal(
+  partitionExecutionBatches([{ id: "a", parallel_safe: true }, { id: "b", parallel_safe: true }], 1)
+    .every((batch) => !batch.parallel),
+  true,
+);
 
 process.stdout.write(`${JSON.stringify({
   ok: true,

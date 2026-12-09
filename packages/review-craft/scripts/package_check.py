@@ -92,36 +92,77 @@ def _pack(destination: Path) -> Path:
     return (destination / payload[0]["filename"]).resolve(strict=True)
 
 
-def _archive_metadata(tarball: Path) -> tuple[list[str], str]:
+def _archive_metadata(tarball: Path) -> tuple[list[tarfile.TarInfo], str]:
     with tarfile.open(tarball, "r:gz") as archive:
         members = archive.getmembers()
-        names = sorted(member.name for member in members if member.isfile())
-        package_json = archive.extractfile("package/package.json")
+        pkg_members = [m for m in members if m.name == "package/package.json" and m.isfile()]
+        if len(pkg_members) != 1:
+            raise PackageCheckError("packed artifact is missing regular package/package.json")
+        package_json = archive.extractfile(pkg_members[0])
         if package_json is None:
             raise PackageCheckError("packed artifact is missing package/package.json")
         version = json.loads(package_json.read())["version"]
-    return names, version
+    return members, version
 
 
-def _boundary_errors(names: list[str], contract: dict[str, Any]) -> list[str]:
+def _member_type_error(member: tarfile.TarInfo) -> str | None:
+    if member.issym():
+        return f"unsupported packaged symlink: {member.name}"
+    if member.islnk():
+        return f"unsupported packaged hardlink: {member.name}"
+    if member.isdev() or member.isfifo() or not (member.isfile() or member.isdir()):
+        return f"unsupported packaged non-regular entry: {member.name}"
+    return None
+
+
+def _is_unsafe_archive_path(name: str) -> bool:
+    if not name or name.startswith("/") or "\\" in name or "\0" in name:
+        return True
+    segments = name.rstrip("/").split("/")
+    return any(part in {"", ".", ".."} for part in segments)
+
+
+def _boundary_errors(
+    members: list[tarfile.TarInfo], contract: dict[str, Any]
+) -> list[str]:
     errors: list[str] = []
-    allowed_roots = set(contract["allowedRoots"])
-    for name in names:
+    allowed_roots = [PurePosixPath(root) for root in contract["allowedRoots"]]
+    file_names: set[str] = set()
+    seen_names: set[str] = set()
+    for member in members:
+        name = member.name
+        if name in seen_names:
+            errors.append(f"duplicate packaged path: {name}")
+        seen_names.add(name)
+        type_error = _member_type_error(member)
+        if type_error is not None:
+            errors.append(type_error)
+        if _is_unsafe_archive_path(name):
+            errors.append(f"unsafe packaged path: {name}")
+            continue
         path = PurePosixPath(name)
         if not path.parts or path.parts[0] != "package" or ".." in path.parts:
             errors.append(f"unsafe packaged path: {name}")
             continue
         relative = path.relative_to("package")
-        allowed = any(
-            relative == PurePosixPath(root) or PurePosixPath(root) in relative.parents
-            for root in allowed_roots
-        )
-        if not allowed:
-            errors.append(f"unexpected packaged path: {name}")
+        if member.isdir():
+            if relative != PurePosixPath("."):
+                allowed = any(
+                    relative == root or root in relative.parents or relative in root.parents
+                    for root in allowed_roots
+                )
+                if not allowed:
+                    errors.append(f"unexpected packaged path: {name}")
+        else:
+            allowed = any(relative == root or root in relative.parents for root in allowed_roots)
+            if not allowed:
+                errors.append(f"unexpected packaged path: {name}")
+            if member.isfile():
+                file_names.add(name)
         for segment in contract["forbiddenSegments"]:
             if segment in name:
                 errors.append(f"forbidden packaged segment {segment!r}: {name}")
-    missing = sorted(set(contract["requiredPackageFiles"]) - set(names))
+    missing = sorted(set(contract["requiredPackageFiles"]) - file_names)
     errors.extend(f"missing packaged file: {name}" for name in missing)
     return errors
 
@@ -543,12 +584,13 @@ def main() -> int:
                 if args.tarball
                 else _pack(temporary)
             )
-            names, version = _archive_metadata(tarball)
-            errors = _boundary_errors(names, contract)
+            members, version = _archive_metadata(tarball)
+            errors = _boundary_errors(members, contract)
             if errors:
                 raise PackageCheckError("; ".join(errors))
+            file_count = sum(1 for member in members if member.isfile())
             _install_and_test(tarball, version, temporary)
-            receipt = _receipt(tarball, version=version, file_count=len(names))
+            receipt = _receipt(tarball, version=version, file_count=file_count)
             if args.output_tarball:
                 output = Path(args.output_tarball).expanduser().resolve()
                 output.parent.mkdir(parents=True, exist_ok=True)
@@ -562,7 +604,7 @@ def main() -> int:
     except (OSError, ValueError, KeyError, json.JSONDecodeError, PackageCheckError) as error:
         print(f"review-craft package check: {error}", file=sys.stderr)
         return 1
-    print(f"review-craft package check passed ({len(names)} files, exact installed E2E)")
+    print(f"review-craft package check passed ({file_count} files, exact installed E2E)")
     return 0
 
 

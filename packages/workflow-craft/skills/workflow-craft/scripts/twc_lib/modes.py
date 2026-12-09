@@ -17,16 +17,20 @@ def describe(config=None):
                 source='legacy_team_config' if config['schema_version'] == 1 else 'project_config')
 
 
+def _toml_literal(value):
+    return json.dumps(value, ensure_ascii=False).replace('\x7f', '\\u007f')
+
+
 def config_text(config):
     """Serialize the validated TOML subset without dropping checks or other settings."""
     lines = []
 
     def table(value, path=()):
         if path:
-            lines.extend(['', '[' + '.'.join(json.dumps(key) for key in path) + ']'])
+            lines.extend(['', '[' + '.'.join(_toml_literal(key) for key in path) + ']'])
         for key, item in value.items():
             if not isinstance(item, dict):
-                lines.append(f'{json.dumps(key)} = {json.dumps(item, ensure_ascii=False)}')
+                lines.append(f'{_toml_literal(key)} = {_toml_literal(item)}')
         for key, item in value.items():
             if isinstance(item, dict):
                 table(item, (*path, key))

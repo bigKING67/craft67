@@ -115,12 +115,13 @@ def _run_tests(env, workers):
     expected_total = discovered['total']
     units = discovered['units']
     worker_count = max(1, min(workers, len(units)))
-    batches = _pack_batches(units, worker_count)
+    batch_count = max(worker_count, min(len(units), worker_count * 4))
+    batches = _pack_batches(units, batch_count)
     worker_env = dict(env)
     prior_pythonpath = worker_env.get('PYTHONPATH', '')
     worker_env['PYTHONPATH'] = os.pathsep.join([tests_dir, prior_pythonpath]) if prior_pythonpath else tests_dir
 
-    with ThreadPoolExecutor(max_workers=len(batches)) as pool:
+    with ThreadPoolExecutor(max_workers=worker_count) as pool:
         results = list(pool.map(lambda batch: _run_batch(batch, worker_env), batches))
 
     total_ran = sum(item['ran'] for item in results)
@@ -141,7 +142,7 @@ def _run_tests(env, workers):
         )
         return 1
     suffix = f' (skipped={total_skipped})' if total_skipped else ''
-    print(f'Ran {total_ran} tests in {elapsed:.3f}s ({len(batches)} workers)\n\nOK{suffix}', flush=True)
+    print(f'Ran {total_ran} tests in {elapsed:.3f}s ({worker_count} workers)\n\nOK{suffix}', flush=True)
     return 0
 
 
@@ -150,7 +151,7 @@ def main(argv=None):
     parser.add_argument(
         '--workers',
         type=int,
-        default=min(10, os.cpu_count() or 4),
+        default=min(12, os.cpu_count() or 4),
         help='Parallel worker subprocess count for unit tests (1 runs serial discovery).',
     )
     parser.add_argument('--serial', action='store_true', help='Run unittest discovery serially.')

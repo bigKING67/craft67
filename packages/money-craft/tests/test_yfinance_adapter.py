@@ -131,16 +131,29 @@ yf.YFinanceClient = unavailable
 sys.argv = ['money_craft.py','data','snapshot','--provider','yfinance','--symbol','NVDA','--capture-dir',sys.argv[2],'--source-id','S01']
 raise SystemExit(mc.main())
 """
-        for kind,retryable,expected in (("missing_optional_dependency",False,mc.EXIT_CONFIG),("malformed_response",False,mc.EXIT_SCHEMA),("provider_error",False,mc.EXIT_PROVIDER),("transient_provider_error",True,mc.EXIT_TRANSIENT)):
-            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as directory:
+        from concurrent.futures import ThreadPoolExecutor
+        cases = (
+            ("missing_optional_dependency", False, mc.EXIT_CONFIG),
+            ("malformed_response", False, mc.EXIT_SCHEMA),
+            ("provider_error", False, mc.EXIT_PROVIDER),
+            ("transient_provider_error", True, mc.EXIT_TRANSIENT),
+        )
+        def run_case(item):
+            kind, retryable, expected = item
+            with tempfile.TemporaryDirectory() as directory:
                 capture = Path(directory)/"capture"
-                result = subprocess.run([sys.executable,'-c',script,str(SCRIPT_DIR),str(capture),kind,str(retryable).lower()],capture_output=True,text=True,timeout=10)
+                result = subprocess.run([sys.executable,'-B','-c',script,str(SCRIPT_DIR),str(capture),kind,str(retryable).lower()],capture_output=True,text=True,timeout=10)
+                return kind, retryable, expected, result, capture.exists()
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            outcomes = list(pool.map(run_case, cases))
+        for kind, retryable, expected, result, exists in outcomes:
+            with self.subTest(kind=kind):
                 self.assertEqual(result.returncode,expected,result.stdout+result.stderr)
                 output = json.loads(result.stdout)
                 self.assertEqual(output['error']['kind'],kind)
                 self.assertEqual(output['error']['retryable'],retryable)
                 self.assertFalse(output['ok'])
-                self.assertFalse(capture.exists())
+                self.assertFalse(exists)
 
     def test_export_invalid_unicode_returns_structured_error(self):
         module = FakeYFinance()
@@ -163,6 +176,8 @@ import sys
 sys.path.insert(0,sys.argv[1])
 from test_yfinance_adapter import FakeYFinance, FakeTicker, FakeFrame
 import money_craft as mc
+import yfinance_adapter as yf
+yf.time.sleep = lambda _seconds: None
 module = FakeYFinance()
 ticker = FakeTicker('NVDA')
 ticker.history = lambda **kwargs: FakeFrame(['2026-02-01'],['Close'],[[1]])
@@ -290,7 +305,8 @@ raise SystemExit(mc.main())
 
     def test_cli_empty_snapshot_does_not_create_capture(self):
         script = r"""
-import sys, types
+import sys, time, types
+time.sleep = lambda _seconds: None
 sys.path.insert(0,sys.argv[1])
 import money_craft as mc
 calls = []

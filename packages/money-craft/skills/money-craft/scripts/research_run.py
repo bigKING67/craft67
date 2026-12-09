@@ -52,7 +52,8 @@ PROVIDER_DOCUMENTATION = {
     "fuyao": "https://fuyao.aicubes.cn/docs/api-reference/overview/",
     "yfinance": "https://ranaroussi.github.io/yfinance/reference/api/yfinance.Ticker.html",
 }
-SOURCE_ID_RE = re.compile(r"^S\d{2,4}$")
+SOURCE_ID_RE = re.compile(r"^S\d{2,4}$", re.ASCII)
+SAFE_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$", re.ASCII)
 SECRET_RE = re.compile(rb"sk-fuyao-[A-Za-z0-9_-]{12,}")
 MAX_JSON_BYTES = 32 * 1024 * 1024
 MAX_DOCUMENT_BYTES = 5 * 1024 * 1024
@@ -100,8 +101,21 @@ def utc_now() -> str:
     return dt.datetime.now(dt.timezone.utc).isoformat().replace("+00:00", "Z")
 
 
+def _reject_json_constant(token: str) -> Any:
+    raise ValueError(f"unsupported JSON constant: {token}")
+
+
+def _safe_slug(value: Any, label: str) -> str:
+    if not isinstance(value, str):
+        raise ResearchRunError("invalid_plan", f"{label} must be a non-empty string")
+    normalized = unicodedata.normalize("NFKC", value).strip()
+    if not SAFE_SLUG_RE.fullmatch(normalized):
+        raise ResearchRunError("invalid_plan", f"{label} contains unsafe path characters")
+    return normalized
+
+
 def encoded_json(payload: dict[str, Any]) -> bytes:
-    data = (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    data = (json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode("utf-8")
     if len(data) > MAX_JSON_BYTES:
         raise ResearchRunError("artifact_too_large", "research JSON artifact exceeds the size limit")
     if SECRET_RE.search(data):
@@ -154,7 +168,7 @@ def load_json(path: Path) -> dict[str, Any]:
         raw = path.read_bytes()
         if SECRET_RE.search(raw):
             raise ResearchRunError("secret_material", f"secret-like material found in {path.name}")
-        payload = json.loads(raw.decode("utf-8"))
+        payload = json.loads(raw.decode("utf-8"), parse_constant=_reject_json_constant)
     except ResearchRunError:
         raise
     except (OSError, ValueError, RecursionError) as exc:
@@ -261,8 +275,16 @@ def company_directory_name(plan: dict[str, Any]) -> str:
     if len(normalized) > 80:
         normalized = normalized[:80].rstrip(" .-")
     thscode = identity.get("thscode")
-    identity_slug = thscode[:6] if isinstance(thscode, str) else security_id.replace(":", "-")
-    return f"{identity_slug}-{normalized}"
+    if thscode is not None:
+        if not isinstance(thscode, str) or not research_workflow.THSCODE_RE.fullmatch(thscode.strip().upper()):
+            raise ResearchRunError("invalid_plan", "plan thscode is invalid for the research output path")
+        identity_slug = thscode.strip().upper()[:6]
+    else:
+        identity_slug = security_id.replace(":", "-")
+    name = f"{identity_slug}-{normalized}"
+    if "/" in name or "\\" in name or "\x00" in name or name in {".", ".."}:
+        raise ResearchRunError("invalid_plan", "plan company directory name is unsafe")
+    return name
 
 
 def allocate_default_workspace(
@@ -274,11 +296,16 @@ def allocate_default_workspace(
 ) -> tuple[Path, str]:
     archive_root, _source = output_root(root, environment=environment, home=home)
     as_of = plan.get("as_of")
+    if not isinstance(as_of, str) or not report_audit.valid_iso_date(as_of):
+        raise ResearchRunError("invalid_plan", "plan as_of must be an ISO date")
+    company_dir = archive_root / company_directory_name(plan)
+    research_root = company_dir / as_of / ".research"
     try:
-        dt.date.fromisoformat(str(as_of))
+        research_root.resolve(strict=False).relative_to(archive_root)
     except ValueError as exc:
-        raise ResearchRunError("invalid_plan", "plan as_of must be an ISO date") from exc
-    research_root = archive_root / company_directory_name(plan) / str(as_of) / ".research"
+        raise ResearchRunError("invalid_plan", "research workspace path escapes output root") from exc
+    if company_dir.parent != archive_root:
+        raise ResearchRunError("invalid_plan", "research company directory escapes output root")
     for _attempt in range(10):
         run_id = uuid.uuid4().hex
         workspace = research_root / run_id
@@ -291,10 +318,12 @@ def operation_slug(item: dict[str, Any]) -> str:
     operation = item["operation"]
     arguments = item["arguments"]
     if operation == "financials":
-        return str(arguments["statement"])
-    if operation == "corporate-actions":
-        return "actions"
-    return str(operation)
+        raw_slug = arguments.get("statement")
+    elif operation == "corporate-actions":
+        raw_slug = "actions"
+    else:
+        raw_slug = operation
+    return _safe_slug(raw_slug, "operation slug")
 
 
 def operation_title(item: dict[str, Any]) -> str:
@@ -964,8 +993,8 @@ def _collect_workspace_locked(
             check=False,
         )
         try:
-            payload = json.loads(completed.stdout)
-        except json.JSONDecodeError as exc:
+            payload = json.loads(completed.stdout, parse_constant=_reject_json_constant)
+        except ValueError as exc:
             raise ResearchRunError("invalid_response", f"{item['id']} did not return JSON") from exc
         if not isinstance(payload, dict):
             raise ResearchRunError("invalid_response", f"{item['id']} response must be an object")
@@ -1546,7 +1575,7 @@ def document_audits(
             section = report_audit.extract_section(text, heading)
             if not section.strip():
                 reconciliation_errors.append(f"missing or empty required section: {heading}")
-            elif not re.search(r"\[S\d{2,4}\]", section):
+            elif not re.search(r"\[S\d{2,4}\]", section, re.ASCII):
                 reconciliation_errors.append(f"{heading} must cite at least one [S#] source")
         if reconciliation_errors:
             report_result = dict(report_result)

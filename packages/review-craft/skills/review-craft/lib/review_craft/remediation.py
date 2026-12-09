@@ -31,6 +31,48 @@ from .repository import inspect_git, source_inventory_configuration
 FIX_VERIFICATION_LOCK = ".fix-verification.lock"
 
 
+def _resolve_fix_dir(
+    output_root: str | Path | None,
+    repository_name: str,
+    fix_id: str,
+    target: Path,
+) -> Path:
+    root = (
+        Path(output_root).expanduser().resolve()
+        if output_root
+        else (Path(tempfile.gettempdir()) / "review-craft-fixes").resolve()
+    )
+    if (
+        not isinstance(repository_name, str)
+        or not repository_name
+        or repository_name in {".", ".."}
+        or any(ch in repository_name for ch in ("/", "\\", "\0"))
+    ):
+        raise ValueError("fix output escapes the output root")
+    repo_dir = root / repository_name
+    if repo_dir.is_symlink():
+        raise ValueError("fix output escapes the output root")
+    fix_dir = repo_dir / fix_id
+    resolved_fix_dir = fix_dir.resolve()
+    try:
+        resolved_fix_dir.relative_to(root)
+    except ValueError as error:
+        raise ValueError("fix output escapes the output root") from error
+    if resolved_fix_dir == root or resolved_fix_dir.parent != repo_dir.resolve():
+        raise ValueError("fix output escapes the output root")
+    try:
+        resolved_fix_dir.relative_to(target)
+    except ValueError:
+        pass
+    else:
+        raise ValueError("fix output resolves inside the target repository")
+    suffix = 2
+    while fix_dir.exists() or fix_dir.is_symlink():
+        fix_dir = fix_dir.with_name(f"{fix_id}-{suffix}")
+        suffix += 1
+    return fix_dir
+
+
 def _selected_commands(
     available: dict[str, Any], requested: list[str], all_commands: bool
 ) -> tuple[list[str], dict[str, Any]]:
@@ -122,22 +164,9 @@ def prepare_fix(
     }
     stamp = created_at.replace("-", "").replace(":", "").split(".", 1)[0].removesuffix("Z") + "Z"
     fix_id = f"rcf-{stamp}-{sha256_json(seed)[:12]}"
-    root = (
-        Path(output_root).expanduser().resolve()
-        if output_root
-        else Path(tempfile.gettempdir()) / "review-craft-fixes"
+    fix_dir = _resolve_fix_dir(
+        output_root, manifest["target"]["repositoryName"], fix_id, target
     )
-    fix_dir = root / manifest["target"]["repositoryName"] / fix_id
-    try:
-        fix_dir.resolve().relative_to(target)
-    except ValueError:
-        pass
-    else:
-        raise ValueError("fix output resolves inside the target repository")
-    suffix = 2
-    while fix_dir.exists():
-        fix_dir = fix_dir.with_name(f"{fix_id}-{suffix}")
-        suffix += 1
     fix_dir.mkdir(parents=True, mode=0o700)
 
     plan = {

@@ -152,7 +152,8 @@ class JobStore {
 
   async recentReferences(limit = 200) {
     this.assertActive();
-    const normalizedLimit = Math.max(1, Number(limit ?? 200));
+    const parsedLimit = Number(limit ?? 200);
+    const normalizedLimit = Number.isFinite(parsedLimit) ? Math.max(1, Math.floor(parsedLimit)) : 200;
     const rows = new Map();
     await scanNdjsonBackwards(this.catalogPath, {
       max_scan_bytes: 64 * 1024 * 1024,
@@ -190,52 +191,54 @@ class JobStore {
 
   async rebuild() {
     this.assertActive();
-    const references = [];
-    const groups = await readdir(this.runRoot, { withFileTypes: true }).catch((error) => {
-      if (error?.code === "ENOENT") return [];
-      throw error;
-    });
-    for (const group of groups) {
-      if (!group.isDirectory()) continue;
-      const groupDir = path.join(this.runRoot, group.name);
-      const runs = await readdir(groupDir, { withFileTypes: true }).catch(() => []);
-      for (const run of runs) {
-        if (!run.isDirectory()) continue;
-        const jobsDir = path.join(groupDir, run.name, "jobs");
-        const entries = await readdir(jobsDir, { withFileTypes: true }).catch(() => []);
-        for (const entry of entries) {
-          if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
-          const statePath = path.join(jobsDir, entry.name);
-          const payload = await readJsonIfExists(statePath);
-          if (!payload?.job_id || payload.job_id !== path.basename(entry.name, ".json")) continue;
-          references.push(jobReference(payload, statePath));
+    return this.withLock("catalog", async () => {
+      const references = [];
+      const groups = await readdir(this.runRoot, { withFileTypes: true }).catch((error) => {
+        if (error?.code === "ENOENT") return [];
+        throw error;
+      });
+      for (const group of groups) {
+        if (!group.isDirectory()) continue;
+        const groupDir = path.join(this.runRoot, group.name);
+        const runs = await readdir(groupDir, { withFileTypes: true }).catch(() => []);
+        for (const run of runs) {
+          if (!run.isDirectory()) continue;
+          const jobsDir = path.join(groupDir, run.name, "jobs");
+          const entries = await readdir(jobsDir, { withFileTypes: true }).catch(() => []);
+          for (const entry of entries) {
+            if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+            const statePath = path.join(jobsDir, entry.name);
+            const payload = await readJsonIfExists(statePath);
+            if (!payload?.job_id || payload.job_id !== path.basename(entry.name, ".json")) continue;
+            references.push(jobReference(payload, statePath));
+          }
         }
       }
-    }
-    references.sort((left, right) => String(left.updated_at).localeCompare(String(right.updated_at)));
-    await ensurePrivateDirectory(this.root);
-    const lines = references.map((reference) => JSON.stringify(reference));
-    await atomicWriteFile(this.catalogPath, lines.length ? `${lines.join("\n")}\n` : "", "utf8");
-    this.activeJobs = new Map(references
-      .filter((reference) => reference.active)
-      .map((reference) => [reference.job_id, {
-        ...reference,
-        schema_version: JOB_ACTIVE_INDEX_SCHEMA_VERSION,
-      }]));
-    await this.writeActiveIndex();
-    await atomicWriteJson(this.catalogMetaPath, {
-      schema_version: JOB_INDEX_META_SCHEMA_VERSION,
-      entry_count: references.length,
-      unique_count: references.length,
-      active_count: this.activeJobs.size,
-      updated_at: new Date().toISOString(),
-      compacted_at: new Date().toISOString(),
+      references.sort((left, right) => String(left.updated_at).localeCompare(String(right.updated_at)));
+      await ensurePrivateDirectory(this.root);
+      const lines = references.map((reference) => JSON.stringify(reference));
+      await atomicWriteFile(this.catalogPath, lines.length ? `${lines.join("\n")}\n` : "", "utf8");
+      this.activeJobs = new Map(references
+        .filter((reference) => reference.active)
+        .map((reference) => [reference.job_id, {
+          ...reference,
+          schema_version: JOB_ACTIVE_INDEX_SCHEMA_VERSION,
+        }]));
+      await this.writeActiveIndex();
+      await atomicWriteJson(this.catalogMetaPath, {
+        schema_version: JOB_INDEX_META_SCHEMA_VERSION,
+        entry_count: references.length,
+        unique_count: references.length,
+        active_count: this.activeJobs.size,
+        updated_at: new Date().toISOString(),
+        compacted_at: new Date().toISOString(),
+      });
+      return {
+        root: this.root,
+        indexed_count: references.length,
+        active_count: this.activeJobs.size,
+      };
     });
-    return {
-      root: this.root,
-      indexed_count: references.length,
-      active_count: this.activeJobs.size,
-    };
   }
 
   async inspect() {

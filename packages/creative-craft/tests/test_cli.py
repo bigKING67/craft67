@@ -85,7 +85,9 @@ class DoctorTests(unittest.TestCase):
             shutil.copytree(
                 ROOT,
                 copied,
-                ignore=shutil.ignore_patterns(".git", "__pycache__", "*.pyc"),
+                ignore=shutil.ignore_patterns(
+                    ".git", ".venv", "node_modules", ".ruff_cache", "dist", "__pycache__", "*.pyc"
+                ),
             )
             profile_path = (
                 copied / "skills/creative-craft/providers/openai-gpt-image-2.json"
@@ -103,7 +105,9 @@ class DoctorTests(unittest.TestCase):
             shutil.copytree(
                 ROOT,
                 copied,
-                ignore=shutil.ignore_patterns(".git", ".venv", "__pycache__", "*.pyc"),
+                ignore=shutil.ignore_patterns(
+                    ".git", ".venv", "node_modules", ".ruff_cache", "dist", "__pycache__", "*.pyc"
+                ),
             )
             adapter = copied / "adapters/pi/README.md"
             adapter.write_text(
@@ -126,7 +130,9 @@ class DoctorTests(unittest.TestCase):
             shutil.copytree(
                 ROOT,
                 copied,
-                ignore=shutil.ignore_patterns(".git", ".venv", "__pycache__", "*.pyc"),
+                ignore=shutil.ignore_patterns(
+                    ".git", ".venv", "node_modules", ".ruff_cache", "dist", "__pycache__", "*.pyc"
+                ),
             )
             package_path = copied / "package.json"
             package = json.loads(package_path.read_text(encoding="utf-8"))

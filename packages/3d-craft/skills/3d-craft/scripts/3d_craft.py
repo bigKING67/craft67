@@ -20,8 +20,17 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+def _load_skill_version() -> str:
+    version_file = Path(__file__).resolve().parents[1] / "VERSION"
+    if version_file.is_file():
+        text = version_file.read_text(encoding="utf-8").strip()
+        if text:
+            return text
+    return "0.1.0"
+
+
 SCHEMA_VERSION = "3d-craft.route.v1"
-SKILL_VERSION = "0.1.0"
+SKILL_VERSION = _load_skill_version()
 TARGETS = ("blender", "bridge", "web3d")
 INTENTS = ("build", "validate", "repair")
 PROFILES = ("product-asset", "prop")
@@ -362,6 +371,10 @@ def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return payload
 
 
+def _reject_non_finite_constant(token: str) -> Any:
+    raise ValueError(f"non-finite JSON constant: {token!r}")
+
+
 def load_json(path: Path) -> dict[str, Any] | None:
     if not path.is_file():
         return None
@@ -369,6 +382,7 @@ def load_json(path: Path) -> dict[str, Any] | None:
         value = json.loads(
             path.read_text(encoding="utf-8"),
             object_pairs_hook=_unique_json_object,
+            parse_constant=_reject_non_finite_constant,
         )
     except (OSError, ValueError, json.JSONDecodeError):
         return None
@@ -385,8 +399,16 @@ def sha256_file(path: Path) -> str:
 
 def tree_sha256(root: Path) -> str:
     """Match the portable Skill tree digest emitted by install_local.sh."""
+    if root.is_symlink():
+        raise ValueError(f"tree_sha256 root must not be a symlink: {root}")
     digest = hashlib.sha256()
-    for path in sorted((item for item in root.rglob("*") if item.is_file()), key=lambda item: item.relative_to(root).as_posix()):
+    files: list[Path] = []
+    for item in sorted(root.rglob("*"), key=lambda entry: entry.relative_to(root).as_posix()):
+        if item.is_symlink():
+            raise ValueError(f"tree_sha256 must not follow symlinks: {item}")
+        if item.is_file():
+            files.append(item)
+    for path in files:
         relative = path.relative_to(root).as_posix()
         digest.update(f"{sha256_file(path)}  ./{relative}\n".encode())
     return digest.hexdigest()

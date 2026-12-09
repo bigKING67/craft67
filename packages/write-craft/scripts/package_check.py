@@ -53,6 +53,28 @@ def _is_safe_pack_path(raw_path: str) -> bool:
     return not path.is_absolute() and not any(part in {"", ".", ".."} for part in path.parts)
 
 
+def _collect_pack_paths(files: list[object], errors: list[str]) -> set[str]:
+    paths: set[str] = set()
+    duplicates: set[str] = set()
+    for item in files:
+        if not isinstance(item, dict) or not isinstance(item.get("path"), str):
+            errors.append("npm pack files entries must be objects with string path")
+            continue
+        raw_path = item["path"]
+        if raw_path in paths:
+            duplicates.add(raw_path)
+        paths.add(raw_path)
+    if duplicates:
+        errors.append(f"package contains duplicate paths: {sorted(duplicates)}")
+    return paths
+
+
+def _check_entry_count(result: dict[str, object], file_count: int, errors: list[str]) -> None:
+    entry_count = result.get("entryCount")
+    if isinstance(entry_count, bool) or not isinstance(entry_count, int) or entry_count != file_count:
+        errors.append(f"npm pack entryCount ({entry_count!r}) does not match files length ({file_count})")
+
+
 def validate_pack(payload: object) -> list[str]:
     errors: list[str] = []
     if not isinstance(payload, list) or len(payload) != 1 or not isinstance(payload[0], dict):
@@ -61,11 +83,8 @@ def validate_pack(payload: object) -> list[str]:
     files = result.get("files")
     if not isinstance(files, list):
         return ["npm pack result is missing a files array"]
-    paths = {
-        item.get("path")
-        for item in files
-        if isinstance(item, dict) and isinstance(item.get("path"), str)
-    }
+    _check_entry_count(result, len(files), errors)
+    paths = _collect_pack_paths(files, errors)
     if len(paths) > MAX_ENTRIES:
         errors.append(f"package entry count must be <= {MAX_ENTRIES}")
     unpacked = result.get("unpackedSize")

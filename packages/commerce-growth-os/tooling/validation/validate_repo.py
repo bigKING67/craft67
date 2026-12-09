@@ -301,6 +301,7 @@ def main() -> int:
         run([sys.executable, "-B", str(ECONOMICS_TEST)], cwd=ECONOMICS_TEST.parent, label="unit economics regression")
         run([sys.executable, "-B", str(INSTALL_TEST)], cwd=INSTALL_TEST.parent, label="transactional installer regression")
         run([sys.executable, "-B", str(ROOT / "tests/test_dst_invariants.py")], cwd=ROOT, label="L4 DST security and economic invariants")
+        run([sys.executable, "-B", str(ROOT / "tests/test_bug_properties.py")], cwd=ROOT, label="P1-10 bug property and counterexample invariants")
         print(f"repository validation passed: {len(manifest['skills'])} skills")
         return 0
     except (ValidationError, ManifestError, OSError, json.JSONDecodeError, subprocess.CalledProcessError) as exc:

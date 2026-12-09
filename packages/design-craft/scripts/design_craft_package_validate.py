@@ -211,18 +211,22 @@ def package_errors(
     return errors
 
 
+def _valid_bounded_int(value: Any, maximum: int) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= maximum
+
+
 def pack_errors(pack: dict[str, Any]) -> list[str]:
     errors: list[str] = []
     packed_size = pack.get("size")
     unpacked_size = pack.get("unpackedSize")
     entry_count = pack.get("entryCount")
     files = pack.get("files")
-    if not isinstance(packed_size, int) or packed_size > MAX_PACKED_BYTES:
-        errors.append(f"packed package must be <= {MAX_PACKED_BYTES} bytes")
-    if not isinstance(unpacked_size, int) or unpacked_size > MAX_UNPACKED_BYTES:
-        errors.append(f"unpacked package must be <= {MAX_UNPACKED_BYTES} bytes")
-    if not isinstance(entry_count, int) or entry_count > MAX_ENTRIES:
-        errors.append(f"package entry count must be <= {MAX_ENTRIES}")
+    if not _valid_bounded_int(packed_size, MAX_PACKED_BYTES):
+        errors.append(f"packed package must be between 0 and {MAX_PACKED_BYTES} bytes")
+    if not _valid_bounded_int(unpacked_size, MAX_UNPACKED_BYTES):
+        errors.append(f"unpacked package must be between 0 and {MAX_UNPACKED_BYTES} bytes")
+    if not _valid_bounded_int(entry_count, MAX_ENTRIES):
+        errors.append(f"package entry count must be between 0 and {MAX_ENTRIES}")
     if not isinstance(files, list):
         return [*errors, "npm pack result must contain a files array"]
 

@@ -221,11 +221,18 @@ def run_mutant(package_root: Path, mutant: dict[str, str], timeout_seconds: int 
             }
 
 
-def _verify_baseline(package_root: Path, tests: list[str], timeout_seconds: int = 120) -> dict[str, Any] | None:
-    """Verify every targeted test passes on unmutated code so broken tests never count as kills."""
-    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+DEFAULT_WORKERS = min(8, os.cpu_count() or 4)
+_SLOW_MUTANT_PRIORITY = {
+    "lifecycle_complete_with_uncompleted_child": 0,
+    "records_allow_merge_authorized_handoff": 1,
+    "handoff_emit_merge_authorized_true": 2,
+    "lifecycle_complete_without_passing_checks": 3,
+}
+
+
+def _verify_one_baseline(package_root: Path, test: str, env: dict[str, str], timeout_seconds: int) -> dict[str, Any] | None:
     proc = subprocess.run(
-        [sys.executable, "-B", "-m", "unittest", *tests],
+        [sys.executable, "-B", "-m", "unittest", test],
         cwd=package_root / "tests",
         env=env,
         capture_output=True,
@@ -236,21 +243,42 @@ def _verify_baseline(package_root: Path, tests: list[str], timeout_seconds: int 
     stderr = proc.stderr or ""
     ran_match = RAN_TESTS_RE.search(stderr)
     tests_run = int(ran_match.group(1)) if ran_match else 0
-    if proc.returncode != 0 or tests_run < len(tests):
+    if proc.returncode != 0 or tests_run < 1:
         return {
             "status": "baseline_failed",
+            "test": test,
             "returncode": proc.returncode,
             "tests_run": tests_run,
-            "expected_tests": len(tests),
+            "expected_tests": 1,
             "stderr_tail": stderr[-600:],
         }
+    return None
+
+
+def _verify_baseline(
+    package_root: Path,
+    tests: list[str],
+    timeout_seconds: int = 120,
+    workers: int = DEFAULT_WORKERS,
+) -> dict[str, Any] | None:
+    """Verify every targeted test passes on unmutated code so broken tests never count as kills."""
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+    worker_count = max(1, min(workers, len(tests)))
+    if worker_count == 1:
+        rows = [_verify_one_baseline(package_root, test, env, timeout_seconds) for test in tests]
+    else:
+        with ThreadPoolExecutor(max_workers=worker_count) as pool:
+            rows = list(pool.map(lambda test: _verify_one_baseline(package_root, test, env, timeout_seconds), tests))
+    for row in rows:
+        if row is not None:
+            return row
     return None
 
 
 def evaluate_mutants(
     package_root: Path = ROOT,
     selected_ids: list[str] | None = None,
-    workers: int = 4,
+    workers: int = DEFAULT_WORKERS,
 ) -> dict[str, Any]:
     mutants = list(MUTANTS)
     if selected_ids:
@@ -263,7 +291,7 @@ def evaluate_mutants(
 
     started = time.monotonic()
     unique_tests = list(dict.fromkeys(m["test"] for m in mutants))
-    baseline_error = _verify_baseline(package_root, unique_tests)
+    baseline_error = _verify_baseline(package_root, unique_tests, workers=workers)
     if baseline_error is not None:
         return {
             "schema": "workflow-craft.mutation-check.v1",
@@ -277,8 +305,13 @@ def evaluate_mutants(
             "duration_seconds": round(time.monotonic() - started, 3),
             "results": [],
         }
+    scheduled = sorted(
+        enumerate(mutants),
+        key=lambda item: (_SLOW_MUTANT_PRIORITY.get(item[1]["id"], 100), item[0]),
+    )
     with ThreadPoolExecutor(max_workers=max(1, min(workers, len(mutants)))) as pool:
-        results = list(pool.map(lambda m: run_mutant(package_root, m), mutants))
+        scheduled_results = list(pool.map(lambda item: (item[0], run_mutant(package_root, item[1])), scheduled))
+    results = [row for _, row in sorted(scheduled_results, key=lambda item: item[0])]
 
     killed = sum(1 for r in results if r["status"] in {"killed", "killed_timeout"})
     survived = [r["id"] for r in results if r["status"] == "survived"]
@@ -300,7 +333,7 @@ def evaluate_mutants(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mutant", action="append", default=[], help="Run only specific mutant id(s)")
-    parser.add_argument("--workers", type=int, default=4, help="Parallel worker count")
+    parser.add_argument("--workers", type=int, default=DEFAULT_WORKERS, help="Parallel worker count")
     parser.add_argument("--list", action="store_true", help="List configured mutants without running")
     args = parser.parse_args(argv)
     if args.list:

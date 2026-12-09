@@ -212,7 +212,7 @@ def _verify_baseline() -> None:
 def main() -> int:
     _verify_baseline()
 
-    workers = min(4, max(1, os.cpu_count() or 1))
+    workers = min(8, max(1, os.cpu_count() or 1))
     with ThreadPoolExecutor(max_workers=workers) as pool:
         results = list(pool.map(_evaluate_mutant, MUTANTS))
 

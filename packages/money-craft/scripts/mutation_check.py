@@ -343,6 +343,12 @@ def _ignore_copy(_directory: str, names: list[str]) -> set[str]:
             "node_modules",
             "upstreams",
             "local",
+            "docs",
+            "openspec",
+            "acceptance",
+            "artifacts",
+            "adapters",
+            "LICENSES",
         }
         or name.endswith(".pyc")
     }
@@ -356,6 +362,7 @@ def _sandbox_env(sandbox: Path) -> dict[str, str]:
     env = dict(os.environ)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     env["PYTHONNOUSERSITE"] = "1"
+    env["MONEY_CRAFT_DATA_RUNTIME_ACTIVE"] = "1"
     env["PYTHONPATH"] = os.pathsep.join(
         [
             str(sandbox / "tests"),

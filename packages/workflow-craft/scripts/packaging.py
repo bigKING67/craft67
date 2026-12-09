@@ -24,11 +24,57 @@ ARCHIVE_SCHEMA = "workflow-craft.artifact.v1"
 INSTALL_SCHEMA = "workflow-craft.install.v1"
 INSTALL_MARKER = ".twc-install.json"
 FIXED_ZIP_TIME = (1980, 1, 1, 0, 0, 0)
-SEMVER = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$")
+_SEMVER_NUM = r"(?:0|[1-9][0-9]*)"
+_SEMVER_PRE = rf"(?:{_SEMVER_NUM}|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+SEMVER = re.compile(
+    rf"\A({_SEMVER_NUM})\.({_SEMVER_NUM})\.({_SEMVER_NUM})"
+    rf"(?:-({_SEMVER_PRE}(?:\.{_SEMVER_PRE})*))?"
+    rf"(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?\Z"
+)
 
 
 class PackagingError(ValueError):
     """Raised when an artifact or installation cannot be trusted."""
+
+
+def parse_semver(version: str) -> tuple[tuple[int, int, int], tuple[tuple[int, int | str], ...] | None]:
+    """Parse a SemVer 2.0.0 version into comparable core and prerelease tuples."""
+    if not isinstance(version, str):
+        raise PackagingError("version must be a SemVer 2.0.0 string")
+    match = SEMVER.fullmatch(version)
+    if match is None:
+        raise PackagingError(f"invalid SemVer 2.0.0 version: {version!r}")
+    core = (int(match.group(1)), int(match.group(2)), int(match.group(3)))
+    raw_pre = match.group(4)
+    if raw_pre is None:
+        return core, None
+    identifiers: list[tuple[int, int | str]] = []
+    for part in raw_pre.split("."):
+        if part.isascii() and part.isdigit():
+            identifiers.append((0, int(part)))
+        else:
+            identifiers.append((1, part))
+    return core, tuple(identifiers)
+
+
+def compare_semver(left: str, right: str) -> int:
+    """Compare two SemVer 2.0.0 strings per SemVer 2.0.0 Section 11 (-1, 0, or 1)."""
+    left_core, left_pre = parse_semver(left)
+    right_core, right_pre = parse_semver(right)
+    if left_core != right_core:
+        return -1 if left_core < right_core else 1
+    if left_pre is None and right_pre is None:
+        return 0
+    if left_pre is None:
+        return 1
+    if right_pre is None:
+        return -1
+    for l_item, r_item in zip(left_pre, right_pre):
+        if l_item != r_item:
+            return -1 if l_item < r_item else 1
+    if len(left_pre) != len(right_pre):
+        return -1 if len(left_pre) < len(right_pre) else 1
+    return 0
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -202,7 +248,7 @@ def load_manifest(path: Path) -> dict[str, Any]:
         _safe_relative(relative)
         if relative == INSTALL_MARKER:
             raise PackagingError("artifact must not contain its installation marker")
-        if relative in seen or not isinstance(item.get("sha256"), str) or not isinstance(item.get("size"), int):
+        if relative in seen or not isinstance(item.get("sha256"), str) or type(item.get("size")) is not int:
             raise PackagingError("artifact manifest has duplicate or invalid file metadata")
         if len(item["sha256"]) != 64 or item["size"] < 0:
             raise PackagingError("artifact manifest has invalid file digest or size")

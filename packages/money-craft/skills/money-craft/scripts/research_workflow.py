@@ -13,14 +13,14 @@ from zoneinfo import ZoneInfo
 import financial_rigor
 import report_audit
 
-THSCODE_RE = re.compile(r"^\d{6}\.(?:SH|SZ|BJ)$")
-SECURITY_ID_RE = re.compile(r"^[A-Z0-9][A-Z0-9-]{1,15}:[A-Z0-9][A-Z0-9._-]{0,31}$")
-CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
+THSCODE_RE = re.compile(r"^\d{6}\.(?:SH|SZ|BJ)$", re.ASCII)
+SECURITY_ID_RE = re.compile(r"^[A-Z0-9][A-Z0-9-]{1,15}:[A-Z0-9][A-Z0-9._-]{0,31}$", re.ASCII)
+CURRENCY_RE = re.compile(r"^[A-Z]{3}$", re.ASCII)
 THSCODE_MARKETS = {"SH": "CN-SH", "SZ": "CN-SZ", "BJ": "CN-BJ"}
 MARKET_EXCHANGES = {"CN-SH": "SSE", "CN-SZ": "SZSE", "CN-BJ": "BSE"}
-REPORT_RE = re.compile(r"^((?:19|20)\d{2})-([1-4])$")
-HYPOTHESIS_ID_RE = re.compile(r"^H\d{2,4}$")
-RED_LINE_ID_RE = re.compile(r"^R\d{2,4}$")
+REPORT_RE = re.compile(r"^((?:19|20)\d{2})-([1-4])$", re.ASCII)
+HYPOTHESIS_ID_RE = re.compile(r"^H\d{2,4}$", re.ASCII)
+RED_LINE_ID_RE = re.compile(r"^R\d{2,4}$", re.ASCII)
 TABLE_SEPARATOR_RE = re.compile(r"^:?-{3,}:?$")
 HYPOTHESIS_COLUMNS = ("ID", "假设", "指标与阈值", "验证来源", "频率", "状态")
 RED_LINE_COLUMNS = ("ID", "条件", "严重度", "当前状态", "证据")

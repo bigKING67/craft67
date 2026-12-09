@@ -4,8 +4,10 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -31,20 +33,23 @@ ALLOWED_PREFIXES = (
 )
 
 
-def npm_dry_run() -> dict[str, Any]:
+def npm_pack(destination: Path) -> tuple[dict[str, Any], Path]:
     completed = subprocess.run(
-        ["npm", "pack", "--dry-run", "--json"],
+        ["npm", "pack", "--json", "--pack-destination", str(destination)],
         cwd=ROOT,
         text=True,
         capture_output=True,
         check=False,
     )
     if completed.returncode != 0:
-        raise ValueError(completed.stderr.strip() or "npm pack --dry-run failed")
+        raise ValueError(completed.stderr.strip() or "npm pack failed")
     payload = json.loads(completed.stdout)
     if not isinstance(payload, list) or len(payload) != 1 or not isinstance(payload[0], dict):
-        raise ValueError("unexpected npm pack --dry-run response")
-    return payload[0]
+        raise ValueError("unexpected npm pack response")
+    filename = payload[0].get("filename")
+    if not isinstance(filename, str):
+        raise ValueError("npm pack did not return filename")
+    return payload[0], destination / filename
 
 
 def allowed(path: str) -> bool:
@@ -55,37 +60,40 @@ def main() -> int:
     checks: list[str] = []
     errors: list[str] = []
     try:
-        metadata = npm_dry_run()
-        files = metadata.get("files")
-        if not isinstance(files, list):
-            raise ValueError("npm dry-run file inventory is missing")
-        paths = [item.get("path") for item in files if isinstance(item, dict)]
-        invalid = [path for path in paths if not isinstance(path, str) or not allowed(path)]
-        if invalid:
-            errors.append(f"package contains non-allowlisted paths: {invalid[:10]}")
-        if len(paths) > MAX_FILES:
-            errors.append(f"package has {len(paths)} files; limit is {MAX_FILES}")
-        if int(metadata.get("size", 0)) > MAX_COMPRESSED_BYTES:
-            errors.append("compressed package exceeds 1 MiB")
-        if int(metadata.get("unpackedSize", 0)) > MAX_UNPACKED_BYTES:
-            errors.append("unpacked package exceeds 2 MiB")
-        if not errors:
-            checks.append("npm-pack-allowlist-and-size")
-        completed = subprocess.run(
-            [sys.executable, "scripts/package_smoke.py", "--json"],
-            cwd=ROOT,
-            text=True,
-            capture_output=True,
-            check=False,
-        )
-        try:
-            smoke = json.loads(completed.stdout)
-        except json.JSONDecodeError as exc:
-            raise ValueError(f"package smoke returned invalid JSON: {exc}") from exc
-        if completed.returncode != 0 or smoke.get("valid") is not True:
-            errors.extend(str(item) for item in smoke.get("errors", ["package smoke failed"]))
-        else:
-            checks.extend(smoke.get("checks", []))
+        with tempfile.TemporaryDirectory() as temp_dir:
+            metadata, tarball = npm_pack(Path(temp_dir))
+            files = metadata.get("files")
+            if not isinstance(files, list):
+                raise ValueError("npm pack file inventory is missing")
+            paths = [item.get("path") for item in files if isinstance(item, dict)]
+            invalid = [path for path in paths if not isinstance(path, str) or not allowed(path)]
+            if invalid:
+                errors.append(f"package contains non-allowlisted paths: {invalid[:10]}")
+            if len(paths) > MAX_FILES:
+                errors.append(f"package has {len(paths)} files; limit is {MAX_FILES}")
+            if int(metadata.get("size", 0)) > MAX_COMPRESSED_BYTES:
+                errors.append("compressed package exceeds 1 MiB")
+            if int(metadata.get("unpackedSize", 0)) > MAX_UNPACKED_BYTES:
+                errors.append("unpacked package exceeds 2 MiB")
+            if not errors:
+                checks.append("npm-pack-allowlist-and-size")
+            env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", MONEY_CRAFT_DATA_RUNTIME_ACTIVE="1")
+            completed = subprocess.run(
+                [sys.executable, "-B", "scripts/package_smoke.py", "--package", str(tarball), "--json"],
+                cwd=ROOT,
+                env=env,
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            try:
+                smoke = json.loads(completed.stdout)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"package smoke returned invalid JSON: {exc}") from exc
+            if completed.returncode != 0 or smoke.get("valid") is not True:
+                errors.extend(str(item) for item in smoke.get("errors", ["package smoke failed"]))
+            else:
+                checks.extend(smoke.get("checks", []))
     except (OSError, ValueError, json.JSONDecodeError, TypeError) as exc:
         errors.append(str(exc))
     payload = {

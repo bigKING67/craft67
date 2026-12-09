@@ -45,7 +45,7 @@ def execute(argv, env, deadline):
         process.wait()
 
 
-def run(output: Path, command: list[str], runtime: str, timeout: int) -> int:
+def run(output: Path, command: list[str], runtime: str, timeout: float) -> int:
     if os.name != 'posix':
         raise ValueError('managed test environments currently support macOS/Linux only')
     output = output.absolute()
@@ -75,7 +75,11 @@ def run(output: Path, command: list[str], runtime: str, timeout: int) -> int:
             python = sys.executable
             if runtime != 'none':
                 python = str(scratch / 'venv/bin/python')
-                code = execute([sys.executable, '-m', 'venv', str(scratch / 'venv')], env, deadline)
+                venv_cmd = [sys.executable, '-m', 'venv']
+                if runtime == 'empty':
+                    venv_cmd.append('--without-pip')
+                venv_cmd.append(str(scratch / 'venv'))
+                code = execute(venv_cmd, env, deadline)
                 if code:
                     status = 'SETUP_FAILED'
                 else:
@@ -120,7 +124,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output-dir', type=Path, required=True, help='new persistent evidence directory')
     parser.add_argument('--runtime', choices=('none', 'empty', 'report', 'data'), default='none')
-    parser.add_argument('--timeout', type=int, default=900, help='total setup and command timeout in seconds')
+    parser.add_argument('--timeout', type=float, default=900, help='total setup and command timeout in seconds')
     parser.add_argument('command', nargs=argparse.REMAINDER)
     args = parser.parse_args()
     command = args.command[1:] if args.command[:1] == ['--'] else args.command

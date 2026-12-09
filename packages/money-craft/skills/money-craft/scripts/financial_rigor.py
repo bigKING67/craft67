@@ -66,6 +66,12 @@ def decimal_value(value: Any) -> Decimal:
     return result
 
 
+def _require_nonnegative_weight(weight: Decimal) -> Decimal:
+    if weight < 0:
+        raise CalculationError("weighted_average weights must be non-negative")
+    return weight
+
+
 def calculate(operation: str, inputs: Sequence[Any]) -> Decimal:
     values = [decimal_value(value) for value in inputs]
     if operation not in SUPPORTED_OPERATIONS:
@@ -108,8 +114,9 @@ def calculate(operation: str, inputs: Sequence[Any]) -> Decimal:
         numerator = Decimal(0)
         denominator = Decimal(0)
         for index in range(0, len(values), 2):
-            numerator = CONTEXT.add(numerator, CONTEXT.multiply(values[index], values[index + 1]))
-            denominator = CONTEXT.add(denominator, values[index + 1])
+            weight = _require_nonnegative_weight(values[index + 1])
+            numerator = CONTEXT.add(numerator, CONTEXT.multiply(values[index], weight))
+            denominator = CONTEXT.add(denominator, weight)
         if denominator == 0:
             raise CalculationError("weighted_average weights sum to zero")
         return CONTEXT.divide(numerator, denominator)
@@ -142,7 +149,7 @@ def audit_text(text: str) -> dict[str, Any]:
             if not isinstance(receipt, dict):
                 raise CalculationError("receipt must be a JSON object")
             receipt_id = receipt.get("id")
-            if not isinstance(receipt_id, str) or not re.fullmatch(r"C\d{2,7}", receipt_id):
+            if not isinstance(receipt_id, str) or not re.fullmatch(r"C\d{2,7}", receipt_id, re.ASCII):
                 raise CalculationError("receipt id must be C followed by 2..7 digits")
             if receipt_id in seen_ids:
                 raise CalculationError(f"duplicate receipt id: {receipt_id}")

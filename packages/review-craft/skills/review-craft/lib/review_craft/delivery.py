@@ -187,6 +187,22 @@ def _normalized_jobs(value: Any) -> list[dict[str, Any]]:
     return rows
 
 
+def _parse_github_run_payload(
+    command: dict[str, Any], stdout: bytes
+) -> tuple[dict[str, Any], list[str]]:
+    if command["errorKind"] is not None:
+        return {}, [f"gh run view could not run ({command['errorKind']})."]
+    if command["exitCode"] != 0:
+        return {}, [f"gh run view exited with {command['exitCode']}."]
+    try:
+        loaded = json.loads(stdout.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return {}, ["gh run view did not return valid UTF-8 JSON."]
+    if not isinstance(loaded, dict) or not loaded:
+        return {}, ["gh run view returned an empty or non-object JSON document."]
+    return loaded, []
+
+
 def _github_actions_proof(
     target: Path,
     *,
@@ -199,39 +215,27 @@ def _github_actions_proof(
         ["gh", "run", "view", str(run_id), "--json", fields],
         cwd=target,
     )
-    failures: list[str] = []
-    payload: dict[str, Any] = {}
-    if command["errorKind"] is not None:
-        failures.append(f"gh run view could not run ({command['errorKind']}).")
-    elif command["exitCode"] != 0:
-        failures.append(f"gh run view exited with {command['exitCode']}.")
-    else:
-        try:
-            loaded = json.loads(stdout.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            failures.append("gh run view did not return valid UTF-8 JSON.")
-        else:
-            if not isinstance(loaded, dict):
-                failures.append("gh run view returned a non-object JSON document.")
-            else:
-                payload = loaded
+    payload, failures = _parse_github_run_payload(command, stdout)
     jobs = _normalized_jobs(payload.get("jobs"))
     head_sha = payload.get("headSha") if isinstance(payload.get("headSha"), str) else None
     run_status = payload.get("status") if isinstance(payload.get("status"), str) else None
     conclusion = (
         payload.get("conclusion") if isinstance(payload.get("conclusion"), str) else None
     )
-    if payload:
-        if head_sha != revision:
-            failures.append("GitHub Actions run headSha does not match the local HEAD commit.")
-        if run_status != "completed":
-            failures.append("GitHub Actions run is not completed.")
-        if conclusion != "success":
-            failures.append("GitHub Actions run conclusion is not success.")
-        if not jobs:
-            failures.append("GitHub Actions run contains no jobs.")
-        elif any(job["status"] != "completed" for job in jobs):
-            failures.append("At least one GitHub Actions job is not completed.")
+    if not failures:
+        if not isinstance(payload, dict) or not payload:
+            failures.append("gh run view returned an empty or non-object JSON document.")
+        else:
+            if head_sha != revision:
+                failures.append("GitHub Actions run headSha does not match the local HEAD commit.")
+            if run_status != "completed":
+                failures.append("GitHub Actions run is not completed.")
+            if conclusion != "success":
+                failures.append("GitHub Actions run conclusion is not success.")
+            if not jobs:
+                failures.append("GitHub Actions run contains no jobs.")
+            elif any(job["status"] != "completed" for job in jobs):
+                failures.append("At least one GitHub Actions job is not completed.")
     evidence = {
         "documentType": "review-craft.delivery.github-actions-evidence",
         "schemaVersion": schema_version,

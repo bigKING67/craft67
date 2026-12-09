@@ -247,16 +247,18 @@ def _expand_png_rows_to_rgba(
     palette: bytes, transparency: bytes, label: str,
 ) -> bytes:
     rgba = bytearray(width * height * 4)
+    gray_key = struct.unpack(">H", transparency)[0] if color_type == 0 and len(transparency) == 2 else -1
+    rgb_key = struct.unpack(">HHH", transparency) if color_type == 2 and len(transparency) == 6 else None
     output = 0
     for row in rows:
         for x in range(width):
             index = x * channels
             if color_type == 0:
                 red = green = blue = row[index]
-                alpha = 255
+                alpha = 0 if red == gray_key else 255
             elif color_type == 2:
                 red, green, blue = row[index : index + 3]
-                alpha = 255
+                alpha = 0 if (red, green, blue) == rgb_key else 255
             elif color_type == 3:
                 palette_index = row[index]
                 palette_offset = palette_index * 3

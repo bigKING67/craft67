@@ -79,6 +79,7 @@ class WriteCraftDSTTests(unittest.TestCase):
             payload = [
                 {
                     "unpackedSize": size,
+                    "entryCount": len(paths),
                     "files": [{"path": p} for p in paths],
                 }
             ]

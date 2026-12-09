@@ -401,7 +401,7 @@ const GROUPS = [
       /^contracts\/skills-roots-audit-contract\.mjs$/,
       /^contracts\/runtime-artifact-cleanup-contract\.mjs$/,
       /^contracts\/runtime-maintenance-contract\.mjs$/,
-      /^test\/(?:runtime-core|security-invariants|dst-state-machine)\.test\.mjs$/,
+      /^test\/(?:runtime-core|security-invariants|dst-state-machine|bug-properties)\.test\.mjs$/,
       /^templates\/tasks\//,
     ],
   },

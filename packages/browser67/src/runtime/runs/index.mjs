@@ -10,6 +10,7 @@ import {
   RUN_INDEX_SCHEMA_VERSION,
   RUN_SCHEMA_VERSION,
   addStorageUsage,
+  assertPathWithinRoot,
   compactIndexRecord,
   indexRecord,
   isRunLikeDirectory,
@@ -54,7 +55,8 @@ function sortedStatusCounts(statusCounts) {
 }
 
 function isTerminalRunStatus(status) {
-  return TERMINAL_RUN_STATUSES.has(status) || status.startsWith("completed_");
+  const normalized = normalizeRunStatus(status);
+  return TERMINAL_RUN_STATUSES.has(normalized) || normalized.startsWith("completed_");
 }
 
 class RunIndex {
@@ -109,7 +111,11 @@ class RunIndex {
   }
 
   groupDir(group) {
-    return path.join(this.root, safeSegment(group));
+    return assertPathWithinRoot(
+      this.root,
+      path.join(this.root, safeSegment(group)),
+      "run group directory",
+    );
   }
 
   runJsonPath(runDir) {

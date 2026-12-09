@@ -41,11 +41,11 @@ class EnvironmentTests(unittest.TestCase):
     def test_timeout_kills_descendant(self):
         with tempfile.TemporaryDirectory() as directory:
             out = Path(directory).resolve()/'evidence'
-            child = f'import time,pathlib;time.sleep(2);pathlib.Path({str(out/"leak")!r}).write_text("bad")'
+            child = f'import time,pathlib;time.sleep(0.5);pathlib.Path({str(out/"leak")!r}).write_text("bad")'
             code = f'import subprocess,sys,time;subprocess.Popen([sys.executable,"-c",{child!r}]);time.sleep(30)'
-            result = subprocess.run(self.command(out, code, '--timeout', '1'), capture_output=True)
+            result = subprocess.run(self.command(out, code, '--timeout', '0.25'), capture_output=True)
             self.assertEqual(result.returncode, 124, result.stderr)
-            time.sleep(2)
+            time.sleep(0.45)
             self.assertFalse((out/'leak').exists())
             self.assertTrue(json.loads((out/'test-environment-receipt.json').read_text())['temporary_environment_removed'])
 
@@ -59,7 +59,7 @@ class EnvironmentTests(unittest.TestCase):
             try:
                 deadline = time.monotonic()+10
                 while not (out/'ready').exists() and time.monotonic()<deadline:
-                    time.sleep(.02)
+                    time.sleep(.01)
                 self.assertTrue((out/'ready').exists())
                 process.send_signal(signal.SIGTERM)
                 self.assertEqual(process.wait(timeout=10), 143)

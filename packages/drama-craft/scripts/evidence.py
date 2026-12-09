@@ -75,14 +75,19 @@ def compute(ledger: dict, as_of: dt.date) -> dict[str, str]:
         record = library.get(prototype)
         if record:
             reviewed = record.get('reviewed')
-            fresh = True
-            if reviewed:
+            fresh = False
+            if isinstance(reviewed, str) and reviewed.strip():
                 fresh = 0 <= (as_of - dt.date.fromisoformat(reviewed)).days <= REVIEW_DAYS
             if _sample_count(record) >= MIN_LIBRARY_SAMPLES and fresh:
                 levels[prototype] = 'B'
                 continue
         levels[prototype] = 'C'
     return levels
+
+
+def _record_unknown_level(errors: list[str], declared_levels: dict, prototype: str, stated: object) -> None:
+    if prototype in declared_levels:
+        errors.append(f'{prototype}: levels.json declares unknown level {stated!r}; expected one of {sorted(ORDER)}')
 
 
 def check(ledger: dict, declared: dict, readme: str, as_of: dt.date) -> list[str]:
@@ -100,6 +105,7 @@ def check(ledger: dict, declared: dict, readme: str, as_of: dt.date) -> list[str
     for prototype, level in computed.items():
         stated = declared_levels.get(prototype)
         if stated not in ORDER:
+            _record_unknown_level(errors, declared_levels, prototype, stated)
             continue
         if ORDER[level] > ORDER[stated]:
             errors.append(f'{prototype}: ledger supports {level} but levels.json declares {stated}; upgrade levels.json and README')

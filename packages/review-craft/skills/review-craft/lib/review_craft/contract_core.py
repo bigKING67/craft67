@@ -32,12 +32,22 @@ def safe_relative(value: Any) -> bool:
 
 
 def run_file(run_dir: Path, relative: str) -> Path:
+    if not safe_relative(relative):
+        raise ContractError([f"invalid run artifact {relative}: unsafe relative path"])
     path = run_dir / relative
     if path.is_symlink():
         raise ContractError([f"run artifact must not be a symlink: {relative}"])
     try:
-        resolved = path.resolve(strict=True)
-        resolved.relative_to(run_dir)
+        resolved_root = run_dir.resolve(strict=True)
+        current = resolved_root
+        for part in PurePosixPath(relative).parts[:-1]:
+            current = current / part
+            if current.is_symlink():
+                raise ContractError([f"run artifact must not be a symlink: {relative}"])
+        resolved = (resolved_root / relative).resolve(strict=True)
+        resolved.relative_to(resolved_root)
+    except ContractError:
+        raise
     except (OSError, ValueError) as error:
         raise ContractError([f"invalid run artifact {relative}: {error}"]) from error
     if not resolved.is_file():

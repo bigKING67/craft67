@@ -272,6 +272,23 @@ def test_sensitivity_output() -> None:
 
 
 def test_sensitivity_propagates_strict_mode_and_scenario() -> None:
+    consistent_inputs = strict_inputs(
+        aov=1000,
+        creator_commission=0,
+        pit_fee=0,
+    )
+    consistent_result = calculate(consistent_inputs, strict=True, scenario="talent", sensitivity=True)
+    for key in (
+        "ad_spend_plus_50pct",
+        "gmv_minus_10pct_same_spend",
+        "gmv_minus_20pct_same_spend",
+        "refund_loss_rate_plus_3pt",
+        "creator_commission_rate_plus_5pt",
+    ):
+        variant = consistent_result["sensitivity"][key]
+        if variant.get("valid") is not True:
+            raise AssertionError(f"consistent strict talent variant should remain valid ({key}): {variant}")
+
     inputs = strict_inputs(
         aov=1000,
         creator_commission=0,
@@ -287,7 +304,7 @@ def test_sensitivity_propagates_strict_mode_and_scenario() -> None:
     gmv_variant = result["sensitivity"]["gmv_minus_10pct_same_spend"]
     if gmv_variant.get("valid") is not False:
         raise AssertionError(f"strict conflicting variant should be marked invalid: {gmv_variant}")
-    if "inconsistent gmv representations" not in gmv_variant.get("error", ""):
+    if "inconsistent product_cost representations" not in gmv_variant.get("error", ""):
         raise AssertionError(f"strict variant must surface its consistency failure: {gmv_variant}")
 
 

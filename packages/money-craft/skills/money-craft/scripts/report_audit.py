@@ -10,12 +10,12 @@ import re
 from pathlib import Path
 from typing import Any
 
-THSCODE_RE = re.compile(r"^\d{6}\.(?:SH|SZ|BJ)$")
-SECURITY_ID_RE = re.compile(r"^[A-Z0-9][A-Z0-9-]{1,15}:[A-Z0-9][A-Z0-9._-]{0,31}$")
-CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
+THSCODE_RE = re.compile(r"^\d{6}\.(?:SH|SZ|BJ)$", re.ASCII)
+SECURITY_ID_RE = re.compile(r"^[A-Z0-9][A-Z0-9-]{1,15}:[A-Z0-9][A-Z0-9._-]{0,31}$", re.ASCII)
+CURRENCY_RE = re.compile(r"^[A-Z]{3}$", re.ASCII)
 THSCODE_MARKETS = {"SH": "CN-SH", "SZ": "CN-SZ", "BJ": "CN-BJ"}
-SOURCE_RE = re.compile(r"\[(S\d{2,4})\]")
-SOURCE_DEFINITION_RE = re.compile(r"^[ \t]*-[ \t]+\[(S\d{2,4})\][ \t]*(.*?)[ \t]*$", re.MULTILINE)
+SOURCE_RE = re.compile(r"\[(S\d{2,4})\]", re.ASCII)
+SOURCE_DEFINITION_RE = re.compile(r"^[ \t]*-[ \t]+\[(S\d{2,4})\][ \t]*(.*?)[ \t]*$", re.MULTILINE | re.ASCII)
 PLACEHOLDER_RE = re.compile(r"\{\{[^{}]+\}\}")
 REQUIRED_HEADINGS = {
     "结论",

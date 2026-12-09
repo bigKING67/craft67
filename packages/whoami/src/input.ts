@@ -1,6 +1,9 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { Lunar, LunarMonth } from "lunar-typescript";
 
+const NON_REGION_TIMEZONE_PATTERN =
+  /^(?:etc\/.*|utc|gmt(?:[+-]?0)?|uct|universal|zulu|greenwich|z)$/iu;
+
 export class InputError extends Error {
   constructor(
     public code: string,
@@ -73,9 +76,6 @@ export function parseInput(raw: unknown): BirthInput {
   const calendar = choose("calendar", ["solar", "lunar"]);
   if (typeof x.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(x.date))
     throw new InputError("INVALID_DATE", "date 使用 YYYY-MM-DD");
-  const year = Number(x.date.slice(0, 4));
-  if (year < 1901 || year > 2098)
-    throw new InputError("DATE_RANGE", "首版出生年份支持 1901–2098");
   if (calendar === "lunar" && typeof x.leapMonth !== "boolean")
     throw new InputError(
       "MISSING_LEAP_MONTH",
@@ -128,6 +128,11 @@ export function parseInput(raw: unknown): BirthInput {
     throw new InputError(
       "INVALID_TIMEZONE",
       "timeZone 必须是 IANA 地区时区，如 Asia/Shanghai，不能仅给 UTC 偏移",
+    );
+  if (NON_REGION_TIMEZONE_PATTERN.test(x.timeZone.trim()))
+    throw new InputError(
+      "INVALID_TIMEZONE",
+      "timeZone 必须是 IANA 地区时区，如 Asia/Shanghai，不能使用固定偏移或 UTC/GMT 别名",
     );
   try {
     Temporal.Now.instant().toZonedDateTimeISO(x.timeZone);
@@ -183,7 +188,10 @@ export function parseInput(raw: unknown): BirthInput {
     ),
     ...(provenance ? { provenance } : {}),
   };
-  solarDate(input); // Check real month/day and leap-month existence, before any computation.
+  const resolvedSolar = solarDate(input); // Check real month/day and leap-month existence, before any computation.
+  const year = Number(resolvedSolar.slice(0, 4));
+  if (year < 1901 || year > 2098)
+    throw new InputError("DATE_RANGE", "首版出生年份支持 1901–2098");
   return input;
 }
 export function solarDate(input: BirthInput): string {

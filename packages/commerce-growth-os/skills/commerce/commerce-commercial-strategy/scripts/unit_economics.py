@@ -106,6 +106,8 @@ def parse_number(raw: Any, key: str, warnings: list[str]) -> float:
 
     if not math.isfinite(value):
         raise ValueError(f"{key} must be finite")
+    # Bare numbers in (1, 100] are normalized as percent-like inputs (e.g. 55 -> 0.55);
+    # exact 1 stays in the [0, 1] ratio domain (100%), while "1%" parses to 0.01 above.
     if key in RATE_KEYS and not parsed_percent_string and 1 < value <= 100:
         warnings.append(f"{key} normalized from percent-like value {value} to {value / 100.0}")
         value = value / 100.0
@@ -158,7 +160,10 @@ def parse_pairs(pairs: list[str]) -> dict[str, Any]:
         if "=" not in pair:
             raise ValueError(f"Expected key=value argument, got {pair!r}")
         key, value = pair.split("=", 1)
-        data[key.strip()] = value.strip()
+        cleaned_key = key.strip()
+        if cleaned_key in data:
+            raise ValueError(f"duplicate CLI input key: {cleaned_key}")
+        data[cleaned_key] = value.strip()
     return data
 
 
@@ -508,6 +513,37 @@ def run_variant(
         return {"valid": False, "warnings": [], "error": str(exc)}
 
 
+def _rate_stress_update(
+    current_rate: float,
+    delta: float,
+    *,
+    gmv: float,
+    rate_key: str,
+    amount_key: str,
+    current_amount: float | None,
+) -> tuple[dict[str, Any], tuple[str, ...]]:
+    stressed_rate = current_rate + delta
+    if stressed_rate <= 1.0:
+        return {rate_key: stressed_rate}, (amount_key,)
+    base_amount = current_amount if current_amount is not None else current_rate * gmv
+    return {amount_key: base_amount + delta * gmv}, (rate_key,)
+
+
+def _gmv_scale_updates(
+    raw_data: dict[str, Any],
+    *,
+    gmv: float,
+    orders: float | None,
+    factor: float,
+) -> dict[str, Any]:
+    updates: dict[str, Any] = {}
+    if has_value(raw_data, "gmv") or not (has_value(raw_data, "orders") and has_value(raw_data, "aov")):
+        updates["gmv"] = gmv * factor
+    if has_value(raw_data, "orders") and orders is not None:
+        updates["orders"] = orders * factor
+    return updates
+
+
 def build_sensitivity(
     raw_data: dict[str, Any],
     *,
@@ -541,39 +577,63 @@ def build_sensitivity(
         current_refund_rate = parsed.get("refund_loss_rate")
         if current_refund_rate is None:
             current_refund_rate = parsed.get("refund_loss", 0.0) / gmv
+        refund_3_updates, refund_3_drop = _rate_stress_update(
+            current_refund_rate,
+            0.03,
+            gmv=gmv,
+            rate_key="refund_loss_rate",
+            amount_key="refund_loss",
+            current_amount=parsed.get("refund_loss"),
+        )
         scenarios["refund_loss_rate_plus_3pt"] = run_variant(
             raw_data,
-            {"refund_loss_rate": min(current_refund_rate + 0.03, 1.0)},
-            drop=("refund_loss",),
+            refund_3_updates,
+            drop=refund_3_drop,
             strict=strict,
             scenario=scenario,
         )
+        refund_5_updates, refund_5_drop = _rate_stress_update(
+            current_refund_rate,
+            0.05,
+            gmv=gmv,
+            rate_key="refund_loss_rate",
+            amount_key="refund_loss",
+            current_amount=parsed.get("refund_loss"),
+        )
         scenarios["refund_loss_rate_plus_5pt"] = run_variant(
             raw_data,
-            {"refund_loss_rate": min(current_refund_rate + 0.05, 1.0)},
-            drop=("refund_loss",),
+            refund_5_updates,
+            drop=refund_5_drop,
             strict=strict,
             scenario=scenario,
         )
         current_commission_rate = parsed.get("creator_commission_rate")
         if current_commission_rate is None:
             current_commission_rate = parsed.get("creator_commission", 0.0) / gmv
+        comm_updates, comm_drop = _rate_stress_update(
+            current_commission_rate,
+            0.05,
+            gmv=gmv,
+            rate_key="creator_commission_rate",
+            amount_key="creator_commission",
+            current_amount=parsed.get("creator_commission"),
+        )
         scenarios["creator_commission_rate_plus_5pt"] = run_variant(
             raw_data,
-            {"creator_commission_rate": min(current_commission_rate + 0.05, 1.0)},
-            drop=("creator_commission",),
+            comm_updates,
+            drop=comm_drop,
             strict=strict,
             scenario=scenario,
         )
         scenarios["gmv_minus_10pct_same_spend"] = run_variant(
             raw_data,
-            {"gmv": gmv * 0.9},
+            _gmv_scale_updates(raw_data, gmv=gmv, orders=orders, factor=0.9),
             strict=strict,
             scenario=scenario,
         )
         scenarios["gmv_minus_20pct_same_spend"] = run_variant(
             raw_data,
-            {"gmv": gmv * 0.8},
+            _gmv_scale_updates(raw_data, gmv=gmv, orders=orders, factor=0.8),
             strict=strict,
             scenario=scenario,
         )

@@ -16,8 +16,10 @@ from packaging import (
     INSTALL_SCHEMA,
     LEGACY_SKILL_NAME,
     PackagingError,
+    SEMVER,
     SKILL_NAME,
     canonical_json,
+    compare_semver,
     install_marker,
     read_artifact,
     safe_remove_tree,
@@ -41,6 +43,16 @@ PLATFORM_PARENT_SYMLINKS = {Path("/tmp"), Path("/var"), Path("/etc")}
 
 def _is_windows() -> bool:
     return os.name == "nt"
+
+
+def _is_case_insensitive_os() -> bool:
+    return os.name == "nt" or sys.platform == "darwin"
+
+
+def _path_identity(path: Path, *, case_insensitive: bool | None = None) -> str:
+    folded = _is_case_insensitive_os() if case_insensitive is None else case_insensitive
+    text = os.path.normcase(str(path))
+    return text.casefold() if folded else text
 
 
 def _validate_explicit_path_syntax(value: Path | PureWindowsPath, label: str, *, is_windows: bool) -> None:
@@ -109,14 +121,21 @@ def resolve_target(arguments: argparse.Namespace) -> Path:
         relative = HOST_PATHS[arguments.host]
         target = _canonical_explicit_path(project / relative, "project target")
     home = Path.home()
-    global_targets = {(home / parent / name).resolve(strict=False)
-                      for name in (SKILL_NAME, LEGACY_SKILL_NAME)
-                      for parent in (".agents/skills", ".codex/skills", ".claude/skills", ".pi/agent/skills")}
-    if target in global_targets and not getattr(arguments, "global_install", False):
+    case_insensitive = _is_case_insensitive_os()
+    global_targets = {
+        _path_identity((home / parent / name).resolve(strict=False), case_insensitive=case_insensitive)
+        for name in (SKILL_NAME, LEGACY_SKILL_NAME)
+        for parent in (".agents/skills", ".codex/skills", ".claude/skills", ".pi/agent/skills")
+    }
+    if (
+        _path_identity(target, case_insensitive=case_insensitive) in global_targets
+        and not getattr(arguments, "global_install", False)
+    ):
         raise PackagingError("global targets require explicit --global --host; do not use --target or --project")
     if target.exists() and target.is_symlink():
         raise PackagingError(f"target must not be a symlink: {target}")
-    if target.name == LEGACY_SKILL_NAME:
+    target_name = target.name.casefold() if case_insensitive else target.name
+    if target_name == LEGACY_SKILL_NAME:
         raise PackagingError("Use the workflow-craft target; --allow-upgrade migrates an adjacent legacy installation")
     return target
 
@@ -152,8 +171,13 @@ def plan_install(target: Path, files: dict[str, bytes], marker: bytes, version: 
         raise PackagingError("known installation has drifted; refusing to overwrite it")
     if not allow_upgrade:
         raise PackagingError("known installation differs; rerun with --allow-upgrade after reviewing it")
-    if prior.get("version") == version:
+    prior_version = prior.get("version")
+    if not isinstance(prior_version, str) or not SEMVER.fullmatch(prior_version):
+        raise PackagingError("known installation has an invalid SemVer version; refusing to overwrite it")
+    if prior_version == version:
         raise PackagingError("same-version installation drifted; refusing to overwrite it")
+    if compare_semver(version, prior_version) <= 0:
+        raise PackagingError(f"refusing to downgrade installation from {prior_version} to {version}")
     return "upgrade"
 
 
@@ -170,7 +194,7 @@ def _matches_prior_installation(target: Path, marker: dict) -> bool:
             path = entry["path"]
             digest = entry["sha256"]
             size = entry["size"]
-            if not isinstance(path, str) or not isinstance(digest, str) or not isinstance(size, int):
+            if not isinstance(path, str) or not isinstance(digest, str) or type(size) is not int:
                 return False
             if not path or path.startswith("/") or path.startswith("../") or "/../" in path:
                 return False

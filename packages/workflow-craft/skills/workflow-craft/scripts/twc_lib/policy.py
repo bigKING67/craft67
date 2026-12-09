@@ -83,10 +83,14 @@ def development_mode(config):
     return config.get('development_mode', 'team')  # Existing v1 projects already use team contracts.
 
 
+def _valid_schema_version(value):
+    return type(value) is int and value in (1, 2)
+
+
 def validate_config(config):
     strict_keys(config, ('schema_version', 'development_mode', 'project_id', 'workflow_owner',
                          'coordination', 'integration', 'permissions', 'checks'), 'config')
-    if config.get('schema_version') not in (1, 2) or config.get('workflow_owner') not in ('workflow-craft', 'team-workflow-craft', 'trellis'):
+    if not _valid_schema_version(config.get('schema_version')) or config.get('workflow_owner') not in ('workflow-craft', 'team-workflow-craft', 'trellis'):
         raise WorkflowError('Unsupported config schema or workflow owner')
     if config['schema_version'] == 2:
         if config.get('development_mode') not in ('personal', 'team'):

@@ -15,7 +15,24 @@ function configuredRunRoot() {
 
 function safeSegment(value, fallback = "default") {
   const normalized = String(value ?? "").trim().replace(/[^a-zA-Z0-9_.-]/g, "_");
-  return normalized || fallback;
+  if (!normalized || /^\.+$/.test(normalized)) return fallback;
+  return normalized;
+}
+
+function assertPathWithinRoot(rootDir, targetPath, label = "path") {
+  const resolvedRoot = path.resolve(rootDir);
+  const resolvedTarget = path.resolve(targetPath);
+  const relative = path.relative(resolvedRoot, resolvedTarget);
+  if (
+    !relative
+    || relative === "."
+    || relative === ".."
+    || relative.startsWith(`..${path.sep}`)
+    || path.isAbsolute(relative)
+  ) {
+    throw new Error(`${label} escapes root directory: ${resolvedTarget}`);
+  }
+  return resolvedTarget;
 }
 
 function resolveRunGroup(args = {}) {
@@ -24,7 +41,10 @@ function resolveRunGroup(args = {}) {
 
 function makeRunId(args = {}, now = new Date()) {
   const raw = String(args.run_id ?? "").trim();
-  if (raw) return safeSegment(raw);
+  if (raw) {
+    const safe = safeSegment(raw, "");
+    if (safe) return safe;
+  }
   const stamp = now.toISOString().replace(/[-:.]/g, "");
   return `${stamp}-${randomUUID().slice(0, 8)}`;
 }
@@ -121,6 +141,7 @@ export {
   RUN_INDEX_SCHEMA_VERSION,
   RUN_SCHEMA_VERSION,
   addStorageUsage,
+  assertPathWithinRoot,
   compactIndexRecord,
   configuredRunRoot,
   directoryUpdatedAt,

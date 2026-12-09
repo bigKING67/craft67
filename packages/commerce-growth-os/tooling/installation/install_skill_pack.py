@@ -216,13 +216,37 @@ def _read_strict_json_file(path: Path) -> object:
     return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_json_object)
 
 
+def _is_plain_skill_name(value: object) -> bool:
+    return (
+        isinstance(value, str)
+        and bool(value)
+        and "/" not in value
+        and "\\" not in value
+        and "\x00" not in value
+        and Path(value).name == value
+        and value not in {".", ".."}
+    )
+
+
+def _bundle_name_error(names: list[str]) -> str | None:
+    if any(not _is_plain_skill_name(name) for name in names):
+        return "bundle set contains an unsafe skill name"
+    if len(names) != len(set(names)):
+        return "bundle set contains duplicate names"
+    return None
+
+
 def load_install_journal(install_root: Path, owned_names: set[str]) -> dict:
     journal, _ = journal_paths(install_root)
     try:
         payload = _read_strict_json_file(journal)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         raise RuntimeError(f"cannot read install transaction journal: {journal}: {exc}") from exc
-    if not isinstance(payload, dict) or payload.get("schema_version") != 2:
+    if (
+        not isinstance(payload, dict)
+        or type(payload.get("schema_version")) is not int
+        or payload.get("schema_version") != 2
+    ):
         raise RuntimeError(f"unsupported install transaction journal: {journal}")
     manifest = load_install_manifest()
     if payload.get("pack_name") != manifest["pack_name"] or payload.get("pack_version") != manifest["pack_version"]:
@@ -253,10 +277,7 @@ def load_install_journal(install_root: Path, owned_names: set[str]) -> dict:
         name = entry.get("name")
         expected_digest = entry.get("tree_sha256")
         if (
-            not isinstance(name, str)
-            or not name
-            or Path(name).name != name
-            or name in {".", ".."}
+            not _is_plain_skill_name(name)
             or type(entry.get("had_target")) is not bool
             or not isinstance(expected_digest, str)
             or len(expected_digest) != 64
@@ -384,8 +405,9 @@ def install_bundles(
                 "unfinished install transaction exists; run the installer with --recover-only"
             )
         names = [bundle.name for bundle in bundles]
-        if len(names) != len(set(names)):
-            raise RuntimeError("bundle set contains duplicate names")
+        name_error = _bundle_name_error(names)
+        if name_error is not None:
+            raise RuntimeError(name_error)
         manifest = load_install_manifest()
 
         for bundle in bundles:

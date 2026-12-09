@@ -85,7 +85,9 @@ def semantic_contract_errors(value: object, label: str) -> list[str]:
 
 
 def canonical_json(value: object) -> str:
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return json.dumps(
+        value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+    )
 
 
 def sha256_text(value: str) -> str:
@@ -105,6 +107,13 @@ def resolve_fixture(root: Path, raw_path: str) -> Path:
         candidate.relative_to(fixture_root)
     except ValueError as exc:
         raise ContractError(f"source_file must stay under evals/fixtures: {raw_path}") from exc
+    if "\\" in raw_path or ".." in Path(raw_path).parts or ".." in raw_path.split("/"):
+        raise ContractError(f"source_file must not contain traversal segments: {raw_path}")
+    current = root
+    for part in Path(raw_path).parts:
+        current = current / part
+        if current.is_symlink():
+            raise ContractError(f"source_file must not use a symlink: {raw_path}")
     if not candidate.is_file():
         raise ContractError(f"source_file does not exist: {raw_path}")
     return candidate
@@ -143,6 +152,7 @@ def case_sources(case: dict[str, Any], root: Path = ROOT) -> list[dict[str, str]
         ]
 
     resolved: list[dict[str, str]] = []
+    seen_ids: set[str] = set()
     raw_sources = case.get("sources")
     if not isinstance(raw_sources, list):
         raise ContractError("sources must be a non-empty list")
@@ -152,6 +162,9 @@ def case_sources(case: dict[str, Any], root: Path = ROOT) -> list[dict[str, str]
         source_id = item.get("source_id")
         if not isinstance(source_id, str) or not source_id.strip():
             raise ContractError("every source entry needs a non-empty source_id")
+        if source_id in seen_ids:
+            raise ContractError(f"duplicate source_id: source_id values must be unique ({source_id})")
+        seen_ids.add(source_id)
         has_text = isinstance(item.get("text"), str) and bool(item["text"].strip())
         has_source_file = isinstance(item.get("source_file"), str) and bool(
             item["source_file"].strip()
@@ -214,6 +227,7 @@ def artifact_sources(
     if not isinstance(raw_sources, list) or not raw_sources:
         raise ContractError("rejudge input.json is missing frozen source material")
     sources: list[dict[str, str]] = []
+    seen_ids: set[str] = set()
     for item in raw_sources:
         if not isinstance(item, dict):
             raise ContractError("rejudge frozen sources must be objects")
@@ -228,6 +242,9 @@ def artifact_sources(
             or digest != sha256_text(text)
         ):
             raise ContractError("rejudge frozen source metadata is invalid")
+        if source_id in seen_ids:
+            raise ContractError(f"duplicate source_id: source_id values must be unique ({source_id})")
+        seen_ids.add(source_id)
         sources.append(
             {"source_id": source_id, "text": text, "text_sha256": digest}
         )

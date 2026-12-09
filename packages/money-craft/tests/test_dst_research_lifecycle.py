@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import datetime as dt
 import json
 import os
@@ -316,7 +317,7 @@ class MoneyCraftDSTTests(unittest.TestCase):
                     self.assertNotEqual(actual["status"], "SUPPORTED")
 
     def test_l4_dst_seeded_tracking_revision_chain_and_tamper_detection(self) -> None:
-        for seed in range(1, 21):
+        def run_seed(seed: int) -> None:
             rng = random.Random(seed * 104729)
             with tempfile.TemporaryDirectory() as raw:
                 base = Path(raw)
@@ -338,8 +339,12 @@ class MoneyCraftDSTTests(unittest.TestCase):
                     f"seed={seed}: tamper {tamper_kind} must mark integrity INVALID",
                 )
 
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for _ in pool.map(run_seed, range(1, 21)):
+                pass
+
     def test_l4_dst_seeded_research_run_finalization_and_tamper_detection(self) -> None:
-        for seed in range(1, 21):
+        def run_seed(seed: int) -> None:
             rng = random.Random(seed * 31337)
             with tempfile.TemporaryDirectory() as raw:
                 base = Path(raw)
@@ -393,11 +398,15 @@ class MoneyCraftDSTTests(unittest.TestCase):
                 try:
                     tampered_status = research_run.research_status(workspace)
                 except research_run.ResearchRunError:
-                    continue
+                    return
                 self.assertFalse(
                     tampered_status["complete"] and tampered_status["valid"],
                     f"seed={seed}: tamper {tamper_kind} escaped detection",
                 )
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for _ in pool.map(run_seed, range(1, 21)):
+                pass
 
 
 if __name__ == "__main__":

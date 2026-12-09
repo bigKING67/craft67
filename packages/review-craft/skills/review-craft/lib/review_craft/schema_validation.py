@@ -11,9 +11,40 @@ _RFC3339_RE = re.compile(
 )
 
 
+def _normalize_ecma_anchors(pattern: str) -> str:
+    """Convert unescaped ECMA-262 `$` anchors outside character classes to `\\Z`."""
+    out: list[str] = []
+    in_class = False
+    class_start = -1
+    index = 0
+    length = len(pattern)
+    while index < length:
+        ch = pattern[index]
+        if ch == "\\" and index + 1 < length:
+            out.append(pattern[index : index + 2])
+            index += 2
+            continue
+        if in_class:
+            if ch == "]" and index > class_start:
+                in_class = False
+            out.append(ch)
+        elif ch == "[":
+            in_class = True
+            class_start = index + 1
+            if class_start < length and pattern[class_start] == "^":
+                class_start += 1
+            out.append(ch)
+        elif ch == "$":
+            out.append(r"\Z")
+        else:
+            out.append(ch)
+        index += 1
+    return "".join(out)
+
+
 @cache
 def _compile_pattern(pattern: str) -> re.Pattern[str]:
-    return re.compile(pattern)
+    return re.compile(_normalize_ecma_anchors(pattern))
 
 SUPPORTED_KEYWORDS = {
     "$schema",

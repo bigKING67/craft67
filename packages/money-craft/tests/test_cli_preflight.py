@@ -81,12 +81,21 @@ yf.YFinanceClient = forbidden
 sys.argv = ['money_craft.py','data','search','--provider',sys.argv[2],'--query','fixture']+json.loads(sys.argv[3])
 raise SystemExit(mc.main())
 '''
+        from concurrent.futures import ThreadPoolExecutor
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory)/'capture'
-            for provider in ('fuyao','fred','yfinance'):
-                for flags in (['--capture-dir',str(target)],['--source-id','S01'],['--capture-dir',str(target),'--source-id','invalid']):
-                    with self.subTest(provider=provider,flags=flags):
-                        result = subprocess.run([sys.executable,'-c',script,str(SCRIPTS),provider,json.dumps(flags)],capture_output=True,text=True,timeout=10)
-                        self.assertEqual(result.returncode,mc.EXIT_USAGE,result.stdout+result.stderr)
-                        self.assertEqual(json.loads(result.stdout)['error']['kind'],'usage_error')
-                        self.assertFalse(target.exists())
+            items = [
+                (provider, flags)
+                for provider in ('fuyao','fred','yfinance')
+                for flags in (['--capture-dir',str(target)],['--source-id','S01'],['--capture-dir',str(target),'--source-id','invalid'])
+            ]
+            def run_item(pair):
+                provider, flags = pair
+                return provider, flags, subprocess.run([sys.executable,'-B','-c',script,str(SCRIPTS),provider,json.dumps(flags)],capture_output=True,text=True,timeout=10)
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                outcomes = list(pool.map(run_item, items))
+            for provider, flags, result in outcomes:
+                with self.subTest(provider=provider,flags=flags):
+                    self.assertEqual(result.returncode,mc.EXIT_USAGE,result.stdout+result.stderr)
+                    self.assertEqual(json.loads(result.stdout)['error']['kind'],'usage_error')
+                    self.assertFalse(target.exists())

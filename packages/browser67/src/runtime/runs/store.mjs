@@ -15,6 +15,7 @@ import {
   RUN_INDEX_META_SCHEMA_VERSION,
   RUN_INDEX_SCHEMA_VERSION,
   RUN_SCHEMA_VERSION,
+  assertPathWithinRoot,
   configuredRunRoot,
   directoryUpdatedAt,
   makeRunId,
@@ -27,17 +28,25 @@ const DEFAULT_CHECKPOINT_INTERVAL_MS = 1_000;
 const MAX_CACHED_RUNS = 1_000;
 const MAX_OPEN_EVENT_HANDLES = 32;
 
+function finiteBound(raw, fallback, min, max = Number.POSITIVE_INFINITY) {
+  if (raw === undefined || raw === null || (typeof raw === "string" && raw.trim() === "")) {
+    return fallback;
+  }
+  const value = Number(raw);
+  if (!Number.isFinite(value)) return fallback;
+  return Math.max(min, Math.min(max, value));
+}
+
 class RunStore {
   constructor(options = {}) {
     this.root = path.resolve(options.root || configuredRunRoot());
     this.clock = typeof options.clock === "function" ? options.clock : () => new Date();
-    this.checkpointIntervalMs = Math.max(
+    this.checkpointIntervalMs = finiteBound(
+      options.checkpoint_interval_ms ?? process.env.BROWSER67_RUN_CHECKPOINT_INTERVAL_MS,
+      DEFAULT_CHECKPOINT_INTERVAL_MS,
       0,
-      Number(options.checkpoint_interval_ms
-        ?? process.env.BROWSER67_RUN_CHECKPOINT_INTERVAL_MS
-        ?? DEFAULT_CHECKPOINT_INTERVAL_MS),
     );
-    this.maxCachedRuns = Math.max(1, Number(options.max_cached_runs ?? MAX_CACHED_RUNS));
+    this.maxCachedRuns = Math.floor(finiteBound(options.max_cached_runs, MAX_CACHED_RUNS, 1));
     this.maxEventHandles = Math.max(1, Math.min(this.maxCachedRuns, MAX_OPEN_EVENT_HANDLES));
     this.latestRuns = new Map();
     this.checkpointStates = new Map();
@@ -55,13 +64,18 @@ class RunStore {
   }
 
   groupDir(group) {
-    return path.join(this.root, safeSegment(group));
+    return assertPathWithinRoot(
+      this.root,
+      path.join(this.root, safeSegment(group)),
+      "run group directory",
+    );
   }
 
   runDir(args = {}) {
+    const groupDir = this.groupDir(resolveRunGroup(args));
     const runId = safeSegment(args.run_id, "");
     if (!runId) throw new Error("run_id is required");
-    return path.join(this.root, resolveRunGroup(args), runId);
+    return assertPathWithinRoot(groupDir, path.join(groupDir, runId), "run directory");
   }
 
   runJsonPath(runDir) {
@@ -181,7 +195,7 @@ class RunStore {
   }
 
   async readRecentEvents(runDir, limit = 20) {
-    return readNdjsonTail(this.eventsPath(runDir), Math.max(0, Number(limit ?? 20)), {
+    return readNdjsonTail(this.eventsPath(runDir), Math.floor(finiteBound(limit, 20, 0)), {
       invalid_record: (raw) => ({
         schema_version: RUN_SCHEMA_VERSION,
         ts: "",
@@ -217,9 +231,10 @@ class RunStore {
   async prepare(args = {}) {
     this.assertActive();
     const group = resolveRunGroup(args);
+    const groupDir = this.groupDir(group);
     const now = this.clock();
     const runId = makeRunId(args, now);
-    const runDir = path.join(this.root, group, runId);
+    const runDir = assertPathWithinRoot(groupDir, path.join(groupDir, runId), "run directory");
     const nowIso = now.toISOString();
     const payload = {
       schema_version: RUN_SCHEMA_VERSION,
@@ -273,9 +288,26 @@ class RunStore {
       if (!run) {
         return { ok: false, action: "record_event", error: "run not found", run_dir: runDir };
       }
+      const currentStatus = String(run.status ?? "");
+      const requestedStatus = args.status ? String(args.status).trim() : "";
+      if (
+        isTerminalRunStatus(currentStatus)
+        && requestedStatus
+        && !isTerminalRunStatus(requestedStatus)
+      ) {
+        return {
+          ok: false,
+          action: "record_event",
+          error: `cannot transition terminal run (${currentStatus}) back to non-terminal status (${requestedStatus})`,
+          reason: "terminal_run_status_immutable",
+          run,
+          run_dir: runDir,
+          checkpoint_written: false,
+        };
+      }
       const event = this.eventPayload(args, "event");
       await this.appendEvent(runDir, event);
-      const nextStatus = args.status ? String(args.status) : run.status;
+      const nextStatus = requestedStatus || run.status;
       let updated = {
         ...run,
         status: nextStatus,
@@ -343,7 +375,7 @@ class RunStore {
       throw new Error("finishScope requires workspace_key or task_id");
     }
     const group = resolveRunGroup({ workspace_key: workspaceKey, task_id: taskId });
-    const maxItems = Math.max(1, Math.min(10_000, Number(args.max_items ?? 5_000)));
+    const maxItems = Math.floor(finiteBound(args.max_items, 5_000, 1, 10_000));
     const meta = await this.index.ensure(group);
     const records = await this.index.latestRecords(group, maxItems);
     const candidates = [];
@@ -430,7 +462,7 @@ class RunStore {
     this.assertActive();
     const scan = await this.index.staleRunning(args);
     const write = args.write === true;
-    const maxItems = Math.max(0, Math.min(10_000, Number(args.max_items ?? 50)));
+    const maxItems = Math.floor(finiteBound(args.max_items, 50, 0, 10_000));
     const results = [];
     if (write) {
       for (const candidate of scan.candidates) {

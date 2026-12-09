@@ -514,9 +514,9 @@ def _parse_transcript_jsonl(transcript_path: Path) -> dict[str, Any]:
 
 
 def _summarize_efficiency(rows: list[dict[str, Any]]) -> dict[str, float | None]:
-    turns = [r["assistant_turns"] for r in rows if isinstance(r.get("assistant_turns"), int)]
-    calls = [r["tool_calls"] for r in rows if isinstance(r.get("tool_calls"), int)]
-    tokens = [r["total_tokens"] for r in rows if isinstance(r.get("total_tokens"), int)]
+    turns = [r["assistant_turns"] for r in rows if type(r.get("assistant_turns")) is int]
+    calls = [r["tool_calls"] for r in rows if type(r.get("tool_calls")) is int]
+    tokens = [r["total_tokens"] for r in rows if type(r.get("total_tokens")) is int]
     return {
         "assistant_turns": round(float(statistics.median(turns)), 3) if turns else None,
         "tool_calls": round(float(statistics.median(calls)), 3) if calls else None,
@@ -676,24 +676,12 @@ def _validate_export_paths(out_dir: Path, keymap_out: Path) -> tuple[Path, Path]
     return out, keymap
 
 
-def blind_export_logic(
+def _collect_leak_tokens(
     manifest: dict[str, Any],
-    out_dir: Path,
-    keymap_out: Path,
-    seed: int | None = None,
-    extra_redact: list[str] | None = None,
-) -> tuple[int, dict[str, Any]]:
-    out, keymap = _validate_export_paths(out_dir, keymap_out)
-
-    runs = list(manifest.get("runs", []))
-    if not runs:
-        raise ValueError("Manifest contains no runs")
-
-    rng = random.Random(seed)
-    order = list(range(len(runs)))
-    rng.shuffle(order)
-
-    forbidden_global: list[str] = list(extra_redact or [])
+    runs: list[dict[str, Any]],
+    extra_redact: list[str] | None,
+) -> list[str]:
+    forbidden_global: list[str] = []
     if manifest.get("repo"):
         forbidden_global.append(str(manifest["repo"]))
     if manifest.get("out_dir"):
@@ -712,11 +700,28 @@ def blind_export_logic(
         if r.get("worktree"):
             forbidden_global.append(str(Path(r["worktree"]).resolve()))
             forbidden_global.append(str(r["worktree"]))
+    explicit_redact = [t for t in (extra_redact or []) if isinstance(t, str) and t]
+    return sorted({t for t in forbidden_global if len(t) >= 4} | set(explicit_redact))
 
-    strict_leak_tokens = [
-        t for t in set(forbidden_global)
-        if len(t) >= 4
-    ]
+
+def blind_export_logic(
+    manifest: dict[str, Any],
+    out_dir: Path,
+    keymap_out: Path,
+    seed: int | None = None,
+    extra_redact: list[str] | None = None,
+) -> tuple[int, dict[str, Any]]:
+    out, keymap = _validate_export_paths(out_dir, keymap_out)
+
+    runs = list(manifest.get("runs", []))
+    if not runs:
+        raise ValueError("Manifest contains no runs")
+
+    rng = random.Random(seed)
+    order = list(range(len(runs)))
+    rng.shuffle(order)
+
+    strict_leak_tokens = _collect_leak_tokens(manifest, runs, extra_redact)
 
     out.mkdir(parents=True, exist_ok=True)
     candidates_dir = out / "candidates"
@@ -1060,6 +1065,21 @@ def _build_condition_comparisons(
     return comparisons
 
 
+def _resolve_condition_order(order: list[str] | None, known_conditions: set[str]) -> list[str]:
+    if order is None:
+        return sorted(known_conditions)
+    if not order or len(order) != len(set(order)):
+        raise ValueError(f"Invalid condition order {order!r}: conditions must be unique and non-empty")
+    unknown = sorted(set(order) - known_conditions)
+    missing = sorted(known_conditions - set(order))
+    if unknown or missing:
+        raise ValueError(
+            f"Condition order {order!r} must match graded conditions exactly "
+            f"(unknown={unknown}, missing={missing})"
+        )
+    return list(order)
+
+
 def score_logic(
     keymap: dict[str, Any],
     grades_data: dict[str, Any],
@@ -1071,6 +1091,7 @@ def score_logic(
     require_cross_family: bool = False,
     transcript_audit: dict[str, Any] | None = None,
 ) -> tuple[int, dict[str, Any]]:
+    prune_threshold = _finite_number(prune_threshold, "prune_threshold")
     entries = _index_keymap_entries(keymap)
     grade_map = _index_grades(grades_data)
 
@@ -1101,7 +1122,7 @@ def score_logic(
             "judge_audit": judge_audit,
         }
 
-    cond_order = order if order else sorted(by_cond.keys())
+    cond_order = _resolve_condition_order(order, set(by_cond.keys()))
     under_replicated = {c: len(by_cond.get(c, [])) for c in cond_order if len(by_cond.get(c, [])) < min_replicates}
     if under_replicated:
         return 2, {
@@ -1156,7 +1177,7 @@ def _assert_safe_child(raw_path: Path, allowed_parent: Path, protected_repo: Pat
         raise ValueError(f"Refusing to remove path outside {parent_res}: {resolved}")
     if protected_repo is not None:
         repo_res = protected_repo.resolve()
-        if resolved == repo_res or resolved in repo_res.parents:
+        if resolved == repo_res or resolved in repo_res.parents or repo_res in resolved.parents:
             raise ValueError(f"Refusing to remove path overlapping repo {repo_res}: {resolved}")
     return resolved
 
@@ -1169,10 +1190,15 @@ def _collect_manifest_cleanup_targets(
     out_raw = manifest.get("out_dir")
     if not out_raw:
         raise ValueError("Manifest missing out_dir")
-    out_dir = Path(out_raw).resolve()
+    out_raw_path = Path(out_raw)
+    if out_raw_path.is_symlink():
+        raise ValueError(f"Refusing cleanup through symlink out_dir: {out_raw_path}")
+    out_dir = out_raw_path.resolve()
     repo_raw = manifest.get("repo")
     repo_path = Path(repo_raw).resolve() if repo_raw else None
-    if repo_path is not None and (out_dir == repo_path or out_dir in repo_path.parents):
+    if repo_path is not None and (
+        out_dir == repo_path or out_dir in repo_path.parents or repo_path in out_dir.parents
+    ):
         raise ValueError(f"Refusing cleanup: out_dir {out_dir} overlaps repo {repo_path}")
     for run in manifest.get("runs", []):
         for key in ("worktree", "iso_home"):

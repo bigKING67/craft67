@@ -3,10 +3,13 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import tempfile
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
+
+_ARRAY_INDEX_RE = re.compile(r"\A(?:0|[1-9][0-9]*)\Z")
 
 
 def _reject_nonfinite(value: str) -> None:
@@ -67,7 +70,7 @@ def json_pointer_value(document: Any, pointer: str) -> tuple[bool, Any]:
                 return False, None
             current = current[token]
             continue
-        if isinstance(current, list) and token.isdigit():
+        if isinstance(current, list) and _ARRAY_INDEX_RE.fullmatch(token) is not None:
             index = int(token)
             if index >= len(current):
                 return False, None

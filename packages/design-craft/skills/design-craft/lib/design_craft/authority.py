@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import fnmatch
 import json
 import os
 import stat
@@ -186,6 +187,27 @@ def _flow_sequence(value: str) -> list[str]:
     return [item.strip() for item in parsed]
 
 
+def _strip_yaml_comment(line: str) -> str:
+    quote: str | None = None
+    escaped = False
+    for index, ch in enumerate(line):
+        if quote == '"':
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                quote = None
+        elif quote == "'":
+            if ch == "'":
+                quote = None
+        elif ch in ('"', "'"):
+            quote = ch
+        elif ch == "#" and (index == 0 or line[index - 1] in (" ", "\t")):
+            return line[:index].rstrip()
+    return line.rstrip()
+
+
 def _pnpm_workspace_patterns(root: Path) -> tuple[bool, list[str]]:
     path = next(
         (candidate for candidate in (root / "pnpm-workspace.yaml", root / "pnpm-workspace.yml") if _lexists(candidate)),
@@ -201,7 +223,7 @@ def _pnpm_workspace_patterns(root: Path) -> tuple[bool, list[str]]:
     in_packages = False
     packages_indent = 0
     for raw in lines:
-        content = raw.split("#", 1)[0].rstrip()
+        content = _strip_yaml_comment(raw)
         if not content.strip():
             continue
         indent = len(content) - len(content.lstrip())
@@ -256,6 +278,34 @@ def workspace_patterns(root: Path) -> tuple[str, ...]:
     return workspace_declaration(root).patterns
 
 
+def _expand_double_stars(indices: set[int], pat_parts: tuple[str, ...]) -> set[int]:
+    expanded = set(indices)
+    stack = list(expanded)
+    while stack:
+        idx = stack.pop()
+        if idx < len(pat_parts) and pat_parts[idx] == "**" and (idx + 1) not in expanded:
+            expanded.add(idx + 1)
+            stack.append(idx + 1)
+    return expanded
+
+
+def _match_segments(path_parts: tuple[str, ...], pat_parts: tuple[str, ...]) -> bool:
+    reachable = _expand_double_stars({0}, pat_parts)
+    for part in path_parts:
+        next_reachable: set[int] = set()
+        for idx in reachable:
+            if idx >= len(pat_parts):
+                continue
+            if pat_parts[idx] == "**":
+                next_reachable.add(idx)
+            elif fnmatch.fnmatchcase(part, pat_parts[idx]):
+                next_reachable.add(idx + 1)
+        reachable = _expand_double_stars(next_reachable, pat_parts)
+        if not reachable:
+            return False
+    return len(pat_parts) in reachable
+
+
 def _pattern_matches(relative: PurePosixPath, pattern: str) -> bool:
     normalized = pattern
     while normalized.startswith("./"):
@@ -268,7 +318,10 @@ def _pattern_matches(relative: PurePosixPath, pattern: str) -> bool:
         value = relative.as_posix()
         if value == base or value.startswith(base + "/"):
             return True
-    return relative.match(normalized)
+    pat_parts = tuple(part for part in normalized.split("/") if part and part != ".")
+    if not pat_parts:
+        return False
+    return _match_segments(relative.parts, pat_parts)
 
 
 def workspace_owns(root: Path, target: Path) -> bool:

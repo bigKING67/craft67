@@ -420,8 +420,8 @@ def _parse_git_status_z(stdout: str) -> tuple[list[str], list[str]]:
         entry = entries[i]
         code = entry[:2]
         path = entry[3:]
-        if code.startswith("R") or code.startswith("C"):
-            i += 1  # skip original path in rename record
+        if "R" in code or "C" in code:
+            i += 1  # skip original path in rename/copy record
         if code == "??":
             if classify_surface(path) is not None:
                 untracked_agent_text.append(path)

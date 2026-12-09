@@ -5,11 +5,15 @@ from .models import WorkflowError, canonical, digest, now, relative_path, task_l
 STATES = ('planning', 'in_progress', 'paused', 'completed', 'archived')
 
 
+def _is_v1(value):
+    return type(value) is int and value == 1
+
+
 def validate(value):
     def require(condition):
         if not condition:
             raise WorkflowError('Invalid task execution record')
-    require(isinstance(value, dict) and value.get('schema_version') == 1)
+    require(isinstance(value, dict) and _is_v1(value.get('schema_version')))
     require(value.get('state') in STATES and isinstance(value.get('history'), list) and bool(value['history']))
     parent = value.get('parent')
     if parent is not None:

@@ -521,6 +521,7 @@ class Response(io.BytesIO):
 class Opener:
     def open(self, request, timeout):
         return Response(b'{"realtime_start":"2026-01-01","realtime_end":"2026-01-31","vintage_dates":["2026-02-01"]}')
+fred.time.sleep = lambda _seconds: None
 fred.urllib.request.build_opener = lambda *args: Opener()
 sys.argv = ['money_craft.py','data','vintages','--series-id','FIXTURE','--start','2026-01-01','--end','2026-01-31','--capture-dir',sys.argv[2],'--source-id','S01']
 raise SystemExit(mc.main())
@@ -545,6 +546,7 @@ class Response(io.BytesIO):
 class Opener:
     def open(self, request, timeout):
         return Response(b'{"count":3,"offset":0,"limit":1,"seriess":[{"id":"FIXTURE"}]}')
+fred.time.sleep = lambda _seconds: None
 fred.urllib.request.build_opener = lambda *args: Opener()
 sys.argv = ['money_craft.py', 'data', 'search', '--provider', 'fred', '--query', 'fixture', '--limit', '1']
 raise SystemExit(mc.main())
@@ -559,7 +561,8 @@ raise SystemExit(mc.main())
 
     def test_cli_incomplete_transport_returns_error_without_capture(self):
         script = r"""
-import http.client, os, sys
+import http.client, os, sys, time
+time.sleep = lambda _seconds: None
 sys.path.insert(0, sys.argv[1])
 import money_craft as mc
 import fred_adapter as fred
@@ -569,6 +572,7 @@ class Opener:
     def open(self, request, timeout):
         attempts.append(1)
         raise http.client.IncompleteRead(b'partial')
+fred.RETRY_DELAYS = (0, 0)
 fred.urllib.request.build_opener = lambda *args: Opener()
 sys.argv = ['money_craft.py', 'data', 'series', '--series-id', 'FIXTURE', '--capture-dir', sys.argv[2], '--source-id', 'S01']
 code = mc.main()
@@ -632,6 +636,7 @@ class Response(io.BytesIO):
 class Opener:
     def open(self, request, timeout):
         return Response(json.dumps({'error_code':400,'error_message':'x'*490+'a'*32}).encode())
+fred.time.sleep = lambda _seconds: None
 fred.urllib.request.build_opener = lambda *args: Opener()
 sys.argv = ['money_craft.py', 'data', 'series', '--series-id', 'FIXTURE', '--capture-dir', sys.argv[2], '--source-id', 'S01']
 raise SystemExit(mc.main())
@@ -658,6 +663,7 @@ class Response(io.BytesIO):
 class Opener:
     def open(self, request, timeout):
         return Response(b'{"observations":[{"date":"2026-02-30","value":"1"}]}')
+fred.time.sleep = lambda _seconds: None
 fred.urllib.request.build_opener = lambda *args: Opener()
 sys.argv = ['money_craft.py', 'data', 'observations', '--series-id', 'FIXTURE', '--capture-dir', sys.argv[2], '--source-id', 'S01']
 raise SystemExit(mc.main())
@@ -685,6 +691,7 @@ class Response(io.BytesIO):
 class Opener:
     def open(self, request, timeout):
         return Response(payload)
+fred.time.sleep = lambda _seconds: None
 fred.urllib.request.build_opener = lambda *args: Opener()
 sys.argv = ['money_craft.py', 'data', sys.argv[4], '--series-id', 'FIXTURE', '--as-known-on', '2026-08-31', '--capture-dir', sys.argv[2], '--source-id', 'S01']
 raise SystemExit(mc.main())
@@ -741,6 +748,7 @@ raise SystemExit(mc.main())
         environment.pop(mc.DATA_PYTHON_ENV, None)
         with tempfile.TemporaryDirectory() as directory:
             environment["HOME"] = directory
+            environment["MONEY_CRAFT_DATA_RUNTIME_ACTIVE"] = "1"
             completed = subprocess.run(
                 [
                     sys.executable,

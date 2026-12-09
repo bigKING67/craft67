@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import stat
+import sys
 import tempfile
 import uuid
 from pathlib import Path
@@ -31,7 +32,7 @@ except ImportError:  # pragma: no cover - unavailable on POSIX.
     msvcrt = None  # type: ignore[assignment]
 
 
-TRACKING_REVISION_RE = re.compile(r"^t\d{4}$")
+TRACKING_REVISION_RE = re.compile(r"^t\d{4}$", re.ASCII)
 PLACEHOLDER_RE = re.compile(r"\{\{[^{}]+\}\}")
 WORKSPACE_FILES = {
     "previous-thesis.md",
@@ -71,11 +72,15 @@ def file_record(path: Path) -> dict[str, Any]:
     return {"bytes": path.stat().st_size, "sha256": sha256_file(path)}
 
 
+def _reject_json_constant(token: str) -> Any:
+    raise ValueError(f"unsupported JSON constant: {token}")
+
+
 def read_json(path: Path, label: str) -> dict[str, Any]:
     if path.is_symlink() or not path.is_file():
         raise TrackingError("missing_artifact", f"{label} is missing or is not a regular file: {path}")
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(path.read_text(encoding="utf-8"), parse_constant=_reject_json_constant)
     except (OSError, ValueError, RecursionError) as exc:
         raise TrackingError("invalid_artifact", f"cannot read {label}: {exc}") from exc
     if not isinstance(payload, dict):
@@ -111,22 +116,33 @@ def write_json_atomic(path: Path, payload: Any, *, mode: int = 0o600) -> None:
     write_bytes_atomic(path, json_bytes(payload), mode=mode)
 
 
+def _normalize_os_alias(absolute: Path) -> Path:
+    if sys.platform == "darwin":
+        for alias in (Path("/var"), Path("/tmp")):
+            if alias.is_symlink() and alias.resolve(strict=True) == Path("/private") / alias.name:
+                try:
+                    relative = absolute.relative_to(alias)
+                except ValueError:
+                    continue
+                return alias.resolve(strict=True) / relative
+    return absolute
+
+
 def assert_no_symlink_components(path: Path) -> None:
-    absolute = path.expanduser().absolute()
+    absolute = _normalize_os_alias(path.expanduser().absolute())
     current = Path(absolute.anchor)
     for component in absolute.parts[1:]:
         current /= component
-        if current.exists() and current.is_symlink():
+        if current.is_symlink():
             raise TrackingError("unsafe_path", f"symlink path component is not allowed: {current}")
 
 
 def resolve_path(path: Path, label: str) -> Path:
     expanded = path.expanduser().absolute()
-    if expanded.exists() and expanded.is_symlink():
+    if expanded.is_symlink():
         raise TrackingError("unsafe_path", f"{label} must not be a symlink")
-    resolved = expanded.resolve()
-    assert_no_symlink_components(resolved)
-    return resolved
+    assert_no_symlink_components(expanded)
+    return expanded.resolve()
 
 
 def require_descendant(path: Path, root: Path, label: str) -> None:
@@ -305,6 +321,12 @@ def initial_state(thesis: dict[str, Any], *, as_of: str, source_research: dict[s
     return state
 
 
+def _health_field_matches(actual: Any, expected: Any) -> bool:
+    if isinstance(actual, bool):
+        return False
+    return type(actual) is type(expected) and actual == expected
+
+
 def validate_state(state: dict[str, Any], thesis: dict[str, Any], *, final_revision: str | None = None) -> dict[str, Any]:
     legacy = final_revision is not None and state.get("schema") == "money-craft.tracking-state.v1"
     if not legacy and state.get("schema") != "money-craft.tracking-state.v2":
@@ -330,7 +352,7 @@ def validate_state(state: dict[str, Any], thesis: dict[str, Any], *, final_revis
     if not isinstance(health, dict):
         raise TrackingError("invalid_tracking_state", "state health must be an object")
     for key in ("score", "maximum", "status"):
-        if health.get(key) != expected[key]:
+        if not _health_field_matches(health.get(key), expected[key]):
             raise TrackingError("tracking_state_mismatch", f"state health does not match thesis: {key}")
     if not isinstance(health.get("formula"), str) or not health["formula"].strip():
         raise TrackingError("invalid_tracking_state", "state health formula is required")

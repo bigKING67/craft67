@@ -63,11 +63,11 @@ from research_workflow import (
 SCRIPT_DIR = Path(__file__).resolve().parent
 SKILL_ROOT = SCRIPT_DIR.parent
 SHANGHAI = ZoneInfo("Asia/Shanghai")
-THSCODE_RE = re.compile(r"^\d{6}\.(?:SH|SZ|BJ)$")
-YFINANCE_SYMBOL_RE = re.compile(r"^[A-Z0-9][A-Z0-9.-]{0,31}$")
-FRED_SERIES_ID_RE = re.compile(r"^[A-Z0-9][A-Z0-9._-]{0,127}$")
-SOURCE_ID_RE = re.compile(r"^S\d{2,4}$")
-REPORT_RE = re.compile(r"^(?:19|20)\d{2}-[1-4]$")
+THSCODE_RE = re.compile(r"^\d{6}\.(?:SH|SZ|BJ)$", re.ASCII)
+YFINANCE_SYMBOL_RE = re.compile(r"^[A-Z0-9][A-Z0-9.-]{0,31}$", re.ASCII)
+FRED_SERIES_ID_RE = re.compile(r"^[A-Z0-9][A-Z0-9._-]{0,127}$", re.ASCII)
+SOURCE_ID_RE = re.compile(r"^S\d{2,4}$", re.ASCII)
+REPORT_RE = re.compile(r"^(?:19|20)\d{2}-[1-4]$", re.ASCII)
 DATA_PYTHON_ENV = "MONEY_CRAFT_DATA_PYTHON"
 DATA_RUNTIME_GUARD = "MONEY_CRAFT_DATA_RUNTIME_ACTIVE"
 

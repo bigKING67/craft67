@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any
@@ -10,6 +11,7 @@ from .common import (
     canonical_json,
     load_json,
     parse_utc,
+    reject_json_constant,
     sha256_bytes,
     sha256_file,
     utc_now,
@@ -66,7 +68,7 @@ def read_events(directory: Path) -> list[Any]:
             if not line.strip():
                 continue
             try:
-                event = json.loads(line)
+                event = json.loads(line, parse_constant=reject_json_constant)
             except json.JSONDecodeError as exc:
                 raise ReverseCraftError(f"invalid event JSON at line {line_no}: {exc}") from exc
             events.append(event)
@@ -161,15 +163,42 @@ def _validated_events(directory: Path) -> tuple[list[Any], list[str]]:
     return events, validate_event_records(events)
 
 
+def _collect_subdir_manifest_entries(directory: Path, subdir: str) -> list[dict[str, Any]]:
+    sub_root = directory / subdir
+    if sub_root.is_symlink() or not sub_root.is_dir():
+        raise ReverseCraftError(f"manifest directory must be a non-symlink directory: {subdir}")
+    discovered: list[tuple[str, Path]] = []
+    for dirpath, dirnames, filenames in os.walk(sub_root, followlinks=False):
+        dirnames.sort()
+        filenames.sort()
+        current_dir = Path(dirpath)
+        for name in dirnames:
+            entry = current_dir / name
+            if entry.is_symlink():
+                rel = entry.relative_to(directory).as_posix()
+                raise ReverseCraftError(f"manifest refuses symlink: {rel}")
+        for name in filenames:
+            entry = current_dir / name
+            if entry.is_symlink():
+                rel = entry.relative_to(directory).as_posix()
+                raise ReverseCraftError(f"manifest refuses symlink: {rel}")
+            if entry.is_file():
+                discovered.append((entry.relative_to(directory).as_posix(), entry))
+    return [
+        {"path": rel_posix, "size": entry.stat().st_size, "sha256": sha256_file(entry)}
+        for rel_posix, entry in sorted(discovered, key=lambda item: item[0])
+    ]
+
+
 def build_manifest(directory: Path) -> dict[str, Any]:
     files: list[dict[str, Any]] = []
     for name in (*SNAPSHOTS, "events.ndjson"):
         path = directory / name
+        if path.is_symlink() or not path.is_file():
+            raise ReverseCraftError(f"manifest file must be a regular non-symlink file: {name}")
         files.append({"path": name, "size": path.stat().st_size, "sha256": sha256_file(path)})
     for subdir in ("artifacts", "reports"):
-        for path in sorted((directory / subdir).glob("**/*")):
-            if path.is_file():
-                files.append({"path": str(path.relative_to(directory)), "size": path.stat().st_size, "sha256": sha256_file(path)})
+        files.extend(_collect_subdir_manifest_entries(directory, subdir))
     return {"files": files, "manifest_sha256": sha256_bytes(canonical_json(files))}
 
 
@@ -369,14 +398,15 @@ def _validate_findings_collection(
             refs = []
         elif len(refs) != len(set(refs)):
             errors.append(f"duplicate finding evidence_ids: {finding_id}")
-        if item.get("reproduction") is not None and not isinstance(item.get("reproduction"), str):
+        reproduction = item.get("reproduction")
+        if reproduction is not None and not _is_non_empty_string(reproduction):
             errors.append(f"invalid finding reproduction: {finding_id}")
         missing = sorted(set(refs) - evidence_ids)
         if missing:
             errors.append(f"finding {finding_id} references missing evidence: {', '.join(missing)}")
         if status_value in {"supported", "confirmed"} and not refs:
             errors.append(f"finding {finding_id} lacks required evidence")
-        if status_value == "confirmed" and item.get("confidence") != "high" and not item.get("reproduction"):
+        if status_value == "confirmed" and item.get("confidence") != "high" and not _is_non_empty_string(reproduction):
             errors.append(f"confirmed finding {finding_id} lacks high confidence or reproduction")
     return finding_ids, finding_status
 
@@ -588,7 +618,7 @@ def _validate_case_seal(
                 errors.append("invalid seal manifest sha256")
             try:
                 current = build_manifest(directory)
-            except OSError as exc:
+            except (OSError, ReverseCraftError) as exc:
                 errors.append(f"could not build seal manifest: {exc}")
             else:
                 if (

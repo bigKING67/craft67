@@ -29,7 +29,7 @@ function isRedactedValueObject(value) {
     && typeof value === "object"
     && !Array.isArray(value)
     && typeof value.present === "boolean"
-    && typeof value.length === "number"
+    && Number.isFinite(value.length)
     && typeof value.redacted === "boolean"
     && typeof value.reason === "string"
     && Object.keys(value).length === 4;

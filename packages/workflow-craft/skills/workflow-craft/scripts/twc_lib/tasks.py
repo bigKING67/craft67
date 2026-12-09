@@ -29,6 +29,16 @@ def directory(root, ref):
     return layout.directory(root) / 'tasks' / key(ref)
 
 
+def _safe_task_dir(root, ref):
+    wf_dir = layout.directory(root)
+    tasks_dir = wf_dir / 'tasks'
+    task_dir = tasks_dir / key(ref)
+    for ancestor in (wf_dir, tasks_dir, task_dir):
+        if ancestor.is_symlink():
+            raise WorkflowError('Task metadata path cannot contain a symlink')
+    return task_dir
+
+
 def target(root, ref, *parts):
     """Committable destination under the task directory; no symlinks, not Git-ignored."""
     path = directory(root, ref).joinpath(*parts)
@@ -55,7 +65,7 @@ def contract_hash(contract, sources):
 
 
 def load(root, ref):
-    path = directory(root, ref) / 'task.json'
+    path = _safe_task_dir(root, ref) / 'task.json'
     if path.is_symlink():
         raise WorkflowError('Task record cannot be a symlink')
     if not path.exists():
@@ -135,7 +145,7 @@ def save_evidence(root, ref, task, record):
 
 
 def evidence(root, ref):
-    folder = directory(root, ref) / 'evidence'
+    folder = _safe_task_dir(root, ref) / 'evidence'
     if folder.is_symlink():
         raise WorkflowError('Evidence directory cannot be a symlink')
     rows = []
@@ -295,7 +305,7 @@ def acceptance_states(task, states):
 
 
 def latest_handoff(root, ref):
-    path = directory(root, ref) / 'handoff.json'
+    path = _safe_task_dir(root, ref) / 'handoff.json'
     if path.is_symlink():
         raise WorkflowError('Handoff record cannot be a symlink')
     return records.validate(read_json(path), ref, 'Handoff') if path.exists() else None

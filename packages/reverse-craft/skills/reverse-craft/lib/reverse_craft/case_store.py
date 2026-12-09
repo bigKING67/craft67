@@ -46,6 +46,7 @@ from .common import (
     load_json,
     PRIVATE_FILE_MODE,
     safe_component,
+    serialize_json,
     sha256_bytes,
     sha256_file,
     slugify,
@@ -263,7 +264,7 @@ def add_evidence(
                 os.replace(temp, destination)
             finally:
                 temp.unlink(missing_ok=True)
-            stored_path = str(destination.relative_to(directory))
+            stored_path = destination.relative_to(directory).as_posix()
         item = {
             "id": evidence_id,
             "kind": kind.strip(),
@@ -327,6 +328,11 @@ def add_finding(
         raise ReverseCraftError(f"confidence must be one of {sorted(CONFIDENCES)}")
     if not title.strip():
         raise ReverseCraftError("finding title must not be empty")
+    normalized_reproduction: str | None = None
+    if reproduction is not None:
+        if not isinstance(reproduction, str) or not reproduction.strip():
+            raise ReverseCraftError("finding reproduction must not be empty or whitespace-only")
+        normalized_reproduction = reproduction.strip()
     directory, _ = _load_case(case_id, home)
     with FileLock(directory / ".case.lock"):
         case = load_json(directory / "case.json")
@@ -339,7 +345,7 @@ def add_finding(
             raise ReverseCraftError(f"unknown evidence ids: {', '.join(unknown)}")
         if status in {"supported", "confirmed"} and not evidence_ids:
             raise ReverseCraftError(f"{status} finding requires evidence")
-        if status == "confirmed" and confidence != "high" and not reproduction:
+        if status == "confirmed" and confidence != "high" and not normalized_reproduction:
             raise ReverseCraftError("confirmed finding requires high confidence or a reproduction note")
         collection = load_json(directory / "findings.json")
         finding_id = _next_id(collection["items"], "F")
@@ -351,7 +357,7 @@ def add_finding(
             "status": status,
             "confidence": confidence,
             "evidence_ids": list(dict.fromkeys(evidence_ids)),
-            "reproduction": reproduction,
+            "reproduction": normalized_reproduction,
             "created_at": utc_now(),
         }
         collection["items"].append(item)
@@ -525,9 +531,55 @@ def render_report(case_id: str, output: str | None = None, home: str | None = No
         digest = sha256_file(destination)
         _record_case_event(
             directory, case, "report.rendered",
-            {"path": str(destination.relative_to(directory)), "sha256": digest},
+            {"path": destination.relative_to(directory).as_posix(), "sha256": digest},
         )
     return {"schema": "reverse-craft.report.v1", "case_id": case_id, "path": str(destination), "sha256": digest}
+
+
+def _build_sealed_manifest(
+    pre_manifest: dict[str, Any],
+    case_bytes: bytes,
+    events_bytes: bytes,
+) -> dict[str, Any]:
+    replacements = {
+        "case.json": {
+            "path": "case.json",
+            "size": len(case_bytes),
+            "sha256": sha256_bytes(case_bytes),
+        },
+        "events.ndjson": {
+            "path": "events.ndjson",
+            "size": len(events_bytes),
+            "sha256": sha256_bytes(events_bytes),
+        },
+    }
+    files = [replacements.get(entry["path"], entry) for entry in pre_manifest["files"]]
+    return {"files": files, "manifest_sha256": sha256_bytes(canonical_json(files))}
+
+
+def _rollback_seal(
+    directory: Path,
+    seal_path: Path,
+    *,
+    events_written: bool,
+    original_events: bytes,
+    case_written: bool,
+    original_case: bytes,
+) -> None:
+    try:
+        seal_path.unlink(missing_ok=True)
+    except OSError:
+        pass
+    if case_written:
+        try:
+            atomic_write_bytes(directory / "case.json", original_case)
+        except OSError:
+            pass
+    if events_written:
+        try:
+            atomic_write_bytes(directory / "events.ndjson", original_events)
+        except OSError:
+            pass
 
 
 def seal_case(case_id: str, home: str | None = None) -> dict[str, Any]:
@@ -535,24 +587,60 @@ def seal_case(case_id: str, home: str | None = None) -> dict[str, Any]:
     with FileLock(directory / ".case.lock"):
         case = load_json(directory / "case.json")
         _require_open(case)
-        _assert_event_stream_appendable(directory, case)
+        events = _assert_event_stream_appendable(directory, case)
         validation = validate_case(case_id, home)
         if not validation["valid"]:
             raise ReverseCraftError("case validation failed: " + "; ".join(validation["errors"]))
         if validation["counts"]["evidence"] < 1:
             raise ReverseCraftError("cannot seal a case without evidence")
+        pre_manifest = build_manifest(directory)
         sealed_at = utc_now()
-        case["state"] = "sealed"
-        case["sealed_at"] = sealed_at
-        _record_case_event(directory, case, "case.sealed", {"id": case_id, "sealed_at": sealed_at})
-        manifest = build_manifest(directory)
+        prev_hash = events[-1]["event_hash"] if events else None
+        material = event_material(
+            len(events) + 1, sealed_at, "case.sealed", {"id": case_id, "sealed_at": sealed_at}, prev_hash
+        )
+        seal_event = {**material, "event_hash": sha256_bytes(canonical_json(material))}
+        event_errors = validate_event_records([*events, seal_event])
+        if event_errors:
+            raise ReverseCraftError("seal event validation failed: " + "; ".join(event_errors))
+        original_case_bytes = (directory / "case.json").read_bytes()
+        original_events_bytes = (directory / "events.ndjson").read_bytes()
+        new_events_bytes = original_events_bytes + canonical_json(seal_event) + b"\n"
+        sealed_case = {
+            **case,
+            "state": "sealed",
+            "sealed_at": sealed_at,
+            "updated_at": seal_event["at"],
+            "event_count": seal_event["seq"],
+            "last_event_hash": seal_event["event_hash"],
+        }
+        new_case_bytes = serialize_json(sealed_case)
+        manifest = _build_sealed_manifest(pre_manifest, new_case_bytes, new_events_bytes)
         seal = {
             "schema": "reverse-craft.seal.v1",
             "case_id": case_id,
             "sealed_at": sealed_at,
             **manifest,
         }
-        atomic_write_json(directory / "seal.json", seal)
+        seal_path = directory / "seal.json"
+        events_written = False
+        case_written = False
+        try:
+            atomic_write_json(seal_path, seal)
+            atomic_write_bytes(directory / "events.ndjson", new_events_bytes)
+            events_written = True
+            atomic_write_bytes(directory / "case.json", new_case_bytes)
+            case_written = True
+        except BaseException:
+            _rollback_seal(
+                directory,
+                seal_path,
+                events_written=events_written,
+                original_events=original_events_bytes,
+                case_written=case_written,
+                original_case=original_case_bytes,
+            )
+            raise
     final_validation = validate_case(case_id, home)
     if not final_validation["valid"]:
         raise ReverseCraftError("post-seal validation failed: " + "; ".join(final_validation["errors"]))

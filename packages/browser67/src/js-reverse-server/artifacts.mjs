@@ -1,12 +1,18 @@
 import { randomUUID } from "node:crypto";
 import {
+  lstat,
   mkdir,
   readFile,
+  realpath,
   writeFile,
 } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 
 import { normalizeEvidenceRecord } from "../runtime/evidence/schema.mjs";
+import {
+  ensurePrivateDirectory,
+  writePrivateFile,
+} from "../runtime/storage/private-path.mjs";
 import { runtimeRoot } from "./paths.mjs";
 import { runtimeScript } from "./runtime-script.mjs";
 import {
@@ -22,8 +28,26 @@ async function writeJsonFile(path, payload) {
   await writeFile(path, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
 }
 
-function safePathSegment(raw) {
-  return String(raw).replace(/[^a-zA-Z0-9_.-]/g, "_");
+function safePathSegment(raw, fallback = "default") {
+  const normalized = String(raw ?? "").trim().replace(/[^a-zA-Z0-9_.-]/g, "_");
+  if (!normalized || /^\.+$/.test(normalized)) return fallback;
+  return normalized;
+}
+
+function assertWithinRoot(rootDir, targetPath, label = "artifact path") {
+  const resolvedRoot = resolve(rootDir);
+  const resolvedTarget = resolve(targetPath);
+  const rel = relative(resolvedRoot, resolvedTarget);
+  if (
+    !rel
+    || rel === "."
+    || rel === ".."
+    || rel.startsWith(`..${sep}`)
+    || isAbsolute(rel)
+  ) {
+    throw new Error(`${label} escapes allowed root: ${resolvedTarget}`);
+  }
+  return resolvedTarget;
 }
 
 function artifactScope(args = {}) {
@@ -35,9 +59,9 @@ function artifactScope(args = {}) {
   };
 }
 
-async function appendEvidence(args) {
+async function appendEvidence(args, options = {}) {
   const scope = artifactScope(args);
-  const channel = String(args?.channel ?? "runtime-evidence").replace(/[^a-zA-Z0-9_.-]/g, "_");
+  const channel = safePathSegment(args?.channel, "runtime-evidence");
   const evidenceInput = args?.evidence && typeof args.evidence === "object"
     ? args.evidence
     : { data: args?.data ?? {} };
@@ -52,12 +76,16 @@ async function appendEvidence(args) {
     channel,
   };
   appendServerEvidence(args, payload);
-  const path = resolve(
-    runtimeRoot,
-    "evidence",
-    scope.workspace_path,
-    scope.task_path,
-    `${channel}-${payload.id}.json`,
+  const evidenceRoot = resolve(options.root ?? runtimeRoot, "evidence");
+  const path = assertWithinRoot(
+    evidenceRoot,
+    resolve(
+      evidenceRoot,
+      scope.workspace_path,
+      scope.task_path,
+      `${channel}-${payload.id}.json`,
+    ),
+    "evidence path",
   );
   await writeJsonFile(path, payload);
   return { payload, path };
@@ -78,10 +106,14 @@ async function handleExportSessionReport(args) {
     hooks: listServerHooks(args),
     evidence: listServerEvidence(args),
   };
-  const path = resolve(
-    runtimeRoot,
-    "reports",
-    `${scope.workspace_path}-${scope.task_path}-${Date.now()}.json`,
+  const reportsRoot = resolve(runtimeRoot, "reports");
+  const path = assertWithinRoot(
+    reportsRoot,
+    resolve(
+      reportsRoot,
+      `${scope.workspace_path}-${scope.task_path}-${Date.now()}.json`,
+    ),
+    "report path",
   );
   await writeJsonFile(path, payload);
   return { ...payload, path };
@@ -89,11 +121,15 @@ async function handleExportSessionReport(args) {
 
 async function handleExportRebuildBundle(args) {
   const scope = artifactScope(args);
-  const bundleDir = resolve(
-    runtimeRoot,
-    "bundles",
-    `${scope.workspace_path}-${scope.task_path}-${Date.now()}`,
-    "env",
+  const bundlesRoot = resolve(runtimeRoot, "bundles");
+  const bundleDir = assertWithinRoot(
+    bundlesRoot,
+    resolve(
+      bundlesRoot,
+      `${scope.workspace_path}-${scope.task_path}-${Date.now()}`,
+      "env",
+    ),
+    "rebuild bundle path",
   );
   await mkdir(bundleDir, { recursive: true });
   const capture = {
@@ -272,10 +308,14 @@ async function handleGetStorage(args) {
 async function handleExportEvidenceBundle(args) {
   const scope = artifactScope(args);
   const selectedFrame = args?.frame_path ? String(args.frame_path) : "top";
-  const bundleDir = resolve(
-    runtimeRoot,
-    "evidence-bundles",
-    `${scope.workspace_path}-${scope.task_path}-${Date.now()}`,
+  const evidenceBundlesRoot = resolve(runtimeRoot, "evidence-bundles");
+  const bundleDir = assertWithinRoot(
+    evidenceBundlesRoot,
+    resolve(
+      evidenceBundlesRoot,
+      `${scope.workspace_path}-${scope.task_path}-${Date.now()}`,
+    ),
+    "evidence bundle path",
   );
   const evidence = listServerEvidence(args);
   const hooks = listServerHooks(args);
@@ -352,22 +392,54 @@ async function handleExportEvidenceBundle(args) {
   };
 }
 
+async function writeSessionStateFile(scope, storage, options = {}) {
+  const sessionStateRoot = resolve(options.root ?? runtimeRoot, "session-state");
+  await ensurePrivateDirectory(sessionStateRoot);
+  const filePath = assertWithinRoot(
+    sessionStateRoot,
+    resolve(
+      sessionStateRoot,
+      `${scope.workspace_path}-${scope.task_path}-${Date.now()}.json`,
+    ),
+    "session state path",
+  );
+  await writePrivateFile(filePath, `${JSON.stringify(storage, null, 2)}\n`, "utf8");
+  return filePath;
+}
+
+async function resolveConfinedSessionStatePath(rawPath, options = {}) {
+  const sessionStateRoot = resolve(options.root ?? runtimeRoot, "session-state");
+  const targetText = String(rawPath ?? "").trim();
+  if (!targetText) {
+    throw new Error("session state path is required");
+  }
+  const candidate = assertWithinRoot(
+    sessionStateRoot,
+    resolve(sessionStateRoot, targetText),
+    "session state path",
+  );
+  const entryStat = await lstat(candidate);
+  if (entryStat.isSymbolicLink() || !entryStat.isFile()) {
+    throw new Error(`session state path must be a regular file inside session-state root: ${candidate}`);
+  }
+  const realRoot = await realpath(sessionStateRoot);
+  const realTarget = await realpath(candidate);
+  assertWithinRoot(realRoot, realTarget, "session state path");
+  return realTarget;
+}
+
 async function handleSaveSessionState(args) {
   const state = await handleGetStorage(args);
   const scope = artifactScope(args);
-  const path = resolve(
-    runtimeRoot,
-    "session-state",
-    `${scope.workspace_path}-${scope.task_path}-${Date.now()}.json`,
-  );
-  await writeJsonFile(path, state.storage);
+  const path = await writeSessionStateFile(scope, state.storage);
   return { ok: true, path, state: state.storage };
 }
 
 async function handleRestoreSessionState(args) {
   let state = args?.data;
   if (!state && args?.path) {
-    state = JSON.parse(await readFile(String(args.path), "utf8"));
+    const safePath = await resolveConfinedSessionStatePath(args.path);
+    state = JSON.parse(await readFile(safePath, "utf8"));
   }
   if (!state || typeof state !== "object") return { ok: false, error: "data or path is required" };
   const result = await pageEval(args, `
@@ -383,6 +455,7 @@ async function handleRestoreSessionState(args) {
 
 export {
   appendEvidence,
+  assertWithinRoot,
   handleExportEvidenceBundle,
   handleExportRebuildBundle,
   handleExportSessionReport,
@@ -394,5 +467,8 @@ export {
   handleSaveSessionState,
   handleSearchStorage,
   handleWatchStorageChanges,
+  resolveConfinedSessionStatePath,
+  safePathSegment,
   writeJsonFile,
+  writeSessionStateFile,
 };

@@ -71,7 +71,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--workers",
         type=int,
-        default=min(10, os.cpu_count() or 4),
+        default=min(12, os.cpu_count() or 4),
         help="Parallel worker subprocess count for tests (1 runs serial discovery).",
     )
     parser.add_argument("--serial", action="store_true", help="Run unittest discovery serially.")
@@ -109,7 +109,27 @@ def _run_batch(venv_python: str, batch: list[str], env: dict[str, str]) -> dict[
     }
 
 
-def _run_tests(environment: dict[str, str], workers: int) -> int:
+def _resolve_venv_python(environment: dict[str, str]) -> tuple[str, dict[str, str]]:
+    venv_python = subprocess.check_output(
+        ["uv", "run", "--locked", "python", "-c", "import sys; print(sys.executable)"],
+        cwd=ROOT,
+        env=environment,
+        text=True,
+    ).strip()
+    worker_env = dict(environment)
+    venv_bin = str(Path(venv_python).parent)
+    prior_path = worker_env.get("PATH", "")
+    worker_env["PATH"] = os.pathsep.join([venv_bin, prior_path]) if prior_path else venv_bin
+    return venv_python, worker_env
+
+
+def _run_tests(
+    environment: dict[str, str],
+    workers: int,
+    *,
+    venv_python: str | None = None,
+    worker_env: dict[str, str] | None = None,
+) -> int:
     if workers <= 1:
         return subprocess.run(
             [
@@ -131,16 +151,8 @@ def _run_tests(environment: dict[str, str], workers: int) -> int:
         ).returncode
 
     started = time.monotonic()
-    venv_python = subprocess.check_output(
-        ["uv", "run", "--locked", "python", "-c", "import sys; print(sys.executable)"],
-        cwd=ROOT,
-        env=environment,
-        text=True,
-    ).strip()
-    worker_env = dict(environment)
-    venv_bin = str(Path(venv_python).parent)
-    prior_path = worker_env.get("PATH", "")
-    worker_env["PATH"] = os.pathsep.join([venv_bin, prior_path]) if prior_path else venv_bin
+    if venv_python is None or worker_env is None:
+        venv_python, worker_env = _resolve_venv_python(environment)
     discovered = json.loads(
         subprocess.check_output(
             [venv_python, "-B", "-c", _DISCOVER_SCRIPT],
@@ -151,9 +163,10 @@ def _run_tests(environment: dict[str, str], workers: int) -> int:
     )
     expected_total = int(discovered["total"])
     units = [(str(name), int(weight)) for name, weight in discovered["units"]]
-    batches = _pack_batches(units, max(1, min(workers, len(units))))
+    batch_count = max(1, min(len(units), workers * 3))
+    batches = _pack_batches(units, batch_count)
 
-    with ThreadPoolExecutor(max_workers=len(batches)) as pool:
+    with ThreadPoolExecutor(max_workers=max(1, min(workers, len(batches)))) as pool:
         results = list(pool.map(lambda batch: _run_batch(venv_python, batch, worker_env), batches))
 
     total_ran = sum(item["ran"] for item in results)
@@ -176,7 +189,8 @@ def _run_tests(environment: dict[str, str], workers: int) -> int:
         return 1
     suffix = f" (skipped={total_skipped})" if total_skipped else ""
     print(
-        f"Ran {total_ran} tests in {elapsed:.3f}s ({len(batches)} workers)\n\nOK{suffix}",
+        f"Ran {total_ran} tests in {elapsed:.3f}s ({min(workers, len(batches))} workers)\n\n"
+        f"OK{suffix}",
         flush=True,
     )
     return 0
@@ -192,25 +206,85 @@ def _run_commands(commands: tuple[tuple[str, list[str]], ...], environment: dict
     return 0
 
 
+def _run_commands_parallel(
+    commands: tuple[tuple[str, list[str]], ...],
+    environment: dict[str, str],
+) -> int:
+    def run_one(item: tuple[str, list[str]]) -> tuple[str, subprocess.CompletedProcess[str]]:
+        name, command = item
+        completed = subprocess.run(
+            command,
+            cwd=ROOT,
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return name, completed
+
+    with ThreadPoolExecutor(max_workers=len(commands)) as pool:
+        results = list(pool.map(run_one, commands))
+    first_rc = 0
+    for name, completed in results:
+        print(f"==> {name}", flush=True)
+        if completed.stdout:
+            sys.stdout.write(completed.stdout)
+        if completed.stderr:
+            sys.stderr.write(completed.stderr)
+        if completed.returncode != 0:
+            print(f"release gate failed at {name}", file=sys.stderr)
+            if first_rc == 0:
+                first_rc = completed.returncode
+    return first_rc
+
+
 def main() -> int:
     args = parse_args()
     environment = dict(os.environ)
     environment["PYTHONDONTWRITEBYTECODE"] = "1"
-    if (rc := _run_commands(PRE_TEST_COMMANDS, environment)) != 0:
+    workers = 1 if args.serial else max(1, args.workers)
+    venv_python: str | None = None
+    worker_env = environment
+    if workers > 1:
+        venv_python, worker_env = _resolve_venv_python(environment)
+        pre_commands = (("complexity budget", [venv_python, "-B", "scripts/complexity_budget.py"]),)
+    else:
+        pre_commands = PRE_TEST_COMMANDS
+    if (rc := _run_commands(pre_commands, worker_env)) != 0:
         return rc
     print("==> tests", flush=True)
-    workers = 1 if args.serial else max(1, args.workers)
-    if (rc := _run_tests(environment, workers)) != 0:
+    if (
+        rc := _run_tests(environment, workers, venv_python=venv_python, worker_env=worker_env)
+    ) != 0:
         print("release gate failed at tests", file=sys.stderr)
         return rc
-    package_command = [sys.executable, "scripts/package_check.py"]
+    package_command = [sys.executable, "-B", "scripts/package_check.py"]
     if args.package_output:
         package_command.extend(["--output-tarball", args.package_output])
     if args.package_receipt:
         package_command.extend(["--receipt", args.package_receipt])
-    tail = (*POST_TEST_COMMANDS, ("exact installed package", package_command))
-    if (rc := _run_commands(tail, environment)) != 0:
-        return rc
+    if workers > 1 and venv_python is not None:
+        ruff_bin = Path(venv_python).parent / ("ruff.exe" if os.name == "nt" else "ruff")
+        lint_cmd = (
+            [str(ruff_bin), "check", "--no-cache", "."]
+            if ruff_bin.is_file()
+            else ["uv", "run", "--locked", "ruff", "check", "--no-cache", "."]
+        )
+        tail = (
+            (
+                "mutation check",
+                [venv_python, "-B", "scripts/mutation_check.py", "--jobs", str(workers)],
+            ),
+            ("source validation", [venv_python, "-B", "scripts/validate.py"]),
+            ("lint", lint_cmd),
+            ("exact installed package", package_command),
+        )
+        if (rc := _run_commands_parallel(tail, worker_env)) != 0:
+            return rc
+    else:
+        tail = (*POST_TEST_COMMANDS, ("exact installed package", package_command))
+        if (rc := _run_commands(tail, environment)) != 0:
+            return rc
     print("review-craft release gate passed")
     return 0
 

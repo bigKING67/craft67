@@ -1,5 +1,7 @@
+import copy
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -21,30 +23,35 @@ yf.YFinanceClient=lambda *args,**kwargs:client
 sys.argv=['money_craft.py','data','snapshot','--provider','yfinance','--symbol','nvda','--capture-dir',sys.argv[2],'--source-id','S02']
 raise SystemExit(mc.main())
 '''
-        result=subprocess.run([sys.executable,'-c',code,str(fixtures.SCRIPT_DIR),str(root/'evidence/captures')],capture_output=True,text=True,timeout=10)
+        result=subprocess.run([sys.executable,'-B','-c',code,str(fixtures.SCRIPT_DIR),str(root/'evidence/captures')],capture_output=True,text=True,timeout=10)
         self.assertEqual(result.returncode,0,result.stdout+result.stderr)
         return json.loads(result.stdout)
 
     def test_actual_adapter_export_matches_and_drift_is_rejected(self):
-        for mutation in (None,'data','normalized_symbol','request_symbol','export_symbol','export_operation','export_parameters','export_time','export_schema'):
-            with self.subTest(mutation=mutation),tempfile.TemporaryDirectory() as directory:
-                root=Path(directory);payload=self.capture(root)
-                item={'id':'S02','provider':'yfinance','operation':'snapshot','arguments':{'symbol':'nvda'},'title':'fixture','output':'S02.json'}
-                folder=root/'evidence/captures/S02'
-                if mutation=='data':payload['data']['last_price']='999'
-                if mutation=='normalized_symbol':payload['parameters']['symbol']='MSFT'
-                if mutation=='request_symbol':
-                    p=folder/'request.json';v=json.loads(p.read_text());v['parameters']['symbol']='MSFT';p.write_text(json.dumps(v))
-                if mutation and mutation.startswith('export_'):
-                    p=folder/'response.json';v=json.loads(p.read_text());key=mutation[7:]
-                    if key=='time':key='fetched_at'
-                    v[key]={'symbol':'MSFT'} if key=='parameters' else 'changed'
-                    p.write_text(json.dumps(v));meta=folder/'capture.json';m=json.loads(meta.read_text());m.update(response_sha256=rr.sha256_file(p),response_bytes=p.stat().st_size);meta.write_text(json.dumps(m))
-                if mutation:
-                    with self.assertRaises(rr.ResearchRunError):rr.validate_provider_capture(root,item,payload)
-                else:
-                    rr.validate_provider_capture(root,item,payload)
-                    self.assertEqual(payload['data']['last_price'],'1.2300')
+        with tempfile.TemporaryDirectory() as base_dir:
+            base_root=Path(base_dir)/'base'
+            base_payload=self.capture(base_root)
+            for idx,mutation in enumerate((None,'data','normalized_symbol','request_symbol','export_symbol','export_operation','export_parameters','export_time','export_schema')):
+                with self.subTest(mutation=mutation):
+                    root=Path(base_dir)/f'case-{idx}'
+                    shutil.copytree(base_root,root)
+                    payload=copy.deepcopy(base_payload)
+                    item={'id':'S02','provider':'yfinance','operation':'snapshot','arguments':{'symbol':'nvda'},'title':'fixture','output':'S02.json'}
+                    folder=root/'evidence/captures/S02'
+                    if mutation=='data':payload['data']['last_price']='999'
+                    if mutation=='normalized_symbol':payload['parameters']['symbol']='MSFT'
+                    if mutation=='request_symbol':
+                        p=folder/'request.json';v=json.loads(p.read_text());v['parameters']['symbol']='MSFT';p.write_text(json.dumps(v))
+                    if mutation and mutation.startswith('export_'):
+                        p=folder/'response.json';v=json.loads(p.read_text());key=mutation[7:]
+                        if key=='time':key='fetched_at'
+                        v[key]={'symbol':'MSFT'} if key=='parameters' else 'changed'
+                        p.write_text(json.dumps(v));meta=folder/'capture.json';m=json.loads(meta.read_text());m.update(response_sha256=rr.sha256_file(p),response_bytes=p.stat().st_size);meta.write_text(json.dumps(m))
+                    if mutation:
+                        with self.assertRaises(rr.ResearchRunError):rr.validate_provider_capture(root,item,payload)
+                    else:
+                        rr.validate_provider_capture(root,item,payload)
+                        self.assertEqual(payload['data']['last_price'],'1.2300')
 
     def test_projection_matches_cli_defaults_and_optional_dates(self):
         import money_craft as mc
@@ -75,7 +82,7 @@ sys.argv=['money_craft.py',*sys.argv[2:]]
 raise SystemExit(mc.main())
 '''
         def runner(command,**kwargs):
-            return subprocess.run([sys.executable,'-c',script,str(fixtures.SCRIPT_DIR),*command[2:]],timeout=10,**kwargs)
+            return subprocess.run([sys.executable,'-B','-c',script,str(fixtures.SCRIPT_DIR),*command[2:]],timeout=10,**kwargs)
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)/'run'
             rr.initialize_workspace(root,plan,template_root=fixtures.ROOT/'skills/money-craft/templates')

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import stat
 import sys
 import tempfile
 import zipfile
@@ -55,8 +56,10 @@ def write_deterministic_zip(skill_root: Path, archive_path: Path) -> dict[str, s
             rel = f'{check.NAME}/{path.relative_to(skill_root).as_posix()}'
             payload = path.read_bytes()
             info = zipfile.ZipInfo(rel, date_time=ZIP_TIMESTAMP)
+            info.create_system = 3
+            info.flag_bits |= 0x800
             info.compress_type = zipfile.ZIP_DEFLATED
-            info.external_attr = 0o644 << 16
+            info.external_attr = (stat.S_IFREG | 0o644) << 16
             archive.writestr(info, payload)
             member_hashes[rel] = sha256_bytes(payload)
     return member_hashes

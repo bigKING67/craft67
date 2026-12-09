@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 import datetime as dt
 import os
@@ -14,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_DIR = ROOT / "skills" / "money-craft" / "scripts"
 TEMPLATE_ROOT = ROOT / "skills" / "money-craft" / "templates"
+CLI_ENV = {**os.environ, "MONEY_CRAFT_DATA_RUNTIME_ACTIVE": "1"}
 sys.path.insert(0, str(SCRIPT_DIR))
 
 import tracking_workflow as tracking  # noqa: E402
@@ -72,10 +74,14 @@ provider_status: unavailable
 
 class TrackingWorkflowTests(unittest.TestCase):
     def test_cli_rejects_invalid_run_state_without_publishing(self):
-        for key, value in (("run_id", None), ("run_id", True), ("created_at", None),
-                           ("created_at", "2026-09-19T24:00:00Z"), ("execution_boundary", {}),
-                           ("source_research", True), ("previous", {})):
-            with self.subTest(key=key, value=value), tempfile.TemporaryDirectory() as directory:
+        cases = (
+            ("run_id", None), ("run_id", True), ("created_at", None),
+            ("created_at", "2026-09-19T24:00:00Z"), ("execution_boundary", {}),
+            ("source_research", True), ("previous", {}),
+        )
+        def run_case(item):
+            key, value = item
+            with tempfile.TemporaryDirectory() as directory:
                 root, workspace = self.candidate_with_states(Path(directory))
                 path = workspace / "run-state.json"
                 payload = json.loads(path.read_text())
@@ -86,12 +92,18 @@ class TrackingWorkflowTests(unittest.TestCase):
                 path.chmod(0o600)
                 path.write_text(json.dumps(payload))
                 before = {str(p.relative_to(root)): p.read_bytes() for p in root.rglob("*") if p.is_file()}
-                result = subprocess.run([sys.executable, str(SCRIPT_DIR / "money_craft.py"), "track", "check",
-                                         "--workspace", str(workspace), "--json"], capture_output=True, text=True, timeout=10)
+                result = subprocess.run([sys.executable, "-B", str(SCRIPT_DIR / "money_craft.py"), "track", "check",
+                                         "--workspace", str(workspace), "--json"], env=CLI_ENV, capture_output=True, text=True, timeout=10)
+                after = {str(p.relative_to(root)): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+                return key, value, result, before, after
+        with ThreadPoolExecutor(max_workers=7) as pool:
+            outcomes = list(pool.map(run_case, cases))
+        for key, value, result, before, after in outcomes:
+            with self.subTest(key=key, value=value):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("invalid_workspace", result.stdout)
                 self.assertNotIn("Traceback", result.stderr)
-                self.assertEqual(before, {str(p.relative_to(root)): p.read_bytes() for p in root.rglob("*") if p.is_file()})
+                self.assertEqual(before, after)
 
     def create_two_revisions(self, base: Path) -> Path:
         root, workspace = self.candidate_with_states(base)
@@ -233,12 +245,12 @@ raise SystemExit(money_craft.main())
                     reader = None
                     try:
                         self.assertEqual(writer.stdout.readline().strip(), "POINTER_PENDING")
-                        reader = subprocess.Popen([sys.executable, str(SCRIPT_DIR / "money_craft.py"),
+                        reader = subprocess.Popen([sys.executable, "-B", str(SCRIPT_DIR / "money_craft.py"),
                                                    "track", command, "--tracking-root", str(root), "--json"],
-                                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                                                  env=CLI_ENV, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
                         early = None
                         try:
-                            early = reader.communicate(timeout=0.3)
+                            early = reader.communicate(timeout=0.15)
                         except subprocess.TimeoutExpired:
                             pass
                     finally:
@@ -290,13 +302,13 @@ raise SystemExit(money_craft.main())
                         writer.communicate(timeout=10)
                     self.assertLess(writer.returncode, 0)
                 before = {str(p.relative_to(root)): p.read_bytes() for p in root.rglob("*") if p.is_file()}
-                verified = subprocess.run([sys.executable, str(SCRIPT_DIR / "money_craft.py"),
+                verified = subprocess.run([sys.executable, "-B", str(SCRIPT_DIR / "money_craft.py"),
                                            "track", "verify", "--tracking-root", str(root), "--json"],
-                                          capture_output=True, text=True, timeout=10)
+                                          env=CLI_ENV, capture_output=True, text=True, timeout=10)
                 self.assertEqual(json.loads(verified.stdout)["valid"], phase == "after_pointer")
-                retry = subprocess.run([sys.executable, str(SCRIPT_DIR / "money_craft.py"),
+                retry = subprocess.run([sys.executable, "-B", str(SCRIPT_DIR / "money_craft.py"),
                                         "track", "check", "--workspace", str(workspace), "--json"],
-                                       capture_output=True, text=True, timeout=10)
+                                       env=CLI_ENV, capture_output=True, text=True, timeout=10)
                 self.assertNotEqual(retry.returncode, 0, retry.stdout)
                 self.assertIn("invalid_history" if phase == "before_pointer" else "stale_previous", retry.stdout)
                 self.assertEqual(before, {str(p.relative_to(root)): p.read_bytes() for p in root.rglob("*") if p.is_file()})
@@ -543,8 +555,8 @@ raise SystemExit(money_craft.main())
                 self.prepare_candidate(workspace)
                 workspaces.append(workspace)
             def check(workspace):
-                result = subprocess.run([sys.executable, str(SCRIPT_DIR / "money_craft.py"), "track", "check",
-                                         "--workspace", str(workspace), "--json"], capture_output=True, text=True, timeout=30)
+                result = subprocess.run([sys.executable, "-B", str(SCRIPT_DIR / "money_craft.py"), "track", "check",
+                                         "--workspace", str(workspace), "--json"], env=CLI_ENV, capture_output=True, text=True, timeout=30)
                 return result.returncode, json.loads(result.stdout)
             self.assertEqual(check(workspaces[0])[0], 0)
             before = {str(p.relative_to(root)): p.read_bytes() for p in root.rglob("*") if p.is_file()}
@@ -682,6 +694,7 @@ raise SystemExit(money_craft.main())
                     "--json",
                 ],
                 cwd=ROOT,
+                env=CLI_ENV,
                 text=True,
                 capture_output=True,
                 check=False,
@@ -693,6 +706,7 @@ raise SystemExit(money_craft.main())
             checked = subprocess.run(
                 [
                     sys.executable,
+                    "-B",
                     str(SCRIPT_DIR / "money_craft.py"),
                     "track",
                     "check",
@@ -701,6 +715,7 @@ raise SystemExit(money_craft.main())
                     "--json",
                 ],
                 cwd=ROOT,
+                env=CLI_ENV,
                 text=True,
                 capture_output=True,
                 check=False,
@@ -711,6 +726,7 @@ raise SystemExit(money_craft.main())
                 completed = subprocess.run(
                     [
                         sys.executable,
+                        "-B",
                         str(SCRIPT_DIR / "money_craft.py"),
                         "track",
                         command,
@@ -719,6 +735,7 @@ raise SystemExit(money_craft.main())
                         "--json",
                     ],
                     cwd=ROOT,
+                    env=CLI_ENV,
                     text=True,
                     capture_output=True,
                     check=False,

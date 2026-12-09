@@ -14,7 +14,6 @@ from . import __version__
 from .common import (
     ReverseCraftError,
     atomic_write_json,
-    bounded_text,
     canonical_json,
     ensure_private_directory,
     home_root,
@@ -114,6 +113,32 @@ def _redact_output(value: str) -> str:
     return redact_sensitive_text(value)
 
 
+def _coerce_text(value: str | bytes | None) -> str:
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return value if isinstance(value, str) else ""
+
+
+def _timeout_stderr(value: str | bytes | None) -> str:
+    redacted = _redact_output(_coerce_text(value))
+    if not redacted:
+        return "command timed out"
+    return _redact_output(f"command timed out\n{redacted}")
+
+
+def _require_utc_timestamp(value: Any, field: str) -> None:
+    if not isinstance(value, str):
+        raise ReverseCraftError(f"setup plan {field} must be a timezone-aware ISO timestamp")
+    try:
+        parsed = parse_utc(value)
+    except (TypeError, ValueError) as exc:
+        raise ReverseCraftError(
+            f"setup plan {field} must be a timezone-aware ISO timestamp"
+        ) from exc
+    if parsed.tzinfo is None:
+        raise ReverseCraftError(f"setup plan {field} must include a timezone offset")
+
+
 def create_plan(profile: str, output: str, home: str | None = None) -> dict[str, Any]:
     manager = _manager()
     tools = _tool_set(profile)
@@ -192,6 +217,7 @@ def apply_plan(plan_path: str, expected_sha256: str, yes: bool, home: str | None
     actual = _plan_digest(plan)
     if plan.get("plan_sha256") != actual or expected_sha256 != actual:
         raise ReverseCraftError("setup plan SHA-256 mismatch")
+    _require_utc_timestamp(plan.get("expires_at"), "expires_at")
     if parse_utc(plan["expires_at"]) < parse_utc(utc_now()):
         raise ReverseCraftError("setup plan has expired")
     current_platform = {"system": platform.system(), "machine": platform.machine()}
@@ -253,8 +279,12 @@ def apply_plan(plan_path: str, expected_sha256: str, yes: bool, home: str | None
             receipt = {
                 "action_id": action["id"], "tool": action["tool"], "argv": action["argv"],
                 "started_at": started, "finished_at": utc_now(), "exit_code": None,
-                "stdout": bounded_text((exc.stdout or "") if isinstance(exc.stdout, str) else ""),
-                "stderr": "command timed out", "expected_available": False,
+                "stdout": _redact_output(
+                    exc.stdout.decode("utf-8", errors="replace")
+                    if isinstance(exc.stdout, bytes)
+                    else _coerce_text(exc.stdout)
+                ),
+                "stderr": _timeout_stderr(exc.stderr), "expected_available": False,
             }
         journal["receipts"].append(receipt)
         if receipt["exit_code"] != 0 or receipt["expected_available"] is not True:

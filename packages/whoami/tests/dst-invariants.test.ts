@@ -63,7 +63,7 @@ const IANA_ZONES = [
   "Europe/London",
   "Europe/Berlin",
   "Australia/Sydney",
-  "UTC",
+  "Pacific/Auckland",
 ] as const;
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
@@ -371,7 +371,7 @@ test("反例回归：输入边界、DST 歧义、非 Ed25519/超大公钥与 pac
     const { publicKey: validEdKey } = generateKeyPairSync("ed25519");
     const validPem = validEdKey.export({ type: "spki", format: "pem" }).toString();
     const oversized = join(dir, "huge.pem");
-    writeFileSync(oversized, `# ${"A".repeat(17_000)}\n${validPem}`);
+    writeFileSync(oversized, `${" ".repeat(17_000)}\n${validPem}`);
     assert.throws(
       () => readTrustedEd25519PublicKey(oversized),
       (err: unknown) => err instanceof InputError && err.code === "INVALID_ACCEPTANCE_RECEIPT",

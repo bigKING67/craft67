@@ -76,12 +76,11 @@ def build(output: Path) -> dict[str, object]:
             for path in files:
                 relative = path.relative_to(SKILL)
                 archive_name = (Path("3d-craft") / relative).as_posix()
-                executable = bool(path.stat().st_mode & 0o111)
-                mode = 0o755 if executable else 0o644
                 info = zipfile.ZipInfo(archive_name, date_time=FIXED_ZIP_TIME)
                 info.create_system = 3
+                info.flag_bits |= 0x800
                 info.compress_type = zipfile.ZIP_DEFLATED
-                info.external_attr = (stat.S_IFREG | mode) << 16
+                info.external_attr = (stat.S_IFREG | 0o644) << 16
                 archive.writestr(
                     info,
                     path.read_bytes(),

@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 const SENSITIVE_KEY = /(?:^|[_-])(?:password|passwd|pwd|secret|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|oauth[_-]?token|session[_-]?token|bearer[_-]?token|api[_-]?key|authorization|cookie|session[_-]?secret|otp|one[_-]?time|mfa|oauth[_-]?code|private[_-]?key)(?:$|[_-])/i;
 const SAFE_SENSITIVE_DESCRIPTOR_KEY = /_(?:selector|selectors|source|warning|reason|status|method|kind|type)$/i;
 const SAFE_COUNT_KEY = /(?:^has_|_(?:length|count|present|redacted)$)/i;
-const BEARER_PATTERN = /\bBearer\s+[A-Za-z0-9._~+\/-]+=*\b/gi;
+const BEARER_PATTERN = /\bBearer\s+[A-Za-z0-9._~+\/-]+=*(?=$|[^A-Za-z0-9._~+\/=-])/gi;
 const API_KEY_PATTERN = /\b(?:sk|pk|rk)-[A-Za-z0-9_-]{12,}\b/g;
 const JWT_PATTERN = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g;
 const HASH_PARAM_PATTERN = /(?:^|[?&])[^=&#]+=[^&#]+/;
@@ -54,12 +54,86 @@ function redactedValue(value, reason = "sensitive_field") {
   };
 }
 
+function mayContainInlineSecret(text) {
+  return text.includes("eyJ") || text.includes("k-") || /bearer/i.test(text);
+}
+
+function redactUrlPath(pathname) {
+  if (!pathname || pathname === "/") {
+    return pathname;
+  }
+  const segments = pathname.split("/");
+  let changed = false;
+  for (let i = 0; i < segments.length; i += 1) {
+    const segment = segments[i];
+    if (!segment) continue;
+    let decoded = segment;
+    if (segment.includes("%")) {
+      try {
+        decoded = decodeURIComponent(segment);
+      } catch {
+        decoded = segment;
+      }
+    }
+    const scrubbedDecoded = redactString(decoded);
+    const scrubbedRaw = redactString(segment);
+    if (scrubbedDecoded !== decoded) {
+      segments[i] = scrubbedDecoded;
+      changed = true;
+    } else if (scrubbedRaw !== segment) {
+      segments[i] = scrubbedRaw;
+      changed = true;
+    }
+  }
+  return changed ? segments.join("/") : pathname;
+}
+
+function redactRawQuery(query) {
+  if (!query) return query;
+  return query
+    .split("&")
+    .map((pair) => {
+      if (!pair) return pair;
+      const eqIndex = pair.indexOf("=");
+      if (eqIndex < 0) return redactString(pair);
+      const key = pair.slice(0, eqIndex);
+      return `${redactString(key)}=[REDACTED]`;
+    })
+    .join("&");
+}
+
+function redactFallbackUrl(text) {
+  const hashIndex = text.indexOf("#");
+  const beforeHash = hashIndex >= 0 ? text.slice(0, hashIndex) : text;
+  const rawHash = hashIndex >= 0 ? text.slice(hashIndex + 1) : null;
+  const queryIndex = beforeHash.indexOf("?");
+  const rawPath = queryIndex >= 0 ? beforeHash.slice(0, queryIndex) : beforeHash;
+  const rawQuery = queryIndex >= 0 ? beforeHash.slice(queryIndex + 1) : null;
+  let result = redactUrlPath(rawPath);
+  if (rawQuery !== null) {
+    result += `?${redactRawQuery(rawQuery)}`;
+  }
+  if (rawHash !== null) {
+    const hashValue = (SENSITIVE_KEY.test(rawHash) || HASH_PARAM_PATTERN.test(rawHash))
+      ? "[REDACTED]"
+      : redactString(rawHash);
+    result += `#${hashValue}`;
+  }
+  return redactString(result);
+}
+
 function redactUrl(value) {
   const text = String(value ?? "");
   if (!text) {
     return text;
   }
-  if (!text.includes("?") && !text.includes("#") && !text.includes("/.") && CLEAN_NORMALIZED_URL.test(text)) {
+  if (
+    !text.includes("?")
+    && !text.includes("#")
+    && !text.includes("/.")
+    && !mayContainInlineSecret(text)
+    && CLEAN_NORMALIZED_URL.test(text)
+  ) {
     return text;
   }
   try {
@@ -72,6 +146,10 @@ function redactUrl(value) {
         url.password = "[REDACTED]";
       }
     }
+    const scrubbedPathname = redactUrlPath(url.pathname);
+    if (scrubbedPathname !== url.pathname) {
+      url.pathname = scrubbedPathname;
+    }
     if (url.search.length > 1) {
       for (const key of [...url.searchParams.keys()]) {
         url.searchParams.set(key, "[REDACTED]");
@@ -82,10 +160,15 @@ function redactUrl(value) {
       && (SENSITIVE_KEY.test(url.hash) || HASH_PARAM_PATTERN.test(url.hash.slice(1)))
     ) {
       url.hash = "#[REDACTED]";
+    } else if (url.hash) {
+      const scrubbedHash = redactString(url.hash);
+      if (scrubbedHash !== url.hash) {
+        url.hash = scrubbedHash;
+      }
     }
     return url.href;
   } catch {
-    return text;
+    return redactFallbackUrl(text);
   }
 }
 

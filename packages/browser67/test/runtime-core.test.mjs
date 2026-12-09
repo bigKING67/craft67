@@ -367,6 +367,14 @@ test("snapshot store enforces scope, per-tab/global bounds, and invalidation", a
 });
 
 test("download and network stores are bounded and disposable", async () => {
+  const fallbackDownloads = createDownloadSessionStore({
+    ttl_ms: Number.NaN,
+    max_sessions: Number.POSITIVE_INFINITY,
+  });
+  assert.equal(Number.isFinite(fallbackDownloads.stats().ttl_ms), true);
+  assert.equal(Number.isFinite(fallbackDownloads.stats().max_sessions), true);
+  await fallbackDownloads.dispose();
+
   const downloads = createDownloadSessionStore({ max_sessions: 2 });
   assert.throws(() => downloads.put({}), /requires token/);
   downloads.put({ token: "one" });

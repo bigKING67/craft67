@@ -311,13 +311,45 @@ def load_json(path: Path) -> dict[str, Any]:
     return value
 
 
-def write_atomic(path: Path, text: str) -> None:
+def _symlink_ancestor(path: Path, root: Path | None = None) -> Path | None:
+    if root is not None:
+        stop = root.expanduser().absolute()
+        if path != stop and path.is_relative_to(stop):
+            for ancestor in path.parents:
+                if ancestor.is_symlink():
+                    return ancestor
+                if ancestor == stop or ancestor == ancestor.parent:
+                    break
+            return None
+
+    trusted_bases: list[Path] = []
+    for base in (Path(tempfile.gettempdir()), Path("/tmp"), Path.cwd(), Path.home()):
+        try:
+            trusted_bases.append(base.expanduser().absolute())
+        except OSError:
+            continue
+    matching = [
+        base for base in trusted_bases if path != base and path.is_relative_to(base)
+    ]
+    boundary = max(matching, key=lambda item: len(item.parts)) if matching else None
+    for ancestor in path.parents:
+        if boundary is not None and ancestor == boundary:
+            break
+        if ancestor == ancestor.parent:
+            break
+        if ancestor.is_symlink():
+            return ancestor
+    return None
+
+
+def write_atomic(path: Path, text: str, *, root: Path | None = None) -> None:
     path = path.expanduser().absolute()
     if path.is_symlink():
         raise ValueError(f"write destination must not be a symlink: {path}")
-    if path.parent.is_symlink():
+    symlink_ancestor = _symlink_ancestor(path, root=root)
+    if symlink_ancestor is not None:
         raise ValueError(
-            f"write destination parent must not be a symlink: {path.parent}"
+            f"write destination ancestor must not be a symlink: {symlink_ancestor}"
         )
     path.parent.mkdir(parents=True, exist_ok=True)
     legacy_tmp = path.with_name(path.name + ".tmp")
@@ -499,6 +531,76 @@ def _in_json_enum(value: Any, allowed: list[Any]) -> bool:
     return any(_json_values_equal(value, item) for item in allowed)
 
 
+def _anchor_json_schema_pattern(pattern: str) -> str:
+    """Translate unescaped `$` anchors to `\\Z` so trailing newlines cannot bypass `$`."""
+    out: list[str] = []
+    in_class = False
+    class_start = -1
+    index = 0
+    length = len(pattern)
+    while index < length:
+        char = pattern[index]
+        if char == "\\" and index + 1 < length:
+            out.append(pattern[index : index + 2])
+            index += 2
+            continue
+        if in_class:
+            if char == "]" and (
+                index > class_start + 1
+                or (index == class_start + 1 and pattern[class_start] != "^")
+            ):
+                in_class = False
+            out.append(char)
+        elif char == "[":
+            in_class = True
+            class_start = index + 1
+            out.append(char)
+        elif char == "$":
+            out.append(r"\Z")
+        else:
+            out.append(char)
+        index += 1
+    return "".join(out)
+
+
+def _schema_int_bound(
+    schema: dict[str, Any],
+    keyword: str,
+    path: tuple[Any, ...],
+    result: Result,
+) -> int | None:
+    bound = schema.get(keyword)
+    if bound is None:
+        return None
+    if isinstance(bound, bool) or not isinstance(bound, int):
+        result.errors.append(
+            f"{_json_path(path)} schema {keyword} must be an integer"
+        )
+        return None
+    return bound
+
+
+def _schema_number_bound(
+    schema: dict[str, Any],
+    keyword: str,
+    path: tuple[Any, ...],
+    result: Result,
+) -> int | float | None:
+    bound = schema.get(keyword)
+    if bound is None:
+        return None
+    if (
+        isinstance(bound, bool)
+        or not isinstance(bound, (int, float))
+        or not math.isfinite(bound)
+    ):
+        result.errors.append(
+            f"{_json_path(path)} schema {keyword} must be a finite number"
+        )
+        return None
+    return bound
+
+
 def _validate_schema_object(
     value: dict[str, Any],
     schema: dict[str, Any],
@@ -511,16 +613,24 @@ def _validate_schema_object(
         for key in required:
             if key not in value:
                 result.errors.append(f"{_json_path(path + (key,))} is required")
-    properties = schema.get("properties", {})
-    if isinstance(properties, dict):
-        for key, child_value in value.items():
-            child_schema = properties.get(key)
+    raw_properties = schema.get("properties", {})
+    properties = raw_properties if isinstance(raw_properties, dict) else {}
+    additional = schema.get("additionalProperties")
+    for key, child_value in value.items():
+        if key in properties:
+            child_schema = properties[key]
             if isinstance(child_schema, dict):
                 _validate_schema_node(
                     child_value, child_schema, root_schema, path + (key,), result
                 )
-            elif schema.get("additionalProperties") is False:
+            elif child_schema is False:
                 result.errors.append(f"{_json_path(path + (key,))} is not allowed")
+        elif additional is False:
+            result.errors.append(f"{_json_path(path + (key,))} is not allowed")
+        elif isinstance(additional, dict):
+            _validate_schema_node(
+                child_value, additional, root_schema, path + (key,), result
+            )
 
 
 def _validate_schema_array(
@@ -530,13 +640,13 @@ def _validate_schema_array(
     path: tuple[Any, ...],
     result: Result,
 ) -> None:
-    minimum = schema.get("minItems")
-    if isinstance(minimum, int) and len(value) < minimum:
+    minimum = _schema_int_bound(schema, "minItems", path, result)
+    if minimum is not None and len(value) < minimum:
         result.errors.append(
             f"{_json_path(path)} must contain at least {minimum} items"
         )
-    maximum = schema.get("maxItems")
-    if isinstance(maximum, int) and len(value) > maximum:
+    maximum = _schema_int_bound(schema, "maxItems", path, result)
+    if maximum is not None and len(value) > maximum:
         result.errors.append(
             f"{_json_path(path)} must contain at most {maximum} items"
         )
@@ -561,13 +671,16 @@ def _validate_schema_string(
     path: tuple[Any, ...],
     result: Result,
 ) -> None:
-    minimum = schema.get("minLength")
-    if isinstance(minimum, int) and len(value) < minimum:
+    minimum = _schema_int_bound(schema, "minLength", path, result)
+    if minimum is not None and len(value) < minimum:
         result.errors.append(
             f"{_json_path(path)} must contain at least {minimum} characters"
         )
     pattern = schema.get("pattern")
-    if isinstance(pattern, str) and re.search(pattern, value) is None:
+    if (
+        isinstance(pattern, str)
+        and re.search(_anchor_json_schema_pattern(pattern), value) is None
+    ):
         result.errors.append(
             f"{_json_path(path)} does not match pattern {pattern!r}"
         )
@@ -579,18 +692,42 @@ def _validate_schema_number(
     path: tuple[Any, ...],
     result: Result,
 ) -> None:
-    minimum = schema.get("minimum")
-    if isinstance(minimum, (int, float)) and value < minimum:
+    minimum = _schema_number_bound(schema, "minimum", path, result)
+    if minimum is not None and value < minimum:
         result.errors.append(f"{_json_path(path)} must be >= {minimum}")
-    maximum = schema.get("maximum")
-    if isinstance(maximum, (int, float)) and value > maximum:
+    maximum = _schema_number_bound(schema, "maximum", path, result)
+    if maximum is not None and value > maximum:
         result.errors.append(f"{_json_path(path)} must be <= {maximum}")
-    exclusive_minimum = schema.get("exclusiveMinimum")
-    if isinstance(exclusive_minimum, (int, float)) and value <= exclusive_minimum:
+    exclusive_minimum = _schema_number_bound(schema, "exclusiveMinimum", path, result)
+    if exclusive_minimum is not None and value <= exclusive_minimum:
         result.errors.append(f"{_json_path(path)} must be > {exclusive_minimum}")
-    exclusive_maximum = schema.get("exclusiveMaximum")
-    if isinstance(exclusive_maximum, (int, float)) and value >= exclusive_maximum:
+    exclusive_maximum = _schema_number_bound(schema, "exclusiveMaximum", path, result)
+    if exclusive_maximum is not None and value >= exclusive_maximum:
         result.errors.append(f"{_json_path(path)} must be < {exclusive_maximum}")
+
+
+def _validate_schema_ref(
+    value: Any,
+    reference: str,
+    root_schema: dict[str, Any],
+    path: tuple[Any, ...],
+    result: Result,
+    active_refs: frozenset[str],
+) -> bool:
+    if reference in active_refs:
+        result.errors.append(
+            f"{_json_path(path)} has cyclic JSON Schema reference: {reference}"
+        )
+        return False
+    try:
+        target = _resolve_local_ref(root_schema, reference)
+    except ValueError as exc:
+        result.errors.append(str(exc))
+        return False
+    _validate_schema_node(
+        value, target, root_schema, path, result, active_refs | {reference}
+    )
+    return True
 
 
 def _validate_schema_node(
@@ -599,14 +736,11 @@ def _validate_schema_node(
     root_schema: dict[str, Any],
     path: tuple[Any, ...],
     result: Result,
+    active_refs: frozenset[str] = frozenset(),
 ) -> None:
-    if "$ref" in schema:
-        try:
-            target = _resolve_local_ref(root_schema, str(schema["$ref"]))
-        except ValueError as exc:
-            result.errors.append(str(exc))
-            return
-        _validate_schema_node(value, target, root_schema, path, result)
+    if "$ref" in schema and not _validate_schema_ref(
+        value, str(schema["$ref"]), root_schema, path, result, active_refs
+    ):
         return
 
     expected = schema.get("type")

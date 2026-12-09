@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -76,7 +77,8 @@ def safe_extract(package: Path, destination: Path) -> None:
 
 
 def run_json(command: list[str], cwd: Path) -> tuple[int, dict[str, Any] | None, str]:
-    completed = subprocess.run(command, cwd=cwd, text=True, capture_output=True, check=False)
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", MONEY_CRAFT_DATA_RUNTIME_ACTIVE="1")
+    completed = subprocess.run(command, cwd=cwd, env=env, text=True, capture_output=True, check=False)
     raw = completed.stdout.strip()
     try:
         payload = json.loads(raw) if raw else None

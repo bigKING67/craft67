@@ -49,8 +49,8 @@ def _oracle_level(
         raw_samples = record.get("samples", 0)
         samples = 0 if isinstance(raw_samples, bool) else int(raw_samples)
         reviewed = record.get("reviewed")
-        fresh = True
-        if reviewed:
+        fresh = False
+        if isinstance(reviewed, str) and reviewed.strip():
             delta = (as_of - dt.date.fromisoformat(reviewed)).days
             fresh = 0 <= delta <= evidence.REVIEW_DAYS
         if samples >= evidence.MIN_LIBRARY_SAMPLES and fresh:

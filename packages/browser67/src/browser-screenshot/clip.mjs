@@ -2,6 +2,9 @@ const DEFAULT_MAX_SCREENSHOT_PIXELS = 12_000_000;
 const HARD_MAX_SCREENSHOT_PIXELS = 50_000_000;
 
 function finiteNumber(raw) {
+  if (raw === null || raw === undefined || (typeof raw === "string" && raw.trim() === "")) {
+    return null;
+  }
   const value = Number(raw);
   return Number.isFinite(value) ? value : null;
 }

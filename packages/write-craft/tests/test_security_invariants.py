@@ -14,9 +14,11 @@ from scripts import eval_contracts, package_check, validate  # noqa: E402
 
 
 def _valid_pack_payload() -> list[dict[str, object]]:
+    files = [{"path": path} for path in sorted(package_check.REQUIRED_PATHS)]
     return [
         {
-            "files": [{"path": path} for path in sorted(package_check.REQUIRED_PATHS)],
+            "files": files,
+            "entryCount": len(files),
             "unpackedSize": 1024,
         }
     ]
@@ -37,6 +39,7 @@ class WriteCraftSecurityInvariantsTests(unittest.TestCase):
         for bad_path in (".", "./.", "skills/write-craft/./SKILL.md", "skills\\write-craft\\SKILL.md", "a\x00b"):
             payload = _valid_pack_payload()
             payload[0]["files"] = [*payload[0]["files"], {"path": bad_path}]
+            payload[0]["entryCount"] = len(payload[0]["files"])
             errors = package_check.validate_pack(payload)
             self.assertTrue(any("unsafe package path" in err for err in errors), (bad_path, errors))
 
@@ -46,21 +49,25 @@ class WriteCraftSecurityInvariantsTests(unittest.TestCase):
             *too_many[0]["files"],
             *[{"path": f"skills/write-craft/extra-{i}.md"} for i in range(10)],
         ]
+        too_many[0]["entryCount"] = len(too_many[0]["files"])
         self.assertTrue(any("entry count" in err for err in package_check.validate_pack(too_many)))
 
         # Missing required path must fail.
         missing = _valid_pack_payload()
         missing[0]["files"] = [item for item in missing[0]["files"] if item["path"] != "VERSION"]
+        missing[0]["entryCount"] = len(missing[0]["files"])
         self.assertTrue(any("missing required paths" in err for err in package_check.validate_pack(missing)))
 
         # __pycache__ / .pyc leak must fail.
         cached = _valid_pack_payload()
         cached[0]["files"] = [*cached[0]["files"], {"path": "skills/write-craft/__pycache__/x.pyc"}]
+        cached[0]["entryCount"] = len(cached[0]["files"])
         self.assertTrue(any("cache leaked" in err for err in package_check.validate_pack(cached)))
 
         # Out-of-boundary path must fail.
         leaked = _valid_pack_payload()
         leaked[0]["files"] = [*leaked[0]["files"], {"path": "scripts/validate.py"}]
+        leaked[0]["entryCount"] = len(leaked[0]["files"])
         self.assertTrue(any("outside the public package boundary" in err for err in package_check.validate_pack(leaked)))
 
     def test_validate_json_and_baseline_and_fixture_containment(self) -> None:

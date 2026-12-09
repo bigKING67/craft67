@@ -366,37 +366,45 @@ def _run_one(mutant: Mutant, timeout: int) -> dict[str, object]:
         return row
 
 
-def _verify_baseline(tests: list[str], timeout: int) -> list[dict[str, object]]:
-    """Run every targeted test once on unmutated code so broken tests never count as kills."""
-    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
-    failures: list[dict[str, object]] = []
+def _verify_one_baseline(test: str, timeout: int, env: dict[str, str]) -> dict[str, object] | None:
     completed = subprocess.run(
-        [sys.executable, "-B", "-m", "unittest", *tests],
+        [sys.executable, "-B", "-m", "unittest", test],
         cwd=ROOT,
         env=env,
         capture_output=True,
         text=True,
-        timeout=timeout * 2,
+        timeout=timeout,
     )
     combined = (completed.stdout or "") + "\n" + (completed.stderr or "")
     match = RAN_TESTS_RE.search(combined)
     tests_run = int(match.group(1)) if match else 0
-    if completed.returncode != 0 or tests_run < len(tests):
-        failures.append(
-            {
-                "status": "baseline_failed",
-                "returncode": completed.returncode,
-                "tests_run": tests_run,
-                "expected_tests": len(tests),
-                "stderr_tail": (completed.stderr or "")[-600:],
-            }
-        )
-    return failures
+    if completed.returncode != 0 or tests_run < 1:
+        return {
+            "status": "baseline_failed",
+            "test": test,
+            "returncode": completed.returncode,
+            "tests_run": tests_run,
+            "expected_tests": 1,
+            "stderr_tail": (completed.stderr or "")[-600:],
+        }
+    return None
+
+
+def _verify_baseline(tests: list[str], timeout: int, jobs: int = 1) -> list[dict[str, object]]:
+    """Run every targeted test once on unmutated code so broken tests never count as kills."""
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+    worker_count = max(1, min(jobs, len(tests)))
+    if worker_count == 1:
+        rows = [_verify_one_baseline(test, timeout, env) for test in tests]
+    else:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=worker_count) as pool:
+            rows = list(pool.map(lambda test: _verify_one_baseline(test, timeout, env), tests))
+    return [row for row in rows if row is not None]
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--jobs", type=int, default=min(6, os.cpu_count() or 2))
+    parser.add_argument("--jobs", type=int, default=min(12, os.cpu_count() or 4))
     parser.add_argument("--timeout", type=int, default=45)
     parser.add_argument("--id", action="append", default=[], help="Run only specific mutant id(s)")
     args = parser.parse_args(argv)
@@ -406,7 +414,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     started = time.monotonic()
     unique_tests = list(dict.fromkeys(m.test for m in selected))
-    baseline_failures = _verify_baseline(unique_tests, args.timeout)
+    baseline_failures = _verify_baseline(unique_tests, args.timeout, jobs=max(1, args.jobs))
     if baseline_failures:
         print(
             json.dumps(

@@ -168,9 +168,24 @@ def inspect_archive(
 
 
 def extract_entries(entries: dict[str, bytes], target: Path) -> None:
+    if target.is_symlink():
+        raise ValueError("native extraction root must not be a symlink")
+    target.mkdir(parents=True, exist_ok=True)
+    if target.is_symlink() or not target.is_dir():
+        raise ValueError("native extraction root is unsafe")
     for relative, content in entries.items():
-        destination = target / Path(safe_relative(relative))
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        if destination.is_symlink() or destination.parent.is_symlink():
+        rel_path = Path(safe_relative(relative))
+        current = target
+        for part in rel_path.parts[:-1]:
+            current = current / part
+            if current.is_symlink():
+                raise ValueError(f"native extraction destination is unsafe: {relative}")
+            if current.exists():
+                if not current.is_dir():
+                    raise ValueError(f"native extraction destination is unsafe: {relative}")
+            else:
+                current.mkdir()
+        destination = current / rel_path.parts[-1]
+        if destination.is_symlink() or (destination.exists() and not destination.is_file()):
             raise ValueError(f"native extraction destination is unsafe: {relative}")
         destination.write_bytes(content)
