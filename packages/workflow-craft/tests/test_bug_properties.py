@@ -318,8 +318,9 @@ class HistoricalBugPropertyTests(unittest.TestCase):
                 pos += 1
 
             # Control chars in member name must be rejected.
+            ctrl_ch = rng.choice(['\x00', '\n', '\x7f'])
             bad_ctrl = {
-                'member': {'status': 'available', 'name': f'bad{rng.choice(["\x00", "\n", "\x7f"])}name'},
+                'member': {'status': 'available', 'name': f'bad{ctrl_ch}name'},
                 'platform': {'provider': None, 'status': 'not_configured', 'instance': None, 'data': None},
             }
             self.assertEqual(actors.label(bad_ctrl), 'unknown (platform identity unverified)')
