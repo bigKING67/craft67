@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -135,7 +136,8 @@ def build(package, directory):
     else:
         raise ValueError(f'unsupported candidate package: {package}')
     if command:
-        subprocess.run(command, cwd=ROOT / 'packages' / package, check=True)
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
+        subprocess.run(command, cwd=ROOT / 'packages' / package, env=env, check=True)
     if git('rev-parse', 'HEAD') != source_sha or git('status', '--porcelain', '--untracked-files=all'):
         raise ValueError('source changed during candidate build')
     files = {p.name: digest(p) for p in sorted(directory.iterdir()) if p.is_file()}
