@@ -3,8 +3,7 @@
 This file is the explicit SOP entrypoint for agents or users searching for the
 JavaScript reverse-engineering workflow. The canonical agent skill is still:
 
-- `skills/js-reverse/SKILL.md` for installable agent skill content.
-- `docs/js-reverse/SKILL.md` for the synchronized documentation mirror.
+- `skills/js-reverse/SKILL.md` for the single canonical installable agent skill and documentation source.
 
 Keep this file as an index and operating summary. Do not duplicate all skill
 content here; update `skills/js-reverse/` and run `npm run skills:check` when
@@ -109,9 +108,9 @@ Goal: reproduce the decisive transform locally.
 
 - `export_rebuild_bundle`
 - `diff_env_requirements`
-- `docs/js-reverse/references/env-patching.md`
-- `docs/js-reverse/references/node-env-rebuild.md`
-- `docs/js-reverse/references/local-rebuild.md`
+- `skills/js-reverse/references/env-patching.md`
+- `skills/js-reverse/references/node-env-rebuild.md`
+- `skills/js-reverse/references/local-rebuild.md`
 
 Patch environment gaps by reading proxy/env logs and finding the first
 divergence. Do not guess a large browser environment without evidence.
@@ -157,17 +156,16 @@ managed-tab and evidence boundaries.
 
 ## Reference map
 
-- `skills/js-reverse/SKILL.md`: full installable skill/playbook.
-- `docs/js-reverse/SKILL.md`: synchronized docs mirror.
-- `docs/js-reverse/references/tool-catalog.md`: tool reference.
-- `docs/js-reverse/references/automation-entry.md`: task entry sequence.
-- `docs/js-reverse/references/mcp-task-template.md`: structured task template.
-- `docs/js-reverse/references/task-input-template.md`: scoped input contract.
-- `docs/js-reverse/references/env-patching.md`: environment patching rules.
-- `docs/js-reverse/references/node-env-rebuild.md`: Node rebuild details.
-- `docs/js-reverse/references/output-contract.md`: final output format.
-- `docs/js-reverse/references/task-artifacts.md`: artifact directory layout.
-- `docs/js-reverse/references/cases/`: reusable case templates.
+- `skills/js-reverse/SKILL.md`: canonical installable skill/playbook (single source of truth).
+- `skills/js-reverse/references/tool-catalog.md`: tool reference.
+- `skills/js-reverse/references/automation-entry.md`: task entry sequence.
+- `skills/js-reverse/references/mcp-task-template.md`: structured task template.
+- `skills/js-reverse/references/task-input-template.md`: scoped input contract.
+- `skills/js-reverse/references/env-patching.md`: environment patching rules.
+- `skills/js-reverse/references/node-env-rebuild.md`: Node rebuild details.
+- `skills/js-reverse/references/output-contract.md`: final output format.
+- `skills/js-reverse/references/task-artifacts.md`: artifact directory layout.
+- `skills/js-reverse/references/cases/`: reusable case templates.
 - `docs/upstream/genericagent/`: audited GenericAgent references for optional
   physical-input provider design and upstream absorption notes.
 - `docs/upstream/js-reverse/README.md`: external JS reverse reference review;

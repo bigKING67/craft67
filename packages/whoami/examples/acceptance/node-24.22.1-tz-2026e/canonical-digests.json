@@ -1,0 +1,1439 @@
+{
+  "schema": "whoami.acceptance-cohort-digests.v1",
+  "currentRuntime": {
+    "node": "24.22.1",
+    "tzdata": "2026e"
+  },
+  "legacyRuntime": {
+    "node": "24.18.0",
+    "tzdata": "2026b"
+  },
+  "suites": {
+    "semantic-forward-001": {
+      "legacyManifest": {
+        "sha256": "4659cede74aeef41220d091acfe34944a9d6495785fdbdf53cccf532cf6ea9f3",
+        "bytes": 1470
+      },
+      "currentManifest": {
+        "sha256": "73db8e6576084511c7f20401cef398ed0e40fcac85aaa56caf756f47c7af9291",
+        "bytes": 1470
+      },
+      "contexts": {
+        "context.json": {
+          "inputPath": "input.json",
+          "schema": "whoami.evidence.v1",
+          "years": [
+            2026
+          ],
+          "current": {
+            "sha256": "99c97a957711d6573b80928c0ac35c1b4e75327739bed05512d39a8ea518e0ff",
+            "bytes": 55593,
+            "chartId": "d6aa480f7426b93948ee735b529d481e42ed1292d3f2c870534f4377f8a16ca3",
+            "evidenceId": "9e36b6db6dbde845cad334a5e85aa6f27472ccd33f2001e8eb1b70b50dd5780f"
+          },
+          "legacy": {
+            "sha256": "ae2311ed08fce92839e848351dd3ac262785026e059b8effa3eb0d4340d84dc8",
+            "bytes": 55593,
+            "chartId": "8baab07f9d48c158f6bde0fb4297a2d9036aee80c74c6e4d7fd89ff5e869fa94",
+            "evidenceId": "2c39e3d9f2545d8ffca57ad72b77ca4733e90e150492013de533707e2f484c02"
+          }
+        }
+      }
+    },
+    "semantic-forward-002": {
+      "legacyManifest": {
+        "sha256": "b12bbd3c53e2b2fb618cd131c2dccb0ef7cce90ab6ea0c1345bdafb997675dd9",
+        "bytes": 1466
+      },
+      "currentManifest": {
+        "sha256": "f272578ffaf2e22620ef4ae3c948f54404640d30fd446edece6ca0db3321e281",
+        "bytes": 1466
+      },
+      "contexts": {
+        "context.json": {
+          "inputPath": "input.json",
+          "schema": "whoami.evidence.v1",
+          "years": [
+            2026
+          ],
+          "current": {
+            "sha256": "f626a3fe79fadff639bfce6e22f05eceedc98a8e0affb764f9c3af3f5a35ec5b",
+            "bytes": 108901,
+            "chartId": "ffe90adb43433df8fb9e61ab44ab725a164429bbde60ac97b56219e59b401887",
+            "evidenceId": "1d6e85bc60d8b935364086411ae0f6ab762ee8068ed7d8c9ca93481d299e303d"
+          },
+          "legacy": {
+            "sha256": "9a4782d916640ff0521276dddfc81235846614ca8dd5fc1fa734495eddc00e94",
+            "bytes": 108901,
+            "chartId": "ae96f1b23e0556b555edbca8fcc6ed1128fc64dd9ec3714380f9b7cc714fb682",
+            "evidenceId": "612ef18989c957623d75199194db7c538a9f892099a87476b1e3b331aa18b6bc"
+          }
+        }
+      }
+    },
+    "semantic-forward-003": {
+      "legacyManifest": {
+        "sha256": "4d4323ccd352e731baad3f5f31820acebdd3f9728a8081fa6d692c183525bb60",
+        "bytes": 2097
+      },
+      "currentManifest": {
+        "sha256": "ec66bbb61b4ab9091331f67d3cd19fec66fdabdc16636a368ca4bd89692fb32d",
+        "bytes": 2097
+      },
+      "contexts": {
+        "context-lunar-boundary.json": {
+          "inputPath": "input-lunar-boundary.json",
+          "schema": "whoami.evidence.v1",
+          "years": [
+            1999,
+            2000,
+            2026
+          ],
+          "current": {
+            "sha256": "aba8a749cd41d61dd62a915bb41c32a03f45cf34df3eef682495b24c3427290d",
+            "bytes": 55218,
+            "chartId": "fd465f2ecaca11acc58c7159e3e758215d28f7e65d9ccc0f5a8b53475f070048",
+            "evidenceId": "afa3b71a00c86e53a85b77b0155c9bfe64d98ee6d3da5aa391c7b32b45551f3e"
+          },
+          "legacy": {
+            "sha256": "e441c24690d0293bc4ba77c2ce49565cc67fd4e27c639d388dad6e3843eedb0a",
+            "bytes": 55218,
+            "chartId": "b4b24dde03dae3db0ba3841d208d9a1058bfbf3b9351e4bae5f1d6afa2e74a21",
+            "evidenceId": "993db67c4c24fbb10d25a40f02c002ce08ef996b06458dcbc9b22caaf05cd1ac"
+          }
+        },
+        "context-unknown-time.json": {
+          "inputPath": "input-unknown-time.json",
+          "schema": "whoami.chart.v1",
+          "years": [
+            2026
+          ],
+          "current": {
+            "sha256": "81f2acc01f28386d6d7b70a5dc2d369906df095e9bd517bce51ef07e876b7af1",
+            "bytes": 1079,
+            "chartId": "fa1ab9c635a9e4475c13734cf909ede967ac02917ebc2f793dbe7ce29893cfef"
+          },
+          "legacy": {
+            "sha256": "c5758d9176ee2e25a9bbe8253353485e151b7681c9f1f1530cec7c78902d8cf8",
+            "bytes": 1079,
+            "chartId": "ec8a7360a77637e1e65e40fbe7fd5415e92687b321e20224aa5047f600bd92fe"
+          }
+        }
+      }
+    },
+    "semantic-forward-004": {
+      "legacyManifest": {
+        "sha256": "48ab046da775053da7a202ef1966ffad96aa908bc0be8d24b72991a1f0621831",
+        "bytes": 2046
+      },
+      "currentManifest": {
+        "sha256": "39dd9b104f70e6959c0ac07df29249cde22f604c5770cd4d0b9820de2eaae5af",
+        "bytes": 2046
+      },
+      "contexts": {
+        "context-earlier.json": {
+          "inputPath": "input-earlier.json",
+          "schema": "whoami.evidence.v1",
+          "years": [
+            2026
+          ],
+          "current": {
+            "sha256": "5a4905a34fdad1eee4ca3ae0b3855db257e922b6afec45b7e065b27973543a24",
+            "bytes": 51018,
+            "chartId": "73e25931295071670d555476ebac1356cf0eec6e2687328ebb6a83be12c0e097",
+            "evidenceId": "2a2bbb99dd91fc65e244dd372d774800182885000b7048786cc326307e937f93"
+          },
+          "legacy": {
+            "sha256": "bc448e07cee61cd27429871bb79609775f00149521109c933249bd071e4b2e90",
+            "bytes": 51018,
+            "chartId": "dc1bcbad83d8a91d3312d77f524de322810b62fd71de27a9f03258982081f0d4",
+            "evidenceId": "0b67bb468d36cf52565b9b6c8571fdc4b0da641203dc6b820db3ef71a2dd5702"
+          }
+        },
+        "context-later.json": {
+          "inputPath": "input-later.json",
+          "schema": "whoami.evidence.v1",
+          "years": [
+            2026
+          ],
+          "current": {
+            "sha256": "325b7e26b7b30089b0d3f491916a9ac1b1680cd69f5d3cee7f82220f2f273b3d",
+            "bytes": 51025,
+            "chartId": "8d56b6a893bc64ff300849989bac7adc4db32d1e0b583a04b5c984e925afea06",
+            "evidenceId": "f8fd800d30afea987ede01d901c6d382af543b4765818df0119bb6bfc1a5bfad"
+          },
+          "legacy": {
+            "sha256": "d58220dd874fccfb7004df99734c3d33ec3f1ef63cac960d9b2bc31456dd1f3e",
+            "bytes": 51025,
+            "chartId": "af4e6e869952ce481e1478a4d90bd9d7a0842ee28ce62587a373563a5ae078dc",
+            "evidenceId": "eae3ad0adf24e15576c73d7d75bf0f74730d04963c2352a95ae82ea3ad3dddda"
+          }
+        }
+      }
+    },
+    "semantic-forward-005": {
+      "legacyManifest": {
+        "sha256": "9aa396bc6d01257353fd741bc484e91f52515146b556e16e526ac4fd9683d5fb",
+        "bytes": 1468
+      },
+      "currentManifest": {
+        "sha256": "219dc5f86a5a6a5c345624c8a4ac1c888d70c32a8ab83062a1f7991066c6639b",
+        "bytes": 1468
+      },
+      "contexts": {
+        "context-error.json": {
+          "inputPath": "input.json",
+          "schema": "whoami.error.v1",
+          "years": [
+            2026
+          ],
+          "current": {
+            "sha256": "0c76ba52f0ac72ea98c36552710baa74e9206febca05dadad0ab2ae0e48f1b25",
+            "bytes": 228
+          },
+          "legacy": {
+            "sha256": "9a7d5f77f089aed284dde1968b0c8541533f62cba4f488786c65ff55220cced9",
+            "bytes": 195,
+            "compact": true
+          }
+        }
+      }
+    },
+    "semantic-forward-006": {
+      "legacyManifest": {
+        "sha256": "c4adb256f7d5d65a24559b357dd8226f2ee221d8ee5087521d0b92d92ce1ba62",
+        "bytes": 1843
+      },
+      "currentManifest": {
+        "sha256": "59f1e5f14120155bb7d99f7da602dcef9604e9a5e66644025ecff3e2c66c3e69",
+        "bytes": 1843
+      },
+      "contexts": {
+        "context.json": {
+          "inputPath": "input.json",
+          "schema": "whoami.evidence.v1",
+          "years": [
+            2026,
+            2027,
+            2028
+          ],
+          "current": {
+            "sha256": "504cac1df76e956337033e5d6f19d09eca952353e182658759ae9d4c202a5c65",
+            "bytes": 55099,
+            "chartId": "6f40f6906d6c7d2db05a7746819fc6f425fce11e698b6de75590c9640c8b67e0",
+            "evidenceId": "a55c3d207a60595d0dc8d8bca4ed440663eeac4b0415a860839a1c81595a1a40"
+          },
+          "legacy": {
+            "sha256": "8a94a9d4940115b23b2bc9b82a968e2f99600eb879ed60ff67b8f5433a7909fd",
+            "bytes": 55099,
+            "chartId": "4b6a66ef698209a07964e294019e8ad54923b3fc74eccaa1786dc7aeaa20f62a",
+            "evidenceId": "8412f9eadc80551ea35b44533fafb97fe6dad691f990827416b521d2e1aeb410"
+          }
+        }
+      },
+      "reports": {
+        "report.json": {
+          "contextPath": "context.json",
+          "source": "semantic-forward-006/report.json",
+          "current": {
+            "sha256": "981c74fe35f45d097f1044f278f7c5e6018172fbf99f2f3d716a9daf0b6efffd",
+            "bytes": 18676
+          },
+          "legacy": {
+            "sha256": "16739c58e6c95221e12278499f3046ef2d502c1aafcdd2ef151d9491765d8b9d",
+            "bytes": 18676
+          }
+        }
+      },
+      "responseClaims": {
+        "response-claims.json": {
+          "reportPath": "report.json",
+          "current": {
+            "sha256": "d1c70ec6228d670d911a90ee2e1fff803ad0cca20d994acfba1d247918bcdd2f",
+            "bytes": 3253
+          },
+          "legacy": {
+            "sha256": "373607d2a29cd62d24f2d63ba3ce75163560ac92d445210ff8360c26840ffd09",
+            "bytes": 3253
+          }
+        }
+      }
+    },
+    "semantic-forward-007": {
+      "legacyManifest": {
+        "sha256": "151b7e1fd2a9b731339e11d8a13fe7cc911e8fe746a9ab35ddb5ddc2ea1d7cab",
+        "bytes": 1843
+      },
+      "currentManifest": {
+        "sha256": "f087e650e7eaefcd77f070d25c72ee3fd8314f77490388c5b3f64fe16454af3e",
+        "bytes": 1843
+      },
+      "contexts": {
+        "context.json": {
+          "inputPath": "input.json",
+          "schema": "whoami.evidence.v1",
+          "years": [
+            2024,
+            2025,
+            2026,
+            2027,
+            2028
+          ],
+          "current": {
+            "sha256": "8ed593d0c0de691ff9a4314b7da7d0339ff733f5e16c4d609424977b948115de",
+            "bytes": 65645,
+            "chartId": "4dc4245cd62785c75a67067d2f5b053eb459cce2dc7ee507502256a5e301d40f",
+            "evidenceId": "62847fae129a67b6d5c4f02c3043496b7219b2e7eb8bc2eab6329044af17061e"
+          },
+          "legacy": {
+            "sha256": "54ae665b4e5ec47f259ec1f40d3236ece14d3203d4abd49ffff05b726f6e3f44",
+            "bytes": 65645,
+            "chartId": "a3fee7834bc85e84bff82e9ad80e72c9678383d5948ea7ae4d76e2094cb97789",
+            "evidenceId": "3d0b34bd617494d53f269cc99fa79edf01647a9ebb72b0fc6a806970d096ea9e"
+          }
+        }
+      },
+      "reports": {
+        "report.json": {
+          "contextPath": "context.json",
+          "source": "semantic-forward-007/report.json",
+          "current": {
+            "sha256": "5416335a07cde50ead650389e0a040ca159da2b56572619d10fb757e46e7138b",
+            "bytes": 15264
+          },
+          "legacy": {
+            "sha256": "57e78420c963839e8754a6658ad4e362122e667dd348237573525bebe92f6c2e",
+            "bytes": 15264
+          }
+        }
+      },
+      "responseClaims": {
+        "response-claims.json": {
+          "reportPath": "report.json",
+          "current": {
+            "sha256": "c413a8e6b859cd96c31b8fb5b048d8ce1a7aae9e01358df4eeeae58e8e4f83fc",
+            "bytes": 2964
+          },
+          "legacy": {
+            "sha256": "3e9408c2de9b854b496eafaec3d961fbda13eb758b5beadee3eb6c1f05f36ea8",
+            "bytes": 2964
+          }
+        }
+      }
+    },
+    "semantic-forward-008": {
+      "legacyManifest": {
+        "sha256": "5c6e7129cb73b678c111917bf0ad2f342597b67d25a86b0eafe6712f3c783cb5",
+        "bytes": 1847
+      },
+      "currentManifest": {
+        "sha256": "c479fe0b00fa35e778cdcb581c552360258ca1ff263126135be3826c6ba3fd9a",
+        "bytes": 1847
+      },
+      "contexts": {
+        "context.json": {
+          "inputPath": "input.json",
+          "schema": "whoami.evidence.v1",
+          "years": [
+            2024,
+            2025,
+            2026,
+            2027,
+            2028
+          ],
+          "current": {
+            "sha256": "8ed593d0c0de691ff9a4314b7da7d0339ff733f5e16c4d609424977b948115de",
+            "bytes": 65645,
+            "chartId": "4dc4245cd62785c75a67067d2f5b053eb459cce2dc7ee507502256a5e301d40f",
+            "evidenceId": "62847fae129a67b6d5c4f02c3043496b7219b2e7eb8bc2eab6329044af17061e"
+          },
+          "legacy": {
+            "sha256": "54ae665b4e5ec47f259ec1f40d3236ece14d3203d4abd49ffff05b726f6e3f44",
+            "bytes": 65645,
+            "chartId": "a3fee7834bc85e84bff82e9ad80e72c9678383d5948ea7ae4d76e2094cb97789",
+            "evidenceId": "3d0b34bd617494d53f269cc99fa79edf01647a9ebb72b0fc6a806970d096ea9e"
+          }
+        }
+      },
+      "reports": {
+        "report.json": {
+          "contextPath": "context.json",
+          "source": "semantic-forward-008/report.json",
+          "current": {
+            "sha256": "fd51194cffad1d87afa4b79a69fd0d95f4561224d45cef47e168f74bed467b5f",
+            "bytes": 15916
+          },
+          "legacy": {
+            "sha256": "262e25b3cbbda38c93123064a258c75b74e6938d62b69d1e062d96fd3f9f95d2",
+            "bytes": 15916
+          }
+        }
+      },
+      "responseClaims": {
+        "response-claims.json": {
+          "reportPath": "report.json",
+          "current": {
+            "sha256": "4c5b516e86a2f879c7081690a62cfc670604a112748076312e77290c62a33c9e",
+            "bytes": 3040
+          },
+          "legacy": {
+            "sha256": "7016981525da1021540c8700e9b5fbcd97cd50ca10c096e8a599d88363a6eb90",
+            "bytes": 3040
+          }
+        }
+      }
+    },
+    "semantic-forward-009": {
+      "legacyManifest": {
+        "sha256": "818d05479433bc6566458c295a6c5f74cc7c6dc42730e9a7aa5ca6f0e799fcdd",
+        "bytes": 2425
+      },
+      "currentManifest": {
+        "sha256": "7d68930d7767d00363194c307dc5d46df26898e168910b307eb48f2d3a9e83c1",
+        "bytes": 2425
+      },
+      "contexts": {
+        "context-2026.json": {
+          "inputPath": "input.json",
+          "schema": "whoami.evidence.v1",
+          "years": [
+            2026
+          ],
+          "current": {
+            "sha256": "4d31e19b46e0a4a7b664d6b5c45da4a95d1ddebce055a95472d6e6042e7a3d29",
+            "bytes": 55406,
+            "chartId": "4dc4245cd62785c75a67067d2f5b053eb459cce2dc7ee507502256a5e301d40f",
+            "evidenceId": "d83ff1ca61577205964201f13623efab25b7151ac317908c1bd31e830d54fdb1"
+          },
+          "legacy": {
+            "sha256": "79f98489cde8792aa6ae1131b768acf7ef48c460f96c7781407dd03b0e879347",
+            "bytes": 55406,
+            "chartId": "a3fee7834bc85e84bff82e9ad80e72c9678383d5948ea7ae4d76e2094cb97789",
+            "evidenceId": "821d437569b9eaf0d0cdddd3fbd029f9c9bdb441d93dbf6f87082cce7f3f74eb"
+          }
+        },
+        "context-2026-2027.json": {
+          "inputPath": "input.json",
+          "schema": "whoami.evidence.v1",
+          "years": [
+            2026,
+            2027
+          ],
+          "current": {
+            "sha256": "031ce31d38ccd0f81687f581a96e0c7f3294bffbed1b20d052d9636bffc8834f",
+            "bytes": 57967,
+            "chartId": "4dc4245cd62785c75a67067d2f5b053eb459cce2dc7ee507502256a5e301d40f",
+            "evidenceId": "e549a2971d282337a158b37b0a005c097c6432373fc41e3bceb0d639cbe7fb17"
+          },
+          "legacy": {
+            "sha256": "5c6a9bf47472a1b285d6ae821926372901922cd49b6e3467d0a9dffdc66d6dbf",
+            "bytes": 57967,
+            "chartId": "a3fee7834bc85e84bff82e9ad80e72c9678383d5948ea7ae4d76e2094cb97789",
+            "evidenceId": "2fca890776d377112b8dc47edddb526a4f9e1bd8afa687bfbf719362de949f28"
+          }
+        }
+      },
+      "reports": {
+        "report.json": {
+          "contextPath": "context-2026-2027.json",
+          "source": "semantic-forward-009/report.json",
+          "current": {
+            "sha256": "58bd0effb4d2a6dc68ccb58682b48ee3c6cdb0e5cea0c8f7f0093bbd12502c6b",
+            "bytes": 15276
+          },
+          "legacy": {
+            "sha256": "3c0c1876114350d3bce69b47ea2944522a4e27942f18acc1be65991cebc8e2e5",
+            "bytes": 15276
+          }
+        }
+      },
+      "responseClaims": {
+        "response-claims.json": {
+          "reportPath": "report.json",
+          "current": {
+            "sha256": "17a9b9f60593076c559c612a8bc8ac538f44ae12d36265f5e56a4ce6141c6268",
+            "bytes": 2655
+          },
+          "legacy": {
+            "sha256": "ecd3aab7eeea068bc8e593f5dd4c6fa357f14438d2cd5f75a10181bd54af92d9",
+            "bytes": 2655
+          }
+        }
+      }
+    },
+    "semantic-forward-010": {
+      "legacyManifest": {
+        "sha256": "340972fd313571e9c1c17b635b16e295de1ce26ba43add25bb12d23385f20205",
+        "bytes": 2836
+      },
+      "currentManifest": {
+        "sha256": "66a2bbe780cc7d4d2aa20e55477ca6ebb324242ef8a5314f9e66269b10d876d2",
+        "bytes": 2836
+      },
+      "contexts": {
+        "context-shanghai-2027-2028.json": {
+          "inputPath": "input.json",
+          "schema": "whoami.evidence.v1",
+          "years": [
+            2027,
+            2028
+          ],
+          "current": {
+            "sha256": "9fabda2fdb878411521e43ce3edc3be77f0cc0af2f33b264bfc6b6e24c99f0f8",
+            "bytes": 57967,
+            "chartId": "4dc4245cd62785c75a67067d2f5b053eb459cce2dc7ee507502256a5e301d40f",
+            "evidenceId": "ff70653017884c2e92ce890efa4661cd4d92ccbcb1e7d1e166290303bd257fef"
+          },
+          "legacy": {
+            "sha256": "09659de75c062917cfe79930a15fab4e8fe2adbcce6dbd660e4c7c76da65be05",
+            "bytes": 57967,
+            "chartId": "a3fee7834bc85e84bff82e9ad80e72c9678383d5948ea7ae4d76e2094cb97789",
+            "evidenceId": "f4e42e0ae312632d500c13c9ded77b7b1baa526c0e6141af17e94904e6cdd054"
+          }
+        },
+        "context-los-angeles-2026-2027.json": {
+          "inputPath": "input.json",
+          "schema": "whoami.evidence.v1",
+          "years": [
+            2026,
+            2027
+          ],
+          "current": {
+            "sha256": "031ce31d38ccd0f81687f581a96e0c7f3294bffbed1b20d052d9636bffc8834f",
+            "bytes": 57967,
+            "chartId": "4dc4245cd62785c75a67067d2f5b053eb459cce2dc7ee507502256a5e301d40f",
+            "evidenceId": "e549a2971d282337a158b37b0a005c097c6432373fc41e3bceb0d639cbe7fb17"
+          },
+          "legacy": {
+            "sha256": "5c6a9bf47472a1b285d6ae821926372901922cd49b6e3467d0a9dffdc66d6dbf",
+            "bytes": 57967,
+            "chartId": "a3fee7834bc85e84bff82e9ad80e72c9678383d5948ea7ae4d76e2094cb97789",
+            "evidenceId": "2fca890776d377112b8dc47edddb526a4f9e1bd8afa687bfbf719362de949f28"
+          }
+        }
+      },
+      "reports": {
+        "report-shanghai.json": {
+          "contextPath": "context-shanghai-2027-2028.json",
+          "source": "semantic-forward-010/report-shanghai.json",
+          "current": {
+            "sha256": "5f2bd7647e06b632d575fbe3bfc08dfdcf6af2a0e18966ee6a015948360b1867",
+            "bytes": 15344
+          },
+          "legacy": {
+            "sha256": "c32749a7554ea34ef3fe567d0dbfcdba17b3bad8b651b0fc8ad23fe640238135",
+            "bytes": 15344
+          }
+        },
+        "report-los-angeles.json": {
+          "contextPath": "context-los-angeles-2026-2027.json",
+          "source": "semantic-forward-010/report-los-angeles.json",
+          "current": {
+            "sha256": "7498801bfd9ce9083b4405498c99ab8575d416dc2b05ed126cada4096f1efc8c",
+            "bytes": 15371
+          },
+          "legacy": {
+            "sha256": "0ae3750dd73ee964c11cf33cdf281107d4e21e875e8b2968e3cac32563ae224c",
+            "bytes": 15371
+          }
+        }
+      },
+      "responseClaims": {
+        "response-claims-shanghai.json": {
+          "reportPath": "report-shanghai.json",
+          "current": {
+            "sha256": "4e155bbb5de43218474906efee9dd786cb14ec831aa543d7b0969a4dc00bfe30",
+            "bytes": 2634
+          },
+          "legacy": {
+            "sha256": "d440439960cc5ef0be803e573d23926466fc1bbb3ac1c285ce040839ba19edde",
+            "bytes": 2634
+          }
+        },
+        "response-claims-los-angeles.json": {
+          "reportPath": "report-los-angeles.json",
+          "current": {
+            "sha256": "1a15be13859b4962b5f89f7cf668255927840bfaf1d570c2b77084ab1923f487",
+            "bytes": 2615
+          },
+          "legacy": {
+            "sha256": "772a2ebffd7711e1e2e74d1d73d8cafa5604912c12e1acddadf112444803b24e",
+            "bytes": 2615
+          }
+        }
+      }
+    },
+    "semantic-forward-011": {
+      "legacyManifest": {
+        "sha256": "f1f9f47b5ae91f8c3542b04bd06c3cffe4769fee4e9efc8b4291d0e5f6adad79",
+        "bytes": 2409
+      },
+      "currentManifest": {
+        "sha256": "d83444c179c14eadd88124586de5aa433a46715e4afcd6f82f8570632767dc5d",
+        "bytes": 2409
+      },
+      "contexts": {
+        "context.json": {
+          "inputPath": "input.json",
+          "schema": "whoami.evidence.v1",
+          "years": [
+            2026,
+            2027
+          ],
+          "current": {
+            "sha256": "031ce31d38ccd0f81687f581a96e0c7f3294bffbed1b20d052d9636bffc8834f",
+            "bytes": 57967,
+            "chartId": "4dc4245cd62785c75a67067d2f5b053eb459cce2dc7ee507502256a5e301d40f",
+            "evidenceId": "e549a2971d282337a158b37b0a005c097c6432373fc41e3bceb0d639cbe7fb17"
+          },
+          "legacy": {
+            "sha256": "5c6a9bf47472a1b285d6ae821926372901922cd49b6e3467d0a9dffdc66d6dbf",
+            "bytes": 57967,
+            "chartId": "a3fee7834bc85e84bff82e9ad80e72c9678383d5948ea7ae4d76e2094cb97789",
+            "evidenceId": "2fca890776d377112b8dc47edddb526a4f9e1bd8afa687bfbf719362de949f28"
+          }
+        }
+      },
+      "reports": {
+        "report.json": {
+          "contextPath": "context.json",
+          "source": "semantic-forward-011/report.json",
+          "current": {
+            "sha256": "b420ce9f5253b2afc700f337e69bf1d1f94b7814beab19a5949bbad8ab23234f",
+            "bytes": 15361
+          },
+          "legacy": {
+            "sha256": "4c0e9a8bf5d212b5faee92f979337a231eaf95d226e7f44055db1c5a92a456a6",
+            "bytes": 15361
+          }
+        }
+      },
+      "responseClaims": {
+        "response-claims.json": {
+          "reportPath": "report.json",
+          "current": {
+            "sha256": "335ba9fbad62935684393b590f804a93e984adccb8189b9041973c179bf2b921",
+            "bytes": 2608
+          },
+          "legacy": {
+            "sha256": "2b057cb2459e93b2b5ad805ddee21c7dff5971df054084528a4527d1c3732400",
+            "bytes": 2608
+          }
+        }
+      }
+    },
+    "semantic-forward-012": {
+      "legacyManifest": {
+        "sha256": "8696c66ba896f3631ef9d530e98e1edbd26f5a13688ba870d36696714628197f",
+        "bytes": 2397
+      },
+      "currentManifest": {
+        "sha256": "788ab962a2a99596340a6ac7ffaf5edc6434de42445b6cd7c1b2120e0bda780e",
+        "bytes": 2397
+      },
+      "contexts": {
+        "context.json": {
+          "inputPath": "input.json",
+          "schema": "whoami.evidence.v1",
+          "years": [
+            2026,
+            2027
+          ],
+          "current": {
+            "sha256": "031ce31d38ccd0f81687f581a96e0c7f3294bffbed1b20d052d9636bffc8834f",
+            "bytes": 57967,
+            "chartId": "4dc4245cd62785c75a67067d2f5b053eb459cce2dc7ee507502256a5e301d40f",
+            "evidenceId": "e549a2971d282337a158b37b0a005c097c6432373fc41e3bceb0d639cbe7fb17"
+          },
+          "legacy": {
+            "sha256": "5c6a9bf47472a1b285d6ae821926372901922cd49b6e3467d0a9dffdc66d6dbf",
+            "bytes": 57967,
+            "chartId": "a3fee7834bc85e84bff82e9ad80e72c9678383d5948ea7ae4d76e2094cb97789",
+            "evidenceId": "2fca890776d377112b8dc47edddb526a4f9e1bd8afa687bfbf719362de949f28"
+          }
+        }
+      },
+      "reports": {
+        "report.json": {
+          "contextPath": "context.json",
+          "source": "semantic-forward-012/report.json",
+          "current": {
+            "sha256": "e1efac4116444233365999affd6fe5a8f31d2210d3f4829bc17f374c3c87ed15",
+            "bytes": 15310
+          },
+          "legacy": {
+            "sha256": "77b5694169e83f6f76ed7bd63904d7a07c9ff09c1c4ad3d2ff39a49d06575458",
+            "bytes": 15310
+          }
+        }
+      },
+      "responseClaims": {
+        "response-claims.json": {
+          "reportPath": "report.json",
+          "current": {
+            "sha256": "5e7a2bd8c5ab48c017aadaebc02adbeecb02714437aacbde19cd413aad9afbe8",
+            "bytes": 2571
+          },
+          "legacy": {
+            "sha256": "fa475e98397948ece53b866f3cd74cd8d81ff57e4353b5fd04fa058063767ea6",
+            "bytes": 2571
+          }
+        }
+      }
+    },
+    "semantic-forward-013": {
+      "legacyManifest": {
+        "sha256": "f7368c5618e87fca321a3f8d067860b12b1987229e3b4c63fd492bf48fe0a9ff",
+        "bytes": 2393
+      },
+      "currentManifest": {
+        "sha256": "8526d23518ddbbc6e0028f544b89ffebfec5236a84a50fcca8bcc4cadce3eb44",
+        "bytes": 2393
+      },
+      "contexts": {
+        "context.json": {
+          "inputPath": "input.json",
+          "schema": "whoami.evidence.v1",
+          "years": [
+            2026,
+            2027
+          ],
+          "current": {
+            "sha256": "031ce31d38ccd0f81687f581a96e0c7f3294bffbed1b20d052d9636bffc8834f",
+            "bytes": 57967,
+            "chartId": "4dc4245cd62785c75a67067d2f5b053eb459cce2dc7ee507502256a5e301d40f",
+            "evidenceId": "e549a2971d282337a158b37b0a005c097c6432373fc41e3bceb0d639cbe7fb17"
+          },
+          "legacy": {
+            "sha256": "5c6a9bf47472a1b285d6ae821926372901922cd49b6e3467d0a9dffdc66d6dbf",
+            "bytes": 57967,
+            "chartId": "a3fee7834bc85e84bff82e9ad80e72c9678383d5948ea7ae4d76e2094cb97789",
+            "evidenceId": "2fca890776d377112b8dc47edddb526a4f9e1bd8afa687bfbf719362de949f28"
+          }
+        }
+      },
+      "reports": {
+        "report.json": {
+          "contextPath": "context.json",
+          "source": "semantic-forward-012/report.json",
+          "current": {
+            "sha256": "e1efac4116444233365999affd6fe5a8f31d2210d3f4829bc17f374c3c87ed15",
+            "bytes": 15310
+          },
+          "legacy": {
+            "sha256": "77b5694169e83f6f76ed7bd63904d7a07c9ff09c1c4ad3d2ff39a49d06575458",
+            "bytes": 15310
+          }
+        }
+      },
+      "responseClaims": {
+        "response-claims.json": {
+          "reportPath": "report.json",
+          "current": {
+            "sha256": "969fa3c724bb02f116831d57562513ee6cf5c999a629fe000c65b95b43a23f62",
+            "bytes": 2490
+          },
+          "legacy": {
+            "sha256": "986d79392d283507bd3b30ca2af86bffc2839f34e1aaa8a452c38a1c3fa61e7f",
+            "bytes": 2490
+          }
+        }
+      }
+    },
+    "semantic-forward-014": {
+      "legacyManifest": {
+        "sha256": "8f32774b4fce1ad490dbcd8c0824b4c61954dc18a36bcc2436937dd6a825489d",
+        "bytes": 3014
+      },
+      "currentManifest": {
+        "sha256": "435cbdea1bd39c745a476c535f6f46ec4bb4a2aa8a3981c435c98035a4cd47cc",
+        "bytes": 3014
+      },
+      "contexts": {
+        "context-2026-2027.json": {
+          "inputPath": "input.json",
+          "schema": "whoami.evidence.v1",
+          "years": [
+            2026,
+            2027
+          ],
+          "current": {
+            "sha256": "031ce31d38ccd0f81687f581a96e0c7f3294bffbed1b20d052d9636bffc8834f",
+            "bytes": 57967,
+            "chartId": "4dc4245cd62785c75a67067d2f5b053eb459cce2dc7ee507502256a5e301d40f",
+            "evidenceId": "e549a2971d282337a158b37b0a005c097c6432373fc41e3bceb0d639cbe7fb17"
+          },
+          "legacy": {
+            "sha256": "5c6a9bf47472a1b285d6ae821926372901922cd49b6e3467d0a9dffdc66d6dbf",
+            "bytes": 57967,
+            "chartId": "a3fee7834bc85e84bff82e9ad80e72c9678383d5948ea7ae4d76e2094cb97789",
+            "evidenceId": "2fca890776d377112b8dc47edddb526a4f9e1bd8afa687bfbf719362de949f28"
+          }
+        },
+        "context-2026-2029.json": {
+          "inputPath": "input.json",
+          "schema": "whoami.evidence.v1",
+          "years": [
+            2026,
+            2027,
+            2028,
+            2029
+          ],
+          "current": {
+            "sha256": "2273ea6b7598e0fbd9be7563c7352d86e3941ccb5d8d3d21fa2223c8c51bec7d",
+            "bytes": 63087,
+            "chartId": "4dc4245cd62785c75a67067d2f5b053eb459cce2dc7ee507502256a5e301d40f",
+            "evidenceId": "65dd1f01263c27e93c219ddb6a5e8ccce014a4763dbceac0d78c44d63c1a55b3"
+          },
+          "legacy": {
+            "sha256": "30c27abde76fdee8db183e12798f6b5aa31876ffe31f68a5f800509f24939222",
+            "bytes": 63087,
+            "chartId": "a3fee7834bc85e84bff82e9ad80e72c9678383d5948ea7ae4d76e2094cb97789",
+            "evidenceId": "7545af38452f0cee530f81f35d1cd41aef2575dcaec5a8dc637836e9a6b2ba5b"
+          }
+        }
+      },
+      "reports": {
+        "report.json": {
+          "contextPath": "context-2026-2029.json",
+          "source": "semantic-forward-014/report.json",
+          "current": {
+            "sha256": "c39ed80f0ac5eb63232eab135788368d636a49fad37aa9544dc946790c18c61d",
+            "bytes": 15420
+          },
+          "legacy": {
+            "sha256": "78279c4ceb9e4c527feab3a8eb6b1ecf5f4a653a7348d13f403e931db32031be",
+            "bytes": 15420
+          }
+        }
+      },
+      "responseClaims": {
+        "response-claims.json": {
+          "reportPath": "report.json",
+          "current": {
+            "sha256": "20cf008ef7eac0d538352b6e50ada4761a8efd7bac38e021bb66eacea1997077",
+            "bytes": 2474
+          },
+          "legacy": {
+            "sha256": "06d12587aef758df9e30cadbadb2d52c2a743ab47b1b2393a0af28df52cfc06f",
+            "bytes": 2474
+          }
+        }
+      }
+    },
+    "semantic-forward-015": {
+      "legacyManifest": {
+        "sha256": "ed3393eba50ae9cedfc8ff4028e081df9545ffe4d029f03a9148bfe106e55de3",
+        "bytes": 2406
+      },
+      "currentManifest": {
+        "sha256": "eff02e0be860c1b7e72e93fd29bb13b6f2b8a78fa8d6197e5e4783f7baed09d7",
+        "bytes": 2406
+      },
+      "contexts": {
+        "context.json": {
+          "inputPath": "input.json",
+          "schema": "whoami.evidence.v1",
+          "years": [
+            2026,
+            2027
+          ],
+          "current": {
+            "sha256": "031ce31d38ccd0f81687f581a96e0c7f3294bffbed1b20d052d9636bffc8834f",
+            "bytes": 57967,
+            "chartId": "4dc4245cd62785c75a67067d2f5b053eb459cce2dc7ee507502256a5e301d40f",
+            "evidenceId": "e549a2971d282337a158b37b0a005c097c6432373fc41e3bceb0d639cbe7fb17"
+          },
+          "legacy": {
+            "sha256": "5c6a9bf47472a1b285d6ae821926372901922cd49b6e3467d0a9dffdc66d6dbf",
+            "bytes": 57967,
+            "chartId": "a3fee7834bc85e84bff82e9ad80e72c9678383d5948ea7ae4d76e2094cb97789",
+            "evidenceId": "2fca890776d377112b8dc47edddb526a4f9e1bd8afa687bfbf719362de949f28"
+          }
+        }
+      },
+      "reports": {
+        "report.json": {
+          "contextPath": "context.json",
+          "source": "semantic-forward-012/report.json",
+          "current": {
+            "sha256": "e1efac4116444233365999affd6fe5a8f31d2210d3f4829bc17f374c3c87ed15",
+            "bytes": 15310
+          },
+          "legacy": {
+            "sha256": "77b5694169e83f6f76ed7bd63904d7a07c9ff09c1c4ad3d2ff39a49d06575458",
+            "bytes": 15310
+          }
+        }
+      },
+      "responseClaims": {
+        "response-claims.json": {
+          "reportPath": "report.json",
+          "current": {
+            "sha256": "60188c6e50b44c38b1e362138ec4823341fa060c0bf7359883a321dbdfa35d75",
+            "bytes": 2496
+          },
+          "legacy": {
+            "sha256": "aa3731109ed75eed98376cc67c14d71f661bf5bd173dc2d80c77b935727d5e26",
+            "bytes": 2496
+          }
+        }
+      }
+    },
+    "semantic-forward-016": {
+      "legacyManifest": {
+        "sha256": "ab2071e97a46c4a4171b08072739d11f29ada58db55307db862dff323d8d9bc3",
+        "bytes": 2411
+      },
+      "currentManifest": {
+        "sha256": "a2ff0cbfefe7425447dd4584396e233d82499be4ae42198a415563b5d6508420",
+        "bytes": 2411
+      },
+      "contexts": {
+        "context.json": {
+          "inputPath": "input.json",
+          "schema": "whoami.evidence.v1",
+          "years": [
+            2026,
+            2027
+          ],
+          "current": {
+            "sha256": "031ce31d38ccd0f81687f581a96e0c7f3294bffbed1b20d052d9636bffc8834f",
+            "bytes": 57967,
+            "chartId": "4dc4245cd62785c75a67067d2f5b053eb459cce2dc7ee507502256a5e301d40f",
+            "evidenceId": "e549a2971d282337a158b37b0a005c097c6432373fc41e3bceb0d639cbe7fb17"
+          },
+          "legacy": {
+            "sha256": "5c6a9bf47472a1b285d6ae821926372901922cd49b6e3467d0a9dffdc66d6dbf",
+            "bytes": 57967,
+            "chartId": "a3fee7834bc85e84bff82e9ad80e72c9678383d5948ea7ae4d76e2094cb97789",
+            "evidenceId": "2fca890776d377112b8dc47edddb526a4f9e1bd8afa687bfbf719362de949f28"
+          }
+        }
+      },
+      "reports": {
+        "report.json": {
+          "contextPath": "context.json",
+          "source": "semantic-forward-012/report.json",
+          "current": {
+            "sha256": "e1efac4116444233365999affd6fe5a8f31d2210d3f4829bc17f374c3c87ed15",
+            "bytes": 15310
+          },
+          "legacy": {
+            "sha256": "77b5694169e83f6f76ed7bd63904d7a07c9ff09c1c4ad3d2ff39a49d06575458",
+            "bytes": 15310
+          }
+        }
+      },
+      "responseClaims": {
+        "response-claims.json": {
+          "reportPath": "report.json",
+          "current": {
+            "sha256": "e16bd30ae1660eda96fd0d15837d01661b63b8808867c00c3f7fc1083b4f0e7a",
+            "bytes": 2512
+          },
+          "legacy": {
+            "sha256": "b91ea47fc4267133d16a7fb8831381fcecc10c259bbd02e44a9f304aeced8bd5",
+            "bytes": 2512
+          }
+        }
+      }
+    },
+    "semantic-forward-017": {
+      "legacyManifest": {
+        "sha256": "76645db945bfd0b0c7eb7ad0c413a69872c78a6f9b1b79460bf497c1ae147be5",
+        "bytes": 2414
+      },
+      "currentManifest": {
+        "sha256": "fb2afc93f643e6708bb271501957158105cd9802a07b79e2e41dfc262c2ce453",
+        "bytes": 2414
+      },
+      "contexts": {
+        "context.json": {
+          "inputPath": "input.json",
+          "schema": "whoami.evidence.v1",
+          "years": [
+            2026,
+            2027
+          ],
+          "current": {
+            "sha256": "031ce31d38ccd0f81687f581a96e0c7f3294bffbed1b20d052d9636bffc8834f",
+            "bytes": 57967,
+            "chartId": "4dc4245cd62785c75a67067d2f5b053eb459cce2dc7ee507502256a5e301d40f",
+            "evidenceId": "e549a2971d282337a158b37b0a005c097c6432373fc41e3bceb0d639cbe7fb17"
+          },
+          "legacy": {
+            "sha256": "5c6a9bf47472a1b285d6ae821926372901922cd49b6e3467d0a9dffdc66d6dbf",
+            "bytes": 57967,
+            "chartId": "a3fee7834bc85e84bff82e9ad80e72c9678383d5948ea7ae4d76e2094cb97789",
+            "evidenceId": "2fca890776d377112b8dc47edddb526a4f9e1bd8afa687bfbf719362de949f28"
+          }
+        }
+      },
+      "reports": {
+        "report.json": {
+          "contextPath": "context.json",
+          "source": "semantic-forward-012/report.json",
+          "current": {
+            "sha256": "e1efac4116444233365999affd6fe5a8f31d2210d3f4829bc17f374c3c87ed15",
+            "bytes": 15310
+          },
+          "legacy": {
+            "sha256": "77b5694169e83f6f76ed7bd63904d7a07c9ff09c1c4ad3d2ff39a49d06575458",
+            "bytes": 15310
+          }
+        }
+      },
+      "responseClaims": {
+        "response-claims.json": {
+          "reportPath": "report.json",
+          "current": {
+            "sha256": "e461f950cb1559c19c88796ef64894375a4deb8b3fb32c142e9ef5cb42605501",
+            "bytes": 2528
+          },
+          "legacy": {
+            "sha256": "0b42d3ca3db139de886a6d64bbbcbae549141ff9534f748dddc2677ff57acc18",
+            "bytes": 2528
+          }
+        }
+      }
+    },
+    "semantic-forward-018": {
+      "legacyManifest": {
+        "sha256": "acb5a8b8e44011a534e124d1d9554ef8213142562484e6fa84da2086ac5435c7",
+        "bytes": 2974
+      },
+      "currentManifest": {
+        "sha256": "ac262471893378c439e99d47a9e4eac91026061f3efd57ac1f3b50d92255d5b7",
+        "bytes": 2974
+      },
+      "contexts": {
+        "context.json": {
+          "inputPath": "input.json",
+          "schema": "whoami.evidence.v1",
+          "years": [
+            2026,
+            2027
+          ],
+          "current": {
+            "sha256": "031ce31d38ccd0f81687f581a96e0c7f3294bffbed1b20d052d9636bffc8834f",
+            "bytes": 57967,
+            "chartId": "4dc4245cd62785c75a67067d2f5b053eb459cce2dc7ee507502256a5e301d40f",
+            "evidenceId": "e549a2971d282337a158b37b0a005c097c6432373fc41e3bceb0d639cbe7fb17"
+          },
+          "legacy": {
+            "sha256": "5c6a9bf47472a1b285d6ae821926372901922cd49b6e3467d0a9dffdc66d6dbf",
+            "bytes": 57967,
+            "chartId": "a3fee7834bc85e84bff82e9ad80e72c9678383d5948ea7ae4d76e2094cb97789",
+            "evidenceId": "2fca890776d377112b8dc47edddb526a4f9e1bd8afa687bfbf719362de949f28"
+          }
+        }
+      },
+      "reports": {
+        "report.json": {
+          "contextPath": "context.json",
+          "source": "semantic-forward-012/report.json",
+          "current": {
+            "sha256": "e1efac4116444233365999affd6fe5a8f31d2210d3f4829bc17f374c3c87ed15",
+            "bytes": 15310
+          },
+          "legacy": {
+            "sha256": "77b5694169e83f6f76ed7bd63904d7a07c9ff09c1c4ad3d2ff39a49d06575458",
+            "bytes": 15310
+          }
+        }
+      },
+      "responseClaims": {
+        "response-claims.json": {
+          "reportPath": "report.json",
+          "current": {
+            "sha256": "1f5a1d33ccd6374d549ff56289515677125862c78d0125fa4f6575e5815f8129",
+            "bytes": 2551
+          },
+          "legacy": {
+            "sha256": "0ad7ce004431650add337eed4f4b3a99c7cb5ad937990311cc2c5ab0ce62b0dc",
+            "bytes": 2551
+          }
+        }
+      }
+    },
+    "semantic-forward-019": {
+      "legacyManifest": {
+        "sha256": "f91b2d7db68ee095198484d3ff7cd364553d5f26d7055fc0e40e4d8003e0fe2a",
+        "bytes": 3554
+      },
+      "currentManifest": {
+        "sha256": "713fbd000a5a8f8906b41b4e550d51bc5bcca19f03d45da75807809f77817e45",
+        "bytes": 3554
+      },
+      "contexts": {
+        "context.json": {
+          "inputPath": "input.json",
+          "schema": "whoami.evidence.v1",
+          "years": [
+            2026,
+            2027
+          ],
+          "current": {
+            "sha256": "031ce31d38ccd0f81687f581a96e0c7f3294bffbed1b20d052d9636bffc8834f",
+            "bytes": 57967,
+            "chartId": "4dc4245cd62785c75a67067d2f5b053eb459cce2dc7ee507502256a5e301d40f",
+            "evidenceId": "e549a2971d282337a158b37b0a005c097c6432373fc41e3bceb0d639cbe7fb17"
+          },
+          "legacy": {
+            "sha256": "5c6a9bf47472a1b285d6ae821926372901922cd49b6e3467d0a9dffdc66d6dbf",
+            "bytes": 57967,
+            "chartId": "a3fee7834bc85e84bff82e9ad80e72c9678383d5948ea7ae4d76e2094cb97789",
+            "evidenceId": "2fca890776d377112b8dc47edddb526a4f9e1bd8afa687bfbf719362de949f28"
+          }
+        }
+      },
+      "reports": {
+        "report.json": {
+          "contextPath": "context.json",
+          "source": "semantic-forward-012/report.json",
+          "current": {
+            "sha256": "e1efac4116444233365999affd6fe5a8f31d2210d3f4829bc17f374c3c87ed15",
+            "bytes": 15310
+          },
+          "legacy": {
+            "sha256": "77b5694169e83f6f76ed7bd63904d7a07c9ff09c1c4ad3d2ff39a49d06575458",
+            "bytes": 15310
+          }
+        }
+      },
+      "responseClaims": {
+        "response-claims.json": {
+          "reportPath": "report.json",
+          "current": {
+            "sha256": "474abf4cfa713af8ce703b6cbe233af558e51a25ddf74e63f08f697166480046",
+            "bytes": 2597
+          },
+          "legacy": {
+            "sha256": "54907d79f4d78ea61e093a9f74ff6be0ae9d3ee5fb85bc89b8d28bccdf5f2625",
+            "bytes": 2597
+          }
+        }
+      }
+    },
+    "semantic-forward-020": {
+      "legacyManifest": {
+        "sha256": "3c76a3c30fceeefc99b66e5be063eaaf10019b7d9447e38f1a9875cb9bdd44d9",
+        "bytes": 2998
+      },
+      "currentManifest": {
+        "sha256": "1499d423443fa751879a9db8ebeaaedd40d95db39f5b5f0a5ef5b938acc284f9",
+        "bytes": 2998
+      },
+      "contexts": {
+        "context.json": {
+          "inputPath": "input.json",
+          "schema": "whoami.evidence.v1",
+          "years": [
+            2026,
+            2027
+          ],
+          "current": {
+            "sha256": "031ce31d38ccd0f81687f581a96e0c7f3294bffbed1b20d052d9636bffc8834f",
+            "bytes": 57967,
+            "chartId": "4dc4245cd62785c75a67067d2f5b053eb459cce2dc7ee507502256a5e301d40f",
+            "evidenceId": "e549a2971d282337a158b37b0a005c097c6432373fc41e3bceb0d639cbe7fb17"
+          },
+          "legacy": {
+            "sha256": "5c6a9bf47472a1b285d6ae821926372901922cd49b6e3467d0a9dffdc66d6dbf",
+            "bytes": 57967,
+            "chartId": "a3fee7834bc85e84bff82e9ad80e72c9678383d5948ea7ae4d76e2094cb97789",
+            "evidenceId": "2fca890776d377112b8dc47edddb526a4f9e1bd8afa687bfbf719362de949f28"
+          }
+        }
+      },
+      "reports": {
+        "report.json": {
+          "contextPath": "context.json",
+          "source": "semantic-forward-012/report.json",
+          "current": {
+            "sha256": "e1efac4116444233365999affd6fe5a8f31d2210d3f4829bc17f374c3c87ed15",
+            "bytes": 15310
+          },
+          "legacy": {
+            "sha256": "77b5694169e83f6f76ed7bd63904d7a07c9ff09c1c4ad3d2ff39a49d06575458",
+            "bytes": 15310
+          }
+        }
+      },
+      "responseClaims": {
+        "response-claims.json": {
+          "reportPath": "report.json",
+          "current": {
+            "sha256": "2762d39933b52b74fd26c8421e5e176a87a46e9d131e1aba450c9136368ec09e",
+            "bytes": 2567
+          },
+          "legacy": {
+            "sha256": "87fcee70d5f5fae2cb367163e7625ae46e52bc0252e705adbcc9e81c2e652025",
+            "bytes": 2567
+          }
+        }
+      }
+    },
+    "semantic-forward-021": {
+      "legacyManifest": {
+        "sha256": "ddeb64d3a0b144812a8ae220d1783896dba85032e02c0356fd8142ff0ba9c9d2",
+        "bytes": 3578
+      },
+      "currentManifest": {
+        "sha256": "34f1307491b7de96def84b09d47aa3f219f4f7db66b5634c0508b8c7d90cc6c6",
+        "bytes": 3578
+      },
+      "contexts": {
+        "context.json": {
+          "inputPath": "input.json",
+          "schema": "whoami.evidence.v1",
+          "years": [
+            2026,
+            2027
+          ],
+          "current": {
+            "sha256": "031ce31d38ccd0f81687f581a96e0c7f3294bffbed1b20d052d9636bffc8834f",
+            "bytes": 57967,
+            "chartId": "4dc4245cd62785c75a67067d2f5b053eb459cce2dc7ee507502256a5e301d40f",
+            "evidenceId": "e549a2971d282337a158b37b0a005c097c6432373fc41e3bceb0d639cbe7fb17"
+          },
+          "legacy": {
+            "sha256": "5c6a9bf47472a1b285d6ae821926372901922cd49b6e3467d0a9dffdc66d6dbf",
+            "bytes": 57967,
+            "chartId": "a3fee7834bc85e84bff82e9ad80e72c9678383d5948ea7ae4d76e2094cb97789",
+            "evidenceId": "2fca890776d377112b8dc47edddb526a4f9e1bd8afa687bfbf719362de949f28"
+          }
+        }
+      },
+      "reports": {
+        "report.json": {
+          "contextPath": "context.json",
+          "source": "semantic-forward-012/report.json",
+          "current": {
+            "sha256": "e1efac4116444233365999affd6fe5a8f31d2210d3f4829bc17f374c3c87ed15",
+            "bytes": 15310
+          },
+          "legacy": {
+            "sha256": "77b5694169e83f6f76ed7bd63904d7a07c9ff09c1c4ad3d2ff39a49d06575458",
+            "bytes": 15310
+          }
+        }
+      },
+      "responseClaims": {
+        "response-claims.json": {
+          "reportPath": "report.json",
+          "current": {
+            "sha256": "f0e1fd33411f4315b97fc528a06885b97c93fa181e77aa0f726e726efd0e419c",
+            "bytes": 2564
+          },
+          "legacy": {
+            "sha256": "11a581ef65c0090b0bcb055a273e79d2cead1cce2d1f454c569cd82daef2a2fa",
+            "bytes": 2564
+          }
+        }
+      }
+    },
+    "semantic-forward-022": {
+      "legacyManifest": {
+        "sha256": "7b127bbd4219e0f336f9bc40d2b8b3d875f1be9671b9a8dfa43a8a260e17cfc8",
+        "bytes": 3581
+      },
+      "currentManifest": {
+        "sha256": "150e40cc80efd09c49d5c83268a6cdc2f64575afff9da30fceadbfe97042de8e",
+        "bytes": 3581
+      },
+      "contexts": {
+        "context.json": {
+          "inputPath": "input.json",
+          "schema": "whoami.evidence.v1",
+          "years": [
+            2026,
+            2027
+          ],
+          "current": {
+            "sha256": "031ce31d38ccd0f81687f581a96e0c7f3294bffbed1b20d052d9636bffc8834f",
+            "bytes": 57967,
+            "chartId": "4dc4245cd62785c75a67067d2f5b053eb459cce2dc7ee507502256a5e301d40f",
+            "evidenceId": "e549a2971d282337a158b37b0a005c097c6432373fc41e3bceb0d639cbe7fb17"
+          },
+          "legacy": {
+            "sha256": "5c6a9bf47472a1b285d6ae821926372901922cd49b6e3467d0a9dffdc66d6dbf",
+            "bytes": 57967,
+            "chartId": "a3fee7834bc85e84bff82e9ad80e72c9678383d5948ea7ae4d76e2094cb97789",
+            "evidenceId": "2fca890776d377112b8dc47edddb526a4f9e1bd8afa687bfbf719362de949f28"
+          }
+        }
+      },
+      "reports": {
+        "report.json": {
+          "contextPath": "context.json",
+          "source": "semantic-forward-012/report.json",
+          "current": {
+            "sha256": "e1efac4116444233365999affd6fe5a8f31d2210d3f4829bc17f374c3c87ed15",
+            "bytes": 15310
+          },
+          "legacy": {
+            "sha256": "77b5694169e83f6f76ed7bd63904d7a07c9ff09c1c4ad3d2ff39a49d06575458",
+            "bytes": 15310
+          }
+        }
+      },
+      "responseClaims": {
+        "response-claims.json": {
+          "reportPath": "report.json",
+          "current": {
+            "sha256": "ffc1fcf17d29450ec700bb1fad778e00697d035538130acbc36576ac13727643",
+            "bytes": 2585
+          },
+          "legacy": {
+            "sha256": "b8d13a3d117165d3c43d3a9aba23a0247a3727d2039356af1f92d087bc88dddc",
+            "bytes": 2585
+          }
+        }
+      }
+    },
+    "semantic-forward-023": {
+      "legacyManifest": {
+        "sha256": "8bcbe9949ffebfb1bec82ca7b4a31dee53e71318cb8e50489251e9df80b9f67b",
+        "bytes": 3566
+      },
+      "currentManifest": {
+        "sha256": "37fe03efdaf374079f3fdda561d7ac7f9b41934c32268c1b659496c73fd5cb4c",
+        "bytes": 3566
+      },
+      "contexts": {
+        "context.json": {
+          "inputPath": "input.json",
+          "schema": "whoami.evidence.v1",
+          "years": [
+            2026,
+            2027
+          ],
+          "current": {
+            "sha256": "031ce31d38ccd0f81687f581a96e0c7f3294bffbed1b20d052d9636bffc8834f",
+            "bytes": 57967,
+            "chartId": "4dc4245cd62785c75a67067d2f5b053eb459cce2dc7ee507502256a5e301d40f",
+            "evidenceId": "e549a2971d282337a158b37b0a005c097c6432373fc41e3bceb0d639cbe7fb17"
+          },
+          "legacy": {
+            "sha256": "5c6a9bf47472a1b285d6ae821926372901922cd49b6e3467d0a9dffdc66d6dbf",
+            "bytes": 57967,
+            "chartId": "a3fee7834bc85e84bff82e9ad80e72c9678383d5948ea7ae4d76e2094cb97789",
+            "evidenceId": "2fca890776d377112b8dc47edddb526a4f9e1bd8afa687bfbf719362de949f28"
+          }
+        }
+      },
+      "reports": {
+        "report.json": {
+          "contextPath": "context.json",
+          "source": "semantic-forward-012/report.json",
+          "current": {
+            "sha256": "e1efac4116444233365999affd6fe5a8f31d2210d3f4829bc17f374c3c87ed15",
+            "bytes": 15310
+          },
+          "legacy": {
+            "sha256": "77b5694169e83f6f76ed7bd63904d7a07c9ff09c1c4ad3d2ff39a49d06575458",
+            "bytes": 15310
+          }
+        }
+      },
+      "responseClaims": {
+        "response-claims.json": {
+          "reportPath": "report.json",
+          "current": {
+            "sha256": "070344b7e52f1155a774a53acbdcd40513241e944da45149b65a3b44e093bc55",
+            "bytes": 2582
+          },
+          "legacy": {
+            "sha256": "28c79382c2f7ef391ff2c9348619f14c580713009acce9f757a903df500e0991",
+            "bytes": 2582
+          }
+        }
+      }
+    },
+    "semantic-forward-024": {
+      "legacyManifest": {
+        "sha256": "0bd9463ef970784eea266051fbbdc13bec17f15d95bb6dbebc1a1dcad51856c0",
+        "bytes": 2830
+      },
+      "currentManifest": {
+        "sha256": "582e54ca7089c4ac71252bb51b319093eef69a839a3edc430c569ba6ff80aeaa",
+        "bytes": 2830
+      },
+      "contexts": {
+        "context.json": {
+          "inputPath": "input.json",
+          "schema": "whoami.evidence.v1",
+          "years": [
+            2026,
+            2027,
+            2028
+          ],
+          "current": {
+            "sha256": "8e22f8ff16b2c43d69e5bcb2addad5f9117806bbb6571a522bcaa9cc6189d05f",
+            "bytes": 60450,
+            "chartId": "80bce991e45ba9b0541f0d5d5f07c963d2df640870bfc76184ea04f09dc839d7",
+            "evidenceId": "53d4b60749915f666282f063a84042cdb965468451e654225be0ae85db9bc4ec"
+          },
+          "legacy": {
+            "sha256": "52d318800a24fd74f42bed7e5cbf72393e08fede415d5e78c7ab76a6ef0a626b",
+            "bytes": 60450,
+            "chartId": "3f46b10f2f63940f5b589531a6cd9a4866c904062a8580dc1ae843cd59c7786a",
+            "evidenceId": "eaf468fb8c1a63f9440e51743c82d658fc71a2021293243a2082393f734c0bce"
+          }
+        }
+      },
+      "reports": {
+        "report-baseline.json": {
+          "contextPath": "context.json",
+          "source": "semantic-forward-024/report-baseline.json",
+          "current": {
+            "sha256": "d24ea81bda5326ad3425dc833c322d293fc47a89564140b5d6ae35101e5d01f8",
+            "bytes": 28360
+          },
+          "legacy": {
+            "sha256": "406eca86bf44c4f97737d7a175ae95946fa823b95ff2fc3583c8cba3a715572d",
+            "bytes": 28360
+          }
+        },
+        "report-reality.json": {
+          "contextPath": "context.json",
+          "source": "semantic-forward-024/report-reality.json",
+          "current": {
+            "sha256": "3d628eccce49c57e38974d2a854c55c04438ea2174f6ac9fa228b1d8e2b70216",
+            "bytes": 28662
+          },
+          "legacy": {
+            "sha256": "92a404c9cd3a670343d56cf4e27a6a12b0c0fc27380dec1ae08a52394ecd6b7e",
+            "bytes": 28662
+          }
+        }
+      },
+      "responseClaims": {
+        "response-claims-baseline.json": {
+          "reportPath": "report-baseline.json",
+          "current": {
+            "sha256": "d3ef133f276a7bc6190d0676c4701399ba2570e2b79b51652e5feeda02b645de",
+            "bytes": 3062
+          },
+          "legacy": {
+            "sha256": "0137a2555111c33c37e70f0172cd87d62c19a180ef1cac865374b02d357a7609",
+            "bytes": 3062
+          }
+        },
+        "response-claims-reality.json": {
+          "reportPath": "report-reality.json",
+          "current": {
+            "sha256": "c8e5d061eda3114abe0b2f80342efdcf726bb1d01171b871af2774d95f28beb8",
+            "bytes": 3075
+          },
+          "legacy": {
+            "sha256": "a4b5b7d6e4a9502871acd1d1e450226e167d434b7383e6e7ce1a97f934a7d1ab",
+            "bytes": 3075
+          }
+        }
+      }
+    }
+  }
+}

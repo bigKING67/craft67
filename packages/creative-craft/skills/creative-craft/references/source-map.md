@@ -74,7 +74,7 @@ that is absent from public model pages.
 ## Craft family
 
 Content-production engineering research is maintained in repository-only
-`docs/upstream-absorption.md`, alongside `docs/content-production-architecture.md`.
+`docs/upstream-absorption.md`.
 Resolve these paths from a Creative Craft source checkout, not from an installed
 Skill leaf: repository docs are not bundled runtime instructions. The register
 covers HyperFrames, ChatCut Agent Plugin, OpenChatCut, OpenMontage, Remotion,

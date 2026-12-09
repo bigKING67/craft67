@@ -50,29 +50,65 @@ print(json.dumps({'total': total, 'units': sorted(units.items(), key=lambda kv: 
 """
 
 _ARTIFACT_BATCH_SCRIPT = """
-import contextlib, io, json, sys
+import contextlib, copy, io, json, sys, tempfile
 from pathlib import Path
 cli_dir, payload_json = sys.argv[1], sys.argv[2]
 sys.path.insert(0, cli_dir)
 import creative_craft
 entries = json.loads(payload_json)
-for item in entries:
-    path = Path(item['path'])
-    expect_reject = item['invalid']
+def apply_ops(base_doc, ops):
+    doc = copy.deepcopy(base_doc)
+    for op in ops:
+        kind = op[0]
+        parts = [p for p in str(op[1]).split('/') if p]
+        parent = doc
+        for part in parts[:-1]:
+            parent = parent[int(part)] if isinstance(parent, list) else parent[part]
+        key = int(parts[-1]) if isinstance(parent, list) else parts[-1]
+        if kind == 'set':
+            parent[key] = copy.deepcopy(op[2])
+        elif kind == 'del':
+            del parent[key]
+        elif kind == 'append':
+            parent[key].append(copy.deepcopy(op[2]))
+        else:
+            raise ValueError(f'unsupported op: {kind!r}')
+    return doc
+def run_one(path, rel, expect_reject):
     buf_out = io.StringIO()
     buf_err = io.StringIO()
     with contextlib.redirect_stdout(buf_out), contextlib.redirect_stderr(buf_err):
         rc = creative_craft.main(['validate', '--file', str(path)])
     if expect_reject:
         if rc == 0:
-            sys.stderr.write(f'expected validation to reject {item["rel"]}\\n')
+            sys.stderr.write(f'expected validation to reject {rel}\\n')
             raise SystemExit(1)
     else:
         if rc != 0:
             sys.stdout.write(buf_out.getvalue())
             sys.stderr.write(buf_err.getvalue())
             raise SystemExit(rc or 1)
-print(f'Validated {len(entries)} artifact fixtures.')
+validated = 0
+with tempfile.TemporaryDirectory() as tmp_dir:
+    tmp_root = Path(tmp_dir)
+    for item in entries:
+        path = Path(item['path'])
+        if item.get('patch_spec'):
+            spec = json.loads(path.read_text(encoding='utf-8'))
+            bases = {}
+            for name, case in spec['cases'].items():
+                base_rel = case['base']
+                if base_rel not in bases:
+                    bases[base_rel] = json.loads((path.parent / base_rel).read_text(encoding='utf-8'))
+                doc = apply_ops(bases[base_rel], case['ops'])
+                tmp_path = tmp_root / f'{name}.json'
+                tmp_path.write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+                run_one(tmp_path, f'{item["rel"]}#{name}', True)
+                validated += 1
+        else:
+            run_one(path, item['rel'], item['invalid'])
+            validated += 1
+print(f'Validated {validated} artifact fixtures.')
 """
 
 
@@ -96,11 +132,13 @@ def _collect_artifact_entries() -> list[dict[str, object]]:
             # Provider profiles and source locks are repository metadata, not job artifacts.
             if "providers" in path.parts or path.name == "sources.lock.json":
                 continue
+            is_patch_spec = path.name == "invalid-cases.json"
             entries.append(
                 {
                     "path": str(path),
                     "rel": path.relative_to(ROOT).as_posix(),
-                    "invalid": "invalid" in path.parts,
+                    "invalid": is_patch_spec or "invalid" in path.parts,
+                    "patch_spec": is_patch_spec,
                 }
             )
     return entries

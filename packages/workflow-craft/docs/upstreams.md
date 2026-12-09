@@ -9,7 +9,7 @@
 - [Git worktree](https://git-scm.com/docs/git-worktree)：独立工作目录和分支边界。
 - [Claude Code Skills](https://code.claude.com/docs/en/skills)：项目 Skill 与显式调用。
 - [Pi Skills](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/skills.md)：项目发现和 `/skill:`。
-- Codex 路径依据与宿主实测限制见 [compatibility.md](compatibility.md)。
+- Codex 路径依据与验证路径见 [verification-paths.md](verification-paths.md)。
 
 这些来源说明能力合同，不能替代目标版本和目标主机行为证据。Gitea 的早期 VPS/隔离实测属于历史证据，该 VPS 实例已停用；CNB 的离线合同、真实登录页面与 Token API 实测分别记录，不能相互替代。
 

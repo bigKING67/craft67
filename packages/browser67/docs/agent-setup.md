@@ -23,9 +23,9 @@ owns observe/capture/rebuild workflows.
 | Generic browser67 agent descriptor | `agents/openai.yaml` |
 | JS reverse agent descriptor | `skills/js-reverse/agents/openai.yaml` |
 | browser67 skill descriptor | `skills/browser67/agents/openai.yaml` |
-| JS reverse reference docs | `docs/js-reverse/` and `skills/js-reverse/references/` |
+| JS reverse reference docs | `skills/js-reverse/references/` |
 
-`docs/js-reverse/` and `skills/js-reverse/` should stay synchronized. Verify
+`skills/js-reverse/` is the single canonical JS reverse skill tree (no `docs/js-reverse/` mirror). Verify
 that with:
 
 ```bash
@@ -427,7 +427,7 @@ run `npm run check:native-live` on the matching target GUI host, then explicitly
 `npm run proof:native-live -- --write`. This dedicated gate forces `native-os`,
 verifies `get_window_rect` plus physical drag/click on managed local fixtures,
 finalizes its tabs, and records sanitized `native_live` JSON automatically.
-Follow `docs/native-live-linux.md` or `docs/native-live-windows.md`. Headless or
+See `docs/optional-live-proofs.md` for platform proof prerequisites. Headless or
 SSH-only Linux servers do not require GUI proof; locked/disconnected desktop
 sessions do not qualify when a GUI proof is explicitly in scope.
 For near-100 external coverage, run `npm run check:optional-live-proofs` after

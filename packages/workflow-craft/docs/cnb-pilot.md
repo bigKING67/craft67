@@ -5,7 +5,7 @@
 - 私有仓库：[bql_huayue/twc-pilot](https://cnb.cool/bql_huayue/twc-pilot)。
 - 成员任务：[Issue #1：校验空白标签并完成 PR 交接](https://cnb.cool/bql_huayue/twc-pilot/-/issues/1)，当前未分配，人选尚未确定。
 - CI 变更：[PR #2](https://cnb.cool/bql_huayue/twc-pilot/-/pulls/2)，分支 `chore/sixseven/pilot-ci`，保持待审，未合并。
-- 固定 TWC v0.1.3 候选包和项目安装入口在演练仓库 `tools/`；产物来源为 craft67 提交 `40044be`，不是正式 Release。宿主发现的证据与限制见 [兼容性记录](compatibility.md)。
+- 固定 TWC v0.1.3 候选包和项目安装入口在演练仓库 `tools/`；产物来源为 craft67 提交 `40044be`，不是正式 Release。宿主发现与验证边界见 [验证路径](verification-paths.md)。
 
 ## 已取得的真实平台证据
 

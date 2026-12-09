@@ -28,7 +28,7 @@ Chrome 路径示例仅适用于对应 macOS 安装；其他主机指定自己的
 
 ## 工程模型：EditDocument v2
 
-共享合同为 `skills/creative-craft/schemas/edit-document-v2.schema.json`；语义规则由 `edit-document.mjs` 的 `validateV2` 执行，并以 `tests/fixtures/edit-document-v2/{valid,invalid}` 与 Python 核心保持一致（invalid 文件名即被违反的规则）。
+共享合同为 `skills/creative-craft/schemas/edit-document-v2.schema.json`；语义规则由 `edit-document.mjs` 的 `validateV2` 执行，并以 `tests/fixtures/edit-document-v2/{valid/,invalid-cases.json}` 与 Python 核心保持一致（invalid case 名称即被违反的规则）。
 
 - **素材（assets）与时间线实例（items）分离**；同一素材可多处引用。素材按 SHA-256 内容寻址复制到 `assets/<sha256>.media`，记录 `origin.kind = import | generated | render`（生成镜头须带 `provenance_ref`）。
 - **轨道（tracks）** `video | audio | caption`，数组顺序即视频叠放顺序（靠前在下）；`locked` 轨道上的 item 不可被任何操作修改、删除或移入。修改锁定状态的 `edit_track` 必须单独成批（不能与其他操作同批，堵住“先解锁再修改”）；`revert_to` 保留当前锁定，且不能改动当前锁定轨道的内容。v2 `create` 与 `add_asset` 同样要求 `origin.kind = generated` 的素材带 `provenance_ref`。
@@ -42,7 +42,7 @@ Chrome 路径示例仅适用于对应 macOS 安装；其他主机指定自己的
 
 ### P2 字段：包装与音频
 
-均为可选字段，旧文档继续合法。规则见 `docs/content-production-architecture.md`「P2 语义规则」，Node 与 Python 各实现一次。
+均为可选字段，旧文档继续合法；以下 P2 语义规则由 Node 与 Python 各实现一次。
 
 - **变速** `speed`（media，0.1–10，缺省 1）：源区间 = `source_in_seconds + frames/fps × speed`，须在素材时长 +0.001 s 内；link 字幕输出时间 = item 起点 + (源时间 − 源入点) / speed。
 - **淡变** `fade_in_frames` / `fade_out_frames`（media、graphic）：非负整数帧，二者之和 ≤ `frames`。画面为透明度，声音为音量包络。
@@ -53,7 +53,7 @@ Chrome 路径示例仅适用于对应 macOS 安装；其他主机指定自己的
 
 ### 源素材帧对齐（0.6.0）
 
-合同见 `docs/content-production-architecture.md`「源素材帧对齐（2026-10-03）」。入点常被写成截断的小数（镜头首帧是 733/30 = 24.4333… 而写成 24.4333），渲染器显示“时间 ≤ 入点”的帧，于是成片第 0 帧是上一帧（旧镜头末帧）。
+入点常被写成截断的小数（镜头首帧是 733/30 = 24.4333… 而写成 24.4333），渲染器显示“时间 ≤ 入点”的帧，于是成片第 0 帧是上一帧（旧镜头末帧）。
 
 - **asset `frame_rate`**（可选，有理数字符串，如 `"30/1"`、`"30000/1001"`）：v2 `create` 与 `add_asset` 导入时由 ffprobe 写入，只在 `video: true` 的素材上合法（`validateV2` 拒绝纯音频素材上的该字段及非 `<num>/<den>` 形式；这是素材规则的唯一来源，编译时的修正函数只看 `frame_rate`）。导入时按工程格式决定：v1 工程（`local-edit.v1`）的导入不探测也不写该字段；已有工程不改写、不补写；v1 迁移得到的素材也没有该字段。
 - **导入规则**（`probe` + `probedFrameRate`）：`video` 标记与宽高**保持原行为**，取自第一条视频流（任何视频流，包括封面图 `attached_pic`）；因此带封面图的音频文件仍是 `video: true`、宽高为封面尺寸，v1 工程照旧可把它用作 clip。`frame_rate` **只在第一条视频流不是封面图时**记录（保证帧率与宽高来自同一条流；封面图在前、画面流在后的文件不记录）。该流 `r_frame_rate` 与 `avg_frame_rate` 约分后**完全相等**（恒定帧率），且该流起点（`start_pts × time_base`，与 QA `sourceTiming` 同一来源）**等于所有流的最早起点**（渲染器与 QA 共同的媒体时间零点，见下文「素材兼容与渲染尺寸」；按整数精确比较），才记录约分后的帧率。所有流从同一非零时间开始（如都在 0.5 s）也记录；音频早于视频开始（MKV/WebM 可保留的负音频起点，或视频晚于音频 0.5 s）则不记录（0.7.0 起；0.6.0 只要求视频流自身起点为 0，会给负音频起点的 MKV/WebM 记录帧率并按错误的帧网格修正）。否则（可变帧率、视频晚于其他流开始、缺 `start_pts` 等）不记录，这类素材保持渲染器原口径，由 QA 按解码出的实际帧时间检查并报警。“分析画面流”（第一条非封面视频流，`pictureStream`）、比值解析（`rational`）、流起点（`streamStart`，唯一的起点解析：返回精确有理数 `{p, q}` 与秒数 `seconds`）、最早起点（`earliestStart`）与“帧网格是否从媒体时间零点开始”的判定（`mediaZeroProblem`，给出不满足的原因）由导入、渲染/QA 复核与 QA `sourceTiming` 共用。
@@ -385,7 +385,7 @@ P2 的已知限制：闪避依据参照轨上**有声 item 的区间**，不是�
 
 ### 模板版本与回执
 
-图形模板随修订固定（合同见 `docs/content-production-architecture.md`“图形模板固定到修订”）。做法与固定字幕字体相同：按内容寻址把模板 JSON 原始字节复制进工程。
+图形模板随修订固定。做法与固定字幕字体相同：按内容寻址把模板 JSON 原始字节复制进工程。
 
 - **绑定**：`create` 与编辑批次产生的新修订只要含 graphic，就为所用模板写入 `graphic_templates` 绑定 `{id, version, sha256, file: "templates/<sha256>.json"}`；首次使用某模板时把执行层模板经最小字号规范化（`enforceMinimumText`）后的确定性序列化字节写入工程 `templates/<sha256>.json`，`sha256` 即这些字节的摘要（临时文件 + 硬链接、不覆盖，已存在且字节相同则复用，写后核对摘要；`templates/` 目录或文件为符号链接即拒绝）。随附模板的源文件本身已是规范化形式，因此与旧版按原始字节绑定的摘要相同。dry-run 不写文件，只在 `diff.graphic_templates.added` 里列出将新增的绑定。
 - **不变性**：已有绑定在后续编辑中保持不变，执行层模板升级或规范化规则（如最小字号）变化也不影响；`revert_to` 恢复内容的同时恢复目标修订的绑定（绑定文件仍在工程内，读取目标修订时核对存在与摘要），目标修订是未绑定的历史修订时，其模板绑定到当前执行层字节并在 `notes` 中说明；锁定轨道上的 graphic 因此会改变模板字节时拒绝。删除最后一个使用某模板的 graphic 时移除该绑定（文件留在工程中）；绑定全部移除后字段保留为空数组。

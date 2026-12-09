@@ -172,7 +172,7 @@ const entries = [
   npmEntry("js-reverse-upstream-audit", "js-reverse:upstream-audit", { args: ["--", "--json"], changed_paths: ["docs/upstream/js-reverse/**", "scripts/js-reverse-upstream-audit.mjs"], requirements: ["node", "network"] }),
   npmEntry("skills-active-diff", "skills:active:diff", { changed_paths: ["skills/**", "scripts/active-skill-sync.mjs"] }),
   npmEntry("skills-roots-audit", "skills:roots:audit", { changed_paths: ["skills/**", "scripts/skills-roots-audit.mjs"] }),
-  npmEntry("skills-check", "skills:check", { changed_paths: ["skills/**", "scripts/check-js-reverse-sync.mjs"] }),
+  npmEntry("skills-check", "skills:check", { changed_paths: ["skills/**", "docs/js-reverse/**", "scripts/check-js-reverse-sync.mjs"] }),
   npmEntry("captcha-router", "check:captcha-router", { changed_paths: ["src/auth/captcha/**", "contracts/browser-captcha-**"] }),
   npmEntry("captcha-provider-jfbym", "check:captcha-provider-jfbym", { changed_paths: ["src/auth/captcha/**", "contracts/browser-captcha-**"] }),
   npmEntry("captcha-provider-jfbym-setup", "check:captcha-provider-jfbym-setup", { changed_paths: ["scripts/setup-captcha-provider-jfbym.mjs", "contracts/browser-captcha-provider-jfbym-setup-contract.mjs"] }),

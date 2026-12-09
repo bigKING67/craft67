@@ -21,6 +21,7 @@ import {
 } from "../src/attestation-workflow.js";
 import { checkAcceptanceManifest } from "../src/acceptance.js";
 import { contextFor } from "../src/evidence.js";
+import { withCohortSuite } from "./helpers/acceptance-cohort.js";
 
 const hash = (value: string | Buffer) =>
   createHash("sha256").update(value).digest("hex");
@@ -138,44 +139,41 @@ test("签发请求从已复算 manifest 生成 canonical payload，拒绝错绑�
 });
 
 test("签发请求把前向样例的 report 与 responseClaims 哈希纳入逐 case bindings", () => {
-  const manifestPath = join(
-    process.cwd(),
-    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-006/manifest.json",
-  );
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  const run = {
-    schema: "whoami.runtime-run.v1",
-    runId: "semantic-forward-006-binding-probe",
-    startedAt: "2026-09-24T00:00:00Z",
-    runtime: {
-      provider: manifest.runtime.provider,
-      model: manifest.runtime.model,
-      modelVersion: manifest.runtime.modelVersion,
-      reasoningEffort: manifest.runtime.reasoningEffort,
-      temperature: manifest.runtime.temperature,
-      seed: manifest.runtime.seed,
-    },
-  };
-  const request = prepareRuntimeAttestation(manifest, manifestPath, run);
-  assert.equal(
-    request.bindings.cases[0].report,
-    manifest.cases[0].report.sha256,
-  );
-  assert.equal(
-    request.bindings.cases[0].responseClaims,
-    manifest.cases[0].responseClaims.sha256,
-  );
-  const claims = JSON.parse(
-    Buffer.from(request.payload.data, "base64").toString("utf8"),
-  );
-  assert.equal(
-    claims.bindings.cases[0].report,
-    manifest.cases[0].report.sha256,
-  );
-  assert.equal(
-    claims.bindings.cases[0].responseClaims,
-    manifest.cases[0].responseClaims.sha256,
-  );
+  withCohortSuite("semantic-forward-006", "current", ({ manifest, manifestPath }) => {
+    const run = {
+      schema: "whoami.runtime-run.v1",
+      runId: "semantic-forward-006-binding-probe",
+      startedAt: "2026-09-24T00:00:00Z",
+      runtime: {
+        provider: manifest.runtime.provider,
+        model: manifest.runtime.model,
+        modelVersion: manifest.runtime.modelVersion,
+        reasoningEffort: manifest.runtime.reasoningEffort,
+        temperature: manifest.runtime.temperature,
+        seed: manifest.runtime.seed,
+      },
+    };
+    const request = prepareRuntimeAttestation(manifest, manifestPath, run);
+    assert.equal(
+      request.bindings.cases[0].report,
+      manifest.cases[0].report.sha256,
+    );
+    assert.equal(
+      request.bindings.cases[0].responseClaims,
+      manifest.cases[0].responseClaims.sha256,
+    );
+    const claims = JSON.parse(
+      Buffer.from(request.payload.data, "base64").toString("utf8"),
+    );
+    assert.equal(
+      claims.bindings.cases[0].report,
+      manifest.cases[0].report.sha256,
+    );
+    assert.equal(
+      claims.bindings.cases[0].responseClaims,
+      manifest.cases[0].responseClaims.sha256,
+    );
+  });
 });
 
 test("外部签名经清单外公钥验证后只返回精确 v2 回执字节", () => {

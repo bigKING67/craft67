@@ -26,8 +26,8 @@ Active cases:
   responsive/accessibility quality, detector reconciliation, and measured
   performance planning.
 
-The 2026-07-12 tranche, v0.5.0 release tranche, and October pre-adoption
-tranche are retained under `history/`. Current-source verification uses the
+Representative historical snapshots are retained under `history/` (earlier
+tranches remain in git history). Current-source verification uses the
 active case definitions and their bound trials.
 
 ## 0.8.1 candidate comparison
@@ -52,7 +52,7 @@ All four cases pass the highest-mean comparison and all 12 trials passed
 evidence validation. The three revised planning outputs
 keep the existing snap rule and put the high-frequency keyboard plan first.
 New velocity sampling and momentum projection stay outside their prerequisites.
-The [pre-fix motion trials](history/2026-11-29-pre-motion-planning-scope) preserve
+The pre-fix motion trials (archived in git history) recorded
 the earlier planning result of 91.67 against 92.67 for the focused upstream.
 
 Current evidence uses repeated trials. A single judged run moved by 2-3

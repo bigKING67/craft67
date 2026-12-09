@@ -97,7 +97,11 @@ function assertAgentRoutingMetadata() {
   assert.match(jsReverseDescriptor, /request initiators/);
   assert.match(jsReverseDescriptor, /bounded hook\/network evidence/);
   assert.doesNotMatch(jsReverseDescriptor, /\$mcp-js-reverse-playbook/);
-  assert.equal(jsReverseDescriptor, readText("docs/js-reverse/agents/openai.yaml"));
+  assert.equal(
+    existsSync(path.join(repoRoot, "docs/js-reverse")),
+    false,
+    "retired duplicate docs/js-reverse mirror must not exist; skills/js-reverse is canonical",
+  );
 }
 
 function assertLaunchdCompatibility() {
@@ -235,7 +239,7 @@ function assertAgentFacingPromptBranding() {
 }
 
 function assertJsReverseSkillBoundary() {
-  for (const file of ["docs/js-reverse/SKILL.md", "skills/js-reverse/SKILL.md"]) {
+  for (const file of ["skills/js-reverse/SKILL.md"]) {
     const text = readText(file);
     assert.match(
       text,
@@ -294,7 +298,6 @@ function assertProjectSurfaceBranding() {
     "docs/js-reverse-SOP.md",
     "docs/ljqCtrl-SOP.md",
     "docs/optional-live-proofs.md",
-    "docs/js-reverse/references/tmwd-browser-mcp.md",
     "skills/js-reverse/references/tmwd-browser-mcp.md",
     "contracts/browser67-browser-mcp-contract/optional-live-proofs.mjs",
     "contracts/browser67-browser-mcp-contract/readiness-audit.mjs",

@@ -11,7 +11,6 @@ The browser67 repo is the canonical implementation for `js-reverse`:
 - `src/mcp/js-reverse/server.mjs`
 - `src/js-reverse-server/`
 - `skills/js-reverse/`
-- `docs/js-reverse/`
 - `docs/js-reverse-SOP.md`
 - `templates/tasks/js-reverse-task-template.json`
 - `contracts/js-reverse-mcp-contract/`
@@ -26,7 +25,7 @@ runtime, browser67-owned managed tabs, `finalize_task`, bounded artifacts, and
 Sibling local `js-reverse` skill directories, such as `../js-reverse`, are legacy
 local snapshot material unless they are Git repositories with a reviewed remote
 and lock. They are not implementation upstreams and must not override the
-browser67 canonical `skills/js-reverse/` or `docs/js-reverse/` content.
+browser67 canonical `skills/js-reverse/` content.
 
 A sibling local `js-reverse` directory was observed as a non-git standalone skill
 snapshot from 2026-04. It predates browser67-backed managed-tab lifecycle,

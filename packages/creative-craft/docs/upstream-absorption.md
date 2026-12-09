@@ -2,7 +2,7 @@
 
 记录日期：2026-09-20；承接合同更新：2026-09-22；图片参考与本地 P1：2026-10-04。状态：HyperFrames 基础本地执行及图片对象/候选/蒙版已实现并通过限定范围技术检查，其余按下述方法吸收/候选状态分别登记。新合同不改变历史验收结果。
 
-本文件是 Creative Craft 内容制作上游的唯一详细清单。DataHub 等宿主引用这里，不维护重复清单。配套：[制作架构](content-production-architecture.md)、[来源政策](source-policy.md)。
+本文件是 Creative Craft 内容制作上游的唯一详细清单。DataHub 等宿主引用这里，不维护重复清单。配套：[本地视频工具](../integrations/local-production/README.md)、[本地图片工具](../integrations/image-production/README.md)、[来源政策](../skills/creative-craft/references/source-map.md#source-policy)。
 
 图片参考、固定研究点与维护入口见[图片工程参考与吸收登记](#image-engineering-references)；下文视频历史记录保留原日期与验证边界。
 
@@ -242,7 +242,7 @@ AIOS 的本轮只读检查观察到媒体渲染/提取容器已运行，并发�
 | Remotion | candidate | 无；仅在 HyperFrames 无法满足具体需求且许可证适用时评估为模板引擎 | 对照 |
 | OpenCut | deferred | 无；可运行的 Editor API、MCP 或 headless 发布后重评 | 无 |
 
-`implemented` 表示已有本仓库实现与自动化测试，验证范围限于合成素材，不代表真实业务素材、创意质量或宿主生产已验收。上一节「供 AIOS/DataHub 评估的接口草案」现已部分落地为 local-production 编辑批次：操作名和粒度以 [Video Harness v1](content-production-architecture.md#video-harness-v1) 为准，`render_frames`/`verify` 对应 `qa`，`apply_script` 尚未实现。
+`implemented` 表示已有本仓库实现与自动化测试，验证范围限于合成素材，不代表真实业务素材、创意质量或宿主生产已验收。上一节「供 AIOS/DataHub 评估的接口草案」现已部分落地为 local-production 编辑批次：操作名和粒度以 [local-production README](../integrations/local-production/README.md) 为准，`render_frames`/`verify` 对应 `qa`，`apply_script` 尚未实现。
 
 ### 首次运行结果（2026-10-02）
 
@@ -272,7 +272,7 @@ AIOS 的本轮只读检查观察到媒体渲染/提取容器已运行，并发�
 
 ## 图片工程参考与吸收登记：2026-10-04
 
-目标：补齐 Agent 与人共同维护可编辑图片工程的方法与执行层，覆盖产品海报、封面、营销卡片及场景图局部精修。承接 [Image Harness v1](content-production-architecture.md#image-harness-v1)和 [可编辑图片方法](../skills/creative-craft/references/image-production.md#editable-image-projects)。初始登记 17 项参考，P0 实现追加 resvg-js 与 Noto CJK，真实商品 matting 试验再追加 PyMatting，目前共 20 项：19 个 GitHub 仓库加入既有监控，Polotno 按官方文档单独复核；react-konva 是 Konva 的配套入口，不冒充已固定的第二个依赖。Apple Vision 另记为本机平台基线，不作为新的开源项目或正式依赖。
+目标：补齐 Agent 与人共同维护可编辑图片工程的方法与执行层，覆盖产品海报、封面、营销卡片及场景图局部精修。承接 [本地图片工具](../integrations/image-production/README.md) 和 [可编辑图片方法](../skills/creative-craft/references/image-production.md#editable-image-projects)。初始登记 17 项参考，P0 实现追加 resvg-js 与 Noto CJK，真实商品 matting 试验再追加 PyMatting，目前共 20 项：19 个 GitHub 仓库加入既有监控，Polotno 按官方文档单独复核；react-konva 是 Konva 的配套入口，不冒充已固定的第二个依赖。Apple Vision 另记为本机平台基线，不作为新的开源项目或正式依赖。
 
 核验范围：2026-10-04 读取 GitHub 默认分支、完整提交 SHA、目录树、根许可、README，以及部分工具协议、工程保存、候选暂存、蒙版/渲染接口片段。固定点可能包含未发布代码；不是采用版本或完整源码审查。初始登记未安装上游工程；随后 P0 仅采用三个发布包和固定字体，验证见后文，未验证实际商品效果。下表许可仅记录所读来源；代码、模型权重、字体、素材、依赖和服务条款分别核对。
 
@@ -389,7 +389,7 @@ Provider 官方资料与 GitHub 参考分别维护。2026-10-04 实际读取[图
 
 本轮复用用户指定的全局 URL/auth key，凭据不落工程、不改全局配置。47 项图片回归通过，新增 18 项覆盖真实 HTTP 模拟、任务不可重复消费、失败/取消/陈旧、蒙版极性、输出规格及离线恢复完整性。真实 Sunburst 生成仅两个客户端 POST，均 HTTP 200；第二个返回 1254×1254 而请求为 1024×1024。严格拒绝后显式全图等比离线缩放，保留原图与原 partial 回执，零新增请求；接受背景、改价、撤销/重开通过。真实局部编辑、Flare 对照、费用、真实商品融合及宿主证据仍缺失，P1-C 真实验收为 PARTIAL。
 
-产物与实际查看记录：`dist/image-p1c-2026-10-04-a06e44ce/live-acceptance-report.json`、`visual-inspection.json`、`compare-normalized/comparison.png`。合成瓶子与背景光影融合未作为创意质量批准。Adapter 的执行回执桥接已实现，但安装版 Skill、正式公共工程合同、发布与 Pi/AIOS 集成状态未变；完整限制见[架构记录](content-production-architecture.md#image-harness-v1)。
+产物与实际查看记录：`dist/image-p1c-2026-10-04-a06e44ce/live-acceptance-report.json`、`visual-inspection.json`、`compare-normalized/comparison.png`。合成瓶子与背景光影融合未作为创意质量批准。Adapter 的执行回执桥接已实现，但安装版 Skill、正式公共工程合同、发布与 Pi/AIOS 集成状态未变；完整限制见[验收记录](../integrations/image-production/ACCEPTANCE.md)。
 
 ### P1-C 后续验证与承接映射：2026-10-04
 
@@ -417,7 +417,7 @@ Provider 官方资料与 GitHub 参考分别维护。2026-10-04 实际读取[图
 
 后续以本机 upstream Pi CLI 1.0.0 的实际资源发现机制完成项目接入：`.pi/settings.json` 直接引用 canonical Skill，RPC 检查证明可信项目选择源码、忽略项目时保留用户共享版本，真实用户默认模型保持。自然语言任务只给工程位置，Agent 自行找到 Skill/执行器，完成改标题→撤销→三张 PNG 查看→最终交付；213.684 秒、18 turn、17 工具调用，商品像素/标题边界/撤销/重开及全局文件、共享树保持。证据 `dist/image-pi-discovery-2026-10-04-989bd3ef/acceptance-report.json`。此轮吸收的是原生发现机制，没有新增 Agent loop、扩展工具注册、上游编辑器源码或研究 SHA；项目配置与可选执行器仍在 Skill 发布包之外。共享目录有 8 处源码差异且不匹配安装记录，保留其现场内容；跨项目全局启用、完整扩展及 Desktop 另验。
 
-用户随后明确确认全局 Pi 配置增量，仅向 skills 添加 canonical 源码路径，备份并保留其他设置/凭据/共享目录。仓库外真实 Pi RPC 选中该用户资源，检查无模型任务，状态 PASS_GLOBAL_ACTIVATION_AND_DISCOVERY；证据 `dist/image-global-activation-2026-10-04-6c060829/activation-receipt.json`。watch 中 OpenPencil 的 adoption 说明同步为本地对象/批次/修订与 Agent 检查方法已实现，status 仍为 reference，避免将方法承接冒充 OpenPencil 编辑器接入。未更新研究 SHA、安装交互编辑器或升级共享安装；实际可用范围与余项见[架构中的当前状态](content-production-architecture.md#pi-全局启用与当前可用范围)。
+用户随后明确确认全局 Pi 配置增量，仅向 skills 添加 canonical 源码路径，备份并保留其他设置/凭据/共享目录。仓库外真实 Pi RPC 选中该用户资源，检查无模型任务，状态 PASS_GLOBAL_ACTIVATION_AND_DISCOVERY；证据 `dist/image-global-activation-2026-10-04-6c060829/activation-receipt.json`。watch 中 OpenPencil 的 adoption 说明同步为本地对象/批次/修订与 Agent 检查方法已实现，status 仍为 reference，避免将方法承接冒充 OpenPencil 编辑器接入。未更新研究 SHA、安装交互编辑器或升级共享安装；实际可用范围与余项见[验收记录](../integrations/image-production/ACCEPTANCE.md)。
 
 后续用真实用户配置、仓库外工程副本验证实际工具使用：Pi 仅从自然语言任务自行定位源码 Skill/执行器，将两个文字对象的位置修改合为一个批次，再撤销、查看三张 PNG 并正常交付。独立确认修改框外及商品保护区改变为 0，搬移后各修订重开一致，全局文件和共享树保持。证据 `dist/image-pi-cross-workspace-2026-10-04-8021ff3a/acceptance-report.json`；继续沿用 upstream Pi 和原执行器，没有新依赖、工具协议或 Agent loop。这补充了 OpenPencil 对象/检查方法在跨 cwd 使用中的行为证据，没有扩大上游引擎集成状态或刷新研究 SHA。
 
@@ -445,13 +445,13 @@ PyMatting 新增四条监控路径，状态保持 candidate，正式 package.jso
 
 本次承接的是先前从 InvokeAI/Krita 提炼的候选与应用分离、生成范围与最终保护范围分离，在本仓实现上的真实素材验证。不是复制新上游源码、推进所有项目采用状态或证明光学恢复。正式 Image Job v2/Adapter 的 transparent 合同尚未扩展；试验使用未修改的 imagegen CLI，源工程和 config/auth 保持。额外 Python SDK 仅在试验 venv，未成为运行时依赖；研究 SHA、watch 路径和采用状态均未变。
 
-证据 `dist/image-sunburst-alpha-2026-10-04-3338ec38/acceptance-report.json`、`visual-inspection.json` 及 `delivery-verification.json`；可编辑包保留旧版当前修订和未接受的新候选。后续上游更新验收应保留本次“有 alpha 但改了商品色”“仅保护文字仍出现色差”“深底光学失败”三类案例，避免把端点支持当成产品质量证明。机制和下一验收边界见[透明候选记录](content-production-architecture.md#sunburst-透明候选与商品原像素保护)。
+证据 `dist/image-sunburst-alpha-2026-10-04-3338ec38/acceptance-report.json`、`visual-inspection.json` 及 `delivery-verification.json`；可编辑包保留旧版当前修订和未接受的新候选。后续上游更新验收应保留本次“有 alpha 但改了商品色”“仅保护文字仍出现色差”“深底光学失败”三类案例，避免把端点支持当成产品质量证明。机制和下一验收边界见[验收记录](../integrations/image-production/ACCEPTANCE.md)。
 
 ### 透明协议承接：2026-10-04 至 10-05
 
 用户确认后，透明输出进入本仓 canonical v2 与 Sunburst/Flare Adapter。承接文件为 image-job-v2 Schema、canonical 语义校验、可选 provider profiles、`provider-alpha.mjs`、Provider 执行/恢复/读回及候选合成检查。接收、缩放后和最终合成的 alpha 分别验证；原像素保护、候选/接受分离及失败产物保留沿用既有机制。旧 v1/不支持模型保持拒绝，普通回执兼容。
 
-这把上一轮研究结论转为可执行检查与回归，而非新增第三方源码或依赖。上游固定 SHA、watch 路径和候选项目采用状态未变。真实产品缓存离线回放的保护像素、重开及迁移通过，未新增外部模型请求；有 alpha 仍不等于透射/反射正确，深底油池失败继续留存。证据 `dist/image-transparent-contract-2026-10-04-92fb3d73/acceptance-report.json`；详细协议及证据边界见[架构](content-production-architecture.md#透明任务协议正式承接)。
+这把上一轮研究结论转为可执行检查与回归，而非新增第三方源码或依赖。上游固定 SHA、watch 路径和候选项目采用状态未变。真实产品缓存离线回放的保护像素、重开及迁移通过，未新增外部模型请求；有 alpha 仍不等于透射/反射正确，深底油池失败继续留存。证据 `dist/image-transparent-contract-2026-10-04-92fb3d73/acceptance-report.json`；详细协议及证据边界见[本地图片工具](../integrations/image-production/README.md)。
 
 ### 真实透明执行与几何失败样例：2026-10-05
 
@@ -459,17 +459,17 @@ PyMatting 新增四条监控路径，状态保持 candidate，正式 package.jso
 
 此例继续验证 InvokeAI/Krita 所启发的候选/应用分离与保护合成，同时暴露其前提：生成结果的内容必须与保护区对齐，栅格尺寸一致和保护像素不变不足以证明该前提。将“有 alpha、保护像素全保持，但整体几何失真”作为后续上游变化评估的真实失败样例，补查保护边界接缝、重复轮廓及光学污染。当前是人工实际看图后拒绝；没有声称已经实现自动几何质量评分。
 
-证据 `dist/image-transparent-live-2026-10-05-f08c2d91/acceptance-report.json`、`visual-inspection.json` 与 `comparison.png`；[执行与质量边界](content-production-architecture.md#正式透明-adapter-真实网关验收)。本轮没有复制上游源码、引入依赖、更新研究 SHA/watch 路径或扩大项目采用状态，未新增自动跟踪/自动吸收流程。
+证据 `dist/image-transparent-live-2026-10-05-f08c2d91/acceptance-report.json`、`visual-inspection.json` 与 `comparison.png`；见[验收记录](../integrations/image-production/ACCEPTANCE.md)。本轮没有复制上游源码、引入依赖、更新研究 SHA/watch 路径或扩大项目采用状态，未新增自动跟踪/自动吸收流程。
 
 ### 局部边缘维护承接：2026-10-05
 
 在真实生成发生几何漂移后，复用已留存的 PyMatting 输出，将泵头处理限定于资产专用边缘带；比较颜色传播和受原始 50% alpha 分类约束的局部平滑。最终全图 3,070 像素改变，轮廓分类、包装/核心及边缘带外原像素保持；进入现有 masked candidate 后的局部 context、读回、接受/撤销与迁移通过。视觉改善有限，浅底候选待审阅，深底光学仍失败。
 
-本次承接的是区域约束、确定性处理与候选决策的工程方法，没有增加新的上游算法采用、生产依赖或 watch 固定点。后续吸收应保留“平滑改变轮廓须拦截”“ROI 外零变化”“导出与素材坐标对应”三类检查；50% alpha 轮廓一致仅是该试验的对齐证据，不是通用保真评分。证据 `dist/image-edge-local-2026-10-05-c1849a62/acceptance-report.json`；[局部验收及失败记录](content-production-architecture.md#固定位置的泵头局部边缘验收)。
+本次承接的是区域约束、确定性处理与候选决策的工程方法，没有增加新的上游算法采用、生产依赖或 watch 固定点。后续吸收应保留“平滑改变轮廓须拦截”“ROI 外零变化”“导出与素材坐标对应”三类检查；50% alpha 轮廓一致仅是该试验的对齐证据，不是通用保真评分。证据 `dist/image-edge-local-2026-10-05-c1849a62/acceptance-report.json`；见[验收记录](../integrations/image-production/ACCEPTANCE.md)。
 
 ### 候选导出证据承接：2026-10-05
 
-候选/应用分离进一步落到独立预览回执：复用现有候选状态核验，保留待审阅、已丢弃、过期、决定处理中及已接受后撤销的上下文；技术 completed 与 visual_quality=UNVERIFIED 继续分开。真实拒绝候选的状态缺失已复现并修复，决定绑定损坏时停止导出；72 项图片回归及三个真实工程的状态/PNG 保持检查通过。证据 `dist/image-candidate-context-2026-10-05-52d098c1/acceptance-report.json`；[导出上下文](content-production-architecture.md#候选导出的状态上下文)。这是本仓既有机制的证据补全，没有新增上游源码复用、依赖或研究 SHA/watch 更新。
+候选/应用分离进一步落到独立预览回执：复用现有候选状态核验，保留待审阅、已丢弃、过期、决定处理中及已接受后撤销的上下文；技术 completed 与 visual_quality=UNVERIFIED 继续分开。真实拒绝候选的状态缺失已复现并修复，决定绑定损坏时停止导出；72 项图片回归及三个真实工程的状态/PNG 保持检查通过。证据 `dist/image-candidate-context-2026-10-05-52d098c1/acceptance-report.json`；见[本地图片工具](../integrations/image-production/README.md)。这是本仓既有机制的证据补全，没有新增上游源码复用、依赖或研究 SHA/watch 更新。
 
 ### 图片模块收尾与上游增量核查：2026-10-05
 
@@ -492,8 +492,8 @@ OpenPencil 从 `aeba9a6bd5a416007e42086db438ffc9c71fb3c9` 到 `6a05e30f15398de70
 
 ### 共享安装承接：2026-10-04
 
-在后续独立授权下，将当前 canonical Skill 候选安装到 `~/.agents/skills/creative-craft`：8 个文件更新、7 个视频合同/命令/模板文件补齐，90 个内容文件与源码一致，完整旧目录备份和 provenance 绑定检查通过。安装后的 21 项模板合同自检通过；Codex 原生资源列表在仓库内外发现启用的共享 Skill，Pi 共享自动发现及真实用户全局源码选择均通过，三组检查没有提交模型任务。证据 `dist/shared-skill-upgrade-2026-10-04-5bda3972/acceptance-report.json`；安装/宿主边界见[架构记录](content-production-architecture.md#共享-skill-升级与宿主发现)。
+在后续独立授权下，将当前 canonical Skill 候选安装到 `~/.agents/skills/creative-craft`：8 个文件更新、7 个视频合同/命令/模板文件补齐，90 个内容文件与源码一致，完整旧目录备份和 provenance 绑定检查通过。安装后的 21 项模板合同自检通过；Codex 原生资源列表在仓库内外发现启用的共享 Skill，Pi 共享自动发现及真实用户全局源码选择均通过，三组检查没有提交模型任务。证据 `dist/shared-skill-upgrade-2026-10-04-5bda3972/acceptance-report.json`；安装/宿主边界见[验收记录](../integrations/image-production/ACCEPTANCE.md)。
 
 这使已验证的图片方法文档与视频合同进入本机共享安装，未新增上游源码复用、引擎集成或研究 SHA 更新，也未打包图片执行器/依赖/字体。watch 的固定点、路径映射及采用状态保持；未来上游变化仍须读取 diff、定位承接文件、运行对应工程回归后再采用，安装同步不等于持续吸收已自动运行。当前为 0.3.2 未发布候选，完整扩展集、模型注入和 Desktop/AIOS/Windows 仍是独立证据；未提交、推送或发布。
 
-后续沿用 upstream Pi 的实际启用扩展配置验证同一对象操作方法，没有新建 Agent loop 或扩展 Tool。原生 RPC 登记 28 个扩展命令；自然语言编辑/撤销/实际图片检查复验通过，保护像素、文字边界、原工程、配置/auth 与共享安装保持。证据 `dist/image-pi-daily-2026-10-04-e32f1850/acceptance-report.json`。首轮有未归因的 Codex config 漂移，原失败记录保留；四项既有扩展依赖声明告警未修复，仅本会话记忆只读，不能扩展为全部扩展业务或记忆写入验收。真实 Desktop 尝试因 Computer Use native pipe 不可用而未执行图片任务，记录在首轮 `desktop-attempt.json`。本轮更新的是宿主证据范围，没有改变上游研究 SHA、adoption 或运行时依赖；完整记录见[架构状态](content-production-architecture.md#当前启用扩展的图片操作与-desktop-阻塞)。
+后续沿用 upstream Pi 的实际启用扩展配置验证同一对象操作方法，没有新建 Agent loop 或扩展 Tool。原生 RPC 登记 28 个扩展命令；自然语言编辑/撤销/实际图片检查复验通过，保护像素、文字边界、原工程、配置/auth 与共享安装保持。证据 `dist/image-pi-daily-2026-10-04-e32f1850/acceptance-report.json`。首轮有未归因的 Codex config 漂移，原失败记录保留；四项既有扩展依赖声明告警未修复，仅本会话记忆只读，不能扩展为全部扩展业务或记忆写入验收。真实 Desktop 尝试因 Computer Use native pipe 不可用而未执行图片任务，记录在首轮 `desktop-attempt.json`。本轮更新的是宿主证据范围，没有改变上游研究 SHA、adoption 或运行时依赖；完整记录见[验收记录](../integrations/image-production/ACCEPTANCE.md)。

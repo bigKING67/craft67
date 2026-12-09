@@ -15,8 +15,7 @@ Write Craft 把复杂技术方案、项目提案和工程说明重组为非技�
 
 证据的局限：真人验收由作者本人完成，三份验收文档不涉及口径冲突；发布回归只覆盖 Sonnet 5.5 生成，跨模型
 效果来自专项验证（每个模型每份材料两到三次）。已知问题：决策比较稿平均每份约有一处请求未要求的“材料没有
-说明”类补充，均不误导判断，暂未处理。细节见 `evals/baselines/pi-v0.3.2.json` 与
-`docs/pyramid-writing-change.md`。
+说明”类补充，均不误导判断，暂未处理。细节见 `evals/baselines/pi-v0.3.2.json`（历史对照记录归档于 Git 历史）。
 实验性自动编辑检查仍默认关闭。
 
 ## 能力边界
@@ -66,7 +65,6 @@ cd craft67/packages/write-craft
 - `skills/write-craft/`：唯一可安装产品。
 - `upstreams/`：固定提交的原始参考仓库，不进入安装包。
 - `docs/upstream-absorption.md`：吸收、拒绝和延期矩阵。
-- `docs/human-acceptance.md`：发布前真人验收的流程与记录模板；真实材料不进仓库。
 - `evals/cases.json`：行为验收案例，不包含模型生成结果。
 - `scripts/` 与 `tests/`：源码、上游和打包验证。
 
@@ -142,8 +140,7 @@ python3 scripts/eval_behavior.py \
 JSONL 默认不落盘；仅在排障需要时显式增加 `--keep-raw-jsonl`，每个阶段仍受
 `--raw-jsonl-max-bytes` 限制（默认 1 MiB），不能用它替代紧凑结果文件。当前执行器
 按 Pi `0.80.6` 的 JSONL 工具调用事件格式验证；2026-10-09 另在 Pi `1.0.0` 上跑通 smoke 与 README 用例；这表示已验证版本，不声明为
-最低兼容版本。已保存的
-v0.2.1 基线使用同一个 Sonnet 4.6 模型的两个独立上下文完成生成与评审，因此
+最低兼容版本。历史 v0.2.1 基线（保存在 Git 历史）使用同一个 Sonnet 4.6 模型的两个独立上下文完成生成与评审，因此
 可证明那一版本的上下文隔离，但不能宣称跨模型复核，也不能作为当前未验收
 改动的发布证据。
 
@@ -183,12 +180,12 @@ judge model，不加载 Skill 或工具；JSON 与原文引句仍需通过校验
 
 ## 写作质量对照
 
-事实通过不等于语言精炼。`docs/pyramid-writing-change.md` 记录金字塔分组、信息贡献编辑与匿名成稿比较方法。开发时可对冻结 Skill 运行一次首稿样本：
+事实通过不等于语言精炼。开发时可对冻结 Skill 运行一次首稿样本（历史金字塔改造记录与留出样本归档于 Git 历史）：
 
 ```bash
 python3 scripts/eval_writing_sample.py \
   --skill skills/write-craft \
-  --cases evals/pyramid-heldout.json \
+  --cases <heldout-cases.json> \
   --output-dir .artifacts/write-craft-evals/writing-sample \
   --model deepseek/deepseek-flash \
   --judge-model deepseek/deepseek-flash

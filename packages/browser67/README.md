@@ -133,8 +133,9 @@ it only for a deliberately slower host with
 failure is reported as `stage:"live_timeout"` and does not claim fixture
 cleanup succeeded.
 
-Detailed install, reload, launchd, migration, and cleanup procedures are in
-[Runtime operations](docs/runtime-operations.md).
+Setup, MCP integration, and governance procedures are in
+[Agent setup](docs/agent-setup.md) and
+[Maintenance quality model](docs/maintenance-quality-model.md).
 
 ## Agent integration
 
@@ -270,11 +271,9 @@ inputs, page content, cookies, and credentials. It is mode `0600`, rotates at
 
 | Document | Scope |
 | --- | --- |
-| [Runtime operations](docs/runtime-operations.md) | Extension install/reload, hub control, launchd, runtime home, migration, and artifact cleanup |
 | [Agent setup](docs/agent-setup.md) | MCP configuration, Skill roots, active-copy boundaries, and agent readiness |
 | [Codex integration](docs/codex-integration.md) | Tool routing, Browser Instances, managed/adopted tabs, auth, files, screenshots, and finalization |
 | [Architecture](docs/architecture.md) | Runtime ownership, transports, safety model, and maintenance boundaries |
-| [TMWebDriver SOP](docs/TMWebDriver-SOP.md) | TMWD execution guidance and protocol-oriented workflows |
 | [JS reverse SOP](docs/js-reverse-SOP.md) | Reverse-analysis workflow and evidence boundaries |
 | [Maintenance quality model](docs/maintenance-quality-model.md) | Complete deterministic, live, platform, upstream, and optional-proof gate inventory |
 | [Release governance](docs/release-governance.md) | Clean/synced/upstream requirements and explicit commit, push, tag, and publish boundaries |

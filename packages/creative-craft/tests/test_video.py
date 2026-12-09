@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 from creative_craft_video import evaluate_promises, plan_structure_changes
-from support import ROOT, cc, load, write_json
+from support import ROOT, cc, load, load_invalid_edit_documents, write_json
 from video_support import (
     build_talking_head_production,
     edit_document,
@@ -85,13 +85,13 @@ class EditDocumentContractTests(unittest.TestCase):
             "overlap-without-crossfade": "overlap without a matching crossfade",
             "speed-source-exceeds-asset": "source range ends at 22s beyond asset",
         }
-        paths = sorted((FIXTURES / "edit-document-v2/invalid").glob("*.json"))
-        self.assertEqual(set(expected), {path.stem for path in paths})
-        for path in paths:
-            with self.subTest(path.stem):
-                found = errors(json.loads(path.read_text(encoding="utf-8")))
+        cases = load_invalid_edit_documents()
+        self.assertEqual(set(expected), set(cases))
+        for name in sorted(cases):
+            with self.subTest(name):
+                found = errors(cases[name])
                 self.assertTrue(
-                    any(expected[path.stem] in message for message in found), found
+                    any(expected[name] in message for message in found), found
                 )
 
     def test_later_revision_requires_parent_and_duration_limit(self) -> None:

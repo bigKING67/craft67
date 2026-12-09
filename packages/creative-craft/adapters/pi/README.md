@@ -105,7 +105,7 @@ samples; warning classification does not remove them or turn the first sample
 into a pass. The repeat is image-workflow acceptance under the current enabled
 resources, not individual extension-tool or memory-write acceptance. Packaged
 Desktop inspection stopped at a Computer Use native-pipe failure; CLI success
-does not establish Desktop/AIOS/Windows execution. See the [host record](../../docs/content-production-architecture.md#当前启用扩展的图片操作与-desktop-阻塞).
+does not establish Desktop/AIOS/Windows execution. See the [acceptance record](../../integrations/image-production/ACCEPTANCE.md).
 Closeout observed a separate source branch/HEAD change and one newly different
 video reference in the shared installation. The image entrypoint/reference
 still match the observed session; do not infer full-current-source install

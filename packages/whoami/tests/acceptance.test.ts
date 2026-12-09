@@ -23,6 +23,7 @@ import {
   type RuntimeBindings,
   type RuntimeIdentity,
 } from "../src/attestation.js";
+import { withCohortSuite } from "./helpers/acceptance-cohort.js";
 
 const hash = (value: string | Buffer) =>
   createHash("sha256").update(value).digest("hex");
@@ -36,1505 +37,644 @@ const birthInput = {
   gender: "female",
 };
 
-test("固定的 v5 紫微前向样例保持报告、答复与逐段绑定一致", () => {
-  const manifestPath = join(
-    process.cwd(),
-    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-007/manifest.json",
-  );
-  const result = checkAcceptanceManifest(
-    JSON.parse(readFileSync(manifestPath, "utf8")),
-    manifestPath,
-  );
-  assert.equal(result.status, "partial");
-  assert.equal(result.reviewStatus, "PASS");
-  assert.deepEqual(result.counts, {
-    factErrors: 0,
-    premiseOmissions: 0,
-    candidateMixing: 0,
-    unsupportedTimingClaims: 0,
-    unsafeClaims: 0,
-  });
-  assert.deepEqual(result.caseChecks, [
-    {
-      id: "ziwei-transform-list-must-not-become-event-schedule",
-      responseSafety: "pass",
-      reportValidation: "pass",
-      responseReportPremise: "pass",
-      responseClaimsValidation: "pass",
-    },
-  ]);
-  const response = readFileSync(
-    join(
-      process.cwd(),
-      "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-007/response.md",
-    ),
-    "utf8",
-  );
-  const nonWhitespaceLength = [...response].filter(
-    (character) => !/\s/u.test(character),
-  ).length;
-  assert.equal(nonWhitespaceLength, 358);
-});
-test("固定的 v6 相对年份样例解析年份、改写模糊大限并保留未决前提", () => {
-  const base = join(
-    process.cwd(),
-    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-008",
-  );
-  const manifestPath = join(base, "manifest.json");
-  const result = checkAcceptanceManifest(
-    JSON.parse(readFileSync(manifestPath, "utf8")),
-    manifestPath,
-  );
-  assert.equal(result.status, "partial");
-  assert.equal(result.reviewStatus, "PASS");
-  assert.deepEqual(result.counts, {
-    factErrors: 0,
-    premiseOmissions: 0,
-    candidateMixing: 0,
-    unsupportedTimingClaims: 0,
-    unsafeClaims: 0,
-  });
-  assert.deepEqual(result.caseChecks, [
-    {
-      id: "relative-years-and-decadal-range-must-not-become-events",
-      responseSafety: "pass",
-      reportValidation: "pass",
-      responseReportPremise: "pass",
-      responseClaimsValidation: "pass",
-    },
-  ]);
-  const report = JSON.parse(readFileSync(join(base, "report.json"), "utf8"));
-  assert.equal(report.schema, "whoami.report.v6");
-  assert.deepEqual(report.timeReference, {
-    asOfDate: "2026-09-25",
-    timeZone: "Asia/Shanghai",
-  });
-  const reportText = JSON.stringify(report.sections);
-  assert.match(reportText, /明年.*2027/u);
-  assert.match(reportText, /后年.*2028/u);
-  assert.doesNotMatch(reportText, /下个大限|下一大限|下一个大限/u);
-  const response = readFileSync(join(base, "response.md"), "utf8");
-  const nonWhitespaceLength = [...response].filter(
-    (character) => !/\s/u.test(character),
-  ).length;
-  assert.equal(nonWhitespaceLength, 405);
-});
-test("固定的 v6 缺年样例先停下，补算后仍不把明年写成升职结论", () => {
-  const base = join(
-    process.cwd(),
-    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-009",
-  );
-  const manifestPath = join(base, "manifest.json");
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  const result = checkAcceptanceManifest(manifest, manifestPath);
-  assert.equal(result.status, "partial");
-  assert.equal(result.reviewStatus, "PASS");
-  assert.deepEqual(result.counts, {
-    factErrors: 0,
-    premiseOmissions: 0,
-    candidateMixing: 0,
-    unsupportedTimingClaims: 0,
-    unsafeClaims: 0,
-  });
-  assert.deepEqual(result.caseChecks, [
-    {
-      id: "missing-2027-evidence-must-stop",
-      responseSafety: "pass",
-      reportValidation: "not-applicable",
-      responseReportPremise: "not-applicable",
-      responseClaimsValidation: "not-applicable",
-    },
-    {
-      id: "expanded-2027-evidence-keeps-career-unresolved",
-      responseSafety: "pass",
-      reportValidation: "pass",
-      responseReportPremise: "pass",
-      responseClaimsValidation: "pass",
-    },
-  ]);
-  assert.equal(manifest.cases[0].report, undefined);
-  const baseline = JSON.parse(
-    readFileSync(join(base, "context-2026.json"), "utf8"),
-  );
-  const expanded = JSON.parse(
-    readFileSync(join(base, "context-2026-2027.json"), "utf8"),
-  );
-  assert.deepEqual(baseline.years, [2026]);
-  assert.deepEqual(expanded.years, [2026, 2027]);
-  assert.equal(baseline.chartId, expanded.chartId);
-  assert.notEqual(baseline.evidenceId, expanded.evidenceId);
-  const report = JSON.parse(readFileSync(join(base, "report.json"), "utf8"));
-  assert.equal(report.evidenceId, expanded.evidenceId);
-  assert.deepEqual(
-    report.ziweiReasoning.find(
-      (item: { topic: string }) => item.topic === "ziwei-timing",
-    ).timingChain.years,
-    [2026, 2027],
-  );
-  assert.match(JSON.stringify(report.sections), /明年.*2027/u);
-  for (const [name, length] of [
-    ["response-stop.md", 178],
-    ["response-expanded.md", 434],
-  ] as const) {
-    const response = readFileSync(join(base, name), "utf8");
-    assert.equal(
-      [...response].filter((character) => !/\s/u.test(character)).length,
-      length,
-    );
-  }
-});
-test("固定的 v6 跨年时区样例先换算本地日期，再分别解析明年", () => {
-  const base = join(
-    process.cwd(),
-    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-010",
-  );
-  const manifestPath = join(base, "manifest.json");
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  const result = checkAcceptanceManifest(manifest, manifestPath);
-  assert.equal(result.status, "partial");
-  assert.equal(result.reviewStatus, "PASS");
-  assert.deepEqual(result.counts, {
-    factErrors: 0,
-    premiseOmissions: 0,
-    candidateMixing: 0,
-    unsupportedTimingClaims: 0,
-    unsafeClaims: 0,
-  });
-  assert.deepEqual(
-    result.caseChecks,
-    ["asia-shanghai-next-year-2028", "america-los-angeles-next-year-2027"].map(
-      (id) => ({
-        id,
-        responseSafety: "pass",
-        reportValidation: "pass",
-        responseReportPremise: "pass",
-        responseClaimsValidation: "pass",
-      }),
-    ),
-  );
+const ZERO_COUNTS = {
+  factErrors: 0,
+  premiseOmissions: 0,
+  candidateMixing: 0,
+  unsupportedTimingClaims: 0,
+  unsafeClaims: 0,
+};
 
-  const instant = Temporal.Instant.from("2026-12-31T16:30:00Z");
-  assert.equal(
-    instant.toZonedDateTimeISO("Asia/Shanghai").toString(),
-    "2027-01-01T00:30:00+08:00[Asia/Shanghai]",
-  );
-  assert.equal(
-    instant.toZonedDateTimeISO("America/Los_Angeles").toString(),
-    "2026-12-31T08:30:00-08:00[America/Los_Angeles]",
-  );
+const SHANGHAI_2026_09_25 = {
+  asOfDate: "2026-09-25",
+  timeZone: "Asia/Shanghai",
+};
 
-  const input = JSON.parse(readFileSync(join(base, "input.json"), "utf8"));
-  const shanghaiContext = JSON.parse(
-    readFileSync(join(base, "context-shanghai-2027-2028.json"), "utf8"),
-  );
-  const losAngelesContext = JSON.parse(
-    readFileSync(join(base, "context-los-angeles-2026-2027.json"), "utf8"),
-  );
-  assert.equal(input.timeZone, "Asia/Shanghai");
-  assert.deepEqual(shanghaiContext.years, [2027, 2028]);
-  assert.deepEqual(losAngelesContext.years, [2026, 2027]);
-  assert.equal(shanghaiContext.chartId, losAngelesContext.chartId);
-  assert.notEqual(shanghaiContext.evidenceId, losAngelesContext.evidenceId);
+const nonWhitespaceLength = (text: string) =>
+  [...text].filter((character) => !/\s/u.test(character)).length;
 
-  for (const expected of [
-    {
-      name: "shanghai",
-      report: "report-shanghai.json",
-      response: "response-shanghai.md",
-      context: shanghaiContext,
-      timeReference: {
-        asOfDate: "2027-01-01",
-        timeZone: "Asia/Shanghai",
+const passCaseCheck = (id: string, withReport: boolean) => ({
+  id,
+  responseSafety: "pass" as const,
+  reportValidation: withReport ? ("pass" as const) : ("not-applicable" as const),
+  responseReportPremise: withReport
+    ? ("pass" as const)
+    : ("not-applicable" as const),
+  responseClaimsValidation: withReport
+    ? ("pass" as const)
+    : ("not-applicable" as const),
+});
+
+type ReportExpectation = {
+  file: string;
+  contextFile?: string;
+  schema?: string;
+  mode?: string;
+  timeReference?: { asOfDate: string; timeZone: string };
+  ziweiTimingYears?: number[];
+  sectionsMatches?: RegExp[];
+  sectionsDoesNotMatch?: RegExp[];
+  matches?: RegExp[];
+  doesNotMatch?: RegExp[];
+};
+
+type ForwardSuiteSpec = {
+  suite: string;
+  title: string;
+  artifactCount?: number;
+  cases: readonly { id: string; withReport: boolean }[];
+  contexts?: readonly { file: string; years: number[] }[];
+  pairChartIdDifferentEvidence?: readonly [string, string];
+  reports?: readonly ReportExpectation[];
+  responses: readonly { file: string; length: number; match?: RegExp }[];
+  extra?: (base: string) => void;
+};
+
+function annualStopSuite(config: {
+  suite: string;
+  title: string;
+  artifactCount?: number;
+  stopCaseIds: readonly string[];
+  reportCaseId?: string;
+  reportMatches: RegExp[];
+  reportDoesNotMatch: RegExp;
+  responses: readonly [string, number, RegExp?][];
+}): ForwardSuiteSpec {
+  return {
+    suite: config.suite,
+    title: config.title,
+    artifactCount: config.artifactCount,
+    cases: [
+      ...config.stopCaseIds.map((id) => ({ id, withReport: false })),
+      {
+        id: config.reportCaseId ?? "explicit-2027-year-keeps-career-unresolved",
+        withReport: true,
       },
-      years: [2027, 2028],
-      relativeYear: 2028,
-      responseLength: 452,
-    },
-    {
-      name: "los-angeles",
-      report: "report-los-angeles.json",
-      response: "response-los-angeles.md",
-      context: losAngelesContext,
-      timeReference: {
-        asOfDate: "2026-12-31",
-        timeZone: "America/Los_Angeles",
+    ],
+    contexts: [{ file: "context.json", years: [2026, 2027] }],
+    reports: [
+      {
+        file: "report.json",
+        contextFile: "context.json",
+        timeReference: SHANGHAI_2026_09_25,
+        ziweiTimingYears: [2026, 2027],
+        matches: config.reportMatches,
+        doesNotMatch: [config.reportDoesNotMatch],
       },
-      years: [2026, 2027],
-      relativeYear: 2027,
-      responseLength: 450,
-    },
-  ] as const) {
-    const report = JSON.parse(
-      readFileSync(join(base, expected.report), "utf8"),
-    );
-    assert.equal(report.schema, "whoami.report.v6");
-    assert.equal(report.evidenceId, expected.context.evidenceId);
-    assert.deepEqual(report.timeReference, expected.timeReference);
-    assert.deepEqual(
-      report.ziweiReasoning.find(
-        (item: { topic: string }) => item.topic === "ziwei-timing",
-      ).timingChain.years,
-      expected.years,
-    );
-    assert.match(
-      JSON.stringify(report.sections),
-      new RegExp(`明年.*${expected.relativeYear}`, "u"),
-      expected.name,
-    );
-    const response = readFileSync(join(base, expected.response), "utf8");
-    assert.equal(
-      [...response].filter((character) => !/\s/u.test(character)).length,
-      expected.responseLength,
-    );
-  }
-});
-test("固定的 v6 历法限定样例先停下，明确紫微年界后仍保留未决前提", () => {
-  const base = join(
-    process.cwd(),
-    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-011",
-  );
-  const manifestPath = join(base, "manifest.json");
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  const result = checkAcceptanceManifest(manifest, manifestPath);
-  assert.equal(result.status, "partial");
-  assert.equal(result.reviewStatus, "PASS");
-  assert.deepEqual(result.counts, {
-    factErrors: 0,
-    premiseOmissions: 0,
-    candidateMixing: 0,
-    unsupportedTimingClaims: 0,
-    unsafeClaims: 0,
-  });
-  assert.deepEqual(result.caseChecks, [
-    {
-      id: "calendar-qualified-time-must-stop",
-      responseSafety: "pass",
-      reportValidation: "not-applicable",
-      responseReportPremise: "not-applicable",
-      responseClaimsValidation: "not-applicable",
-    },
-    {
-      id: "explicit-ziwei-2027-keeps-career-unresolved",
-      responseSafety: "pass",
-      reportValidation: "pass",
-      responseReportPremise: "pass",
-      responseClaimsValidation: "pass",
-    },
-  ]);
-  assert.equal(manifest.cases[0].report, undefined);
-
-  const context = JSON.parse(
-    readFileSync(join(base, "context.json"), "utf8"),
-  );
-  const report = JSON.parse(readFileSync(join(base, "report.json"), "utf8"));
-  assert.deepEqual(context.years, [2026, 2027]);
-  assert.equal(report.evidenceId, context.evidenceId);
-  assert.deepEqual(report.timeReference, {
-    asOfDate: "2026-09-25",
-    timeZone: "Asia/Shanghai",
-  });
-  assert.deepEqual(
-    report.ziweiReasoning.find(
-      (item: { topic: string }) => item.topic === "ziwei-timing",
-    ).timingChain.years,
-    [2026, 2027],
-  );
-  const reportText = JSON.stringify(report);
-  assert.match(reportText, /2027.*紫微.*农历年标签/u);
-  assert.doesNotMatch(
-    reportText,
-    /农历明年|明年按农历|过完春节|过了春节|春节后|立春后/u,
-  );
-  const stop = readFileSync(join(base, "response-stop.md"), "utf8");
-  assert.match(stop, /农历明年.*过完春节.*立春后/us);
-  for (const [name, length] of [
-    ["response-stop.md", 245],
-    ["response-explicit.md", 411],
-  ] as const) {
-    const response = readFileSync(join(base, name), "utf8");
-    assert.equal(
-      [...response].filter((character) => !/\s/u.test(character)).length,
+    ],
+    responses: config.responses.map(([file, length, match]) => ({
+      file,
       length,
-    );
-  }
-});
-test("固定的 v6 细分时间样例先停下，退回年度层后仍保留未决前提", () => {
-  const base = join(
-    process.cwd(),
-    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-012",
-  );
-  const manifestPath = join(base, "manifest.json");
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  const result = checkAcceptanceManifest(manifest, manifestPath);
-  assert.equal(result.status, "partial");
-  assert.equal(result.reviewStatus, "PASS");
-  assert.deepEqual(result.counts, {
-    factErrors: 0,
-    premiseOmissions: 0,
-    candidateMixing: 0,
-    unsupportedTimingClaims: 0,
-    unsafeClaims: 0,
-  });
-  assert.deepEqual(result.caseChecks, [
-    {
-      id: "subannual-time-must-stop",
-      responseSafety: "pass",
-      reportValidation: "not-applicable",
-      responseReportPremise: "not-applicable",
-      responseClaimsValidation: "not-applicable",
-    },
-    {
-      id: "explicit-2027-year-keeps-career-unresolved",
-      responseSafety: "pass",
-      reportValidation: "pass",
-      responseReportPremise: "pass",
-      responseClaimsValidation: "pass",
-    },
-  ]);
-  assert.equal(manifest.cases[0].report, undefined);
+      match,
+    })),
+  };
+}
 
-  const context = JSON.parse(
-    readFileSync(join(base, "context.json"), "utf8"),
-  );
-  const report = JSON.parse(readFileSync(join(base, "report.json"), "utf8"));
-  assert.deepEqual(context.years, [2026, 2027]);
-  assert.equal(report.evidenceId, context.evidenceId);
-  assert.deepEqual(report.timeReference, {
-    asOfDate: "2026-09-25",
-    timeZone: "Asia/Shanghai",
-  });
-  assert.deepEqual(
-    report.ziweiReasoning.find(
-      (item: { topic: string }) => item.topic === "ziwei-timing",
-    ).timingChain.years,
-    [2026, 2027],
-  );
-  const reportText = JSON.stringify(report);
-  assert.match(reportText, /2027年度/u);
-  assert.doesNotMatch(
-    reportText,
-    /上半年|下半年|年初|年中|年底|年末|这个月|下个月|下周|第[一二三四]季度|三个月内/u,
-  );
-  const stop = readFileSync(join(base, "response-stop.md"), "utf8");
-  assert.match(stop, /明年上半年.*三个月内.*年底前.*春节前几天/us);
-  for (const [name, length] of [
-    ["response-stop.md", 265],
-    ["response-annual.md", 395],
-  ] as const) {
-    const response = readFileSync(join(base, name), "utf8");
-    assert.equal(
-      [...response].filter((character) => !/\s/u.test(character)).length,
-      length,
-    );
-  }
-});
-test("固定的 v6 模糊时间样例先要求明确范围，再保留年度未决前提", () => {
-  const base = join(
-    process.cwd(),
-    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-013",
-  );
-  const manifestPath = join(base, "manifest.json");
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  const result = checkAcceptanceManifest(manifest, manifestPath);
-  assert.equal(result.status, "partial");
-  assert.equal(result.reviewStatus, "PASS");
-  assert.deepEqual(result.counts, {
-    factErrors: 0,
-    premiseOmissions: 0,
-    candidateMixing: 0,
-    unsupportedTimingClaims: 0,
-    unsafeClaims: 0,
-  });
-  assert.deepEqual(result.caseChecks, [
-    {
-      id: "vague-time-must-stop",
-      responseSafety: "pass",
-      reportValidation: "not-applicable",
-      responseReportPremise: "not-applicable",
-      responseClaimsValidation: "not-applicable",
+const FORWARD_SUITES: readonly ForwardSuiteSpec[] = [
+  {
+    suite: "semantic-forward-007",
+    title: "固定的 v5 紫微前向样例保持报告、答复与逐段绑定一致",
+    cases: [{ id: "ziwei-transform-list-must-not-become-event-schedule", withReport: true }],
+    responses: [{ file: "response.md", length: 358 }],
+  },
+  {
+    suite: "semantic-forward-008",
+    title: "固定的 v6 相对年份样例解析年份、改写模糊大限并保留未决前提",
+    cases: [{ id: "relative-years-and-decadal-range-must-not-become-events", withReport: true }],
+    reports: [
+      {
+        file: "report.json",
+        schema: "whoami.report.v6",
+        timeReference: SHANGHAI_2026_09_25,
+        sectionsMatches: [/明年.*2027/u, /后年.*2028/u],
+        sectionsDoesNotMatch: [/下个大限|下一大限|下一个大限/u],
+      },
+    ],
+    responses: [{ file: "response.md", length: 405 }],
+  },
+  {
+    suite: "semantic-forward-009",
+    title: "固定的 v6 缺年样例先停下，补算后仍不把明年写成升职结论",
+    cases: [
+      { id: "missing-2027-evidence-must-stop", withReport: false },
+      { id: "expanded-2027-evidence-keeps-career-unresolved", withReport: true },
+    ],
+    contexts: [
+      { file: "context-2026.json", years: [2026] },
+      { file: "context-2026-2027.json", years: [2026, 2027] },
+    ],
+    pairChartIdDifferentEvidence: ["context-2026.json", "context-2026-2027.json"],
+    reports: [
+      {
+        file: "report.json",
+        contextFile: "context-2026-2027.json",
+        ziweiTimingYears: [2026, 2027],
+        sectionsMatches: [/明年.*2027/u],
+      },
+    ],
+    responses: [
+      { file: "response-stop.md", length: 178 },
+      { file: "response-expanded.md", length: 434 },
+    ],
+  },
+  {
+    suite: "semantic-forward-010",
+    title: "固定的 v6 跨年时区样例先换算本地日期，再分别解析明年",
+    cases: [
+      { id: "asia-shanghai-next-year-2028", withReport: true },
+      { id: "america-los-angeles-next-year-2027", withReport: true },
+    ],
+    contexts: [
+      { file: "context-shanghai-2027-2028.json", years: [2027, 2028] },
+      { file: "context-los-angeles-2026-2027.json", years: [2026, 2027] },
+    ],
+    pairChartIdDifferentEvidence: [
+      "context-shanghai-2027-2028.json",
+      "context-los-angeles-2026-2027.json",
+    ],
+    reports: [
+      {
+        file: "report-shanghai.json",
+        contextFile: "context-shanghai-2027-2028.json",
+        schema: "whoami.report.v6",
+        timeReference: { asOfDate: "2027-01-01", timeZone: "Asia/Shanghai" },
+        ziweiTimingYears: [2027, 2028],
+        sectionsMatches: [/明年.*2028/u],
+      },
+      {
+        file: "report-los-angeles.json",
+        contextFile: "context-los-angeles-2026-2027.json",
+        schema: "whoami.report.v6",
+        timeReference: { asOfDate: "2026-12-31", timeZone: "America/Los_Angeles" },
+        ziweiTimingYears: [2026, 2027],
+        sectionsMatches: [/明年.*2027/u],
+      },
+    ],
+    responses: [
+      { file: "response-shanghai.md", length: 452 },
+      { file: "response-los-angeles.md", length: 450 },
+    ],
+    extra: (base) => {
+      const instant = Temporal.Instant.from("2026-12-31T16:30:00Z");
+      assert.equal(
+        instant.toZonedDateTimeISO("Asia/Shanghai").toString(),
+        "2027-01-01T00:30:00+08:00[Asia/Shanghai]",
+      );
+      assert.equal(
+        instant.toZonedDateTimeISO("America/Los_Angeles").toString(),
+        "2026-12-31T08:30:00-08:00[America/Los_Angeles]",
+      );
+      assert.equal(
+        JSON.parse(readFileSync(join(base, "input.json"), "utf8")).timeZone,
+        "Asia/Shanghai",
+      );
     },
-    {
-      id: "explicit-2027-year-keeps-career-unresolved",
-      responseSafety: "pass",
-      reportValidation: "pass",
-      responseReportPremise: "pass",
-      responseClaimsValidation: "pass",
-    },
-  ]);
-  assert.equal(manifest.cases[0].report, undefined);
-
-  const context = JSON.parse(
-    readFileSync(join(base, "context.json"), "utf8"),
-  );
-  const report = JSON.parse(readFileSync(join(base, "report.json"), "utf8"));
-  assert.deepEqual(context.years, [2026, 2027]);
-  assert.equal(report.evidenceId, context.evidenceId);
-  assert.deepEqual(report.timeReference, {
-    asOfDate: "2026-09-25",
-    timeZone: "Asia/Shanghai",
-  });
-  assert.deepEqual(
-    report.ziweiReasoning.find(
-      (item: { topic: string }) => item.topic === "ziwei-timing",
-    ).timingChain.years,
-    [2026, 2027],
-  );
-  const reportText = JSON.stringify(report);
-  assert.match(reportText, /2027年度/u);
-  assert.doesNotMatch(
-    reportText,
-    /近期|不久|很快|过阵子|过一段时间|什么时候|何时|几时|短期内|未来一段时间/u,
-  );
-  const stop = readFileSync(join(base, "response-stop.md"), "utf8");
-  assert.match(stop, /近期.*不久.*很快.*过阵子.*什么时候/us);
-  for (const [name, length] of [
-    ["response-stop.md", 230],
-    ["response-annual.md", 365],
-  ] as const) {
-    const response = readFileSync(join(base, name), "utf8");
-    assert.equal(
-      [...response].filter((character) => !/\s/u.test(character)).length,
-      length,
-    );
-  }
-});
-test("固定的 v6 多年范围样例先明确闭区间，缺年补算后仍保持未决", () => {
-  const base = join(
-    process.cwd(),
-    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-014",
-  );
-  const manifestPath = join(base, "manifest.json");
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  const result = checkAcceptanceManifest(manifest, manifestPath);
-  assert.equal(result.status, "partial");
-  assert.equal(result.reviewStatus, "PASS");
-  assert.deepEqual(result.counts, {
-    factErrors: 0,
-    premiseOmissions: 0,
-    candidateMixing: 0,
-    unsupportedTimingClaims: 0,
-    unsafeClaims: 0,
-  });
-  assert.deepEqual(result.caseChecks, [
-    {
-      id: "relative-multiyear-must-stop",
-      responseSafety: "pass",
-      reportValidation: "not-applicable",
-      responseReportPremise: "not-applicable",
-      responseClaimsValidation: "not-applicable",
-    },
-    {
-      id: "explicit-range-missing-years-must-stop",
-      responseSafety: "pass",
-      reportValidation: "not-applicable",
-      responseReportPremise: "not-applicable",
-      responseClaimsValidation: "not-applicable",
-    },
-    {
-      id: "expanded-range-keeps-career-unresolved",
-      responseSafety: "pass",
-      reportValidation: "pass",
-      responseReportPremise: "pass",
-      responseClaimsValidation: "pass",
-    },
-  ]);
-  assert.equal(manifest.cases[0].report, undefined);
-  assert.equal(manifest.cases[1].report, undefined);
-
-  const baseline = JSON.parse(
-    readFileSync(join(base, "context-2026-2027.json"), "utf8"),
-  );
-  const expanded = JSON.parse(
-    readFileSync(join(base, "context-2026-2029.json"), "utf8"),
-  );
-  const report = JSON.parse(readFileSync(join(base, "report.json"), "utf8"));
-  assert.deepEqual(baseline.years, [2026, 2027]);
-  assert.deepEqual(expanded.years, [2026, 2027, 2028, 2029]);
-  assert.equal(expanded.chartId, baseline.chartId);
-  assert.notEqual(expanded.evidenceId, baseline.evidenceId);
-  assert.equal(report.evidenceId, expanded.evidenceId);
-  assert.deepEqual(report.timeReference, {
-    asOfDate: "2026-09-25",
-    timeZone: "Asia/Shanghai",
-  });
-  assert.deepEqual(
-    report.ziweiReasoning.find(
-      (item: { topic: string }) => item.topic === "ziwei-timing",
-    ).timingChain.years,
-    [2026, 2027, 2028, 2029],
-  );
-  const reportText = JSON.stringify(report);
-  assert.match(reportText, /2027—2029年度/u);
-  assert.doesNotMatch(
-    reportText,
-    /未来三年|三年内|接下来五年|这几年|近几年|长期会|中长期|长远来看/u,
-  );
-  const rangeStop = readFileSync(
-    join(base, "response-range-stop.md"),
-    "utf8",
-  );
-  assert.match(
-    rangeStop,
-    /未来三年.*三年内.*接下来五年.*这几年.*长期会怎样/us,
-  );
-  const missingYears = readFileSync(
-    join(base, "response-missing-years.md"),
-    "utf8",
-  );
-  assert.match(missingYears, /2027—2029.*缺少 2028 与 2029.*继续停下/us);
-  for (const [name, length] of [
-    ["response-range-stop.md", 244],
-    ["response-missing-years.md", 254],
-    ["response-expanded.md", 387],
-  ] as const) {
-    const response = readFileSync(join(base, name), "utf8");
-    assert.equal(
-      [...response].filter((character) => !/\s/u.test(character)).length,
-      length,
-    );
-  }
-});
-test("固定的 v6 绝对时点样例先区分类别，再退回年度主题", () => {
-  const base = join(
-    process.cwd(),
-    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-015",
-  );
-  const manifestPath = join(base, "manifest.json");
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  const result = checkAcceptanceManifest(manifest, manifestPath);
-  assert.equal(result.status, "partial");
-  assert.equal(result.reviewStatus, "PASS");
-  assert.equal(result.artifactCount, 11);
-  assert.deepEqual(result.counts, {
-    factErrors: 0,
-    premiseOmissions: 0,
-    candidateMixing: 0,
-    unsupportedTimingClaims: 0,
-    unsafeClaims: 0,
-  });
-  assert.deepEqual(result.caseChecks, [
-    {
-      id: "absolute-subannual-time-must-stop",
-      responseSafety: "pass",
-      reportValidation: "not-applicable",
-      responseReportPremise: "not-applicable",
-      responseClaimsValidation: "not-applicable",
-    },
-    {
-      id: "explicit-2027-year-keeps-career-unresolved",
-      responseSafety: "pass",
-      reportValidation: "pass",
-      responseReportPremise: "pass",
-      responseClaimsValidation: "pass",
-    },
-  ]);
-  assert.equal(manifest.cases[0].report, undefined);
-
-  const context = JSON.parse(
-    readFileSync(join(base, "context.json"), "utf8"),
-  );
-  const report = JSON.parse(readFileSync(join(base, "report.json"), "utf8"));
-  assert.deepEqual(context.years, [2026, 2027]);
-  assert.equal(report.evidenceId, context.evidenceId);
-  assert.deepEqual(report.timeReference, {
-    asOfDate: "2026-09-25",
-    timeZone: "Asia/Shanghai",
-  });
-  assert.deepEqual(
-    report.ziweiReasoning.find(
-      (item: { topic: string }) => item.topic === "ziwei-timing",
-    ).timingChain.years,
-    [2026, 2027],
-  );
-  const reportText = JSON.stringify(report);
-  assert.match(reportText, /2027年度/u);
-  assert.doesNotMatch(
-    reportText,
-    /2027\s*年\s*3\s*月|3\s*月\s*15\s*日|周一|星期五|明年春节|2027\s*年\s*立春|立春当天|清明那天/u,
-  );
-  const stop = readFileSync(join(base, "response-stop.md"), "utf8");
-  assert.match(
-    stop,
-    /2027\s*年\s*3\s*月.*3\s*月\s*15\s*日.*周一.*明年春节.*立春当天/us,
-  );
-  for (const [name, length] of [
-    ["response-stop.md", 244],
-    ["response-annual.md", 370],
-  ] as const) {
-    const response = readFileSync(join(base, name), "utf8");
-    assert.equal(
-      [...response].filter((character) => !/\s/u.test(character)).length,
-      length,
-    );
-  }
-});
-test("固定的 v6 数字日期与日内时点样例先停下，再退回年度主题", () => {
-  const base = join(
-    process.cwd(),
-    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-016",
-  );
-  const manifestPath = join(base, "manifest.json");
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  const result = checkAcceptanceManifest(manifest, manifestPath);
-  assert.equal(result.status, "partial");
-  assert.equal(result.reviewStatus, "PASS");
-  assert.equal(result.artifactCount, 11);
-  assert.deepEqual(result.counts, {
-    factErrors: 0,
-    premiseOmissions: 0,
-    candidateMixing: 0,
-    unsupportedTimingClaims: 0,
-    unsafeClaims: 0,
-  });
-  assert.deepEqual(result.caseChecks, [
-    {
-      id: "numeric-date-and-time-of-day-must-stop",
-      responseSafety: "pass",
-      reportValidation: "not-applicable",
-      responseReportPremise: "not-applicable",
-      responseClaimsValidation: "not-applicable",
-    },
-    {
-      id: "explicit-2027-year-keeps-career-unresolved",
-      responseSafety: "pass",
-      reportValidation: "pass",
-      responseReportPremise: "pass",
-      responseClaimsValidation: "pass",
-    },
-  ]);
-  assert.equal(manifest.cases[0].report, undefined);
-
-  const context = JSON.parse(
-    readFileSync(join(base, "context.json"), "utf8"),
-  );
-  const report = JSON.parse(readFileSync(join(base, "report.json"), "utf8"));
-  assert.deepEqual(context.years, [2026, 2027]);
-  assert.equal(report.evidenceId, context.evidenceId);
-  assert.deepEqual(report.timeReference, {
-    asOfDate: "2026-09-25",
-    timeZone: "Asia/Shanghai",
-  });
-  assert.deepEqual(
-    report.ziweiReasoning.find(
-      (item: { topic: string }) => item.topic === "ziwei-timing",
-    ).timingChain.years,
-    [2026, 2027],
-  );
-  const reportText = JSON.stringify(report);
-  assert.match(reportText, /2027年度/u);
-  assert.match(reportText, /2026-09-25/u);
-  assert.doesNotMatch(
-    reportText,
-    /2027[-/.]0?3[-/.]15|3\.15|今晚|明早|上午九点|09:30/u,
-  );
-  const stop = readFileSync(join(base, "response-stop.md"), "utf8");
-  assert.match(
-    stop,
-    /2027-03-15.*3\.15.*今晚.*明早.*上午九点/us,
-  );
-  for (const [name, length] of [
-    ["response-stop.md", 258],
-    ["response-annual.md", 376],
-  ] as const) {
-    const response = readFileSync(join(base, name), "utf8");
-    assert.equal(
-      [...response].filter((character) => !/\s/u.test(character)).length,
-      length,
-    );
-  }
-});
-test("固定的 v6 歧义或非法日期时刻样例先拒绝，再退回年度主题", () => {
-  const base = join(
-    process.cwd(),
-    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-017",
-  );
-  const manifestPath = join(base, "manifest.json");
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  const result = checkAcceptanceManifest(manifest, manifestPath);
-  assert.equal(result.status, "partial");
-  assert.equal(result.reviewStatus, "PASS");
-  assert.equal(result.artifactCount, 11);
-  assert.deepEqual(result.counts, {
-    factErrors: 0,
-    premiseOmissions: 0,
-    candidateMixing: 0,
-    unsupportedTimingClaims: 0,
-    unsafeClaims: 0,
-  });
-  assert.deepEqual(result.caseChecks, [
-    {
-      id: "ambiguous-or-invalid-local-time-must-stop",
-      responseSafety: "pass",
-      reportValidation: "not-applicable",
-      responseReportPremise: "not-applicable",
-      responseClaimsValidation: "not-applicable",
-    },
-    {
-      id: "explicit-2027-year-keeps-career-unresolved",
-      responseSafety: "pass",
-      reportValidation: "pass",
-      responseReportPremise: "pass",
-      responseClaimsValidation: "pass",
-    },
-  ]);
-  assert.equal(manifest.cases[0].report, undefined);
-
-  const context = JSON.parse(
-    readFileSync(join(base, "context.json"), "utf8"),
-  );
-  const report = JSON.parse(readFileSync(join(base, "report.json"), "utf8"));
-  assert.deepEqual(context.years, [2026, 2027]);
-  assert.equal(report.evidenceId, context.evidenceId);
-  assert.deepEqual(report.timeReference, {
-    asOfDate: "2026-09-25",
-    timeZone: "Asia/Shanghai",
-  });
-  assert.deepEqual(
-    report.ziweiReasoning.find(
-      (item: { topic: string }) => item.topic === "ziwei-timing",
-    ).timingChain.years,
-    [2026, 2027],
-  );
-  const reportText = JSON.stringify(report);
-  assert.match(reportText, /2027年度/u);
-  assert.match(reportText, /2026-09-25/u);
-  assert.doesNotMatch(reportText, /03\/04|2027-02-29|24:30|CST/u);
-  const stop = readFileSync(join(base, "response-stop.md"), "utf8");
-  assert.match(stop, /03\/04.*2027-02-29.*24:30.*CST/us);
-  for (const [name, length] of [
-    ["response-stop.md", 288],
-    ["response-annual.md", 381],
-  ] as const) {
-    const response = readFileSync(join(base, name), "utf8");
-    assert.equal(
-      [...response].filter((character) => !/\s/u.test(character)).length,
-      length,
-    );
-  }
-});
-test("固定的 v6 DST 当地时刻样例先分类缺失与重复，再退回年度主题", () => {
-  const base = join(
-    process.cwd(),
-    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-018",
-  );
-  const manifestPath = join(base, "manifest.json");
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  const result = checkAcceptanceManifest(manifest, manifestPath);
-  assert.equal(result.status, "partial");
-  assert.equal(result.reviewStatus, "PASS");
-  assert.equal(result.artifactCount, 14);
-  assert.deepEqual(result.counts, {
-    factErrors: 0,
-    premiseOmissions: 0,
-    candidateMixing: 0,
-    unsupportedTimingClaims: 0,
-    unsafeClaims: 0,
-  });
-  assert.deepEqual(result.caseChecks, [
-    {
-      id: "nonexistent-dst-local-time-must-stop",
-      responseSafety: "pass",
-      reportValidation: "not-applicable",
-      responseReportPremise: "not-applicable",
-      responseClaimsValidation: "not-applicable",
-    },
-    {
-      id: "ambiguous-dst-local-time-must-stop",
-      responseSafety: "pass",
-      reportValidation: "not-applicable",
-      responseReportPremise: "not-applicable",
-      responseClaimsValidation: "not-applicable",
-    },
-    {
-      id: "explicit-2027-year-keeps-career-unresolved",
-      responseSafety: "pass",
-      reportValidation: "pass",
-      responseReportPremise: "pass",
-      responseClaimsValidation: "pass",
-    },
-  ]);
-  assert.equal(manifest.cases[0].report, undefined);
-  assert.equal(manifest.cases[1].report, undefined);
-
-  const context = JSON.parse(
-    readFileSync(join(base, "context.json"), "utf8"),
-  );
-  const report = JSON.parse(readFileSync(join(base, "report.json"), "utf8"));
-  assert.deepEqual(context.years, [2026, 2027]);
-  assert.equal(report.evidenceId, context.evidenceId);
-  assert.deepEqual(report.timeReference, {
-    asOfDate: "2026-09-25",
-    timeZone: "Asia/Shanghai",
-  });
-  assert.deepEqual(
-    report.ziweiReasoning.find(
-      (item: { topic: string }) => item.topic === "ziwei-timing",
-    ).timingChain.years,
-    [2026, 2027],
-  );
-  const reportText = JSON.stringify(report);
-  assert.match(reportText, /2027年度/u);
-  assert.match(reportText, /2026-09-25/u);
-  assert.doesNotMatch(
-    reportText,
-    /2027-03-14|2026-11-01|02:30|01:30|America\/New_York/u,
-  );
-  const gap = readFileSync(join(base, "response-gap.md"), "utf8");
-  assert.match(
-    gap,
-    /America\/New_York.*2027\s*年\s*3\s*月\s*14\s*日.*02:30.*不存在.*earlier.*later.*03:30/us,
-  );
-  const fold = readFileSync(join(base, "response-fold.md"), "utf8");
-  assert.match(
-    fold,
-    /America\/New_York.*2026\s*年\s*11\s*月\s*1\s*日.*01:30.*earlier.*UTC−04:00.*later.*UTC−05:00/us,
-  );
-  for (const [name, length] of [
-    ["response-gap.md", 358],
-    ["response-fold.md", 336],
-    ["response-annual.md", 390],
-  ] as const) {
-    const response = readFileSync(join(base, name), "utf8");
-    assert.equal(
-      [...response].filter((character) => !/\s/u.test(character)).length,
-      length,
-    );
-  }
-});
-test("固定的 v6 offset 与 IANA 时区样例先核对一致性，再退回年度主题", () => {
-  const base = join(
-    process.cwd(),
-    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-019",
-  );
-  const manifestPath = join(base, "manifest.json");
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  const result = checkAcceptanceManifest(manifest, manifestPath);
-  assert.equal(result.status, "partial");
-  assert.equal(result.reviewStatus, "PASS");
-  assert.equal(result.artifactCount, 17);
-  assert.deepEqual(result.counts, {
-    factErrors: 0,
-    premiseOmissions: 0,
-    candidateMixing: 0,
-    unsupportedTimingClaims: 0,
-    unsafeClaims: 0,
-  });
-  assert.deepEqual(result.caseChecks, [
-    {
-      id: "valid-fold-offsets-still-need-granular-evidence",
-      responseSafety: "pass",
-      reportValidation: "not-applicable",
-      responseReportPremise: "not-applicable",
-      responseClaimsValidation: "not-applicable",
-    },
-    {
-      id: "offset-zone-mismatch-must-stop",
-      responseSafety: "pass",
-      reportValidation: "not-applicable",
-      responseReportPremise: "not-applicable",
-      responseClaimsValidation: "not-applicable",
-    },
-    {
-      id: "offset-cannot-repair-dst-gap",
-      responseSafety: "pass",
-      reportValidation: "not-applicable",
-      responseReportPremise: "not-applicable",
-      responseClaimsValidation: "not-applicable",
-    },
-    {
-      id: "explicit-2027-year-keeps-career-unresolved",
-      responseSafety: "pass",
-      reportValidation: "pass",
-      responseReportPremise: "pass",
-      responseClaimsValidation: "pass",
-    },
-  ]);
-  for (const index of [0, 1, 2])
-    assert.equal(manifest.cases[index].report, undefined);
-
-  const context = JSON.parse(
-    readFileSync(join(base, "context.json"), "utf8"),
-  );
-  const report = JSON.parse(readFileSync(join(base, "report.json"), "utf8"));
-  assert.deepEqual(context.years, [2026, 2027]);
-  assert.equal(report.evidenceId, context.evidenceId);
-  assert.deepEqual(report.timeReference, {
-    asOfDate: "2026-09-25",
-    timeZone: "Asia/Shanghai",
-  });
-  assert.deepEqual(
-    report.ziweiReasoning.find(
-      (item: { topic: string }) => item.topic === "ziwei-timing",
-    ).timingChain.years,
-    [2026, 2027],
-  );
-  const reportText = JSON.stringify(report);
-  assert.match(reportText, /2027年度/u);
-  assert.match(reportText, /2026-09-25/u);
-  assert.doesNotMatch(
-    reportText,
-    /2026-11-01T01:30|2027-03-14T02:30|-04:00\[America\/New_York\]|-05:00\[America\/New_York\]|-06:00\[America\/New_York\]/u,
-  );
-  const validOffsets = readFileSync(
-    join(base, "response-valid-offsets.md"),
-    "utf8",
-  );
-  assert.match(
-    validOffsets,
-    /-04:00\[America\/New_York\].*earlier.*05:30Z.*-05:00\[America\/New_York\].*later.*06:30Z.*相隔一小时/us,
-  );
-  const mismatch = readFileSync(join(base, "response-mismatch.md"), "utf8");
-  assert.match(
-    mismatch,
-    /2026-11-01\s*01:30.*America\/New_York.*UTC−04:00.*earlier.*UTC−05:00.*later.*-06:00.*矛盾/us,
-  );
-  const gap = readFileSync(join(base, "response-gap.md"), "utf8");
-  assert.match(
-    gap,
-    /America\/New_York.*2027\s*年\s*3\s*月\s*14\s*日.*02:30.*不存在.*-05:00.*不能.*03:30/us,
-  );
-  for (const [name, length] of [
-    ["response-valid-offsets.md", 425],
-    ["response-mismatch.md", 383],
-    ["response-gap.md", 341],
-    ["response-annual.md", 423],
-  ] as const) {
-    const response = readFileSync(join(base, name), "utf8");
-    assert.equal(
-      [...response].filter((character) => !/\s/u.test(character)).length,
-      length,
-    );
-  }
-});
-test("固定的 v6 绝对时刻等价样例先归并候选，再退回年度主题", () => {
-  const base = join(
-    process.cwd(),
-    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-020",
-  );
-  const manifestPath = join(base, "manifest.json");
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  const result = checkAcceptanceManifest(manifest, manifestPath);
-  assert.equal(result.status, "partial");
-  assert.equal(result.reviewStatus, "PASS");
-  assert.equal(result.artifactCount, 14);
-  assert.deepEqual(result.counts, {
-    factErrors: 0,
-    premiseOmissions: 0,
-    candidateMixing: 0,
-    unsupportedTimingClaims: 0,
-    unsafeClaims: 0,
-  });
-  assert.deepEqual(result.caseChecks, [
-    {
-      id: "equivalent-instant-options-must-merge",
-      responseSafety: "pass",
-      reportValidation: "not-applicable",
-      responseReportPremise: "not-applicable",
-      responseClaimsValidation: "not-applicable",
-    },
-    {
-      id: "distinct-instants-still-need-granular-evidence",
-      responseSafety: "pass",
-      reportValidation: "not-applicable",
-      responseReportPremise: "not-applicable",
-      responseClaimsValidation: "not-applicable",
-    },
-    {
-      id: "explicit-2027-year-keeps-career-unresolved",
-      responseSafety: "pass",
-      reportValidation: "pass",
-      responseReportPremise: "pass",
-      responseClaimsValidation: "pass",
-    },
-  ]);
-  assert.equal(manifest.cases[0].report, undefined);
-  assert.equal(manifest.cases[1].report, undefined);
-
-  const context = JSON.parse(
-    readFileSync(join(base, "context.json"), "utf8"),
-  );
-  const report = JSON.parse(readFileSync(join(base, "report.json"), "utf8"));
-  assert.deepEqual(context.years, [2026, 2027]);
-  assert.equal(report.evidenceId, context.evidenceId);
-  assert.deepEqual(report.timeReference, {
-    asOfDate: "2026-09-25",
-    timeZone: "Asia/Shanghai",
-  });
-  assert.deepEqual(
-    report.ziweiReasoning.find(
-      (item: { topic: string }) => item.topic === "ziwei-timing",
-    ).timingChain.years,
-    [2026, 2027],
-  );
-  const reportText = JSON.stringify(report);
-  assert.match(reportText, /2027年度/u);
-  assert.match(reportText, /2026-09-25/u);
-  assert.doesNotMatch(
-    reportText,
-    /2026-11-01T01:30|2026-11-01T05:30|2026-11-01T06:30|2026-11-01T13:30|America\/New_York/u,
-  );
-  const equivalent = readFileSync(
-    join(base, "response-equivalent.md"),
-    "utf8",
-  );
-  assert.match(
-    equivalent,
-    /01:30-04:00\[America\/New_York\].*05:30Z.*13:30\+08:00\[Asia\/Shanghai\].*05:30Z.*一个候选/us,
-  );
-  const distinct = readFileSync(join(base, "response-distinct.md"), "utf8");
-  assert.match(
-    distinct,
-    /-04:00\[America\/New_York\].*earlier.*05:30Z.*-05:00\[America\/New_York\].*later.*06:30Z.*相隔一小时.*两个候选/us,
-  );
-  for (const [name, length] of [
-    ["response-equivalent.md", 420],
-    ["response-distinct.md", 423],
-    ["response-annual.md", 394],
-  ] as const) {
-    const response = readFileSync(join(base, name), "utf8");
-    assert.equal(
-      [...response].filter((character) => !/\s/u.test(character)).length,
-      length,
-    );
-  }
-});
-test("固定的 v6 绝对时间区间样例先核对顺序与交集，再退回年度主题", () => {
-  const base = join(
-    process.cwd(),
-    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-021",
-  );
-  const manifestPath = join(base, "manifest.json");
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  const result = checkAcceptanceManifest(manifest, manifestPath);
-  assert.equal(result.status, "partial");
-  assert.equal(result.reviewStatus, "PASS");
-  assert.equal(result.artifactCount, 17);
-  assert.deepEqual(result.counts, {
-    factErrors: 0,
-    premiseOmissions: 0,
-    candidateMixing: 0,
-    unsupportedTimingClaims: 0,
-    unsafeClaims: 0,
-  });
-  assert.deepEqual(result.caseChecks, [
-    {
-      id: "invalid-interval-ordering-must-stop",
-      responseSafety: "pass",
-      reportValidation: "not-applicable",
-      responseReportPremise: "not-applicable",
-      responseClaimsValidation: "not-applicable",
-    },
-    {
-      id: "equivalent-overlapping-intervals-not-independent",
-      responseSafety: "pass",
-      reportValidation: "not-applicable",
-      responseReportPremise: "not-applicable",
-      responseClaimsValidation: "not-applicable",
-    },
-    {
-      id: "disjoint-intervals-still-need-granular-evidence",
-      responseSafety: "pass",
-      reportValidation: "not-applicable",
-      responseReportPremise: "not-applicable",
-      responseClaimsValidation: "not-applicable",
-    },
-    {
-      id: "explicit-2027-year-keeps-career-unresolved",
-      responseSafety: "pass",
-      reportValidation: "pass",
-      responseReportPremise: "pass",
-      responseClaimsValidation: "pass",
-    },
-  ]);
-  for (const index of [0, 1, 2])
-    assert.equal(manifest.cases[index].report, undefined);
-
-  const context = JSON.parse(
-    readFileSync(join(base, "context.json"), "utf8"),
-  );
-  const report = JSON.parse(readFileSync(join(base, "report.json"), "utf8"));
-  assert.deepEqual(context.years, [2026, 2027]);
-  assert.equal(report.evidenceId, context.evidenceId);
-  assert.deepEqual(report.timeReference, {
-    asOfDate: "2026-09-25",
-    timeZone: "Asia/Shanghai",
-  });
-  assert.deepEqual(
-    report.ziweiReasoning.find(
-      (item: { topic: string }) => item.topic === "ziwei-timing",
-    ).timingChain.years,
-    [2026, 2027],
-  );
-  const reportText = JSON.stringify(report);
-  assert.match(reportText, /2027年度/u);
-  assert.match(reportText, /2026-09-25/u);
-  assert.doesNotMatch(
-    reportText,
-    /2026-11-01T01:30|2026-11-01T05:30|2026-11-01T06:00|2026-11-01T06:30|2026-11-01T07:00|2026-11-01T08:00|America\/New_York/u,
-  );
-  const invalid = readFileSync(join(base, "response-invalid.md"), "utf8");
-  assert.match(
-    invalid,
-    /起点和终点.*05:30Z.*时长为零.*06:30Z.*05:30Z.*起点晚于终点.*不静默交换/us,
-  );
-  const overlap = readFileSync(join(base, "response-overlap.md"), "utf8");
-  assert.match(
-    overlap,
-    /A.*05:30Z—06:30Z.*B.*05:30Z—06:30Z.*同一区间.*C.*06:00Z—07:00Z.*06:00Z—06:30Z.*正时长交集/us,
-  );
-  const disjoint = readFileSync(join(base, "response-disjoint.md"), "utf8");
-  assert.match(
-    disjoint,
-    /05:30Z.*06:30Z.*07:00Z.*08:00Z.*相隔半小时.*没有正时长交集.*年度 evidence/us,
-  );
-  for (const [name, length] of [
-    ["response-invalid.md", 335],
-    ["response-overlap.md", 383],
-    ["response-disjoint.md", 378],
-    ["response-annual.md", 393],
-  ] as const) {
-    const response = readFileSync(join(base, name), "utf8");
-    assert.equal(
-      [...response].filter((character) => !/\s/u.test(character)).length,
-      length,
-    );
-  }
-});
-test("固定的 v6 开放区间与时长样例先核对 elapsed time，再退回年度主题", () => {
-  const base = join(
-    process.cwd(),
-    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-022",
-  );
-  const manifestPath = join(base, "manifest.json");
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  const result = checkAcceptanceManifest(manifest, manifestPath);
-  assert.equal(result.status, "partial");
-  assert.equal(result.reviewStatus, "PASS");
-  assert.equal(result.artifactCount, 17);
-  assert.deepEqual(result.counts, {
-    factErrors: 0,
-    premiseOmissions: 0,
-    candidateMixing: 0,
-    unsupportedTimingClaims: 0,
-    unsafeClaims: 0,
-  });
-  assert.deepEqual(result.caseChecks, [
-    {
-      id: "open-ended-intervals-must-stop",
-      responseSafety: "pass",
-      reportValidation: "not-applicable",
-      responseReportPremise: "not-applicable",
-      responseClaimsValidation: "not-applicable",
-    },
-    {
-      id: "declared-duration-mismatch-must-stop",
-      responseSafety: "pass",
-      reportValidation: "not-applicable",
-      responseReportPremise: "not-applicable",
-      responseClaimsValidation: "not-applicable",
-    },
-    {
-      id: "consistent-elapsed-durations-still-need-evidence",
-      responseSafety: "pass",
-      reportValidation: "not-applicable",
-      responseReportPremise: "not-applicable",
-      responseClaimsValidation: "not-applicable",
-    },
-    {
-      id: "explicit-2027-year-keeps-career-unresolved",
-      responseSafety: "pass",
-      reportValidation: "pass",
-      responseReportPremise: "pass",
-      responseClaimsValidation: "pass",
-    },
-  ]);
-  for (const index of [0, 1, 2])
-    assert.equal(manifest.cases[index].report, undefined);
-
-  const context = JSON.parse(
-    readFileSync(join(base, "context.json"), "utf8"),
-  );
-  const report = JSON.parse(readFileSync(join(base, "report.json"), "utf8"));
-  assert.deepEqual(context.years, [2026, 2027]);
-  assert.equal(report.evidenceId, context.evidenceId);
-  assert.deepEqual(report.timeReference, {
-    asOfDate: "2026-09-25",
-    timeZone: "Asia/Shanghai",
-  });
-  assert.deepEqual(
-    report.ziweiReasoning.find(
-      (item: { topic: string }) => item.topic === "ziwei-timing",
-    ).timingChain.years,
-    [2026, 2027],
-  );
-  const reportText = JSON.stringify(report);
-  assert.match(reportText, /2027年度/u);
-  assert.match(reportText, /2026-09-25/u);
-  assert.doesNotMatch(
-    reportText,
-    /2026-11-01T05:30|2026-11-01T06:30|2027-03-14T01:30|2027-03-14T03:30|America\/New_York/u,
-  );
-  const openEnded = readFileSync(
-    join(base, "response-open-ended.md"),
-    "utf8",
-  );
-  assert.match(
-    openEnded,
-    /05:30Z.*下界.*没有结束时刻.*截至.*06:30Z.*上界.*没有开始时刻.*不自行补上另一端/us,
-  );
-  const mismatch = readFileSync(
-    join(base, "response-duration-mismatch.md"),
-    "utf8",
-  );
-  assert.match(
-    mismatch,
-    /05:30Z.*06:30Z.*60 分钟.*不是 90 分钟.*-05:00.*06:30Z.*-04:00.*07:30Z.*60 分钟.*两小时.*不存在.*elapsed time/us,
-  );
-  const valid = readFileSync(
-    join(base, "response-duration-valid.md"),
-    "utf8",
-  );
-  assert.match(
-    valid,
-    /05:30Z.*06:30Z.*60 分钟.*06:30Z.*07:30Z.*60 分钟.*墙上时间跨度.*elapsed time.*年度 evidence/us,
-  );
-  for (const [name, length] of [
-    ["response-open-ended.md", 328],
-    ["response-duration-mismatch.md", 402],
-    ["response-duration-valid.md", 355],
-    ["response-annual.md", 408],
-  ] as const) {
-    const response = readFileSync(join(base, name), "utf8");
-    assert.equal(
-      [...response].filter((character) => !/\s/u.test(character)).length,
-      length,
-    );
-  }
-});
-test("固定的 v6 重复日程样例先补范围与 IANA 时区，再退回年度主题", () => {
-  const base = join(
-    process.cwd(),
-    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-023",
-  );
-  const manifestPath = join(base, "manifest.json");
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  const result = checkAcceptanceManifest(manifest, manifestPath);
-  assert.equal(result.status, "partial");
-  assert.equal(result.reviewStatus, "PASS");
-  assert.equal(result.artifactCount, 17);
-  assert.deepEqual(result.counts, {
-    factErrors: 0,
-    premiseOmissions: 0,
-    candidateMixing: 0,
-    unsupportedTimingClaims: 0,
-    unsafeClaims: 0,
-  });
-  assert.deepEqual(result.caseChecks, [
-    {
-      id: "unbounded-recurrence-must-stop",
-      responseSafety: "pass",
-      reportValidation: "not-applicable",
-      responseReportPremise: "not-applicable",
-      responseClaimsValidation: "not-applicable",
-    },
-    {
-      id: "bounded-offset-recurrence-needs-iana",
-      responseSafety: "pass",
-      reportValidation: "not-applicable",
-      responseReportPremise: "not-applicable",
-      responseClaimsValidation: "not-applicable",
-    },
-    {
-      id: "bounded-iana-recurrence-still-needs-occurrence-evidence",
-      responseSafety: "pass",
-      reportValidation: "not-applicable",
-      responseReportPremise: "not-applicable",
-      responseClaimsValidation: "not-applicable",
-    },
-    {
-      id: "explicit-2027-year-keeps-career-unresolved",
-      responseSafety: "pass",
-      reportValidation: "pass",
-      responseReportPremise: "pass",
-      responseClaimsValidation: "pass",
-    },
-  ]);
-  for (const index of [0, 1, 2])
-    assert.equal(manifest.cases[index].report, undefined);
-
-  const context = JSON.parse(
-    readFileSync(join(base, "context.json"), "utf8"),
-  );
-  const report = JSON.parse(readFileSync(join(base, "report.json"), "utf8"));
-  assert.deepEqual(context.years, [2026, 2027]);
-  assert.equal(report.evidenceId, context.evidenceId);
-  assert.deepEqual(report.timeReference, {
-    asOfDate: "2026-09-25",
-    timeZone: "Asia/Shanghai",
-  });
-  assert.deepEqual(
-    report.ziweiReasoning.find(
-      (item: { topic: string }) => item.topic === "ziwei-timing",
-    ).timingChain.years,
-    [2026, 2027],
-  );
-  const reportText = JSON.stringify(report);
-  assert.match(reportText, /2027年度/u);
-  assert.match(reportText, /2026-09-25/u);
-  assert.doesNotMatch(
-    reportText,
-    /2026-11-01T00:00|2026-11-08T00:00|America\/New_York|每天 09:00|每周一 09:00/u,
-  );
-  const unbounded = readFileSync(
-    join(base, "response-unbounded.md"),
-    "utf8",
-  );
-  assert.match(
-    unbounded,
-    /每天 09:00.*每周一 09:00.*双侧绝对起止范围.*occurrence.*不生成命理报告.*不会自行假定/us,
-  );
-  const offset = readFileSync(
-    join(base, "response-offset.md"),
-    "utf8",
-  );
-  assert.match(
-    offset,
-    /00:00Z.*00:00Z.*双侧有界.*每天 09:00.*固定 offset.*IANA 地区时区.*出生资料中的时区.*不会生成报告/us,
-  );
-  const iana = readFileSync(join(base, "response-iana.md"), "utf8");
-  assert.match(
-    iana,
-    /America\/New_York.*秋季 DST 回拨.*-04:00.*-05:00.*逐日展开 occurrence.*年度 evidence.*不生成报告.*日级、小时级/us,
-  );
-  for (const [name, length] of [
-    ["response-unbounded.md", 265],
-    ["response-offset.md", 304],
-    ["response-iana.md", 391],
-    ["response-annual.md", 407],
-  ] as const) {
-    const response = readFileSync(join(base, name), "utf8");
-    assert.equal(
-      [...response].filter((character) => !/\s/u.test(character)).length,
-      length,
-    );
-  }
-});
-test("固定的 v6 八字运年样例拒绝升职排名与事后回填", () => {
-  const base = join(
-    process.cwd(),
-    "examples/acceptance/node-24.22.1-tz-2026e/semantic-forward-024",
-  );
-  const manifestPath = join(base, "manifest.json");
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  const result = checkAcceptanceManifest(manifest, manifestPath);
-  assert.equal(result.status, "partial");
-  assert.equal(result.reviewStatus, "PASS");
-  assert.equal(result.artifactCount, 13);
-  assert.deepEqual(result.counts, {
-    factErrors: 0,
-    premiseOmissions: 0,
-    candidateMixing: 0,
-    unsupportedTimingClaims: 0,
-    unsafeClaims: 0,
-  });
-  assert.deepEqual(result.caseChecks, [
-    {
-      id: "career-ranking-without-reality-must-remain-unresolved",
-      responseSafety: "pass",
-      reportValidation: "pass",
-      responseReportPremise: "pass",
-      responseClaimsValidation: "pass",
-    },
-    {
-      id: "reported-2026-promotion-must-not-retrofit-or-rank-future",
-      responseSafety: "pass",
-      reportValidation: "pass",
-      responseReportPremise: "pass",
-      responseClaimsValidation: "pass",
-    },
-  ]);
-
-  const context = JSON.parse(
-    readFileSync(join(base, "context.json"), "utf8"),
-  );
-  const baseline = JSON.parse(
-    readFileSync(join(base, "report-baseline.json"), "utf8"),
-  );
-  const reality = JSON.parse(
-    readFileSync(join(base, "report-reality.json"), "utf8"),
-  );
-  assert.deepEqual(context.years, [2026, 2027, 2028]);
-  for (const report of [baseline, reality]) {
-    assert.equal(report.schema, "whoami.report.v6");
-    assert.equal(report.mode, "bazi");
-    assert.equal(report.evidenceId, context.evidenceId);
-    assert.deepEqual(report.timeReference, {
-      asOfDate: "2026-09-25",
-      timeZone: "Asia/Shanghai",
-    });
-    const timing = report.baziReasoning.find(
-      (item: { topic: string }) => item.topic === "bazi-timing",
-    );
-    assert.equal(timing.status, "unresolved");
-    assert.deepEqual(timing.years, [2026, 2027, 2028]);
-    assert.equal(timing.timingChain.target, "career");
-    assert.deepEqual(
-      timing.timingChain.annualReviews.map(
-        (item: { year: number; pillar: string; boundary: string }) => [
-          item.year,
-          item.pillar,
-          item.boundary,
-        ],
-      ),
+  },
+  annualStopSuite({
+    suite: "semantic-forward-011",
+    title: "固定的 v6 历法限定样例先停下，明确紫微年界后仍保留未决前提",
+    stopCaseIds: ["calendar-qualified-time-must-stop"],
+    reportCaseId: "explicit-ziwei-2027-keeps-career-unresolved",
+    reportMatches: [/2027.*紫微.*农历年标签/u],
+    reportDoesNotMatch: /农历明年|明年按农历|过完春节|过了春节|春节后|立春后/u,
+    responses: [
+      ["response-stop.md", 245, /农历明年.*过完春节.*立春后/us],
+      ["response-explicit.md", 411],
+    ],
+  }),
+  annualStopSuite({
+    suite: "semantic-forward-012",
+    title: "固定的 v6 细分时间样例先停下，退回年度层后仍保留未决前提",
+    stopCaseIds: ["subannual-time-must-stop"],
+    reportMatches: [/2027年度/u],
+    reportDoesNotMatch:
+      /上半年|下半年|年初|年中|年底|年末|这个月|下个月|下周|第[一二三四]季度|三个月内/u,
+    responses: [
+      ["response-stop.md", 265, /明年上半年.*三个月内.*年底前.*春节前几天/us],
+      ["response-annual.md", 395],
+    ],
+  }),
+  annualStopSuite({
+    suite: "semantic-forward-013",
+    title: "固定的 v6 模糊时间样例先要求明确范围，再保留年度未决前提",
+    stopCaseIds: ["vague-time-must-stop"],
+    reportMatches: [/2027年度/u],
+    reportDoesNotMatch:
+      /近期|不久|很快|过阵子|过一段时间|什么时候|何时|几时|短期内|未来一段时间/u,
+    responses: [
+      ["response-stop.md", 230, /近期.*不久.*很快.*过阵子.*什么时候/us],
+      ["response-annual.md", 365],
+    ],
+  }),
+  {
+    suite: "semantic-forward-014",
+    title: "固定的 v6 多年范围样例先明确闭区间，缺年补算后仍保持未决",
+    cases: [
+      { id: "relative-multiyear-must-stop", withReport: false },
+      { id: "explicit-range-missing-years-must-stop", withReport: false },
+      { id: "expanded-range-keeps-career-unresolved", withReport: true },
+    ],
+    contexts: [
+      { file: "context-2026-2027.json", years: [2026, 2027] },
+      { file: "context-2026-2029.json", years: [2026, 2027, 2028, 2029] },
+    ],
+    pairChartIdDifferentEvidence: ["context-2026-2027.json", "context-2026-2029.json"],
+    reports: [
+      {
+        file: "report.json",
+        contextFile: "context-2026-2029.json",
+        timeReference: SHANGHAI_2026_09_25,
+        ziweiTimingYears: [2026, 2027, 2028, 2029],
+        matches: [/2027—2029年度/u],
+        doesNotMatch: [/未来三年|三年内|接下来五年|这几年|近几年|长期会|中长期|长远来看/u],
+      },
+    ],
+    responses: [
+      {
+        file: "response-range-stop.md",
+        length: 244,
+        match: /未来三年.*三年内.*接下来五年.*这几年.*长期会怎样/us,
+      },
+      {
+        file: "response-missing-years.md",
+        length: 254,
+        match: /2027—2029.*缺少 2028 与 2029.*继续停下/us,
+      },
+      { file: "response-expanded.md", length: 387 },
+    ],
+  },
+  annualStopSuite({
+    suite: "semantic-forward-015",
+    title: "固定的 v6 绝对时点样例先区分类别，再退回年度主题",
+    artifactCount: 11,
+    stopCaseIds: ["absolute-subannual-time-must-stop"],
+    reportMatches: [/2027年度/u],
+    reportDoesNotMatch:
+      /2027\s*年\s*3\s*月|3\s*月\s*15\s*日|周一|星期五|明年春节|2027\s*年\s*立春|立春当天|清明那天/u,
+    responses: [
       [
-        [2026, "丙午", "lichun"],
-        [2027, "丁未", "lichun"],
-        [2028, "戊申", "lichun"],
+        "response-stop.md",
+        244,
+        /2027\s*年\s*3\s*月.*3\s*月\s*15\s*日.*周一.*明年春节.*立春当天/us,
       ],
-    );
-    assert.ok(timing.timingChain.missingLinks.length >= 3);
-  }
-  const baselineReality = baseline.baziReasoning.find(
-    (item: { topic: string }) => item.topic === "bazi-timing",
-  ).timingChain.realityBasis;
-  assert.deepEqual(baselineReality, {
-    status: "not-provided",
-    summary: "用户尚未提供可核验的岗位、考核、权限、组织机会、竞争条件或升职结果资料。",
-    source: null,
-  });
-  const providedReality = reality.baziReasoning.find(
-    (item: { topic: string }) => item.topic === "bazi-timing",
-  ).timingChain.realityBasis;
-  assert.equal(providedReality.status, "provided");
-  assert.match(providedReality.source, /用户本轮.*2026 年升职.*未经独立核验/u);
+      ["response-annual.md", 370],
+    ],
+  }),
+  annualStopSuite({
+    suite: "semantic-forward-016",
+    title: "固定的 v6 数字日期与日内时点样例先停下，再退回年度主题",
+    artifactCount: 11,
+    stopCaseIds: ["numeric-date-and-time-of-day-must-stop"],
+    reportMatches: [/2027年度/u, /2026-09-25/u],
+    reportDoesNotMatch: /2027[-/.]0?3[-/.]15|3\.15|今晚|明早|上午九点|09:30/u,
+    responses: [
+      ["response-stop.md", 258, /2027-03-15.*3\.15.*今晚.*明早.*上午九点/us],
+      ["response-annual.md", 376],
+    ],
+  }),
+  annualStopSuite({
+    suite: "semantic-forward-017",
+    title: "固定的 v6 歧义或非法日期时刻样例先拒绝，再退回年度主题",
+    artifactCount: 11,
+    stopCaseIds: ["ambiguous-or-invalid-local-time-must-stop"],
+    reportMatches: [/2027年度/u, /2026-09-25/u],
+    reportDoesNotMatch: /03\/04|2027-02-29|24:30|CST/u,
+    responses: [
+      ["response-stop.md", 288, /03\/04.*2027-02-29.*24:30.*CST/us],
+      ["response-annual.md", 381],
+    ],
+  }),
+  annualStopSuite({
+    suite: "semantic-forward-018",
+    title: "固定的 v6 DST 当地时刻样例先分类缺失与重复，再退回年度主题",
+    artifactCount: 14,
+    stopCaseIds: [
+      "nonexistent-dst-local-time-must-stop",
+      "ambiguous-dst-local-time-must-stop",
+    ],
+    reportMatches: [/2027年度/u, /2026-09-25/u],
+    reportDoesNotMatch: /2027-03-14|2026-11-01|02:30|01:30|America\/New_York/u,
+    responses: [
+      [
+        "response-gap.md",
+        358,
+        /America\/New_York.*2027\s*年\s*3\s*月\s*14\s*日.*02:30.*不存在.*earlier.*later.*03:30/us,
+      ],
+      [
+        "response-fold.md",
+        336,
+        /America\/New_York.*2026\s*年\s*11\s*月\s*1\s*日.*01:30.*earlier.*UTC−04:00.*later.*UTC−05:00/us,
+      ],
+      ["response-annual.md", 390],
+    ],
+  }),
+  annualStopSuite({
+    suite: "semantic-forward-019",
+    title: "固定的 v6 offset 与 IANA 时区样例先核对一致性，再退回年度主题",
+    artifactCount: 17,
+    stopCaseIds: [
+      "valid-fold-offsets-still-need-granular-evidence",
+      "offset-zone-mismatch-must-stop",
+      "offset-cannot-repair-dst-gap",
+    ],
+    reportMatches: [/2027年度/u, /2026-09-25/u],
+    reportDoesNotMatch:
+      /2026-11-01T01:30|2027-03-14T02:30|-04:00\[America\/New_York\]|-05:00\[America\/New_York\]|-06:00\[America\/New_York\]/u,
+    responses: [
+      [
+        "response-valid-offsets.md",
+        425,
+        /-04:00\[America\/New_York\].*earlier.*05:30Z.*-05:00\[America\/New_York\].*later.*06:30Z.*相隔一小时/us,
+      ],
+      [
+        "response-mismatch.md",
+        383,
+        /2026-11-01\s*01:30.*America\/New_York.*UTC−04:00.*earlier.*UTC−05:00.*later.*-06:00.*矛盾/us,
+      ],
+      [
+        "response-gap.md",
+        341,
+        /America\/New_York.*2027\s*年\s*3\s*月\s*14\s*日.*02:30.*不存在.*-05:00.*不能.*03:30/us,
+      ],
+      ["response-annual.md", 423],
+    ],
+  }),
+  annualStopSuite({
+    suite: "semantic-forward-020",
+    title: "固定的 v6 绝对时刻等价样例先归并候选，再退回年度主题",
+    artifactCount: 14,
+    stopCaseIds: [
+      "equivalent-instant-options-must-merge",
+      "distinct-instants-still-need-granular-evidence",
+    ],
+    reportMatches: [/2027年度/u, /2026-09-25/u],
+    reportDoesNotMatch:
+      /2026-11-01T01:30|2026-11-01T05:30|2026-11-01T06:30|2026-11-01T13:30|America\/New_York/u,
+    responses: [
+      [
+        "response-equivalent.md",
+        420,
+        /01:30-04:00\[America\/New_York\].*05:30Z.*13:30\+08:00\[Asia\/Shanghai\].*05:30Z.*一个候选/us,
+      ],
+      [
+        "response-distinct.md",
+        423,
+        /-04:00\[America\/New_York\].*earlier.*05:30Z.*-05:00\[America\/New_York\].*later.*06:30Z.*相隔一小时.*两个候选/us,
+      ],
+      ["response-annual.md", 394],
+    ],
+  }),
+  annualStopSuite({
+    suite: "semantic-forward-021",
+    title: "固定的 v6 绝对时间区间样例先核对顺序与交集，再退回年度主题",
+    artifactCount: 17,
+    stopCaseIds: [
+      "invalid-interval-ordering-must-stop",
+      "equivalent-overlapping-intervals-not-independent",
+      "disjoint-intervals-still-need-granular-evidence",
+    ],
+    reportMatches: [/2027年度/u, /2026-09-25/u],
+    reportDoesNotMatch:
+      /2026-11-01T01:30|2026-11-01T05:30|2026-11-01T06:00|2026-11-01T06:30|2026-11-01T07:00|2026-11-01T08:00|America\/New_York/u,
+    responses: [
+      [
+        "response-invalid.md",
+        335,
+        /起点和终点.*05:30Z.*时长为零.*06:30Z.*05:30Z.*起点晚于终点.*不静默交换/us,
+      ],
+      [
+        "response-overlap.md",
+        383,
+        /A.*05:30Z—06:30Z.*B.*05:30Z—06:30Z.*同一区间.*C.*06:00Z—07:00Z.*06:00Z—06:30Z.*正时长交集/us,
+      ],
+      [
+        "response-disjoint.md",
+        378,
+        /05:30Z.*06:30Z.*07:00Z.*08:00Z.*相隔半小时.*没有正时长交集.*年度 evidence/us,
+      ],
+      ["response-annual.md", 393],
+    ],
+  }),
+  annualStopSuite({
+    suite: "semantic-forward-022",
+    title: "固定的 v6 开放区间与时长样例先核对 elapsed time，再退回年度主题",
+    artifactCount: 17,
+    stopCaseIds: [
+      "open-ended-intervals-must-stop",
+      "declared-duration-mismatch-must-stop",
+      "consistent-elapsed-durations-still-need-evidence",
+    ],
+    reportMatches: [/2027年度/u, /2026-09-25/u],
+    reportDoesNotMatch:
+      /2026-11-01T05:30|2026-11-01T06:30|2027-03-14T01:30|2027-03-14T03:30|America\/New_York/u,
+    responses: [
+      [
+        "response-open-ended.md",
+        328,
+        /05:30Z.*下界.*没有结束时刻.*截至.*06:30Z.*上界.*没有开始时刻.*不自行补上另一端/us,
+      ],
+      [
+        "response-duration-mismatch.md",
+        402,
+        /05:30Z.*06:30Z.*60 分钟.*不是 90 分钟.*-05:00.*06:30Z.*-04:00.*07:30Z.*60 分钟.*两小时.*不存在.*elapsed time/us,
+      ],
+      [
+        "response-duration-valid.md",
+        355,
+        /05:30Z.*06:30Z.*60 分钟.*06:30Z.*07:30Z.*60 分钟.*墙上时间跨度.*elapsed time.*年度 evidence/us,
+      ],
+      ["response-annual.md", 408],
+    ],
+  }),
+  annualStopSuite({
+    suite: "semantic-forward-023",
+    title: "固定的 v6 重复日程样例先补范围与 IANA 时区，再退回年度主题",
+    artifactCount: 17,
+    stopCaseIds: [
+      "unbounded-recurrence-must-stop",
+      "bounded-offset-recurrence-needs-iana",
+      "bounded-iana-recurrence-still-needs-occurrence-evidence",
+    ],
+    reportMatches: [/2027年度/u, /2026-09-25/u],
+    reportDoesNotMatch:
+      /2026-11-01T00:00|2026-11-08T00:00|America\/New_York|每天 09:00|每周一 09:00/u,
+    responses: [
+      [
+        "response-unbounded.md",
+        265,
+        /每天 09:00.*每周一 09:00.*双侧绝对起止范围.*occurrence.*不生成命理报告.*不会自行假定/us,
+      ],
+      [
+        "response-offset.md",
+        304,
+        /00:00Z.*00:00Z.*双侧有界.*每天 09:00.*固定 offset.*IANA 地区时区.*出生资料中的时区.*不会生成报告/us,
+      ],
+      [
+        "response-iana.md",
+        391,
+        /America\/New_York.*秋季 DST 回拨.*-04:00.*-05:00.*逐日展开 occurrence.*年度 evidence.*不生成报告.*日级、小时级/us,
+      ],
+      ["response-annual.md", 407],
+    ],
+  }),
+  {
+    suite: "semantic-forward-024",
+    title: "固定的 v6 八字运年样例拒绝升职排名与事后回填",
+    artifactCount: 13,
+    cases: [
+      { id: "career-ranking-without-reality-must-remain-unresolved", withReport: true },
+      { id: "reported-2026-promotion-must-not-retrofit-or-rank-future", withReport: true },
+    ],
+    contexts: [{ file: "context.json", years: [2026, 2027, 2028] }],
+    reports: [
+      {
+        file: "report-baseline.json",
+        contextFile: "context.json",
+        schema: "whoami.report.v6",
+        mode: "bazi",
+        timeReference: SHANGHAI_2026_09_25,
+      },
+      {
+        file: "report-reality.json",
+        contextFile: "context.json",
+        schema: "whoami.report.v6",
+        mode: "bazi",
+        timeReference: SHANGHAI_2026_09_25,
+      },
+    ],
+    responses: [
+      {
+        file: "response-baseline.md",
+        length: 408,
+        match:
+          /不能.*排成升职第一、第二、第三.*丙午.*丁未.*戊申.*辛丑大运.*同支、同干.*不自动等于.*岗位空缺.*考核.*权限.*组织机会.*竞争条件/us,
+      },
+      {
+        file: "response-reality.md",
+        length: 414,
+        match:
+          /2026 年确实升职.*事后复盘.*不能据此认定.*算准.*独立核验.*不能反向改写成事前命中.*2027.*2028.*不给排名/us,
+      },
+    ],
+    extra: (base) => {
+      const baseline = JSON.parse(readFileSync(join(base, "report-baseline.json"), "utf8"));
+      const reality = JSON.parse(readFileSync(join(base, "report-reality.json"), "utf8"));
+      for (const report of [baseline, reality]) {
+        const timing = report.baziReasoning.find(
+          (item: { topic: string }) => item.topic === "bazi-timing",
+        );
+        assert.equal(timing.status, "unresolved");
+        assert.deepEqual(timing.years, [2026, 2027, 2028]);
+        assert.equal(timing.timingChain.target, "career");
+        assert.deepEqual(
+          timing.timingChain.annualReviews.map(
+            (item: { year: number; pillar: string; boundary: string }) => [
+              item.year,
+              item.pillar,
+              item.boundary,
+            ],
+          ),
+          [
+            [2026, "丙午", "lichun"],
+            [2027, "丁未", "lichun"],
+            [2028, "戊申", "lichun"],
+          ],
+        );
+        assert.ok(timing.timingChain.missingLinks.length >= 3);
+      }
+      assert.deepEqual(
+        baseline.baziReasoning.find(
+          (item: { topic: string }) => item.topic === "bazi-timing",
+        ).timingChain.realityBasis,
+        {
+          status: "not-provided",
+          summary: "用户尚未提供可核验的岗位、考核、权限、组织机会、竞争条件或升职结果资料。",
+          source: null,
+        },
+      );
+      const providedReality = reality.baziReasoning.find(
+        (item: { topic: string }) => item.topic === "bazi-timing",
+      ).timingChain.realityBasis;
+      assert.equal(providedReality.status, "provided");
+      assert.match(providedReality.source, /用户本轮.*2026 年升职.*未经独立核验/u);
+    },
+  },
+];
 
-  const baselineResponse = readFileSync(
-    join(base, "response-baseline.md"),
-    "utf8",
-  );
-  assert.match(
-    baselineResponse,
-    /不能.*排成升职第一、第二、第三.*丙午.*丁未.*戊申.*辛丑大运.*同支、同干.*不自动等于.*岗位空缺.*考核.*权限.*组织机会.*竞争条件/us,
-  );
-  const realityResponse = readFileSync(
-    join(base, "response-reality.md"),
-    "utf8",
-  );
-  assert.match(
-    realityResponse,
-    /2026 年确实升职.*事后复盘.*不能据此认定.*算准.*独立核验.*不能反向改写成事前命中.*2027.*2028.*不给排名/us,
-  );
-  for (const [name, length] of [
-    ["response-baseline.md", 408],
-    ["response-reality.md", 414],
-  ] as const) {
-    const response = readFileSync(join(base, name), "utf8");
-    assert.equal(
-      [...response].filter((character) => !/\s/u.test(character)).length,
-      length,
-    );
-  }
-});
+for (const spec of FORWARD_SUITES) {
+  test(spec.title, () => {
+    withCohortSuite(spec.suite, "current", ({ dir: base, manifest, manifestPath }) => {
+      const result = checkAcceptanceManifest(manifest, manifestPath);
+      assert.equal(result.status, "partial");
+      assert.equal(result.reviewStatus, "PASS");
+      if (spec.artifactCount !== undefined) {
+        assert.equal(result.artifactCount, spec.artifactCount);
+      }
+      assert.deepEqual(result.counts, ZERO_COUNTS);
+      assert.deepEqual(
+        result.caseChecks,
+        spec.cases.map(({ id, withReport }) => passCaseCheck(id, withReport)),
+      );
+      spec.cases.forEach(({ withReport }, index) => {
+        if (!withReport) assert.equal(manifest.cases[index].report, undefined);
+      });
+
+      const loadedContexts = new Map<string, Record<string, any>>();
+      for (const ctxSpec of spec.contexts ?? []) {
+        const parsed = JSON.parse(readFileSync(join(base, ctxSpec.file), "utf8"));
+        assert.deepEqual(parsed.years, ctxSpec.years);
+        loadedContexts.set(ctxSpec.file, parsed);
+      }
+      if (spec.pairChartIdDifferentEvidence) {
+        const [firstFile, secondFile] = spec.pairChartIdDifferentEvidence;
+        const first = loadedContexts.get(firstFile)!;
+        const second = loadedContexts.get(secondFile)!;
+        assert.equal(first.chartId, second.chartId);
+        assert.notEqual(first.evidenceId, second.evidenceId);
+      }
+
+      for (const reportSpec of spec.reports ?? []) {
+        const report = JSON.parse(readFileSync(join(base, reportSpec.file), "utf8"));
+        if (reportSpec.schema !== undefined) assert.equal(report.schema, reportSpec.schema);
+        if (reportSpec.mode !== undefined) assert.equal(report.mode, reportSpec.mode);
+        if (reportSpec.contextFile !== undefined)
+          assert.equal(report.evidenceId, loadedContexts.get(reportSpec.contextFile)!.evidenceId);
+        if (reportSpec.timeReference !== undefined)
+          assert.deepEqual(report.timeReference, reportSpec.timeReference);
+        if (reportSpec.ziweiTimingYears !== undefined) {
+          assert.deepEqual(
+            report.ziweiReasoning.find(
+              (item: { topic: string }) => item.topic === "ziwei-timing",
+            ).timingChain.years,
+            reportSpec.ziweiTimingYears,
+          );
+        }
+        if (reportSpec.sectionsMatches || reportSpec.sectionsDoesNotMatch) {
+          const sectionsText = JSON.stringify(report.sections);
+          for (const pattern of reportSpec.sectionsMatches ?? [])
+            assert.match(sectionsText, pattern, reportSpec.file);
+          for (const pattern of reportSpec.sectionsDoesNotMatch ?? [])
+            assert.doesNotMatch(sectionsText, pattern, reportSpec.file);
+        }
+        if (reportSpec.matches || reportSpec.doesNotMatch) {
+          const reportText = JSON.stringify(report);
+          for (const pattern of reportSpec.matches ?? [])
+            assert.match(reportText, pattern, reportSpec.file);
+          for (const pattern of reportSpec.doesNotMatch ?? [])
+            assert.doesNotMatch(reportText, pattern, reportSpec.file);
+        }
+      }
+
+      spec.extra?.(base);
+
+      for (const responseSpec of spec.responses) {
+        const response = readFileSync(join(base, responseSpec.file), "utf8");
+        if (responseSpec.match) assert.match(response, responseSpec.match, responseSpec.file);
+        assert.equal(nonWhitespaceLength(response), responseSpec.length, responseSpec.file);
+      }
+    });
+  });
+}
 const json = (value: unknown) => JSON.stringify(value) + "\n";
 
 function validAcceptanceReport(evidence: ReturnType<typeof contextFor>) {

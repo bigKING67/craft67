@@ -12,6 +12,33 @@ import { resolveCaptions } from '../timeline.mjs';
 
 const fixtures = fileURLToPath(new URL('../../../tests/fixtures/edit-document-v2/', import.meta.url));
 const load = async (dir, name) => JSON.parse(await fs.readFile(path.join(fixtures, dir, name), 'utf8'));
+function applyFixtureOps(baseDoc, ops) {
+  const doc = structuredClone(baseDoc);
+  for (const [kind, pointer, value] of ops) {
+    const parts = pointer.split('/').filter(Boolean);
+    let parent = doc;
+    for (const part of parts.slice(0, -1)) parent = Array.isArray(parent) ? parent[Number(part)] : parent[part];
+    const last = parts.at(-1);
+    const key = Array.isArray(parent) ? Number(last) : last;
+    if (kind === 'set') parent[key] = structuredClone(value);
+    else if (kind === 'del') delete parent[key];
+    else if (kind === 'append') parent[key].push(structuredClone(value));
+    else throw new Error(`unsupported fixture patch op: ${kind}`);
+  }
+  return doc;
+}
+async function loadInvalidFixtures() {
+  const spec = JSON.parse(await fs.readFile(path.join(fixtures, 'invalid-cases.json'), 'utf8'));
+  const bases = new Map();
+  const entries = [];
+  for (const [name, entry] of Object.entries(spec.cases)) {
+    if (!bases.has(entry.base)) {
+      bases.set(entry.base, JSON.parse(await fs.readFile(path.join(fixtures, entry.base), 'utf8')));
+    }
+    entries.push([name, applyFixtureOps(bases.get(entry.base), entry.ops)]);
+  }
+  return entries;
+}
 // Shared fixtures carry placeholder template digests (no bound bytes exist), so
 // pinned ones are validated structurally only; that mode must be explicit.
 const sharedOptions = doc => ('graphic_templates' in doc ? { structuralOnly: true } : {});
@@ -54,11 +81,10 @@ test('a pinned document is never validated without its template set unless struc
   validateV2(doc, { structuralOnly: true });
 });
 test('shared fixtures: every invalid document is rejected', async () => {
-  const names = (await fs.readdir(path.join(fixtures, 'invalid'))).filter(n => n.endsWith('.json'));
-  assert.ok(names.length >= 12);
-  for (const name of names) {
-    const doc = await load('invalid', name);
-    assert.throws(() => validateV2(doc, sharedOptions(doc)), reasons[name.slice(0, -5)] ?? Error, `${name} must be rejected`);
+  const entries = await loadInvalidFixtures();
+  assert.equal(entries.length, 43);
+  for (const [name, doc] of entries) {
+    assert.throws(() => validateV2(doc, sharedOptions(doc)), reasons[name] ?? Error, `${name} must be rejected`);
   }
 });
 

@@ -583,7 +583,7 @@ run-manifest v2 plus score schema v4 bound to the current Skill tree. Codex and
 Pi can satisfy the normal desktop profile independently; Cursor and Claude are
 additional release-certification hosts and remain explicitly unverified when
 their local authentication or API transport cannot complete. Historical
-self-contained snapshots live under `evals/cross-agent/history/2026-07-11-v2/`.
+self-contained snapshots live under `evals/cross-agent/history/v0.7.0/`.
 
 Run the host first, then score only the transactionally published output and
 its run manifest. Fill a criteria JSON copied from

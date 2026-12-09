@@ -15,7 +15,7 @@
 
 非空表不证明数据真实完整，研究层仍需证券/币种对账与正式披露。未验证真实网络、交易日完整性、重复日线、交易所时区真实性、财报标签经济语义、全部 dtype/依赖版本及跨平台。未提供交易、账户、自动缓存回填或通用数据修复能力。
 
-最终源码hash、独立复核和状态以[收口回执](../acceptance/yfinance-closeout-review-20260919.json)为准。
+最终源码hash、独立复核和状态以收口回执（历史归档 `acceptance/yfinance-closeout-review-20260919.json`）为准。
 
 ## 适配器行为明细（自 provider reference 迁出）
 

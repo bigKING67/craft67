@@ -318,8 +318,10 @@ const GROUPS = [
     patterns: [
       /^README\.md$/,
       /^docs\/TMWebDriver-SOP\.md$/,
+      /^docs\/vue3-component-SOP\.md$/,
       /^docs\/(?:active-skill-runtime-model|agent-setup|architecture|codex-integration|global-prompt-snippet|optional-live-proofs|native-live-linux|native-live-windows|runtime-operations)\.md$/,
       /^docs\/js-reverse(?:-SOP\.md|\/)/,
+      /^scripts\/check-js-reverse-sync\.mjs$/,
       /^skills\/js-reverse\//,
       /^skills\/tmwd-browser-mcp\//,
     ],

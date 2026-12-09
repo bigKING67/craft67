@@ -61,7 +61,6 @@ function writeLedger(ledgerPath, repos, overrides = {}) {
         "src/mcp/js-reverse/server.mjs",
         "src/js-reverse-server/",
         "skills/js-reverse/",
-        "docs/js-reverse/",
       ],
     },
     legacy_snapshot_policy: {

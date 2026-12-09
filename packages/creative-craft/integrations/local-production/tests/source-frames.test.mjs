@@ -15,7 +15,24 @@ import { createProject, editBatch, ffprobeJson, readProject } from '../project.m
 import { ffmpeg, tempDir } from './media-fixtures.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const fixture = async name => JSON.parse(await fs.readFile(path.resolve(here, '../../../tests/fixtures/edit-document-v2', name), 'utf8'));
+const fixturesDir = path.resolve(here, '../../../tests/fixtures/edit-document-v2');
+const fixture = async name => JSON.parse(await fs.readFile(path.resolve(fixturesDir, name), 'utf8'));
+async function invalidFixture(name) {
+  const spec = JSON.parse(await fs.readFile(path.resolve(fixturesDir, 'invalid-cases.json'), 'utf8'));
+  const entry = spec.cases[name];
+  const doc = await fixture(entry.base);
+  for (const [kind, pointer, value] of entry.ops) {
+    const parts = pointer.split('/').filter(Boolean);
+    let parent = doc;
+    for (const part of parts.slice(0, -1)) parent = Array.isArray(parent) ? parent[Number(part)] : parent[part];
+    const last = parts.at(-1);
+    const key = Array.isArray(parent) ? Number(last) : last;
+    if (kind === 'set') parent[key] = structuredClone(value);
+    else if (kind === 'del') delete parent[key];
+    else if (kind === 'append') parent[key].push(structuredClone(value));
+  }
+  return doc;
+}
 const corrected = (k, num, den) => Math.round((k * den / num + CORRECTION_SECONDS) * 1e9) / 1e9;
 const itemOf = (doc, id) => doc.items.find(i => i.id === id);
 
@@ -140,7 +157,7 @@ test('frame rate parsing, reduction and import rules', () => {
 test('validateV2: frame_rate only on assets with a picture and in rational form', async () => {
   const doc = await fixture('valid/source-frame-rates.json');
   validateV2(doc);
-  const audioRate = await fixture('invalid/audio-asset-with-frame-rate.json');
+  const audioRate = await invalidFixture('audio-asset-with-frame-rate');
   assert.throws(() => validateV2(audioRate), /Asset music frame_rate requires a video stream/);
   const bad = structuredClone(doc);
   bad.assets[0].frame_rate = '29.97';

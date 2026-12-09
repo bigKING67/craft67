@@ -16,7 +16,6 @@ const REQUIRED_CANONICAL_PATHS = [
   "src/mcp/js-reverse/server.mjs",
   "src/js-reverse-server/",
   "skills/js-reverse/",
-  "docs/js-reverse/",
 ];
 
 const REQUIRED_REFERENCES = [

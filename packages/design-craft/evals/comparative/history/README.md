@@ -15,30 +15,18 @@ python3 scripts/design_craft_comparative_validate.py \
 History validation does not claim that an archived run used today's Skill
 tree. Current certification requires new runs in the active case directories.
 
-`v0.5.0/` preserves the four ablations admitted by the `v0.5.0` Operational 95
-release. Active directories retain definitions only until a complete new
-`v0.5.1` run is collected.
+`v0.7.0/emil-motion-ablation/` preserves a representative run/result-v4
+projection ablation collected on 2026-09-19 with Pi `codex/gpt-5.5` (`high`)
+against the pre-monorepo `0.7.0` source. Its source commit is not in the
+craft67 history and the Skill has changed since, so it cannot satisfy a
+current-source gate.
 
-`v0.5.5/` preserves the final run/result-v3 full-tree ablations used by the
-failed `v0.5.5` Operational candidate. They remain valid for that exact
-full-tree execution, but cannot be transcribed into run/result-v4 causal
-projection evidence.
+`2026-10-11/emil-motion-planning-ablation/` preserves a representative losing
+run/result-v4 ablation collected with Pi `codex/gpt-6-astra` (`medium`) and a
+Claude judge, before the 2026-10-12 motion-planning and motion-performance
+Skill changes (design-craft scored 91 to 92 in that tranche).
 
-`v0.7.0/` preserves the run/result-v4 projection ablations collected on
-2026-09-19 with Pi `codex/gpt-5.5` (`high`) against the pre-monorepo `0.7.0`
-source. Their source commits are not in the craft67 history and the Skill has
-changed since, so they cannot satisfy a current-source gate.
-
-`2026-10-11/` preserves the run/result-v4 ablations collected with Pi
-`codex/gpt-6-astra` (`medium`) and a Claude judge, before the 2026-10-12
-motion-planning and motion-performance Skill changes. design-craft lost
-`emil-motion-planning-ablation` 91 to 92 in that tranche.
-
-`2026-10-12/` preserves the last single-run ablations, collected after the
-2026-10-12 Skill changes: design-craft won emil-motion and
-impeccable-production and lost emil-motion-planning and
-taste-visual-critique by 2-3 points. Current evidence now requires repeated
-trials, because single judged runs moved by that much on unchanged domains.
-
-`2026-11-29-pre-motion-planning-scope/` preserves the two motion cases from the 0.8.1
-comparison at `22e7abd` before the motion planning scope correction.
+Earlier superseded comparative snapshots (`v0.4.0/`, `v0.5.0/`, `v0.5.5/`, the
+other `v0.7.0/` and `2026-10-11/` cases, `2026-10-12/`,
+`2026-10-23-pre-upstream-adoption/`, and
+`2026-11-29-pre-motion-planning-scope/`) are preserved in git history.

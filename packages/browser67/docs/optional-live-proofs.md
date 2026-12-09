@@ -179,9 +179,7 @@ before pointer input when an existing proof would be overwritten, and forces the
 `native-os` provider. Linux availability here does not make it a default release
 requirement. The gate creates browser67-owned local fixture tabs, verifies a
 positive-size native window rectangle plus visible drag/click completion,
-finalizes the fixture tabs, and writes only sanitized JSON. Complete host setup
-instructions are in `docs/native-live-linux.md` and
-`docs/native-live-windows.md`.
+finalizes the fixture tabs, and writes only sanitized JSON.
 
 The gate only counts as executable when the selected physical provider can
 actually affect the browser window. The physical wrapper performs native pointer

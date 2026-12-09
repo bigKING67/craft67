@@ -36,6 +36,46 @@ METADATA_PATHS = (
 CLI_PATH = ROOT / "skills" / "creative-craft" / "scripts" / "creative_craft.py"
 
 
+def apply_fixture_ops(
+    base_doc: dict[str, Any], ops: list[list[Any]]
+) -> dict[str, Any]:
+    doc = copy.deepcopy(base_doc)
+    for op in ops:
+        kind = op[0]
+        parts = [part for part in str(op[1]).split("/") if part]
+        parent: Any = doc
+        for part in parts[:-1]:
+            parent = parent[int(part)] if isinstance(parent, list) else parent[part]
+        key: int | str = int(parts[-1]) if isinstance(parent, list) else parts[-1]
+        if kind == "set":
+            parent[key] = copy.deepcopy(op[2])
+        elif kind == "del":
+            del parent[key]
+        elif kind == "append":
+            parent[key].append(copy.deepcopy(op[2]))
+        else:
+            raise ValueError(f"unsupported fixture patch op: {kind!r}")
+    return doc
+
+
+def expand_artifact_objects(path: Path) -> list[tuple[str, dict[str, Any]]]:
+    rel = path.relative_to(ROOT).as_posix()
+    if path.name != "invalid-cases.json":
+        return [(rel, load_object(path))]
+    spec = load_object(path)
+    cases = spec.get("cases")
+    if not isinstance(cases, dict):
+        raise ValueError(f"invalid patch spec in {rel}: missing 'cases' object")
+    bases: dict[str, dict[str, Any]] = {}
+    expanded: list[tuple[str, dict[str, Any]]] = []
+    for name, entry in sorted(cases.items()):
+        base_rel = str(entry["base"])
+        if base_rel not in bases:
+            bases[base_rel] = load_object(path.parent / base_rel)
+        expanded.append((f"{rel}#{name}", apply_fixture_ops(bases[base_rel], entry["ops"])))
+    return expanded
+
+
 def load_object(path: Path) -> dict[str, Any]:
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
@@ -202,28 +242,28 @@ def main() -> int:
     for directory in ARTIFACT_ROOTS:
         for path in sorted(directory.rglob("*.json")):
             try:
-                artifact = load_object(path)
-                schema_version = artifact.get("schema_version")
-                if schema_version not in validators:
-                    raise ValueError(
-                        f"no JSON Schema for {path.relative_to(ROOT)}: "
-                        f"{schema_version!r}"
+                for label, artifact in expand_artifact_objects(path):
+                    schema_version = artifact.get("schema_version")
+                    if schema_version not in validators:
+                        raise ValueError(
+                            f"no JSON Schema for {label}: {schema_version!r}"
+                        )
+                    schema_path, validator = validators[str(schema_version)]
+                    validation_errors = sorted(
+                        validator.iter_errors(artifact),
+                        key=lambda error: [str(part) for part in error.absolute_path],
                     )
-                schema_path, validator = validators[str(schema_version)]
-                validation_errors = sorted(
-                    validator.iter_errors(artifact),
-                    key=lambda error: [str(part) for part in error.absolute_path],
-                )
-                for error in validation_errors:
-                    location = (
-                        ".".join(str(part) for part in error.absolute_path) or "<root>"
-                    )
-                    errors.append(
-                        f"{path.relative_to(ROOT)} [{location}] against "
-                        f"{schema_path.name}: {error.message}"
-                    )
-                if not validation_errors:
-                    validated += 1
+                    for error in validation_errors:
+                        location = (
+                            ".".join(str(part) for part in error.absolute_path)
+                            or "<root>"
+                        )
+                        errors.append(
+                            f"{label} [{location}] against "
+                            f"{schema_path.name}: {error.message}"
+                        )
+                    if not validation_errors:
+                        validated += 1
             except ValueError as exc:
                 errors.append(str(exc))
 
@@ -261,7 +301,9 @@ def main() -> int:
         parity_cases = 0
         specimen_paths = list(METADATA_PATHS)
         for directory in ARTIFACT_ROOTS:
-            specimen_paths.extend(sorted(directory.rglob("*.json")))
+            specimen_paths.extend(
+                p for p in sorted(directory.rglob("*.json")) if p.name != "invalid-cases.json"
+            )
         specimens: dict[str, Path] = {}
         for path in specimen_paths:
             artifact = load_object(path)

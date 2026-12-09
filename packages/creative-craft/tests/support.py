@@ -50,6 +50,39 @@ def load(rel: str) -> dict:
     return json.loads((ROOT / rel).read_text(encoding="utf-8"))
 
 
+def apply_fixture_ops(base_doc: dict, ops: list[list[object]]) -> dict:
+    doc = copy.deepcopy(base_doc)
+    for op in ops:
+        kind = op[0]
+        parts = [part for part in str(op[1]).split("/") if part]
+        parent: object = doc
+        for part in parts[:-1]:
+            parent = parent[int(part)] if isinstance(parent, list) else parent[part]  # type: ignore[index]
+        key: int | str = int(parts[-1]) if isinstance(parent, list) else parts[-1]
+        if kind == "set":
+            parent[key] = copy.deepcopy(op[2])  # type: ignore[index]
+        elif kind == "del":
+            del parent[key]  # type: ignore[attr-defined]
+        elif kind == "append":
+            parent[key].append(copy.deepcopy(op[2]))  # type: ignore[index]
+        else:
+            raise ValueError(f"unsupported fixture patch op: {kind!r}")
+    return doc
+
+
+def load_invalid_edit_documents() -> dict[str, dict]:
+    base_dir = ROOT / "tests" / "fixtures" / "edit-document-v2"
+    spec = json.loads((base_dir / "invalid-cases.json").read_text(encoding="utf-8"))
+    bases: dict[str, dict] = {}
+    cases: dict[str, dict] = {}
+    for name, entry in spec["cases"].items():
+        base_rel = str(entry["base"])
+        if base_rel not in bases:
+            bases[base_rel] = json.loads((base_dir / base_rel).read_text(encoding="utf-8"))
+        cases[name] = apply_fixture_ops(bases[base_rel], entry["ops"])
+    return cases
+
+
 def write_json(path: Path, data: dict) -> None:
     path.write_text(
         json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"

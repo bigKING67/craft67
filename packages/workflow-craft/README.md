@@ -6,7 +6,7 @@
 
 本版明确与项目 `AGENTS.md` / `CLAUDE.md` 分工：项目约定继续生效，Workflow Craft 只补任务接续、验证证据与交接，不自动改写规则文件。详细命令按需加载；关键功能先复用已有测试和操作说明，再补真实覆盖缺口，见 [功能验证路径](skills/workflow-craft/references/feature-verification.md) 与 [本包验证索引](docs/verification-paths.md)。
 
-产品目标包含独立承接个人和团队的完整任务循环。0.5.0 已实现最小本地任务树、生命周期与会话绑定；针对已有 Trellis 项目的 [替代与退役验收方案](docs/trellis-retirement.md) 和只读盘点工具继续适用。AIOS 隔离副本已完成局部真实修复、限定 CNB PR 闭环及 sixseven 的新 Windows/Claude 会话接手；迁移门禁、选定候选的固定入口复核和迁移本地收尾通过，另一个业务候选完成首个 QC 输出绑定回归。集成人评审、完整应用与业务验收、原项目迁移及收益比较仍未完成，当前不能退役 AIOS 的 Trellis。各阶段有效范围见 [隔离演练记录](docs/aios-migration-rehearsal.md)。
+产品目标包含独立承接个人和团队的完整任务循环。0.5.0 已实现最小本地任务树、生命周期与会话绑定；针对已有 Trellis 项目的 [替代与退役验收方案](docs/trellis-retirement.md) 和只读盘点工具继续适用。AIOS 隔离副本已完成局部真实修复、限定 CNB PR 闭环及 sixseven 的新 Windows/Claude 会话接手；迁移门禁、选定候选的固定入口复核和迁移本地收尾通过，另一个业务候选完成首个 QC 输出绑定回归。集成人评审、完整应用与业务验收、原项目迁移及收益比较仍未完成，当前不能退役 AIOS 的 Trellis。
 
 可选 [模式状态栏](skills/workflow-craft/references/statusline.md) 支持 Claude Code 和 Pi，显示 `Workflow: solo` / `Workflow: team`；配置缺失或错误会如实显示。适配器随固定产物提供，须显式启用并保留原状态栏；Codex 继续用接续开场提示。显示模式不代表检查或审批通过。
 
@@ -22,7 +22,7 @@
 
 **当前发布版本为 v0.9.1（GitHub Release `workflow-craft/v0.9.1`）。** 新项目使用 `.workflow/` 存放配置、任务与证据；已有 `.team-workflow/` 继续可用，可预览并显式迁移，历史文件保持原字节，见 [目录迁移](skills/workflow-craft/references/project-directory.md)。模式按项目首次明确选择，后续复用并可显式切换，见 [开发模式](skills/workflow-craft/references/development-modes.md)。协议保持 3，写入锁和验证进程管理支持 POSIX 与原生 Windows；标准 `.workflow/` 的日常写入使用工作区内 `.workflow/local/mutation.lock`。
 
-历史各版本的宿主实测、Windows/POSIX 矩阵、CNB/Gitea 试点与验收范围均按版本和日期分别记录，见 [兼容性记录](docs/compatibility.md)、[版本变更](CHANGELOG.md)、[CNB 首轮演练](docs/cnb-pilot.md) 与 [分支保护验收](docs/gitea-policy-probe.md)。历史候选的结果不自动代表当前版本的宿主加载或线上平台已验收。
+历史各版本的宿主实测、Windows/POSIX 矩阵、CNB/Gitea 试点与验收范围均按版本和日期分别记录，见 [版本变更](CHANGELOG.md)、[CNB 首轮演练](docs/cnb-pilot.md) 与 [分支保护验收](docs/gitea-policy-probe.md)。历史候选的结果不自动代表当前版本的宿主加载或线上平台已验收。
 
 ## 使用边界
 
@@ -138,7 +138,7 @@ python3 scripts/install.py --artifact /path/to/approved-artifacts/workflow-craft
 
 Codex 与 Pi 共用 `~/.agents/skills/workflow-craft/`，Claude 写入 `~/.claude/skills/workflow-craft/`。检测到已知 Codex/Pi 另一条全局发现路径中的同名或旧名副本时，先核对迁移，不再增加重复安装。只安装选定入口，不改全局 AGENTS、CLAUDE、宿主配置或状态栏。已有同名未知/漂移安装拒绝覆盖；固定版本升级仍需 `--allow-upgrade`。宿主需重新发现 Skill，新会话可显式调用。进入具体项目后按 [全局入口与项目固定版本](skills/workflow-craft/references/development-modes.md#全局入口与项目固定版本) 选择副本，不用全局运行时直接管理项目任务。
 
-Claude Code 在个人与项目目录存在同名 Skill 时优先加载个人副本，这是[宿主的名称解析规则](https://code.claude.com/docs/en/skills#resolve-skills-that-share-a-name)。先加载全局 Skill 不等于已经使用项目固定版本：全局入口须先执行只读 `entry --host claude`，后续按返回的项目 `skill` / `cli` 工作。项目如维护入口指针，应区分 Claude 的 `.claude` 与 Codex/Pi 的 `.agents`；共用编码规则仍保留在原 AGENTS/CLAUDE 中。AIOS 的[原生接续演练](docs/aios-migration-rehearsal.md)保留了错误选路和修正后的实际样本，不能仅凭 Skill 名称或安装文件判断加载成功。
+Claude Code 在个人与项目目录存在同名 Skill 时优先加载个人副本，这是[宿主的名称解析规则](https://code.claude.com/docs/en/skills#resolve-skills-that-share-a-name)。先加载全局 Skill 不等于已经使用项目固定版本：全局入口须先执行只读 `entry --host claude`，后续按返回的项目 `skill` / `cli` 工作。项目如维护入口指针，应区分 Claude 的 `.claude` 与 Codex/Pi 的 `.agents`；共用编码规则仍保留在原 AGENTS/CLAUDE 中。AIOS 的[原生接续演练](docs/trellis-retirement.md)保留了错误选路和修正后的实际样本，不能仅凭 Skill 名称或安装文件判断加载成功。
 
 升级按以下顺序执行；安装器保留项目的旧工具链锁：
 
@@ -153,7 +153,7 @@ Codex/Pi 使用 `.agents/skills/workflow-craft/`；Claude 使用 `.claude/skills
 
 从旧名迁移时仍使用新包安装器的 `--project ... --host ... --allow-upgrade` 先预览，再按授权加 `--apply`。它验证同目录旧安装清单和全部文件，迁移到新名称，并移除已核验的旧 Skill 副本，避免双重加载；漂移、未知副本、符号链接或新旧名称并存会拒绝。项目 `.workflow/`、AGENTS.md、CLAUDE.md 和其他 Skill 不变；旧锁需按上文另行核对升级，`skill` 标识可同步更新为 `workflow-craft`。现有用户安装不会随源码改名自动迁移。
 
-**推荐：负责人装一次，提交进仓库。** 负责人分别用 `--host codex` 和 `--host claude` 安装，然后把这两个目录和 `.workflow/` 一起提交。成员 clone 后即可使用，只需要 Python 3.11+ 和 Git，不用另装 TWC，也不需要 Trellis。`doctor --local` 会核对 clone 下来的副本是否与安装清单一致。升级时由负责人完成上述安装、工具链锁核对与更新后提交，成员 pull 后再做本地预检。项目若忽略了 `.claude/`，需要为 `.claude/skills/workflow-craft/` 加一条例外规则。宿主规则尽量共用 AGENTS.md，Claude 如需 `CLAUDE.md` 导入由项目显式配置。工具不修改它们。三宿主发现路径、实际加载和独立包证据见 [兼容性](docs/compatibility.md)。
+**推荐：负责人装一次，提交进仓库。** 负责人分别用 `--host codex` 和 `--host claude` 安装，然后把这两个目录和 `.workflow/` 一起提交。成员 clone 后即可使用，只需要 Python 3.11+ 和 Git，不用另装 TWC，也不需要 Trellis。`doctor --local` 会核对 clone 下来的副本是否与安装清单一致。升级时由负责人完成上述安装、工具链锁核对与更新后提交，成员 pull 后再做本地预检。项目若忽略了 `.claude/`，需要为 `.claude/skills/workflow-craft/` 加一条例外规则。宿主规则尽量共用 AGENTS.md，Claude 如需 `CLAUDE.md` 导入由项目显式配置。工具不修改它们。三宿主发现路径与验证边界见 [本包验证索引](docs/verification-paths.md) 与 [版本变更](CHANGELOG.md)。
 
 ## 开发与验收
 

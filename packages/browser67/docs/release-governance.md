@@ -126,8 +126,7 @@ npm run check:native-live
 On the Windows GUI host, or on an explicitly scoped Linux desktop host, run the
 no-input readiness command first, then explicitly opt into
 `npm run proof:native-live -- --write`. The gate records canonical sanitized
-`native-live-*.json` proof automatically. See `docs/native-live-linux.md` and
-`docs/native-live-windows.md`.
+`native-live-*.json` proof automatically. See `docs/optional-live-proofs.md`.
 
 Collected proofs must be sanitized JSON and stored under the active browser67
 home, not the repository:

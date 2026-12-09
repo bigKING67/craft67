@@ -32,17 +32,13 @@ Markdown unverified notes are accepted only in immutable history. A partial
 output/score pair, an `observed` status without artifacts, or artifacts paired
 with `pending`/`unverified` status is rejected.
 
-The score-v2, score-v3, and released `v0.5.0` score-v4 Codex/Pi tranches are
-preserved under `history/`. They remain historical baseline evidence only and
-are excluded from active release validation because the Skill, scorecard,
-runner, version, or score contract has changed. Do not restore historical
-outputs to active directories or edit their hashes; rerun the controlled host
-against the final clean commit instead.
-
-The pre-adoption score-v5/run-v3 dashboard, motion, and native/adaptive tasks
-are preserved under `history/2026-10-23-pre-upstream-adoption/`. The upstream
-instruction changes affected their behavior projections. Archived scores and
-outputs retain their original hashes.
+The `v0.7.0` score-v5/run-v3 Codex/Pi tranche is retained under
+`history/v0.7.0/` (earlier score-v2, score-v3, `v0.5.x`, and pre-adoption
+tranches remain in git history). Archived tranches remain historical baseline
+evidence only and are excluded from active release validation because the
+Skill, scorecard, runner, version, or score contract has changed. Do not
+restore historical outputs to active directories or edit their hashes; rerun
+the controlled host against the final clean commit instead.
 
 ## 0.8.1 candidate observations
 

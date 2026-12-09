@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 
-import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(__dirname, "..");
-const docsRoot = resolve(repoRoot, "docs/js-reverse");
+const retiredMirrorRoot = resolve(repoRoot, "docs/js-reverse");
 const skillsRoot = resolve(repoRoot, "skills/js-reverse");
+const REQUIRED_FILES = ["SKILL.md", "agents/openai.yaml"];
 
 function listFiles(rootDir) {
   if (!existsSync(rootDir) || !statSync(rootDir).isDirectory()) {
@@ -31,29 +31,17 @@ function listFiles(rootDir) {
   return rows.sort();
 }
 
-function hash(path) {
-  return createHash("sha256").update(readFileSync(path)).digest("hex");
-}
-
 function run() {
-  const docsFiles = listFiles(docsRoot);
   const skillsFiles = listFiles(skillsRoot);
-  const docsSet = new Set(docsFiles);
   const skillsSet = new Set(skillsFiles);
-  const missingInSkills = docsFiles.filter((file) => !skillsSet.has(file));
-  const missingInDocs = skillsFiles.filter((file) => !docsSet.has(file));
-  const changed = docsFiles.filter((file) => (
-    skillsSet.has(file)
-    && hash(resolve(docsRoot, file)) !== hash(resolve(skillsRoot, file))
-  ));
+  const missingRequired = REQUIRED_FILES.filter((file) => !skillsSet.has(file));
+  const retiredMirrorPresent = existsSync(retiredMirrorRoot);
   const payload = {
-    ok: missingInSkills.length === 0 && missingInDocs.length === 0 && changed.length === 0,
-    docs_root: docsRoot,
+    ok: missingRequired.length === 0 && !retiredMirrorPresent,
     skills_root: skillsRoot,
-    file_count: docsFiles.length,
-    missing_in_skills: missingInSkills,
-    missing_in_docs: missingInDocs,
-    changed,
+    file_count: skillsFiles.length,
+    missing_required: missingRequired,
+    retired_mirror_present: retiredMirrorPresent,
   };
   process.stdout.write(`${JSON.stringify(payload)}\n`);
   return payload.ok ? 0 : 1;

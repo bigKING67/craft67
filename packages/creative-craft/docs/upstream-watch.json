@@ -18,7 +18,7 @@
           "why": "edit recipes: trim, split, speed, crossfade, ducking",
           "maps_to": [
             "integrations/local-production/operations.mjs",
-            "docs/content-production-architecture.md#video-harness-v1"
+            "integrations/local-production/README.md"
           ]
         },
         {
@@ -197,28 +197,28 @@
           "path": "packages/skills/skills/remotion-markup/transitions.md",
           "why": "transition premount rules (P2 transitions)",
           "maps_to": [
-            "docs/content-production-architecture.md#video-harness-v1"
+            "integrations/local-production/README.md"
           ]
         },
         {
           "path": "packages/skills/skills/remotion-markup/audio.md",
           "why": "keyframed volume (P2 fades, ducking)",
           "maps_to": [
-            "docs/content-production-architecture.md#video-harness-v1"
+            "integrations/local-production/README.md"
           ]
         },
         {
           "path": "packages/skills/skills/remotion-markup/timing-props.md",
           "why": "from/trim/duration semantics",
           "maps_to": [
-            "docs/content-production-architecture.md#video-harness-v1"
+            "integrations/local-production/README.md"
           ]
         },
         {
           "path": "packages/skills/skills/remotion-markup/connected-compositions.md",
           "why": "typed editable props with own timeline (P2 graphic templates)",
           "maps_to": [
-            "docs/content-production-architecture.md#video-harness-v1"
+            "integrations/local-production/README.md"
           ]
         }
       ]
@@ -291,7 +291,7 @@
           "path": "packages/core/src/tools/schema.ts",
           "why": "tool execution and mutation metadata",
           "maps_to": [
-            "docs/content-production-architecture.md#image-harness-v1"
+            "integrations/image-production/README.md"
           ]
         },
         {
@@ -316,7 +316,7 @@
           "path": "docs/src/content/docs/development/Front End/canvas-projects.mdx",
           "why": "canvas archive version, assets and recovery limits",
           "maps_to": [
-            "docs/content-production-architecture.md#image-harness-v1"
+            "integrations/image-production/README.md"
           ]
         },
         {
@@ -359,7 +359,7 @@
           "path": "ai_diffusion/image.py",
           "why": "mask bounds and image geometry",
           "maps_to": [
-            "docs/content-production-architecture.md#image-harness-v1",
+            "integrations/image-production/README.md",
             "integrations/image-production/composite.mjs",
             "integrations/image-production/provider.mjs",
             "integrations/image-production/tests/provider.test.mjs"
@@ -387,14 +387,14 @@
           "path": "server.py",
           "why": "workflow submission, queue, upload and progress routes",
           "maps_to": [
-            "docs/content-production-architecture.md#image-harness-v1"
+            "integrations/image-production/README.md"
           ]
         },
         {
           "path": "execution.py",
           "why": "workflow execution and result handling",
           "maps_to": [
-            "docs/content-production-architecture.md#image-harness-v1"
+            "integrations/image-production/README.md"
           ]
         },
         {
@@ -419,14 +419,14 @@
           "path": "packages/core/src/canvas/StaticCanvas.ts",
           "why": "canvas serialization and deterministic export surface",
           "maps_to": [
-            "docs/content-production-architecture.md#image-harness-v1"
+            "integrations/image-production/README.md"
           ]
         },
         {
           "path": "README.md",
           "why": "supported editor/runtime capabilities and compatibility",
           "maps_to": [
-            "docs/content-production-architecture.md#image-harness-v1"
+            "integrations/image-production/README.md"
           ]
         },
         {
@@ -451,7 +451,7 @@
           "path": "README.md",
           "why": "supported HTML/CSS subset, fonts and rendering limits",
           "maps_to": [
-            "docs/content-production-architecture.md#image-harness-v1",
+            "integrations/image-production/README.md",
             "integrations/image-production/render-worker.mjs"
           ]
         },
@@ -513,7 +513,7 @@
           "path": "README.md",
           "why": "asset browsing and dataset/search capability references",
           "maps_to": [
-            "docs/content-production-architecture.md#image-harness-v1"
+            "integrations/image-production/README.md"
           ]
         },
         {
@@ -538,7 +538,7 @@
           "path": "docs/src/content/docs/api-composite.md",
           "why": "composition geometry, alpha and text/font inputs",
           "maps_to": [
-            "docs/content-production-architecture.md#image-harness-v1",
+            "integrations/image-production/README.md",
             "integrations/image-production/project.mjs"
           ]
         },
@@ -601,7 +601,7 @@
           "path": "mcp/README.md",
           "why": "MCP/plugin execution and setup boundaries",
           "maps_to": [
-            "docs/content-production-architecture.md#image-harness-v1"
+            "integrations/image-production/README.md"
           ]
         },
         {
@@ -633,14 +633,14 @@
           "path": "src/Node.ts",
           "why": "scene node attributes, transforms and serialization",
           "maps_to": [
-            "docs/content-production-architecture.md#image-harness-v1"
+            "integrations/image-production/README.md"
           ]
         },
         {
           "path": "README.md",
           "why": "rendering backends and framework adapters",
           "maps_to": [
-            "docs/content-production-architecture.md#image-harness-v1"
+            "integrations/image-production/README.md"
           ]
         },
         {
@@ -672,7 +672,7 @@
           "path": "README.md",
           "why": "checkpoint and model capability boundaries",
           "maps_to": [
-            "docs/content-production-architecture.md#image-harness-v1"
+            "integrations/image-production/README.md"
           ]
         },
         {
@@ -704,7 +704,7 @@
           "path": "README.md",
           "why": "checkpoint versions and inference requirements",
           "maps_to": [
-            "docs/content-production-architecture.md#image-harness-v1"
+            "integrations/image-production/README.md"
           ]
         },
         {
@@ -736,7 +736,7 @@
           "path": "README.md",
           "why": "matting workflow and model input limitations",
           "maps_to": [
-            "docs/content-production-architecture.md#image-harness-v1"
+            "integrations/image-production/README.md"
           ]
         },
         {
@@ -761,7 +761,7 @@
           "path": "pymatting/alpha/estimate_alpha_cf.py",
           "why": "trimap constraints and alpha estimation; retain dark-background failure cases",
           "maps_to": [
-            "docs/content-production-architecture.md#真实商品-matte-试验与质量边界",
+            "docs/upstream-absorption.md#真实商品-matting-比较2026-10-04",
             "integrations/image-production/README.md"
           ]
         },
@@ -777,14 +777,14 @@
           "path": "README.md",
           "why": "API, supported Python dependencies and reproducible experiment inputs",
           "maps_to": [
-            "docs/roadmap.md"
+            "docs/upstream-absorption.md#真实商品-matting-比较2026-10-04"
           ]
         },
         {
           "path": "LICENSE.md",
           "why": "code/package terms before any runtime adoption",
           "maps_to": [
-            "docs/source-policy.md"
+            "skills/creative-craft/references/source-map.md#source-policy"
           ]
         }
       ]
@@ -802,14 +802,14 @@
           "path": "crates/resvg/src/lib.rs",
           "why": "static SVG rasterization API",
           "maps_to": [
-            "docs/content-production-architecture.md#image-harness-v1"
+            "integrations/image-production/README.md"
           ]
         },
         {
           "path": "README.md",
           "why": "SVG subset and rendering portability",
           "maps_to": [
-            "docs/content-production-architecture.md#image-harness-v1"
+            "integrations/image-production/README.md"
           ]
         },
         {

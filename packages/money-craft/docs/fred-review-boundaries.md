@@ -1,6 +1,6 @@
 # FRED 整文件有界审查
 
-2026-09-19，Review Craft bounded fast path；无评分、非 canonical 全仓审查。源码全文已读，直接 CLI 映射和 capture 调用边界已核对；既有测试加本轮回归为证据，不以测试数量代表分支全覆盖。精确源码哈希见 [本轮回执](../acceptance/fred-closeout-review-20260919.json)。
+2026-09-19，Review Craft bounded fast path；无评分、非 canonical 全仓审查。源码全文已读，直接 CLI 映射和 capture 调用边界已核对；既有测试加本轮回归为证据，不以测试数量代表分支全覆盖。精确源码哈希见 本轮回执（历史归档 `acceptance/fred-closeout-review-20260919.json`）。
 
 | 范围 | 决定与证据 |
 | --- | --- |
@@ -22,11 +22,11 @@ FRED 继续 PARTIAL。源码全文阅读不等于生命周期高保障验收：�
 
 ## 后续范围绑定结果
 
-2026-09-19：上述 vintages start/end 已完成显式边界回显及逐日期闭区间验证，证据见[范围验收](../acceptance/fred-vintage-range-review-20260919.json)。该项从待办关闭；下一步为独立生命周期复核与默认 HTTPS 路径验收，模块仍 PARTIAL。前述清单保留为整文件审查时点的记录。
+2026-09-19：上述 vintages start/end 已完成显式边界回显及逐日期闭区间验证，证据见范围验收（历史归档 `acceptance/fred-vintage-range-review-20260919.json`）。该项从待办关闭；下一步为独立生命周期复核与默认 HTTPS 路径验收，模块仍 PARTIAL。前述清单保留为整文件审查时点的记录。
 
 ## 有界收口结果
 
-2026-09-19：独立复核与默认opener受控TLS验收完成，见[最终回执](../acceptance/fred-https-review-20260919.json)。Decimal解析和重定向体读取/关闭两项发现均已修复，并按最终hash复验无剩余已验证阻断。模块转REVIEWED_BOUNDED，前述PARTIAL属于历史审查时点。真实FRED、其他Python/平台及来源语义不在本次通过声明内。
+2026-09-19：独立复核与默认opener受控TLS验收完成，见最终回执（历史归档 `acceptance/fred-https-review-20260919.json`）。Decimal解析和重定向体读取/关闭两项发现均已修复，并按最终hash复验无剩余已验证阻断。模块转REVIEWED_BOUNDED，前述PARTIAL属于历史审查时点。真实FRED、其他Python/平台及来源语义不在本次通过声明内。
 
 ## 适配器行为明细（自 provider reference 迁出）
 
