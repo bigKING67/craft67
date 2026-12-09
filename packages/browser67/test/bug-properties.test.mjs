@@ -20,12 +20,17 @@ import {
   safePathSegment,
   writeSessionStateFile,
 } from "../src/js-reverse-server/artifacts.mjs";
+import { createBrowserToolRegistry, dispatchRegisteredTool } from "../src/mcp/browser/tool-registry.mjs";
 import { createDownloadSessionStore } from "../src/runtime/downloads/store.mjs";
 import { createJobStore } from "../src/runtime/jobs/store.mjs";
+import { resolvePageContext } from "../src/runtime/page-context.mjs";
 import { redactBrowserValue, redactString, redactUrl } from "../src/runtime/redaction.mjs";
 import { safeSegment } from "../src/runtime/runs/model.mjs";
 import { createRunStore } from "../src/runtime/runs/store.mjs";
+import { createSessionRegistry } from "../src/runtime/sessions/registry.mjs";
 import { createToolError, shouldFallbackAcrossTmwdTransports } from "../src/runtime/tool-errors.mjs";
+import { WAIT_TRANSPORT_HEADROOM_MS, handleBrowserWait, resolveWaitTimeouts } from "../src/server/browser-core/wait.mjs";
+import { createTmwdTransportHealthStore } from "../src/tmwd-runtime/health.mjs";
 
 function mulberry32(seed) {
   let state = seed >>> 0;
@@ -845,5 +850,145 @@ test("regression: NaN/Infinity bounds, JobStore rebuild lock serialization, and 
       process.env.BROWSER67_RUN_CHECKPOINT_INTERVAL_MS = prevEnv;
     }
     await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("property: browser_wait timeout headroom and output_mode=compact preserve structured wait outcomes", async () => {
+  const rng = mulberry32(0x20261209);
+  const boundaryInputs = [
+    undefined,
+    null,
+    Number.NaN,
+    -500,
+    0,
+    99,
+    100,
+    101,
+    1_000,
+    5_000,
+    20_000,
+    120_000 - WAIT_TRANSPORT_HEADROOM_MS - 1,
+    120_000 - WAIT_TRANSPORT_HEADROOM_MS,
+    120_000 - WAIT_TRANSPORT_HEADROOM_MS + 1,
+    119_999,
+    120_000,
+    250_000,
+  ];
+  for (let i = 0; i < 100; i += 1) {
+    boundaryInputs.push(intBetween(rng, -1_000, 180_000));
+  }
+  for (const raw of boundaryInputs) {
+    const { requestedTimeoutMs, inPageTimeoutMs, transportTimeoutMs } = resolveWaitTimeouts(raw);
+    assert.ok(requestedTimeoutMs >= 100 && requestedTimeoutMs <= 120_000);
+    assert.ok(inPageTimeoutMs >= 100 && inPageTimeoutMs <= requestedTimeoutMs);
+    assert.ok(transportTimeoutMs >= 100 && transportTimeoutMs <= 120_000);
+    assert.equal(
+      transportTimeoutMs - inPageTimeoutMs,
+      WAIT_TRANSPORT_HEADROOM_MS,
+      `transport must retain ${WAIT_TRANSPORT_HEADROOM_MS}ms headroom over in-page wait for raw=${String(raw)}`,
+    );
+    if (requestedTimeoutMs <= 120_000 - WAIT_TRANSPORT_HEADROOM_MS) {
+      assert.equal(inPageTimeoutMs, requestedTimeoutMs);
+    }
+  }
+
+  const targets = [
+    {
+      id: "inst-wait:42",
+      tab_id: "42",
+      browser_instance_id: "inst-wait",
+      title: "Example Domain",
+      url: "https://example.com/",
+    },
+  ];
+  const sessionStore = createSessionRegistry();
+  sessionStore.sync(targets);
+  let nextReply = null;
+  let lastSend = null;
+  const runtime = {
+    runtime_id: "wait-property-test",
+    sessionStore,
+    transportHealth: createTmwdTransportHealthStore(),
+    tmwdWsRuntime: {
+      listSessionsWithMeta: async () => ({ tabs: targets, cache: { connection_generation: 1 } }),
+      send: async (_args, payload, timeoutMs) => {
+        lastSend = { payload, timeoutMs };
+        return nextReply;
+      },
+    },
+    runForTab: async (_key, callback) => callback(),
+    toolJournal: { record: async () => {} },
+  };
+  const getManagedTab = async () => ({ ownership_origin: "agent_created", owner: "tmwd" });
+  const registry = createBrowserToolRegistry({
+    handlers: {
+      browser_wait: (args) => handleBrowserWait(args, { runtime, get_managed_tab: getManagedTab }),
+    },
+  });
+  const tools = {
+    ...registry,
+    browser_wait: {
+      ...registry.browser_wait,
+      pagePolicy: (name, args, data) => resolvePageContext(name, args, data, {
+        runtime,
+        get_managed_tab: getManagedTab,
+      }),
+    },
+  };
+
+  const cases = [
+    { type: "selector", extra: { selector: "a[href*='iana.org']", visible: false }, detail: { tag: "A", text: "Learn more" } },
+    { type: "text", extra: { text: "Learn more", visible: false }, detail: { text: "Learn more" } },
+    { type: "function", extra: { predicate: "() => true" }, detail: { value: true } },
+    { type: "dom_stable", extra: { stable_ms: 100 }, detail: { stable_ms: 100, relevant_mutations: 0 } },
+    { type: "resource_quiet", extra: { stable_ms: 100 }, detail: { resource_count: 1, stable_ms: 100 } },
+  ];
+  for (const mode of ["compact", "full"]) {
+    for (const status of ["passed", "timeout"]) {
+      for (const spec of cases) {
+        const requestedTimeout = spec.type === "resource_quiet" ? 120_000 : 5_000;
+        const expectedTimeouts = resolveWaitTimeouts(requestedTimeout);
+        nextReply = {
+          success: true,
+          result: {
+            status,
+            elapsed_ms: status === "passed" ? 12 : expectedTimeouts.inPageTimeoutMs,
+            type: spec.type,
+            detail: spec.detail,
+          },
+          newTabs: [],
+        };
+        const response = await dispatchRegisteredTool(
+          "browser_wait",
+          {
+            tmwd_mode: "tmwd",
+            tmwd_transport: "ws",
+            browser_instance_id: "inst-wait",
+            tab_id: "42",
+            type: spec.type,
+            timeout_ms: requestedTimeout,
+            output_mode: mode,
+            ...spec.extra,
+          },
+          { registry: tools, runtime },
+        );
+        const outcome = JSON.parse(response.content[0].text);
+        assert.equal(outcome.ok, true, `${spec.type}/${mode}/${status} envelope should complete`);
+        assert.equal(outcome.meta.output_mode, mode);
+        assert.equal(outcome.data.status, status);
+        assert.equal(outcome.data.ok, status === "passed");
+        assert.equal(outcome.data.wait_type, spec.type, `${spec.type}/${mode} must never degrade wait_type to "object"`);
+        assert.deepEqual(outcome.data.detail, spec.detail);
+        assert.equal(lastSend.timeoutMs, expectedTimeouts.transportTimeoutMs);
+        assert.ok(
+          String(lastSend.payload.code).includes(`"timeout_ms":${expectedTimeouts.inPageTimeoutMs}`),
+          `injected wait script must embed inPageTimeoutMs=${expectedTimeouts.inPageTimeoutMs}`,
+        );
+        if (mode === "compact") {
+          const wsAttempt = outcome.data.transport_attempts.find((item) => item?.health);
+          assert.equal(wsAttempt?.health?.endpoint, undefined, "compact mode still strips verbose transport endpoint");
+        }
+      }
+    }
   }
 });

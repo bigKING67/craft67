@@ -2,8 +2,29 @@ import { normalizeTimeoutMs } from "../../runtime/config/limits.mjs";
 import { waitForNetworkIdle } from "../../browser/network/observation.mjs";
 import { handleBrowserExecuteJs } from "./execute-js.mjs";
 
+const WAIT_TIMEOUT_MIN_MS = 100;
+const WAIT_TIMEOUT_MAX_MS = 120_000;
+const WAIT_TRANSPORT_HEADROOM_MS = 3_000;
+
 function normalizeWaitTimeout(raw) {
-  return Math.max(100, Math.min(120_000, normalizeTimeoutMs(raw)));
+  return Math.max(WAIT_TIMEOUT_MIN_MS, Math.min(WAIT_TIMEOUT_MAX_MS, normalizeTimeoutMs(raw)));
+}
+
+function resolveWaitTimeouts(rawTimeoutMs) {
+  const requestedTimeoutMs = normalizeWaitTimeout(rawTimeoutMs);
+  const transportTimeoutMs = Math.min(
+    WAIT_TIMEOUT_MAX_MS,
+    requestedTimeoutMs + WAIT_TRANSPORT_HEADROOM_MS,
+  );
+  const inPageTimeoutMs = Math.min(
+    requestedTimeoutMs,
+    Math.max(WAIT_TIMEOUT_MIN_MS, transportTimeoutMs - WAIT_TRANSPORT_HEADROOM_MS),
+  );
+  return {
+    requestedTimeoutMs,
+    inPageTimeoutMs,
+    transportTimeoutMs,
+  };
 }
 
 function waitCode(args = {}) {
@@ -251,10 +272,10 @@ async function handleBrowserWait(args = {}, options = {}) {
       error: "browser_wait function wait requires predicate or code",
     };
   }
-  const timeoutMs = normalizeWaitTimeout(args.timeout_ms);
+  const { requestedTimeoutMs, inPageTimeoutMs, transportTimeoutMs } = resolveWaitTimeouts(args.timeout_ms);
   if (type === "network_idle") {
     const startedAt = Date.now();
-    const result = await waitForNetworkIdle({ ...args, timeout_ms: timeoutMs }, options);
+    const result = await waitForNetworkIdle({ ...args, timeout_ms: requestedTimeoutMs }, options);
     return {
       status: result.status,
       ok: result.status === "passed",
@@ -269,8 +290,12 @@ async function handleBrowserWait(args = {}, options = {}) {
   }
   const executed = await handleBrowserExecuteJs({
     ...args,
-    script: waitCode({ ...args, timeout_ms: timeoutMs }),
-    timeout_ms: timeoutMs,
+    // Keep internal execute-js payload uncompacted so structured waitResult parses cleanly;
+    // the outer MCP tool registry still applies args.output_mode to browser_wait's response.
+    output_mode: "full",
+    script: waitCode({ ...args, timeout_ms: inPageTimeoutMs }),
+    // Reserve transport headroom so in-page wait timeouts settle cleanly before WS/CDP aborts.
+    timeout_ms: transportTimeoutMs,
     no_monitor: true,
   }, options);
   const waitResult = executed.js_return && typeof executed.js_return === "object"
@@ -298,5 +323,7 @@ async function handleBrowserWait(args = {}, options = {}) {
 }
 
 export {
+  WAIT_TRANSPORT_HEADROOM_MS,
   handleBrowserWait,
+  resolveWaitTimeouts,
 };
