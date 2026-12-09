@@ -110,6 +110,44 @@ class LiveRuntimeTests(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertEqual(result["answer"], "answer")
 
+    def test_model_resolution_prefers_stderr_and_supports_json_mode_without_banner(self):
+        def make_exec(stderr_text: str, returncode: int = 0, completed: bool = True):
+            def execute(command, **kwargs):
+                output = Path(command[command.index("-o") + 1])
+                if returncode == 0:
+                    output.write_text("ok", encoding="utf-8")
+                events = [{"type": "thread.started", "thread_id": "t"}, {"type": "turn.started"}]
+                if completed:
+                    events.append({"type": "turn.completed", "usage": {"input_tokens": 1, "output_tokens": 1}})
+                return subprocess.CompletedProcess(command, returncode, "\n".join(json.dumps(e) for e in events), stderr_text)
+            return execute
+
+        # 1. Host stderr model header takes precedence (preserves mismatch detection)
+        r_header = live_runtime.run_ephemeral_codex(
+            "p", reasoning_effort="medium", model="requested-m", timeout=1,
+            executor=make_exec("model: actual-host-m\n"),
+        )
+        self.assertEqual(r_header["model"], "actual-host-m")
+        self.assertEqual(r_header["execution_events"]["model_provenance"], "stderr_header")
+
+        # 2. Modern codex exec --json omits legacy banner: explicit -m recorded on completed run
+        r_json = live_runtime.run_ephemeral_codex(
+            "p", reasoning_effort="medium", model="requested-m", timeout=1,
+            executor=make_exec("WARNING: interactive approval note\n"),
+        )
+        self.assertTrue(r_json["ok"])
+        self.assertEqual(r_json["model"], "requested-m")
+        self.assertEqual(r_json["execution_events"]["model_provenance"], "cli_flag_fallback")
+
+        # 3. Failed or incomplete run without stderr header never fabricates model
+        r_fail = live_runtime.run_ephemeral_codex(
+            "p", reasoning_effort="medium", model="requested-m", timeout=1,
+            executor=make_exec("", returncode=1, completed=False),
+        )
+        self.assertFalse(r_fail["ok"])
+        self.assertIsNone(r_fail["model"])
+        self.assertEqual(r_fail["execution_events"]["model_provenance"], "unreported")
+
     def test_empty_generation_does_not_claim_loading(self):
         from run_execution_eval import run_case
         case = {"id": "probe", "skill": "commerce-growth-os", "domain": "commerce_orchestration", "prompt": "test"}

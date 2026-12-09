@@ -449,6 +449,22 @@ def summarize_exec_events(stdout: str) -> dict[str, Any]:
     }
 
 
+def _resolve_reported_model(
+    runtime_log: str,
+    *,
+    requested_model: str | None,
+    returncode: int,
+    turn_completed: int,
+) -> tuple[str | None, str]:
+    """Read host stderr model header; fall back to explicit -m only on completed JSONL runs."""
+    model_match = re.search(r"^model:\s*(.+)$", runtime_log, re.MULTILINE)
+    if model_match:
+        return model_match.group(1).strip(), "stderr_header"
+    if returncode == 0 and turn_completed > 0 and isinstance(requested_model, str) and requested_model.strip():
+        return requested_model.strip(), "cli_flag_fallback"
+    return None, "unreported"
+
+
 def run_ephemeral_codex(
     instruction: str,
     *,
@@ -510,13 +526,19 @@ def run_ephemeral_codex(
         event_summary = summarize_exec_events(result.stdout)
         event_summary["instruction_sha256"] = sha256_text(instruction)
         runtime_log = result.stderr  # stdout is JSONL; model-authored payloads are not host headers.
-        model_match = re.search(r"^model:\s*(.+)$", runtime_log, re.MULTILINE)
+        reported_model, model_provenance = _resolve_reported_model(
+            runtime_log,
+            requested_model=model,
+            returncode=result.returncode,
+            turn_completed=event_summary["event_counts"]["turn.completed"],
+        )
+        event_summary["model_provenance"] = model_provenance
         if result.returncode != 0:
             return {
                 "ok": False,
                 "duration_seconds": duration,
                 "execution_events": event_summary,
-                "model": model_match.group(1).strip() if model_match else None,
+                "model": reported_model,
                 "error": f"codex exited {result.returncode}; see execution_events for protocol diagnostics",
             }
         try:
@@ -526,14 +548,14 @@ def run_ephemeral_codex(
                 "ok": False,
                 "duration_seconds": duration,
                 "execution_events": event_summary,
-                "model": model_match.group(1).strip() if model_match else None,
+                "model": reported_model,
                 "error": f"missing last message: {exc}",
             }
     return {
         "ok": True,
         "duration_seconds": duration,
         "execution_events": event_summary,
-        "model": model_match.group(1).strip() if model_match else None,
+        "model": reported_model,
         "answer": answer,
         "answer_sha256": sha256_text(answer),
     }
