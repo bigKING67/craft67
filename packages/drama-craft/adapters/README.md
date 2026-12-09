@@ -38,8 +38,7 @@ diff -r packages/drama-craft/skills/drama-craft ~/.agents/skills/drama-craft
 
 复验方式：Codex 用同一组 JSON-RPC 方法重新取一次 `skills/list` 并核对 path 与 scope；Pi 开新会话看 Skill 清单。两者都不替代一次真实任务的生成质量对照。
 
-## 未发布状态
+## 发行与边界说明
 
-- 本包尚未打 tag、未发 Release，也没有 npm 包。任何按分支或本地路径安装的方式都不构成不可变版本，不能写进对外安装文档。
-- 发布前需要：打 `<catalog 包名>/v<版本>` 标签、确认宿主安装方式、在真实会话里跑一次生成质量对照（同一 brief 与裸模型对比是否产出 beat、分镜、变量矩阵）。
-- 在完成上述步骤前，不得对外声称「已在某宿主验证可用」；静态检查通过只代表结构合规。
+- 不可变版本以 `drama-craft/v<版本>` GitHub Release 产物（`drama-craft-<版本>.zip` + `.sha256` + `package-receipt.json`）为准；按分支或本地路径拷贝不构成不可变版本，且本包当前不发布 npm 包。
+- 离线打包与解包核验（`scripts/build_release.py` / `scripts/candidate.py`）只证明结构合规与压缩包字节一致，不替代真实会话的生成质量对照，也不覆盖未探针的宿主（Claude、Cursor 与通用宿主仍为未验证）。

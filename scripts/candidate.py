@@ -12,7 +12,7 @@ import zipfile
 from versions import inspect_package
 
 ROOT = Path(__file__).resolve().parents[1]
-SUPPORTED = ('review-craft', '3d-craft', 'creative-craft', 'whoami', 'money-craft', 'reverse-craft')
+SUPPORTED = ('review-craft', '3d-craft', 'creative-craft', 'whoami', 'money-craft', 'reverse-craft', 'drama-craft')
 MANIFEST = 'candidate.json'
 
 
@@ -124,6 +124,8 @@ def build(package, directory):
         command = [sys.executable, 'scripts/release_gate.py', '--output-dir', str(directory), '--json']
     elif package == 'creative-craft':
         command = [sys.executable, 'scripts/build_release.py', '--output', str(directory)]
+    elif package == 'drama-craft':
+        command = [sys.executable, 'scripts/build_release.py', '--output-dir', str(directory), '--json']
     elif package == 'whoami':
         command = None
         build_whoami(directory, version)

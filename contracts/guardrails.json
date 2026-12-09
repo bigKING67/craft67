@@ -443,6 +443,7 @@
         "scripts"
       ],
       "entrypoints": [
+        "scripts/build_release.py",
         "scripts/check.py",
         "scripts/check_eval.py",
         "scripts/evidence.py",

@@ -38,7 +38,7 @@ rsync -a --delete skills/drama-craft/ ~/.agents/skills/drama-craft/
 diff -r skills/drama-craft ~/.agents/skills/drama-craft
 ```
 
-安装副本与源码是两种状态：文件一致不等于正在运行的宿主会话已加载新版本，需在新会话验证。各宿主的发现方式、限制与验证状态见 [adapters/README.md](adapters/README.md)；本包尚未打 tag、未发 Release，任何按分支或路径安装的方式都不构成不可变版本。
+安装副本与源码是两种状态：文件一致不等于正在运行的宿主会话已加载新版本，需在新会话验证。各宿主的发现方式、限制与验证状态见 [adapters/README.md](adapters/README.md)；离线可复现发行包通过 `scripts/build_release.py` 与仓根 `scripts/candidate.py build --package drama-craft` 构建并核验，不可变版本以对应的 `<pkg>/v<ver>` GitHub Release（核验 `.sha256` 后解压 `drama-craft/` 至 `~/.agents/skills/`）为准。
 
 ## 内容索引
 
@@ -62,10 +62,12 @@ cd packages/drama-craft
 python3 scripts/check.py                       # Skill 结构 + 包文档 + 版本一致性
 python3 scripts/check_eval.py --all            # 交付结构契约（基线）
 python3 scripts/evidence.py --check            # 证据等级与台账一致
+python3 scripts/build_release.py --output-dir /tmp/drama-craft-dist --json  # 离线可复现 ZIP 打包与解包核验
 python3 -m unittest discover -s tests -p 'test_*.py'
 
 # 从仓库根
 python3 scripts/check.py --package drama-craft
+python3 scripts/candidate.py build --package drama-craft --directory /tmp/drama-craft-candidate
 ```
 
 `check.py` 校验 frontmatter、链接可达、reference 无孤儿、原型编号连续、每个原型的必填字段（主原型额外要求情绪路径与爽点）、铁律必须在"三条铁律"节内且写明适用范围、主原型/组件/观察池的分类存在、生成交接与素材来源字段在位、示例数字不得直接当宣称，并与包文档对比（原型数量与区间、源码版本、CHANGELOG 版本节、README 不得自称"已验证"）。它不评价创意质量。

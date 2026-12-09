@@ -19,6 +19,7 @@
 | `skills/drama-craft/references/output-templates.md` | beat sheet、分镜表（含素材来源与参考资产）、变量矩阵、复盘卡、机制三种结构 |
 | `skills/drama-craft/references/worked-example.md` | 填完的 P1 20s 端到端范例：输入 → beat → 分镜 → 生成交接 → 矩阵 → 复盘 → 验收 |
 | `scripts/check.py` | Skill 结构、链接、原型编号与逐原型字段、铁律位置与适用范围、关键约束与占位声明；包文档与版本一致性 |
+| `scripts/build_release.py` | 双次构建可复现 `drama-craft-<version>.zip`、`.sha256` 与 `package-receipt.json`，并做隔离解压与字节校验 |
 | `evals/cases/` `evals/baselines/` | 固定 brief 与已通过门禁的样例交付；用例用 frontmatter 声明交付形态 |
 | `scripts/check_eval.py` | 交付结构契约：分镜表列、时间码连续、单镜档位、素材来源、参考资产、台词长度、机制数字、单变量矩阵、主原型合法性 |
 | `scripts/evidence.py` | 从台账计算 A/B/C 等级，拒绝声明等级与台账不符或 README 口径漂移 |
