@@ -237,3 +237,14 @@ from `0f2e23b` for `motion-patterns.md`. `animate` is partial. The
 `remove-animations` entrypoints are deferred.
 
 See the [bounded adoption review](upstream-adoption-review-2026-11-29.md).
+
+## 2026-12-09 adoption follow-up
+
+Adoption-screened range:
+`64eb3deb9a5fbfa041faf783e0bc3fd635872e9c..fba220cc17cf5699e925e6b7eac006c36eed0d00`
+(5 commits, 12 changed paths). Latest disposition: `deferred`. The new
+`fix-layout-shift` and `interrupt-ui` entrypoints, Claude plugin metadata, and
+Base UI Drawer default swap do not advance the absorbed-behavior boundary
+(`0f2e23b32bb1265e84cff8d3e75785fec953fb1b`).
+
+See the [bounded adoption review](upstream-adoption-review-2026-12-09.md).

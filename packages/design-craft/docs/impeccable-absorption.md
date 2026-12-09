@@ -343,3 +343,16 @@ effective direction at the affected element in `impeccable-workflow.md`,
 including nested direction.
 
 See the [bounded review](upstream-adoption-review-2026-11-29-remaining.md).
+
+## 2026-12-09 adoption follow-up
+
+Adoption-screened range:
+`89dd7ea1627fa5a68fc528212293fa9e46ee8972..7235f2e420637801cb7a7ef210f51448f467e88c`
+(966 commits, 1,072 changed paths across engine `0.1.32` → `0.1.35`, with 27
+changed paths under `skill/`). Disposition: `deferred`. Prose compression,
+`audit-storage` temp-file metadata, and Rust/Loop/extension/instrument
+integrations do not change the local Skill baseline; the selected behavior
+boundary remains `b49c65bca8925476cb28fafb64c91f9c7adcf756` and the
+compatibility pin remains `80e4dd0d581fcdb42be62252b7bc07dcd2238330`.
+
+See the [bounded adoption review](upstream-adoption-review-2026-12-09.md).

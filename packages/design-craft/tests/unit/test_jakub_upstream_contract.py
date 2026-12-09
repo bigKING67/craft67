@@ -66,9 +66,11 @@ class JakubUpstreamContractTests(unittest.TestCase):
         self.assertEqual(inventory["latest_range_entrypoint_decisions"], {
             "afk": "deferred", "better-motion": "partial",
             "technical-drawing": "deferred", "upskill": "deferred",
+            "viewport-audit": "deferred",
         })
         self.assertNotIn("technical-drawing", inventory["entrypoint_decisions"])
         self.assertNotIn("better-motion", inventory["entrypoint_decisions"])
+        self.assertNotIn("viewport-audit", inventory["entrypoint_decisions"])
         coverage = inventory["latest_range_local_coverage"]
         self.assertEqual(set(coverage), {"better-motion"})
         interaction = (REPO_ROOT / coverage["better-motion"]).read_text(encoding="utf-8")
@@ -78,8 +80,12 @@ class JakubUpstreamContractTests(unittest.TestCase):
         hashes = inventory["latest_range_source_sha256"]
         self.assertEqual(set(hashes), {"skills/better-motion/drag.md"})
         self.assertRegex(hashes["skills/better-motion/drag.md"], r"^[0-9a-f]{64}$")
-        self.assertEqual(self.meta["latest_range_status"], "partial")
+        self.assertEqual(self.meta["latest_range_status"], "deferred")
         self.assertEqual(
+            self.meta["behavior_absorbed_through_commit"],
+            self.meta["latest_range_base_commit"],
+        )
+        self.assertNotEqual(
             self.meta["behavior_absorbed_through_commit"],
             self.meta["reviewed_through_commit"],
         )

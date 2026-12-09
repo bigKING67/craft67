@@ -31,7 +31,9 @@ LATEST_RANGE_ENTRYPOINT_DECISIONS = {
     "animate": "partial",
     "ask-emil": "deferred",
     "choreograph": "deferred",
+    "fix-layout-shift": "deferred",
     "gestures": "deferred",
+    "interrupt-ui": "deferred",
     "learn-taste": "deferred",
     "remove-animations": "deferred",
 }
@@ -327,7 +329,9 @@ def self_check() -> None:
         "animate": "partial",
         "ask-emil": "deferred",
         "choreograph": "deferred",
+        "fix-layout-shift": "deferred",
         "gestures": "deferred",
+        "interrupt-ui": "deferred",
         "learn-taste": "deferred",
         "remove-animations": "deferred",
     }:

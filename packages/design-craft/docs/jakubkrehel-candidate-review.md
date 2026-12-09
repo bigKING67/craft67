@@ -243,3 +243,16 @@ hit-testing rule from `better-motion` for `interaction-physics.md`.
 entrypoint was removed upstream and remains outside local coverage.
 
 See the [bounded adoption review](upstream-adoption-review-2026-11-29.md).
+
+## 2026-12-09 adoption follow-up
+
+Adoption-screened range:
+`672ae44ace6aaed65b86cbb1e2fd6fbea0e79578..185cb53a3035d48212cb9b553770400c89e249f3`
+(19 commits, 21 changed paths). Latest disposition: `deferred`. The new
+`viewport-audit` multi-width screenshot workflow, incremental additions to
+deferred `better-accessibility` and `better-layout`, and repository linter
+churn remain outside local absorption; the review boundary advances to
+`185cb53a3035d48212cb9b553770400c89e249f3` while the selected behavior boundary
+stays at `672ae44ace6aaed65b86cbb1e2fd6fbea0e79578`.
+
+See the [bounded adoption review](upstream-adoption-review-2026-12-09.md).
