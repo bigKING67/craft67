@@ -770,17 +770,123 @@ def is_read_only(path: Path) -> bool:
     return stat.S_IMODE(path.stat().st_mode) & 0o222 == 0
 
 
+def _verify_revision_tree(path: Path, *, require_read_only: bool, errors: list[str]) -> None:
+    for item in [path, *path.rglob("*")]:
+        if item.is_symlink():
+            errors.append(f"symlink is not allowed: {item.relative_to(path)}")
+        elif require_read_only and not is_read_only(item):
+            errors.append(f"revision artifact is writable: {item.relative_to(path) if item != path else '.'}")
+
+
+def _verify_revision_manifest_metadata(
+    revision: str,
+    manifest: dict[str, Any],
+    state: dict[str, Any],
+    errors: list[str],
+    warnings: list[str],
+) -> None:
+    if manifest.get("schema") not in {"money-craft.tracking-revision.v1", "money-craft.tracking-revision.v2"}:
+        errors.append("TRACKING.json has an unsupported schema")
+    if manifest.get("schema", "").rsplit(".", 1)[-1] != state.get("schema", "").rsplit(".", 1)[-1]:
+        errors.append("manifest and state health contract versions differ")
+    if state.get("schema") == "money-craft.tracking-state.v1":
+        warnings.append("legacy health scoring is archival only; use status assessment for current interpretation")
+    if manifest.get("tracking_revision") != revision:
+        errors.append("TRACKING.json revision does not match directory")
+    if manifest.get("result", {}).get("automatic_trading") is not False:
+        errors.append("TRACKING.json automatic_trading must be false")
+
+
+def _verify_revision_files_and_checksums(path: Path, manifest: dict[str, Any], errors: list[str]) -> None:
+    records = manifest.get("files")
+    if not isinstance(records, dict) or set(records) != REVISION_FILES:
+        errors.append("TRACKING.json file inventory is incomplete")
+    else:
+        for name, record in records.items():
+            artifact = path / name
+            if not artifact.is_file() or artifact.is_symlink():
+                errors.append(f"missing regular artifact: {name}")
+            elif record != file_record(artifact):
+                errors.append(f"file record mismatch: {name}")
+    checksums = parse_checksums(path / "SHA256SUMS")
+    expected_checksum_names = {"TRACKING.json", *REVISION_FILES}
+    if set(checksums) != expected_checksum_names:
+        errors.append("SHA256SUMS inventory is incomplete")
+    for name, expected in checksums.items():
+        artifact = path / name
+        if not artifact.is_file() or sha256_file(artifact) != expected:
+            errors.append(f"checksum mismatch: {name}")
+
+
+def _verify_revision_thesis_links(
+    manifest: dict[str, Any],
+    diff: dict[str, Any],
+    thesis: dict[str, Any],
+    expected_health: dict[str, Any] | None,
+    errors: list[str],
+) -> None:
+    identity = {key: thesis["metadata"][key] for key in ("security", "security_id", "base_currency")}
+    if diff.get("identity") != identity:
+        errors.append("diff identity does not match thesis")
+    if diff.get("current", {}).get("sha256") != thesis["sha256"]:
+        errors.append("diff current thesis hash does not match thesis")
+    for key in ("security", "security_id", "as_of", "data_cutoff"):
+        if manifest.get(key) != thesis["metadata"].get(key):
+            errors.append(f"manifest does not match thesis field: {key}")
+    result = manifest.get("result", {})
+    if expected_health is not None:
+        for key in ("score", "status"):
+            if result.get("health_" + key) != expected_health[key]:
+                errors.append(f"manifest health {key} does not match thesis")
+    if result.get("diff_signal") != diff.get("signal"):
+        errors.append("manifest diff signal does not match thesis diff")
+
+
+def _verify_revision_contents(
+    path: Path,
+    revision: str,
+    manifest: dict[str, Any],
+    state: dict[str, Any],
+    diff: dict[str, Any],
+    plan: dict[str, Any],
+    stored_report: dict[str, Any],
+    stored_financial: dict[str, Any],
+    errors: list[str],
+) -> None:
+    thesis_path = path / "thesis.md"
+    try:
+        thesis = research_workflow.load_thesis(thesis_path)
+        expected_health = validate_state(state, thesis, final_revision=revision)
+    except (research_workflow.WorkflowError, TrackingError) as exc:
+        errors.append(str(exc))
+        thesis = None
+        expected_health = None
+    report_result = report_audit.audit_file(thesis_path)
+    financial_result = financial_rigor.audit_file(thesis_path)
+    if stored_report != report_result or not report_result["valid"]:
+        errors.append("stored report audit does not match thesis")
+    if stored_financial != financial_result or not financial_result["valid"]:
+        errors.append("stored financial audit does not match thesis")
+    if diff.get("schema") != "money-craft.thesis-diff.v1" or diff.get("valid") is not True:
+        errors.append("thesis diff is invalid")
+    if plan.get("schema") != "money-craft.thesis-update-plan.v1":
+        errors.append("thesis update plan is invalid")
+    if diff.get("previous", {}).get("sha256") != plan.get("previous", {}).get("sha256"):
+        errors.append("diff previous thesis does not match update plan")
+    if thesis is not None:
+        _verify_revision_thesis_links(manifest, diff, thesis, expected_health, errors)
+    card_text = (path / "card.md").read_text(encoding="utf-8")
+    if not isinstance(card_text, str) or PLACEHOLDER_RE.search(card_text):
+        errors.append("card contains unresolved placeholders")
+
+
 def verify_revision(path: Path, *, require_read_only: bool) -> dict[str, Any]:
     revision = path.name
     errors: list[str] = []
     warnings: list[str] = []
     if path.is_symlink() or not path.is_dir() or not TRACKING_REVISION_RE.fullmatch(revision):
         return {"tracking_revision": revision, "valid": False, "errors": ["unsafe revision path"], "warnings": []}
-    for item in [path, *path.rglob("*")]:
-        if item.is_symlink():
-            errors.append(f"symlink is not allowed: {item.relative_to(path)}")
-        elif require_read_only and not is_read_only(item):
-            errors.append(f"revision artifact is writable: {item.relative_to(path) if item != path else '.'}")
+    _verify_revision_tree(path, require_read_only=require_read_only, errors=errors)
     try:
         manifest = read_json(path / "TRACKING.json", "tracking revision manifest")
         state = read_json(path / "state.json", "tracking state")
@@ -788,75 +894,19 @@ def verify_revision(path: Path, *, require_read_only: bool) -> dict[str, Any]:
         plan = read_json(path / "update-plan.json", "thesis update plan")
         stored_report = read_json(path / "thesis-audit.json", "thesis report audit")
         stored_financial = read_json(path / "thesis-financial-audit.json", "thesis financial audit")
-        if manifest.get("schema") not in {"money-craft.tracking-revision.v1", "money-craft.tracking-revision.v2"}:
-            errors.append("TRACKING.json has an unsupported schema")
-        if manifest.get("schema", "").rsplit(".", 1)[-1] != state.get("schema", "").rsplit(".", 1)[-1]:
-            errors.append("manifest and state health contract versions differ")
-        if state.get("schema") == "money-craft.tracking-state.v1":
-            warnings.append("legacy health scoring is archival only; use status assessment for current interpretation")
-        if manifest.get("tracking_revision") != revision:
-            errors.append("TRACKING.json revision does not match directory")
-        if manifest.get("result", {}).get("automatic_trading") is not False:
-            errors.append("TRACKING.json automatic_trading must be false")
-        records = manifest.get("files")
-        if not isinstance(records, dict) or set(records) != REVISION_FILES:
-            errors.append("TRACKING.json file inventory is incomplete")
-        else:
-            for name, record in records.items():
-                artifact = path / name
-                if not artifact.is_file() or artifact.is_symlink():
-                    errors.append(f"missing regular artifact: {name}")
-                elif record != file_record(artifact):
-                    errors.append(f"file record mismatch: {name}")
-        checksums = parse_checksums(path / "SHA256SUMS")
-        expected_checksum_names = {"TRACKING.json", *REVISION_FILES}
-        if set(checksums) != expected_checksum_names:
-            errors.append("SHA256SUMS inventory is incomplete")
-        for name, expected in checksums.items():
-            artifact = path / name
-            if not artifact.is_file() or sha256_file(artifact) != expected:
-                errors.append(f"checksum mismatch: {name}")
-
-        thesis_path = path / "thesis.md"
-        try:
-            thesis = research_workflow.load_thesis(thesis_path)
-            expected_health = validate_state(state, thesis, final_revision=revision)
-        except (research_workflow.WorkflowError, TrackingError) as exc:
-            errors.append(str(exc))
-            thesis = None
-            expected_health = None
-        report_result = report_audit.audit_file(thesis_path)
-        financial_result = financial_rigor.audit_file(thesis_path)
-        if stored_report != report_result or not report_result["valid"]:
-            errors.append("stored report audit does not match thesis")
-        if stored_financial != financial_result or not financial_result["valid"]:
-            errors.append("stored financial audit does not match thesis")
-        if diff.get("schema") != "money-craft.thesis-diff.v1" or diff.get("valid") is not True:
-            errors.append("thesis diff is invalid")
-        if plan.get("schema") != "money-craft.thesis-update-plan.v1":
-            errors.append("thesis update plan is invalid")
-        if diff.get("previous", {}).get("sha256") != plan.get("previous", {}).get("sha256"):
-            errors.append("diff previous thesis does not match update plan")
-        if thesis is not None:
-            identity = {key: thesis["metadata"][key] for key in ("security", "security_id", "base_currency")}
-            if diff.get("identity") != identity:
-                errors.append("diff identity does not match thesis")
-            if diff.get("current", {}).get("sha256") != thesis["sha256"]:
-                errors.append("diff current thesis hash does not match thesis")
-            for key in ("security", "security_id", "as_of", "data_cutoff"):
-                if manifest.get(key) != thesis["metadata"].get(key):
-                    errors.append(f"manifest does not match thesis field: {key}")
-            result = manifest.get("result", {})
-            if expected_health is not None:
-                for key in ("score", "status"):
-                    if result.get("health_" + key) != expected_health[key]:
-                        errors.append(f"manifest health {key} does not match thesis")
-            if result.get("diff_signal") != diff.get("signal"):
-                errors.append("manifest diff signal does not match thesis diff")
-        if not isinstance((path / "card.md").read_text(encoding="utf-8"), str) or PLACEHOLDER_RE.search(
-            (path / "card.md").read_text(encoding="utf-8")
-        ):
-            errors.append("card contains unresolved placeholders")
+        _verify_revision_manifest_metadata(revision, manifest, state, errors, warnings)
+        _verify_revision_files_and_checksums(path, manifest, errors)
+        _verify_revision_contents(
+            path,
+            revision,
+            manifest,
+            state,
+            diff,
+            plan,
+            stored_report,
+            stored_financial,
+            errors,
+        )
     except (TrackingError, OSError, UnicodeDecodeError, TypeError, AttributeError) as exc:
         errors.append(str(exc))
     return {
@@ -865,6 +915,73 @@ def verify_revision(path: Path, *, require_read_only: bool) -> dict[str, Any]:
         "errors": errors,
         "warnings": warnings,
     }
+
+
+def _verify_revision_sequence(
+    revisions: list[Path],
+    *,
+    require_read_only: bool,
+    errors: list[str],
+    warnings: list[str],
+) -> list[dict[str, Any]]:
+    if not revisions:
+        errors.append("no tracking revisions found")
+    if [path.name for path in revisions] != [f"t{index:04d}" for index in range(1, len(revisions) + 1)]:
+        errors.append("tracking revisions are not contiguous from t0001")
+    results = [verify_revision(path, require_read_only=require_read_only) for path in revisions]
+    for result in results:
+        errors.extend(f"{result['tracking_revision']}: {message}" for message in result["errors"])
+        warnings.extend(f"{result['tracking_revision']}: {message}" for message in result["warnings"])
+    return results
+
+
+def _verify_current_against_revision(
+    current: dict[str, Any],
+    current_revision: Path,
+    errors: list[str],
+) -> None:
+    expected = {
+        "tracking_manifest_sha256": sha256_file(current_revision / "TRACKING.json"),
+        "checksums_sha256": sha256_file(current_revision / "SHA256SUMS"),
+        "thesis_sha256": sha256_file(current_revision / "thesis.md"),
+    }
+    for key, value in expected.items():
+        if current.get(key) != value:
+            errors.append(f"current.json hash mismatch: {key}")
+    manifest = read_json(current_revision / "TRACKING.json", "current tracking manifest")
+    for key in ("security", "security_id", "as_of", "data_cutoff"):
+        if current.get(key) != manifest.get(key):
+            errors.append(f"current.json does not match manifest field: {key}")
+    if current.get("schema", "").rsplit(".", 1)[-1] != manifest.get("schema", "").rsplit(".", 1)[-1]:
+        errors.append("current and manifest health contract versions differ")
+    if current.get("schema") == "money-craft.tracking-current.v2" and current.get("health_status") != manifest.get("result", {}).get("health_status"):
+        errors.append("current.json health status does not match manifest")
+    if current.get("health_score") != manifest.get("result", {}).get("health_score"):
+        errors.append("current.json health score does not match manifest")
+    if current.get("diff_signal") != manifest.get("result", {}).get("diff_signal"):
+        errors.append("current.json diff signal does not match manifest")
+    if current.get("automatic_trading") is not False:
+        errors.append("current.json automatic_trading must be false")
+
+
+def _verify_current_pointer(
+    root: Path,
+    revisions: list[Path],
+    errors: list[str],
+) -> dict[str, Any] | None:
+    current: dict[str, Any] | None = None
+    try:
+        current = parse_current(root)
+        if revisions and current["tracking_revision"] != revisions[-1].name:
+            errors.append("current.json does not point to the latest tracking revision")
+        current_revision = root / current["path"]
+        if not current_revision.is_dir():
+            errors.append("current.json points to a missing revision")
+        else:
+            _verify_current_against_revision(current, current_revision, errors)
+    except (TrackingError, OSError, ValueError, TypeError, AttributeError) as exc:
+        errors.append(str(exc))
+    return current
 
 
 def verify_tracking(tracking_root: Path, *, require_read_only: bool = True) -> dict[str, Any]:
@@ -881,14 +998,12 @@ def _verify_tracking_locked(root: Path, *, require_read_only: bool = True) -> di
     revisions = sorted(
         path for path in revision_root.iterdir() if path.is_dir() and TRACKING_REVISION_RE.fullmatch(path.name)
     ) if revision_root.is_dir() else []
-    if not revisions:
-        errors.append("no tracking revisions found")
-    if [path.name for path in revisions] != [f"t{index:04d}" for index in range(1, len(revisions) + 1)]:
-        errors.append("tracking revisions are not contiguous from t0001")
-    results = [verify_revision(path, require_read_only=require_read_only) for path in revisions]
-    for result in results:
-        errors.extend(f"{result['tracking_revision']}: {message}" for message in result["errors"])
-        warnings.extend(f"{result['tracking_revision']}: {message}" for message in result["warnings"])
+    results = _verify_revision_sequence(
+        revisions,
+        require_read_only=require_read_only,
+        errors=errors,
+        warnings=warnings,
+    )
     for previous, revision in zip(revisions, revisions[1:]):
         try:
             diff = read_json(revision / "thesis-diff.json", "thesis diff")
@@ -896,39 +1011,7 @@ def _verify_tracking_locked(root: Path, *, require_read_only: bool = True) -> di
                 errors.append(f"{revision.name}: previous thesis does not match preceding revision {previous.name}")
         except (TrackingError, OSError, TypeError, AttributeError) as exc:
             errors.append(f"{revision.name}: cannot verify previous thesis link: {exc}")
-    current: dict[str, Any] | None = None
-    try:
-        current = parse_current(root)
-        if revisions and current["tracking_revision"] != revisions[-1].name:
-            errors.append("current.json does not point to the latest tracking revision")
-        current_revision = root / current["path"]
-        if not current_revision.is_dir():
-            errors.append("current.json points to a missing revision")
-        else:
-            expected = {
-                "tracking_manifest_sha256": sha256_file(current_revision / "TRACKING.json"),
-                "checksums_sha256": sha256_file(current_revision / "SHA256SUMS"),
-                "thesis_sha256": sha256_file(current_revision / "thesis.md"),
-            }
-            for key, value in expected.items():
-                if current.get(key) != value:
-                    errors.append(f"current.json hash mismatch: {key}")
-            manifest = read_json(current_revision / "TRACKING.json", "current tracking manifest")
-            for key in ("security", "security_id", "as_of", "data_cutoff"):
-                if current.get(key) != manifest.get(key):
-                    errors.append(f"current.json does not match manifest field: {key}")
-            if current.get("schema", "").rsplit(".", 1)[-1] != manifest.get("schema", "").rsplit(".", 1)[-1]:
-                errors.append("current and manifest health contract versions differ")
-            if current.get("schema") == "money-craft.tracking-current.v2" and current.get("health_status") != manifest.get("result", {}).get("health_status"):
-                errors.append("current.json health status does not match manifest")
-            if current.get("health_score") != manifest.get("result", {}).get("health_score"):
-                errors.append("current.json health score does not match manifest")
-            if current.get("diff_signal") != manifest.get("result", {}).get("diff_signal"):
-                errors.append("current.json diff signal does not match manifest")
-            if current.get("automatic_trading") is not False:
-                errors.append("current.json automatic_trading must be false")
-    except (TrackingError, OSError, ValueError, TypeError, AttributeError) as exc:
-        errors.append(str(exc))
+    current = _verify_current_pointer(root, revisions, errors)
     working_root = root / ".working"
     workspaces = sorted(path.name for path in working_root.iterdir() if path.is_dir()) if working_root.is_dir() else []
     if workspaces:

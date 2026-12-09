@@ -52,58 +52,55 @@ def contained_file(root, relative):
             and (root / relative).is_file())
 
 
-def inspect_layout(root, check_checkouts=False):
-    catalog = json.loads((root / 'catalog.json').read_text())
-    if catalog.get('schema_version') != 1:
-        raise ValueError('unsupported catalog schema_version')
-    packages = catalog['packages']
-    if not isinstance(packages, list) or not packages:
-        raise ValueError('catalog packages must be a non-empty list')
-    errors, names, skills, matrix = [], set(), set(), []
-    for package in packages:
-        name, relative = package['name'], package['path']
-        if not isinstance(name, str) or not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', name):
-            errors.append(f'invalid package name: {name!r}')
+def _validate_package_skills(entries, directory, name, skills):
+    errors = []
+    for skill in entries:
+        skill_name = skill['name']
+        if not isinstance(skill_name, str) or not skill_name:
+            errors.append(f'invalid Skill name: {name}')
             continue
-        if name in names:
-            errors.append(f'duplicate package: {name}')
-        names.add(name)
-        if relative != f'packages/{name}':
-            errors.append(f'package path must be packages/{name}')
-            continue
-        directory = root / relative
-        if not directory.is_dir() or directory.is_symlink() or not directory.resolve().is_relative_to(root.resolve()):
-            errors.append(f'missing or symlinked package directory: {relative}')
-            continue
-        if (directory / '.git').exists():
-            errors.append(f'nested main repository: {name}')
-        entries = package['skills']
-        if not isinstance(entries, list) or not entries:
-            errors.append(f'package has no Skill entries: {name}')
-            continue
-        for skill in entries:
-            skill_name = skill['name']
-            if not isinstance(skill_name, str) or not skill_name:
-                errors.append(f'invalid Skill name: {name}')
-                continue
-            if skill_name in skills:
-                errors.append(f'duplicate Skill: {skill_name}')
-            skills.add(skill_name)
-            if not contained_file(directory, skill['path']):
-                errors.append(f'missing or escaping Skill entry: {skill_name}')
-        commands = package['checks']
-        if (not isinstance(commands, list) or not commands
-                or any(not isinstance(command, list) or not command
-                       or any(not isinstance(arg, str) or not arg for arg in command) for command in commands)):
-            errors.append(f'invalid check commands: {name}')
-        errors.extend(_validate_version_source(package, directory, name))
-        matrix.append({'package': name, 'path': relative})
-    actual = {p.name for p in (root / 'packages').iterdir() if p.is_dir()}
-    if actual != names:
-        errors.append(f'package directory/catalog mismatch: {sorted(actual ^ names)}')
+        if skill_name in skills:
+            errors.append(f'duplicate Skill: {skill_name}')
+        skills.add(skill_name)
+        if not contained_file(directory, skill['path']):
+            errors.append(f'missing or escaping Skill entry: {skill_name}')
+    return errors
 
+
+def _validate_catalog_package(root, package, names, skills):
+    errors = []
+    name, relative = package['name'], package['path']
+    if not isinstance(name, str) or not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', name):
+        return [f'invalid package name: {name!r}'], None
+    if name in names:
+        errors.append(f'duplicate package: {name}')
+    names.add(name)
+    if relative != f'packages/{name}':
+        errors.append(f'package path must be packages/{name}')
+        return errors, None
+    directory = root / relative
+    if not directory.is_dir() or directory.is_symlink() or not directory.resolve().is_relative_to(root.resolve()):
+        errors.append(f'missing or symlinked package directory: {relative}')
+        return errors, None
+    if (directory / '.git').exists():
+        errors.append(f'nested main repository: {name}')
+    entries = package['skills']
+    if not isinstance(entries, list) or not entries:
+        errors.append(f'package has no Skill entries: {name}')
+        return errors, None
+    errors.extend(_validate_package_skills(entries, directory, name, skills))
+    commands = package['checks']
+    if (not isinstance(commands, list) or not commands
+            or any(not isinstance(command, list) or not command
+                   or any(not isinstance(arg, str) or not arg for arg in command) for command in commands)):
+        errors.append(f'invalid check commands: {name}')
+    errors.extend(_validate_version_source(package, directory, name))
+    return errors, {'package': name, 'path': relative}
+
+
+def _inspect_index_entries(root):
     # Gitlinks in the current index are the pin authority, not the import snapshot.
-    links, tracked_paths = {}, []
+    links, tracked_paths, errors = {}, [], []
     for entry in git(root, 'ls-files', '--stage', '-z').split('\0'):
         if not entry:
             continue
@@ -115,7 +112,11 @@ def inspect_layout(root, check_checkouts=False):
         if mode == '160000':
             links[path] = commit
     errors.extend(_tracked_hygiene_errors(tracked_paths))
-    registered = set()
+    return links, errors
+
+
+def _inspect_gitmodules(root, names, links):
+    errors, registered = [], set()
     if (root / '.gitmodules').exists():
         result = subprocess.run(['git', '-C', str(root), 'config', '-f', '.gitmodules',
                                  '--get-regexp', r'^submodule\..*\.path$'], capture_output=True, text=True)
@@ -133,13 +134,42 @@ def inspect_layout(root, check_checkouts=False):
                 errors.append(f'invalid submodule registration: {path}')
     if registered != set(links):
         errors.append(f'submodule registration/gitlink mismatch: {sorted(registered ^ set(links))}')
+    return errors
+
+
+def _inspect_submodule_checkouts(root, links):
+    errors = []
+    for path, commit in links.items():
+        checkout = root / path
+        if not (checkout / '.git').exists():
+            errors.append(f'uninitialized upstream checkout: {path}')
+        elif git(checkout, 'rev-parse', 'HEAD') != commit:
+            errors.append(f'upstream checkout differs from index pin: {path}')
+    return errors
+
+
+def inspect_layout(root, check_checkouts=False):
+    catalog = json.loads((root / 'catalog.json').read_text())
+    if catalog.get('schema_version') != 1:
+        raise ValueError('unsupported catalog schema_version')
+    packages = catalog['packages']
+    if not isinstance(packages, list) or not packages:
+        raise ValueError('catalog packages must be a non-empty list')
+    errors, names, skills, matrix = [], set(), set(), []
+    for package in packages:
+        pkg_errors, matrix_entry = _validate_catalog_package(root, package, names, skills)
+        errors.extend(pkg_errors)
+        if matrix_entry is not None:
+            matrix.append(matrix_entry)
+    actual = {p.name for p in (root / 'packages').iterdir() if p.is_dir()}
+    if actual != names:
+        errors.append(f'package directory/catalog mismatch: {sorted(actual ^ names)}')
+
+    links, index_errors = _inspect_index_entries(root)
+    errors.extend(index_errors)
+    errors.extend(_inspect_gitmodules(root, names, links))
     if check_checkouts:
-        for path, commit in links.items():
-            checkout = root / path
-            if not (checkout / '.git').exists():
-                errors.append(f'uninitialized upstream checkout: {path}')
-            elif git(checkout, 'rev-parse', 'HEAD') != commit:
-                errors.append(f'upstream checkout differs from index pin: {path}')
+        errors.extend(_inspect_submodule_checkouts(root, links))
     return {'ok': not errors, 'packages': len(packages), 'skills': len(skills),
             'upstreams': len(links), 'checkouts_checked': check_checkouts, 'errors': errors}, {'include': matrix}
 

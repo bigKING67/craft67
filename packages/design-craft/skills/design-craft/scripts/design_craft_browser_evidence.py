@@ -184,6 +184,81 @@ def validate_evidence_json(path: Path) -> list[str]:
     return errors
 
 
+def _validate_l3_evidence(path: Path, case_id: str, entry: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    viewports = entry.get("responsive_viewports")
+    if not isinstance(viewports, list) or len(viewports) < 2:
+        errors.append(f"{path}: {case_id} L3+ evidence must include at least two responsive_viewports")
+    else:
+        for viewport_index, viewport in enumerate(viewports):
+            if not isinstance(viewport, dict):
+                errors.append(f"{path}: {case_id} responsive_viewports[{viewport_index}] must be an object")
+                continue
+            css_size = viewport.get("css_size")
+            dimensions = viewport.get("dimensions")
+            if not isinstance(viewport.get("name"), str) or not viewport.get("name"):
+                errors.append(f"{path}: {case_id} responsive_viewports[{viewport_index}].name is required")
+            if not valid_dimension_pair(css_size):
+                errors.append(f"{path}: {case_id} responsive_viewports[{viewport_index}].css_size must be two positive integers")
+            if not valid_dimension_pair(dimensions):
+                errors.append(f"{path}: {case_id} responsive_viewports[{viewport_index}].dimensions must be two positive integers")
+            if "artifact_sha256" in viewport and not valid_sha256(viewport.get("artifact_sha256")):
+                errors.append(f"{path}: {case_id} responsive_viewports[{viewport_index}].artifact_sha256 must be a lowercase 64-character SHA-256")
+            if not isinstance(viewport.get("horizontal_overflow"), bool):
+                errors.append(f"{path}: {case_id} responsive_viewports[{viewport_index}].horizontal_overflow must be boolean")
+    if not isinstance(entry.get("state_checks"), dict) or not entry.get("state_checks"):
+        errors.append(f"{path}: {case_id} L3+ evidence must include state_checks")
+    return errors
+
+
+def _validate_clip_artifacts(path: Path, case_id: str, entry: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    for artifact_index, artifact in enumerate(entry.get("selector_or_clip_artifacts", [])):
+        if not isinstance(artifact, dict):
+            errors.append(f"{path}: {case_id} selector_or_clip_artifacts[{artifact_index}] must be an object")
+            continue
+        if "artifact_sha256" in artifact and not valid_sha256(artifact.get("artifact_sha256")):
+            errors.append(f"{path}: {case_id} selector_or_clip_artifacts[{artifact_index}].artifact_sha256 must be a lowercase 64-character SHA-256")
+        if "dimensions" in artifact and not valid_dimension_pair(artifact.get("dimensions")):
+            errors.append(f"{path}: {case_id} selector_or_clip_artifacts[{artifact_index}].dimensions must be two positive integers")
+    return errors
+
+
+def _validate_score_entry(path: Path, payload: dict[str, Any], entry: dict[str, Any]) -> list[str]:
+    case_id = entry.get("case_id") or payload.get("case_id") or path.parent.name
+    level = entry.get("evidence_level") or payload.get("evidence_level")
+    score = entry.get("expected_score")
+    findings = " ".join(str(item).lower() for item in entry.get("required_findings", []))
+    guards = " ".join(str(item).lower() for item in entry.get("false_positive_guards", []))
+    evidence_text = f"{findings} {guards}"
+    parsed_level = parse_level(level)
+
+    if not isinstance(score, int):
+        return []
+    errors: list[str] = []
+    if "acceptable_range" in entry and not valid_score_range(entry.get("acceptable_range")):
+        errors.append(f"{path}: {case_id} acceptable_range must be two ascending integers")
+    if "screenshot_sha256" in entry and not valid_sha256(entry.get("screenshot_sha256")):
+        errors.append(f"{path}: {case_id} screenshot_sha256 must be a lowercase 64-character SHA-256")
+    dimensions = entry.get("screenshot_dimensions")
+    if dimensions is not None and not valid_dimension_pair(dimensions):
+        errors.append(f"{path}: {case_id} screenshot_dimensions must be two positive integers")
+    if score > 84 and ("card soup" in evidence_text or "flat hierarchy" in evidence_text):
+        errors.append(f"{path}: {case_id} scores above 84 despite flat hierarchy/card-soup finding")
+    if score > 88 and parsed_level <= 1:
+        errors.append(f"{path}: {case_id} scores above 88 without L2+ evidence")
+    if score > 92 and parsed_level < 3:
+        errors.append(f"{path}: {case_id} scores above 92 without L3+ responsive/state evidence")
+    if score > 95 and parsed_level < 4:
+        errors.append(f"{path}: {case_id} scores above 95 without L4 before/after evidence")
+    if parsed_level < 3 and re.search(r"\b(mobile|responsive|hover|focus|loading|empty|error|keyboard)\b verified", evidence_text):
+        errors.append(f"{path}: {case_id} claims state/responsive verification below L3")
+    if parsed_level >= 3:
+        errors.extend(_validate_l3_evidence(path, case_id, entry))
+    errors.extend(_validate_clip_artifacts(path, case_id, entry))
+    return errors
+
+
 def validate_score_json(path: Path) -> list[str]:
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
@@ -196,64 +271,7 @@ def validate_score_json(path: Path) -> list[str]:
         if not isinstance(entry, dict):
             errors.append(f"{path}: case at index {index} must be an object")
             continue
-        case_id = entry.get("case_id") or payload.get("case_id") or path.parent.name
-        level = entry.get("evidence_level") or payload.get("evidence_level")
-        score = entry.get("expected_score")
-        findings = " ".join(str(item).lower() for item in entry.get("required_findings", []))
-        guards = " ".join(str(item).lower() for item in entry.get("false_positive_guards", []))
-        evidence_text = f"{findings} {guards}"
-        parsed_level = parse_level(level)
-
-        if not isinstance(score, int):
-            continue
-        if "acceptable_range" in entry and not valid_score_range(entry.get("acceptable_range")):
-            errors.append(f"{path}: {case_id} acceptable_range must be two ascending integers")
-        if "screenshot_sha256" in entry and not valid_sha256(entry.get("screenshot_sha256")):
-            errors.append(f"{path}: {case_id} screenshot_sha256 must be a lowercase 64-character SHA-256")
-        dimensions = entry.get("screenshot_dimensions")
-        if dimensions is not None and not valid_dimension_pair(dimensions):
-            errors.append(f"{path}: {case_id} screenshot_dimensions must be two positive integers")
-        if score > 84 and ("card soup" in evidence_text or "flat hierarchy" in evidence_text):
-            errors.append(f"{path}: {case_id} scores above 84 despite flat hierarchy/card-soup finding")
-        if score > 88 and parsed_level <= 1:
-            errors.append(f"{path}: {case_id} scores above 88 without L2+ evidence")
-        if score > 92 and parsed_level < 3:
-            errors.append(f"{path}: {case_id} scores above 92 without L3+ responsive/state evidence")
-        if score > 95 and parsed_level < 4:
-            errors.append(f"{path}: {case_id} scores above 95 without L4 before/after evidence")
-        if parsed_level < 3 and re.search(r"\b(mobile|responsive|hover|focus|loading|empty|error|keyboard)\b verified", evidence_text):
-            errors.append(f"{path}: {case_id} claims state/responsive verification below L3")
-        if parsed_level >= 3:
-            viewports = entry.get("responsive_viewports")
-            if not isinstance(viewports, list) or len(viewports) < 2:
-                errors.append(f"{path}: {case_id} L3+ evidence must include at least two responsive_viewports")
-            else:
-                for viewport_index, viewport in enumerate(viewports):
-                    if not isinstance(viewport, dict):
-                        errors.append(f"{path}: {case_id} responsive_viewports[{viewport_index}] must be an object")
-                        continue
-                    css_size = viewport.get("css_size")
-                    dimensions = viewport.get("dimensions")
-                    if not isinstance(viewport.get("name"), str) or not viewport.get("name"):
-                        errors.append(f"{path}: {case_id} responsive_viewports[{viewport_index}].name is required")
-                    if not valid_dimension_pair(css_size):
-                        errors.append(f"{path}: {case_id} responsive_viewports[{viewport_index}].css_size must be two positive integers")
-                    if not valid_dimension_pair(dimensions):
-                        errors.append(f"{path}: {case_id} responsive_viewports[{viewport_index}].dimensions must be two positive integers")
-                    if "artifact_sha256" in viewport and not valid_sha256(viewport.get("artifact_sha256")):
-                        errors.append(f"{path}: {case_id} responsive_viewports[{viewport_index}].artifact_sha256 must be a lowercase 64-character SHA-256")
-                    if not isinstance(viewport.get("horizontal_overflow"), bool):
-                        errors.append(f"{path}: {case_id} responsive_viewports[{viewport_index}].horizontal_overflow must be boolean")
-            if not isinstance(entry.get("state_checks"), dict) or not entry.get("state_checks"):
-                errors.append(f"{path}: {case_id} L3+ evidence must include state_checks")
-        for artifact_index, artifact in enumerate(entry.get("selector_or_clip_artifacts", [])):
-            if not isinstance(artifact, dict):
-                errors.append(f"{path}: {case_id} selector_or_clip_artifacts[{artifact_index}] must be an object")
-                continue
-            if "artifact_sha256" in artifact and not valid_sha256(artifact.get("artifact_sha256")):
-                errors.append(f"{path}: {case_id} selector_or_clip_artifacts[{artifact_index}].artifact_sha256 must be a lowercase 64-character SHA-256")
-            if "dimensions" in artifact and not valid_dimension_pair(artifact.get("dimensions")):
-                errors.append(f"{path}: {case_id} selector_or_clip_artifacts[{artifact_index}].dimensions must be two positive integers")
+        errors.extend(_validate_score_entry(path, payload, entry))
     return errors
 
 

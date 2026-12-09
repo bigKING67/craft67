@@ -115,12 +115,7 @@ def read_attestation(release_dir: Path) -> tuple[Path, dict[str, Any]]:
     return path, payload
 
 
-def verify_archive(
-    archive: Path,
-    *,
-    prefix: str,
-    expected_tree_digests: dict[str, str],
-) -> dict[str, Any]:
+def _validate_archive_inputs(prefix: str, expected_tree_digests: dict[str, str]) -> None:
     if not isinstance(prefix, str) or not prefix or "/" in prefix or prefix in {".", ".."}:
         raise ReleaseVerificationError("archive prefix must be one plain path component")
     if not expected_tree_digests:
@@ -128,6 +123,79 @@ def verify_archive(
     for skill, digest in expected_tree_digests.items():
         require_artifact_name(skill, f"bundle_tree_sha256.{skill}")
         require_hex64(digest, f"bundle_tree_sha256.{skill}")
+
+
+def _validate_archive_member_header(
+    member: tarfile.TarInfo,
+    prefix: str,
+    member_names: set[str],
+) -> tuple[str, ...]:
+    if member.name in member_names:
+        raise ReleaseVerificationError(f"release archive contains a duplicate member: {member.name}")
+    member_names.add(member.name)
+    parts = _validate_archive_member_parts(member.name, prefix)
+    relative = parts[1:]
+    if member.uid != 0 or member.gid != 0 or member.uname or member.gname or member.mtime != 0:
+        raise ReleaseVerificationError(f"release archive metadata is not normalized: {member.name}")
+    if not relative:
+        if not member.isdir():
+            raise ReleaseVerificationError("release archive prefix entry must be a directory")
+        if member.mode & 0o777 != 0o755:
+            raise ReleaseVerificationError("release archive prefix directory mode is not 0755")
+    return relative
+
+
+def _validate_regular_member(member: tarfile.TarInfo, relative: tuple[str, ...]) -> str:
+    if len(relative) < 2:
+        raise ReleaseVerificationError(f"release archive has a file at the Skill root name: {member.name}")
+    relative_file_path = Path(*relative[1:])
+    if is_runtime_cache(relative_file_path):
+        raise ReleaseVerificationError(f"release archive contains a runtime cache artifact: {member.name}")
+    expected_mode = 0o755 if "scripts" in relative_file_path.parts else 0o644
+    if member.mode & 0o777 != expected_mode:
+        raise ReleaseVerificationError(
+            f"release archive file mode is not {expected_mode:04o}: {member.name}"
+        )
+    return PurePosixPath(*relative[1:]).as_posix()
+
+
+def _hash_archive_member(archive_handle: tarfile.TarFile, member: tarfile.TarInfo) -> str:
+    extracted = archive_handle.extractfile(member)
+    if extracted is None:
+        raise ReleaseVerificationError(f"cannot read release archive member: {member.name}")
+    digest = hashlib.sha256()
+    actual_size = 0
+    with extracted:
+        for chunk in iter(lambda: extracted.read(1024 * 1024), b""):
+            actual_size += len(chunk)
+            digest.update(chunk)
+    if actual_size != member.size:
+        raise ReleaseVerificationError(f"release archive member size mismatch: {member.name}")
+    return digest.hexdigest()
+
+
+def _verify_skill_digests(
+    seen_skills: set[str],
+    expected_tree_digests: dict[str, str],
+    file_hashes: dict[str, dict[str, str]],
+) -> None:
+    if seen_skills != set(expected_tree_digests):
+        missing = sorted(set(expected_tree_digests) - seen_skills)
+        raise ReleaseVerificationError(f"release archive is missing Skills: {', '.join(missing)}")
+    for skill, hashes in file_hashes.items():
+        if "SKILL.md" not in hashes:
+            raise ReleaseVerificationError(f"release archive Skill is missing SKILL.md: {skill}")
+        if tree_digest(hashes) != expected_tree_digests[skill]:
+            raise ReleaseVerificationError(f"release archive tree digest mismatch: {skill}")
+
+
+def verify_archive(
+    archive: Path,
+    *,
+    prefix: str,
+    expected_tree_digests: dict[str, str],
+) -> dict[str, Any]:
+    _validate_archive_inputs(prefix, expected_tree_digests)
 
     member_names: set[str] = set()
     file_hashes: dict[str, dict[str, str]] = {skill: {} for skill in expected_tree_digests}
@@ -143,18 +211,8 @@ def verify_archive(
         if len(members) > MAX_ARCHIVE_FILES * 2:
             raise ReleaseVerificationError("release archive has too many members")
         for member in members:
-            if member.name in member_names:
-                raise ReleaseVerificationError(f"release archive contains a duplicate member: {member.name}")
-            member_names.add(member.name)
-            parts = _validate_archive_member_parts(member.name, prefix)
-            relative = parts[1:]
-            if member.uid != 0 or member.gid != 0 or member.uname or member.gname or member.mtime != 0:
-                raise ReleaseVerificationError(f"release archive metadata is not normalized: {member.name}")
+            relative = _validate_archive_member_header(member, prefix, member_names)
             if not relative:
-                if not member.isdir():
-                    raise ReleaseVerificationError("release archive prefix entry must be a directory")
-                if member.mode & 0o777 != 0o755:
-                    raise ReleaseVerificationError("release archive prefix directory mode is not 0755")
                 continue
             skill = relative[0]
             if skill not in expected_tree_digests:
@@ -168,44 +226,17 @@ def verify_archive(
                 raise ReleaseVerificationError(
                     f"release archive contains a link or special entry: {member.name}"
                 )
-            if len(relative) < 2:
-                raise ReleaseVerificationError(f"release archive has a file at the Skill root name: {member.name}")
-            relative_file_path = Path(*relative[1:])
-            if is_runtime_cache(relative_file_path):
-                raise ReleaseVerificationError(f"release archive contains a runtime cache artifact: {member.name}")
-            expected_mode = 0o755 if "scripts" in relative_file_path.parts else 0o644
-            if member.mode & 0o777 != expected_mode:
-                raise ReleaseVerificationError(
-                    f"release archive file mode is not {expected_mode:04o}: {member.name}"
-                )
+            relative_file = _validate_regular_member(member, relative)
             file_count += 1
             total_bytes += member.size
             if file_count > MAX_ARCHIVE_FILES or total_bytes > MAX_ARCHIVE_BYTES:
                 raise ReleaseVerificationError("release archive exceeds offline verification limits")
-            extracted = archive_handle.extractfile(member)
-            if extracted is None:
-                raise ReleaseVerificationError(f"cannot read release archive member: {member.name}")
-            digest = hashlib.sha256()
-            actual_size = 0
-            with extracted:
-                for chunk in iter(lambda: extracted.read(1024 * 1024), b""):
-                    actual_size += len(chunk)
-                    digest.update(chunk)
-            if actual_size != member.size:
-                raise ReleaseVerificationError(f"release archive member size mismatch: {member.name}")
-            relative_file = PurePosixPath(*relative[1:]).as_posix()
+            member_digest = _hash_archive_member(archive_handle, member)
             if relative_file in file_hashes[skill]:
                 raise ReleaseVerificationError(f"release archive repeats a Skill file: {member.name}")
-            file_hashes[skill][relative_file] = digest.hexdigest()
+            file_hashes[skill][relative_file] = member_digest
 
-    if seen_skills != set(expected_tree_digests):
-        missing = sorted(set(expected_tree_digests) - seen_skills)
-        raise ReleaseVerificationError(f"release archive is missing Skills: {', '.join(missing)}")
-    for skill, hashes in file_hashes.items():
-        if "SKILL.md" not in hashes:
-            raise ReleaseVerificationError(f"release archive Skill is missing SKILL.md: {skill}")
-        if tree_digest(hashes) != expected_tree_digests[skill]:
-            raise ReleaseVerificationError(f"release archive tree digest mismatch: {skill}")
+    _verify_skill_digests(seen_skills, expected_tree_digests, file_hashes)
     return {
         "archive_prefix": prefix,
         "skills": sorted(file_hashes),

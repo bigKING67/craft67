@@ -499,6 +499,100 @@ def _in_json_enum(value: Any, allowed: list[Any]) -> bool:
     return any(_json_values_equal(value, item) for item in allowed)
 
 
+def _validate_schema_object(
+    value: dict[str, Any],
+    schema: dict[str, Any],
+    root_schema: dict[str, Any],
+    path: tuple[Any, ...],
+    result: Result,
+) -> None:
+    required = schema.get("required", [])
+    if isinstance(required, list):
+        for key in required:
+            if key not in value:
+                result.errors.append(f"{_json_path(path + (key,))} is required")
+    properties = schema.get("properties", {})
+    if isinstance(properties, dict):
+        for key, child_value in value.items():
+            child_schema = properties.get(key)
+            if isinstance(child_schema, dict):
+                _validate_schema_node(
+                    child_value, child_schema, root_schema, path + (key,), result
+                )
+            elif schema.get("additionalProperties") is False:
+                result.errors.append(f"{_json_path(path + (key,))} is not allowed")
+
+
+def _validate_schema_array(
+    value: list[Any],
+    schema: dict[str, Any],
+    root_schema: dict[str, Any],
+    path: tuple[Any, ...],
+    result: Result,
+) -> None:
+    minimum = schema.get("minItems")
+    if isinstance(minimum, int) and len(value) < minimum:
+        result.errors.append(
+            f"{_json_path(path)} must contain at least {minimum} items"
+        )
+    maximum = schema.get("maxItems")
+    if isinstance(maximum, int) and len(value) > maximum:
+        result.errors.append(
+            f"{_json_path(path)} must contain at most {maximum} items"
+        )
+    if schema.get("uniqueItems") is True:
+        duplicate = _first_json_duplicate(value)
+        if duplicate is not None:
+            result.errors.append(
+                f"{_json_path(path)} must contain unique items; "
+                f"indexes {duplicate[0]} and {duplicate[1]} are equal"
+            )
+    item_schema = schema.get("items")
+    if isinstance(item_schema, dict):
+        for index, child_value in enumerate(value):
+            _validate_schema_node(
+                child_value, item_schema, root_schema, path + (index,), result
+            )
+
+
+def _validate_schema_string(
+    value: str,
+    schema: dict[str, Any],
+    path: tuple[Any, ...],
+    result: Result,
+) -> None:
+    minimum = schema.get("minLength")
+    if isinstance(minimum, int) and len(value) < minimum:
+        result.errors.append(
+            f"{_json_path(path)} must contain at least {minimum} characters"
+        )
+    pattern = schema.get("pattern")
+    if isinstance(pattern, str) and re.search(pattern, value) is None:
+        result.errors.append(
+            f"{_json_path(path)} does not match pattern {pattern!r}"
+        )
+
+
+def _validate_schema_number(
+    value: float,
+    schema: dict[str, Any],
+    path: tuple[Any, ...],
+    result: Result,
+) -> None:
+    minimum = schema.get("minimum")
+    if isinstance(minimum, (int, float)) and value < minimum:
+        result.errors.append(f"{_json_path(path)} must be >= {minimum}")
+    maximum = schema.get("maximum")
+    if isinstance(maximum, (int, float)) and value > maximum:
+        result.errors.append(f"{_json_path(path)} must be <= {maximum}")
+    exclusive_minimum = schema.get("exclusiveMinimum")
+    if isinstance(exclusive_minimum, (int, float)) and value <= exclusive_minimum:
+        result.errors.append(f"{_json_path(path)} must be > {exclusive_minimum}")
+    exclusive_maximum = schema.get("exclusiveMaximum")
+    if isinstance(exclusive_maximum, (int, float)) and value >= exclusive_maximum:
+        result.errors.append(f"{_json_path(path)} must be < {exclusive_maximum}")
+
+
 def _validate_schema_node(
     value: Any,
     schema: dict[str, Any],
@@ -531,72 +625,13 @@ def _validate_schema_node(
         result.errors.append(f"{_json_path(path)} must be one of {schema['enum']!r}")
 
     if isinstance(value, dict):
-        required = schema.get("required", [])
-        if isinstance(required, list):
-            for key in required:
-                if key not in value:
-                    result.errors.append(f"{_json_path(path + (key,))} is required")
-        properties = schema.get("properties", {})
-        if isinstance(properties, dict):
-            for key, child_value in value.items():
-                child_schema = properties.get(key)
-                if isinstance(child_schema, dict):
-                    _validate_schema_node(
-                        child_value, child_schema, root_schema, path + (key,), result
-                    )
-                elif schema.get("additionalProperties") is False:
-                    result.errors.append(f"{_json_path(path + (key,))} is not allowed")
-
+        _validate_schema_object(value, schema, root_schema, path, result)
     if isinstance(value, list):
-        minimum = schema.get("minItems")
-        if isinstance(minimum, int) and len(value) < minimum:
-            result.errors.append(
-                f"{_json_path(path)} must contain at least {minimum} items"
-            )
-        maximum = schema.get("maxItems")
-        if isinstance(maximum, int) and len(value) > maximum:
-            result.errors.append(
-                f"{_json_path(path)} must contain at most {maximum} items"
-            )
-        if schema.get("uniqueItems") is True:
-            duplicate = _first_json_duplicate(value)
-            if duplicate is not None:
-                result.errors.append(
-                    f"{_json_path(path)} must contain unique items; "
-                    f"indexes {duplicate[0]} and {duplicate[1]} are equal"
-                )
-        item_schema = schema.get("items")
-        if isinstance(item_schema, dict):
-            for index, child_value in enumerate(value):
-                _validate_schema_node(
-                    child_value, item_schema, root_schema, path + (index,), result
-                )
-
+        _validate_schema_array(value, schema, root_schema, path, result)
     if isinstance(value, str):
-        minimum = schema.get("minLength")
-        if isinstance(minimum, int) and len(value) < minimum:
-            result.errors.append(
-                f"{_json_path(path)} must contain at least {minimum} characters"
-            )
-        pattern = schema.get("pattern")
-        if isinstance(pattern, str) and re.search(pattern, value) is None:
-            result.errors.append(
-                f"{_json_path(path)} does not match pattern {pattern!r}"
-            )
-
+        _validate_schema_string(value, schema, path, result)
     if isinstance(value, (int, float)) and not isinstance(value, bool):
-        minimum = schema.get("minimum")
-        if isinstance(minimum, (int, float)) and value < minimum:
-            result.errors.append(f"{_json_path(path)} must be >= {minimum}")
-        maximum = schema.get("maximum")
-        if isinstance(maximum, (int, float)) and value > maximum:
-            result.errors.append(f"{_json_path(path)} must be <= {maximum}")
-        exclusive_minimum = schema.get("exclusiveMinimum")
-        if isinstance(exclusive_minimum, (int, float)) and value <= exclusive_minimum:
-            result.errors.append(f"{_json_path(path)} must be > {exclusive_minimum}")
-        exclusive_maximum = schema.get("exclusiveMaximum")
-        if isinstance(exclusive_maximum, (int, float)) and value >= exclusive_maximum:
-            result.errors.append(f"{_json_path(path)} must be < {exclusive_maximum}")
+        _validate_schema_number(value, schema, path, result)
 
 
 def validate_against_schema(data: dict[str, Any], schema_path: Path) -> Result:
@@ -2342,6 +2377,162 @@ def _check_template_bindings(r: Result, data: dict[str, Any]) -> None:
         r.errors.append(f"graphic template {template_id!r} has no graphic_templates binding")
 
 
+def _validate_edit_media_item(
+    r: Result,
+    label: str,
+    item: dict[str, Any],
+    track_kind: Any,
+    assets: dict[str, dict[str, Any]],
+    fps: Any,
+) -> None:
+    for key in (
+        "asset_id",
+        "start_frame",
+        "frames",
+        "source_in_seconds",
+        "volume",
+    ):
+        r.require(key in item, f"{label} media item requires {key}")
+    for key in ("text", "style", "link", "template", "vars"):
+        r.require(key not in item, f"{label} media item must not set {key}")
+    if track_kind == "audio":
+        for key in ("fit", "opacity", "transform"):
+            r.require(key not in item, f"{label} audio-track item must not set {key}")
+    r.require(
+        track_kind != "caption",
+        f"{label} media item cannot be on a caption track",
+    )
+    _check_fades(r, label, item)
+    asset = assets.get(str(item.get("asset_id")))
+    if "asset_id" in item and asset is None:
+        r.errors.append(f"{label} references unknown asset {item.get('asset_id')!r}")
+    if asset is None:
+        return
+    if track_kind == "video":
+        r.require(
+            asset.get("video") is True,
+            f"{label} on a video track requires an asset with video",
+        )
+    if track_kind == "audio":
+        r.require(
+            asset.get("audio") is True,
+            f"{label} on an audio track requires an asset with audio",
+        )
+    if (
+        _is_number(item.get("source_in_seconds"))
+        and isinstance(item.get("frames"), int)
+        and _is_number(item.get("speed", 1))
+        and fps
+        and _is_number(asset.get("duration"))
+    ):
+        source_end = media_source_end(item, fps)
+        r.require(
+            source_end <= asset["duration"] + _ASSET_DURATION_TOLERANCE,
+            f"{label} source range ends at {source_end:g}s beyond asset "
+            f"duration {asset['duration']:g}s",
+        )
+
+
+def _validate_edit_graphic_item(
+    r: Result,
+    label: str,
+    item: dict[str, Any],
+    track_kind: Any,
+) -> None:
+    r.require(
+        track_kind == "video",
+        f"{label} graphic item must be on a video track",
+    )
+    for key in ("template", "vars", "start_frame", "frames"):
+        r.require(key in item, f"{label} graphic item requires {key}")
+    for key in sorted(set(item) - _GRAPHIC_FIELDS):
+        r.errors.append(f"{label} graphic item must not set {key}")
+    variables = item.get("vars")
+    if isinstance(variables, dict):
+        for name, value in variables.items():
+            r.require(
+                re.fullmatch(_GRAPHIC_VAR_NAME, str(name)) is not None,
+                f"{label} vars key {name!r} must match {_GRAPHIC_VAR_NAME}",
+            )
+            r.require(
+                _graphic_var_ok(value),
+                f"{label} vars.{name} must be a string of 1-"
+                f"{_GRAPHIC_VAR_MAX_LENGTH} characters, a finite number "
+                "or a boolean",
+            )
+    _check_fades(r, label, item)
+
+
+def _validate_edit_caption_item(
+    r: Result,
+    label: str,
+    item: dict[str, Any],
+    track_kind: Any,
+    items: dict[str, dict[str, Any]],
+    assets: dict[str, dict[str, Any]],
+    fps: Any,
+) -> None:
+    r.require(
+        track_kind == "caption",
+        f"{label} caption item must be on a caption track",
+    )
+    r.require(nonempty(item.get("text")), f"{label} caption item requires text")
+    for key in (
+        "asset_id",
+        "source_in_seconds",
+        "volume",
+        "fit",
+        "opacity",
+        "transform",
+        "speed",
+        "fade_in_frames",
+        "fade_out_frames",
+        "transition_in",
+        "template",
+        "vars",
+    ):
+        r.require(key not in item, f"{label} caption item must not set {key}")
+    link = item.get("link")
+    if not isinstance(link, dict):
+        for key in ("start_frame", "frames"):
+            r.require(key in item, f"{label} caption without link requires {key}")
+        return
+    for key in ("start_frame", "frames"):
+        r.require(key not in item, f"{label} linked caption must not set {key}")
+    target = items.get(str(link.get("item_id")))
+    r.require(
+        target is not None and target.get("kind") == "media",
+        f"{label} link must reference a media item, got {link.get('item_id')!r}",
+    )
+    linked_asset = assets.get(str((target or {}).get("asset_id")))
+    if linked_asset is not None and _is_number(link.get("source_to")):
+        r.require(
+            link["source_to"]
+            <= linked_asset["duration"] + _ASSET_DURATION_TOLERANCE,
+            f"{label} link.source_to exceeds the linked asset duration",
+        )
+    if _is_number(link.get("source_from")) and _is_number(link.get("source_to")):
+        r.require(
+            link["source_to"] > link["source_from"],
+            f"{label} link.source_to must be greater than link.source_from",
+        )
+        if (
+            target is not None
+            and target.get("kind") == "media"
+            and fps
+            and all(
+                key in target
+                for key in ("start_frame", "frames", "source_in_seconds")
+            )
+            and _is_number(target.get("speed", 1))
+            and link["source_to"] > link["source_from"]
+        ):
+            r.warn(
+                linked_caption_frames(item, target, fps) is not None,
+                f"{label} link range lies outside the linked item's source range",
+            )
+
+
 def validate_edit_document(data: dict[str, Any]) -> Result:
     r = Result()
     revision = data.get("revision")
@@ -2378,145 +2569,12 @@ def validate_edit_document(data: dict[str, Any]) -> Result:
         timed = False
         if item.get("kind") == "media":
             timed = True
-            for key in (
-                "asset_id",
-                "start_frame",
-                "frames",
-                "source_in_seconds",
-                "volume",
-            ):
-                r.require(key in item, f"{label} media item requires {key}")
-            for key in ("text", "style", "link", "template", "vars"):
-                r.require(key not in item, f"{label} media item must not set {key}")
-            if track_kind == "audio":
-                for key in ("fit", "opacity", "transform"):
-                    r.require(
-                        key not in item, f"{label} audio-track item must not set {key}"
-                    )
-            r.require(
-                track_kind != "caption",
-                f"{label} media item cannot be on a caption track",
-            )
-            _check_fades(r, label, item)
-            asset = assets.get(str(item.get("asset_id")))
-            if "asset_id" in item and asset is None:
-                r.errors.append(
-                    f"{label} references unknown asset {item.get('asset_id')!r}"
-                )
-            if asset is not None:
-                if track_kind == "video":
-                    r.require(
-                        asset.get("video") is True,
-                        f"{label} on a video track requires an asset with video",
-                    )
-                if track_kind == "audio":
-                    r.require(
-                        asset.get("audio") is True,
-                        f"{label} on an audio track requires an asset with audio",
-                    )
-                if (
-                    _is_number(item.get("source_in_seconds"))
-                    and isinstance(item.get("frames"), int)
-                    and _is_number(item.get("speed", 1))
-                    and fps
-                    and _is_number(asset.get("duration"))
-                ):
-                    source_end = media_source_end(item, fps)
-                    r.require(
-                        source_end <= asset["duration"] + _ASSET_DURATION_TOLERANCE,
-                        f"{label} source range ends at {source_end:g}s beyond asset "
-                        f"duration {asset['duration']:g}s",
-                    )
+            _validate_edit_media_item(r, label, item, track_kind, assets, fps)
         elif item.get("kind") == "graphic":
             timed = True
-            r.require(
-                track_kind == "video",
-                f"{label} graphic item must be on a video track",
-            )
-            for key in ("template", "vars", "start_frame", "frames"):
-                r.require(key in item, f"{label} graphic item requires {key}")
-            for key in sorted(set(item) - _GRAPHIC_FIELDS):
-                r.errors.append(f"{label} graphic item must not set {key}")
-            variables = item.get("vars")
-            if isinstance(variables, dict):
-                for name, value in variables.items():
-                    r.require(
-                        re.fullmatch(_GRAPHIC_VAR_NAME, str(name)) is not None,
-                        f"{label} vars key {name!r} must match {_GRAPHIC_VAR_NAME}",
-                    )
-                    r.require(
-                        _graphic_var_ok(value),
-                        f"{label} vars.{name} must be a string of 1-"
-                        f"{_GRAPHIC_VAR_MAX_LENGTH} characters, a finite number "
-                        "or a boolean",
-                    )
-            _check_fades(r, label, item)
+            _validate_edit_graphic_item(r, label, item, track_kind)
         elif item.get("kind") == "caption":
-            r.require(
-                track_kind == "caption",
-                f"{label} caption item must be on a caption track",
-            )
-            r.require(nonempty(item.get("text")), f"{label} caption item requires text")
-            for key in (
-                "asset_id",
-                "source_in_seconds",
-                "volume",
-                "fit",
-                "opacity",
-                "transform",
-                "speed",
-                "fade_in_frames",
-                "fade_out_frames",
-                "transition_in",
-                "template",
-                "vars",
-            ):
-                r.require(key not in item, f"{label} caption item must not set {key}")
-            link = item.get("link")
-            if isinstance(link, dict):
-                for key in ("start_frame", "frames"):
-                    r.require(
-                        key not in item, f"{label} linked caption must not set {key}"
-                    )
-                target = items.get(str(link.get("item_id")))
-                r.require(
-                    target is not None and target.get("kind") == "media",
-                    f"{label} link must reference a media item, got {link.get('item_id')!r}",
-                )
-                linked_asset = assets.get(str((target or {}).get("asset_id")))
-                if linked_asset is not None and _is_number(link.get("source_to")):
-                    r.require(
-                        link["source_to"]
-                        <= linked_asset["duration"] + _ASSET_DURATION_TOLERANCE,
-                        f"{label} link.source_to exceeds the linked asset duration",
-                    )
-                if _is_number(link.get("source_from")) and _is_number(
-                    link.get("source_to")
-                ):
-                    r.require(
-                        link["source_to"] > link["source_from"],
-                        f"{label} link.source_to must be greater than link.source_from",
-                    )
-                    if (
-                        target is not None
-                        and target.get("kind") == "media"
-                        and fps
-                        and all(
-                            key in target
-                            for key in ("start_frame", "frames", "source_in_seconds")
-                        )
-                        and _is_number(target.get("speed", 1))
-                        and link["source_to"] > link["source_from"]
-                    ):
-                        r.warn(
-                            linked_caption_frames(item, target, fps) is not None,
-                            f"{label} link range lies outside the linked item's source range",
-                        )
-            else:
-                for key in ("start_frame", "frames"):
-                    r.require(
-                        key in item, f"{label} caption without link requires {key}"
-                    )
+            _validate_edit_caption_item(r, label, item, track_kind, items, assets, fps)
         if (
             timed
             and track is not None

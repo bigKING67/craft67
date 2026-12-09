@@ -474,6 +474,251 @@ def build_comparison(spec_path_value: Path) -> dict[str, Any]:
     }
 
 
+def _validate_comparison_target(target: Any) -> tuple[list[str], list[str]]:
+    if not isinstance(target, dict):
+        raise ShadowComparisonError("target must be an object")
+    exact_keys(
+        target,
+        required={
+            "surface",
+            "user_job",
+            "acceptance_rules",
+            "required_evidence_roles",
+            "required_runtime_checks",
+        },
+        label="target",
+    )
+    required_roles = string_list(
+        target["required_evidence_roles"],
+        label="target.required_evidence_roles",
+        minimum=1,
+        slugs=True,
+    )
+    required_checks = string_list(
+        target["required_runtime_checks"],
+        label="target.required_runtime_checks",
+        minimum=1,
+        slugs=True,
+    )
+    text_value(target["surface"], label="target.surface", minimum=3)
+    text_value(target["user_job"], label="target.user_job", minimum=8)
+    string_list(
+        target["acceptance_rules"],
+        label="target.acceptance_rules",
+        minimum=1,
+    )
+    return required_roles, required_checks
+
+
+def _validate_live_lab(
+    lab: dict[str, Any],
+    *,
+    label: str,
+    source_path: Path,
+    commit: str,
+) -> None:
+    live_manifest_path = Path(
+        text_value(lab["manifest_path"], label=f"{label}.lab.manifest_path")
+    )
+    live_manifest_path, _ = load_manifest(live_manifest_path)
+    if sha256_file(live_manifest_path) != lab["manifest_sha256"]:
+        raise ShadowComparisonError(f"{label}.lab manifest hash changed")
+    verification = verify_lab(live_manifest_path)
+    if not verification.get("ok"):
+        raise ShadowComparisonError(f"{label}.lab source baseline no longer matches")
+    if verification["source"]["repo_path"] != str(source_path):
+        raise ShadowComparisonError(f"{label}.lab source repo does not match")
+    if verification["source"]["commit"] != commit:
+        raise ShadowComparisonError(f"{label}.lab source commit does not match")
+    observed_lab = verification["lab"]
+    expected_fields = {
+        "sha256": "worktree_sha256",
+        "file_count": "file_count",
+        "total_bytes": "total_bytes",
+        "symlink_count": "symlink_count",
+    }
+    for observed_field, stored_field in expected_fields.items():
+        if observed_lab.get(observed_field, 0) != lab[stored_field]:
+            raise ShadowComparisonError(
+                f"{label}.lab {stored_field} changed after closeout"
+            )
+
+
+def _validate_variant_lab(
+    lab: Any,
+    *,
+    label: str,
+    lab_ids: set[str],
+    source_path: Path,
+    commit: str,
+    require_live_labs: bool,
+) -> int:
+    if not isinstance(lab, dict):
+        raise ShadowComparisonError(f"{label}.lab must be an object")
+    exact_keys(
+        lab,
+        required={
+            "lab_id",
+            "manifest_path",
+            "manifest_sha256",
+            "source_unchanged",
+            "verified_at",
+            "worktree_sha256",
+            "file_count",
+            "total_bytes",
+            "symlink_count",
+        },
+        label=f"{label}.lab",
+    )
+    lab_id = text_value(lab["lab_id"], label=f"{label}.lab.lab_id")
+    if lab_id in lab_ids:
+        raise ShadowComparisonError("each variant must use a distinct Shadow Lab")
+    lab_ids.add(lab_id)
+    if lab["source_unchanged"] is not True:
+        raise ShadowComparisonError(f"{label}.lab must record source_unchanged=true")
+    if not SHA256_PATTERN.fullmatch(str(lab["manifest_sha256"])):
+        raise ShadowComparisonError(f"{label}.lab.manifest_sha256 is invalid")
+    if not SHA256_PATTERN.fullmatch(str(lab["worktree_sha256"])):
+        raise ShadowComparisonError(f"{label}.lab.worktree_sha256 is invalid")
+    for field in ("file_count", "total_bytes", "symlink_count"):
+        value = lab[field]
+        if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+            raise ShadowComparisonError(f"{label}.lab.{field} must be non-negative")
+    if require_live_labs:
+        _validate_live_lab(
+            lab,
+            label=label,
+            source_path=source_path,
+            commit=commit,
+        )
+        return 1
+    return 0
+
+
+def _validate_variant_artifacts(
+    artifacts: Any,
+    *,
+    label: str,
+    source_path: Path,
+    required_roles: list[str],
+) -> tuple[set[str], int]:
+    if not isinstance(artifacts, list) or not artifacts:
+        raise ShadowComparisonError(f"{label}.artifacts must be non-empty")
+    artifact_ids: set[str] = set()
+    roles: set[str] = set()
+    for artifact_index, artifact in enumerate(artifacts):
+        artifact_label = f"{label}.artifacts[{artifact_index}]"
+        if not isinstance(artifact, dict):
+            raise ShadowComparisonError(f"{artifact_label} must be an object")
+        exact_keys(
+            artifact,
+            required={"id", "role", "path", "bytes", "sha256"},
+            label=artifact_label,
+        )
+        artifact_id = slug_value(artifact["id"], label=f"{artifact_label}.id")
+        if artifact_id in artifact_ids:
+            raise ShadowComparisonError(f"{label}.artifacts has duplicate ids")
+        artifact_ids.add(artifact_id)
+        roles.add(slug_value(artifact["role"], label=f"{artifact_label}.role"))
+        path = Path(text_value(artifact["path"], label=f"{artifact_label}.path"))
+        if path.is_symlink() or not path.is_file():
+            raise ShadowComparisonError(f"{artifact_label}.path must be a regular file")
+        path = path.resolve(strict=True)
+        if is_relative_to(path, source_path):
+            raise ShadowComparisonError(
+                f"{artifact_label}.path must remain outside the source repo"
+            )
+        byte_count = artifact["bytes"]
+        if (
+            not isinstance(byte_count, int)
+            or isinstance(byte_count, bool)
+            or not 0 <= byte_count <= MAX_ARTIFACT_BYTES
+        ):
+            raise ShadowComparisonError(
+                f"{artifact_label}.bytes must be 0..{MAX_ARTIFACT_BYTES}"
+            )
+        if not SHA256_PATTERN.fullmatch(str(artifact["sha256"])):
+            raise ShadowComparisonError(f"{artifact_label}.sha256 is invalid")
+        if path.stat().st_size != byte_count:
+            raise ShadowComparisonError(f"{artifact_label}.bytes does not match")
+        if sha256_file(path) != artifact["sha256"]:
+            raise ShadowComparisonError(f"{artifact_label}.sha256 does not match")
+    missing_roles = sorted(set(required_roles) - roles)
+    if missing_roles:
+        raise ShadowComparisonError(
+            f"{label}.artifacts is missing roles: {', '.join(missing_roles)}"
+        )
+    return artifact_ids, len(artifacts)
+
+
+def _validate_comparison_variant(
+    variant: Any,
+    *,
+    index: int,
+    variant_ids: set[str],
+    lab_ids: set[str],
+    source_path: Path,
+    commit: str,
+    required_roles: list[str],
+    required_checks: list[str],
+    require_live_labs: bool,
+) -> tuple[int, int]:
+    label = f"variants[{index}]"
+    if not isinstance(variant, dict):
+        raise ShadowComparisonError(f"{label} must be an object")
+    exact_keys(
+        variant,
+        required={
+            "id",
+            "axis",
+            "hypothesis",
+            "invariants",
+            "risks",
+            "lab",
+            "artifacts",
+            "runtime_checks",
+        },
+        label=label,
+    )
+    variant_id = slug_value(variant["id"], label=f"{label}.id")
+    if variant_id in variant_ids:
+        raise ShadowComparisonError(f"duplicate variant id: {variant_id}")
+    variant_ids.add(variant_id)
+    text_value(variant["axis"], label=f"{label}.axis", minimum=8)
+    text_value(
+        variant["hypothesis"],
+        label=f"{label}.hypothesis",
+        minimum=12,
+    )
+    string_list(
+        variant["invariants"],
+        label=f"{label}.invariants",
+        minimum=1,
+    )
+    string_list(variant["risks"], label=f"{label}.risks", minimum=1)
+    live_verified = _validate_variant_lab(
+        variant["lab"],
+        label=label,
+        lab_ids=lab_ids,
+        source_path=source_path,
+        commit=commit,
+        require_live_labs=require_live_labs,
+    )
+    artifact_ids, artifact_count = _validate_variant_artifacts(
+        variant["artifacts"],
+        label=label,
+        source_path=source_path,
+        required_roles=required_roles,
+    )
+    runtime_checks(
+        variant["runtime_checks"],
+        required_ids=required_checks,
+        artifact_ids=artifact_ids,
+        label=f"{label}.runtime_checks",
+    )
+    return artifact_count, live_verified
+
+
 def validate_comparison(
     manifest_path_value: Path,
     *,
@@ -526,39 +771,7 @@ def validate_comparison(
     if is_relative_to(manifest_path.resolve(strict=True), source_path):
         raise ShadowComparisonError("comparison manifest must remain outside the source repo")
 
-    target = payload["target"]
-    if not isinstance(target, dict):
-        raise ShadowComparisonError("target must be an object")
-    exact_keys(
-        target,
-        required={
-            "surface",
-            "user_job",
-            "acceptance_rules",
-            "required_evidence_roles",
-            "required_runtime_checks",
-        },
-        label="target",
-    )
-    required_roles = string_list(
-        target["required_evidence_roles"],
-        label="target.required_evidence_roles",
-        minimum=1,
-        slugs=True,
-    )
-    required_checks = string_list(
-        target["required_runtime_checks"],
-        label="target.required_runtime_checks",
-        minimum=1,
-        slugs=True,
-    )
-    text_value(target["surface"], label="target.surface", minimum=3)
-    text_value(target["user_job"], label="target.user_job", minimum=8)
-    string_list(
-        target["acceptance_rules"],
-        label="target.acceptance_rules",
-        minimum=1,
-    )
+    required_roles, required_checks = _validate_comparison_target(payload["target"])
     variants = payload["variants"]
     if not isinstance(variants, list) or not 2 <= len(variants) <= MAX_VARIANTS:
         raise ShadowComparisonError("comparison must contain two to five variants")
@@ -567,153 +780,19 @@ def validate_comparison(
     artifact_count = 0
     live_verified = 0
     for index, variant in enumerate(variants):
-        label = f"variants[{index}]"
-        if not isinstance(variant, dict):
-            raise ShadowComparisonError(f"{label} must be an object")
-        exact_keys(
+        variant_artifacts, variant_live = _validate_comparison_variant(
             variant,
-            required={
-                "id",
-                "axis",
-                "hypothesis",
-                "invariants",
-                "risks",
-                "lab",
-                "artifacts",
-                "runtime_checks",
-            },
-            label=label,
+            index=index,
+            variant_ids=variant_ids,
+            lab_ids=lab_ids,
+            source_path=source_path,
+            commit=commit,
+            required_roles=required_roles,
+            required_checks=required_checks,
+            require_live_labs=require_live_labs,
         )
-        variant_id = slug_value(variant["id"], label=f"{label}.id")
-        if variant_id in variant_ids:
-            raise ShadowComparisonError(f"duplicate variant id: {variant_id}")
-        variant_ids.add(variant_id)
-        text_value(variant["axis"], label=f"{label}.axis", minimum=8)
-        text_value(
-            variant["hypothesis"],
-            label=f"{label}.hypothesis",
-            minimum=12,
-        )
-        string_list(
-            variant["invariants"],
-            label=f"{label}.invariants",
-            minimum=1,
-        )
-        string_list(variant["risks"], label=f"{label}.risks", minimum=1)
-        lab = variant["lab"]
-        if not isinstance(lab, dict):
-            raise ShadowComparisonError(f"{label}.lab must be an object")
-        exact_keys(
-            lab,
-            required={
-                "lab_id",
-                "manifest_path",
-                "manifest_sha256",
-                "source_unchanged",
-                "verified_at",
-                "worktree_sha256",
-                "file_count",
-                "total_bytes",
-                "symlink_count",
-            },
-            label=f"{label}.lab",
-        )
-        lab_id = text_value(lab["lab_id"], label=f"{label}.lab.lab_id")
-        if lab_id in lab_ids:
-            raise ShadowComparisonError("each variant must use a distinct Shadow Lab")
-        lab_ids.add(lab_id)
-        if lab["source_unchanged"] is not True:
-            raise ShadowComparisonError(f"{label}.lab must record source_unchanged=true")
-        if not SHA256_PATTERN.fullmatch(str(lab["manifest_sha256"])):
-            raise ShadowComparisonError(f"{label}.lab.manifest_sha256 is invalid")
-        if not SHA256_PATTERN.fullmatch(str(lab["worktree_sha256"])):
-            raise ShadowComparisonError(f"{label}.lab.worktree_sha256 is invalid")
-        for field in ("file_count", "total_bytes", "symlink_count"):
-            value = lab[field]
-            if not isinstance(value, int) or isinstance(value, bool) or value < 0:
-                raise ShadowComparisonError(f"{label}.lab.{field} must be non-negative")
-        if require_live_labs:
-            live_manifest_path = Path(
-                text_value(lab["manifest_path"], label=f"{label}.lab.manifest_path")
-            )
-            live_manifest_path, _ = load_manifest(live_manifest_path)
-            if sha256_file(live_manifest_path) != lab["manifest_sha256"]:
-                raise ShadowComparisonError(f"{label}.lab manifest hash changed")
-            verification = verify_lab(live_manifest_path)
-            if not verification.get("ok"):
-                raise ShadowComparisonError(f"{label}.lab source baseline no longer matches")
-            if verification["source"]["repo_path"] != str(source_path):
-                raise ShadowComparisonError(f"{label}.lab source repo does not match")
-            if verification["source"]["commit"] != commit:
-                raise ShadowComparisonError(f"{label}.lab source commit does not match")
-            observed_lab = verification["lab"]
-            expected_fields = {
-                "sha256": "worktree_sha256",
-                "file_count": "file_count",
-                "total_bytes": "total_bytes",
-                "symlink_count": "symlink_count",
-            }
-            for observed_field, stored_field in expected_fields.items():
-                if observed_lab.get(observed_field, 0) != lab[stored_field]:
-                    raise ShadowComparisonError(
-                        f"{label}.lab {stored_field} changed after closeout"
-                    )
-            live_verified += 1
-
-        artifacts = variant["artifacts"]
-        if not isinstance(artifacts, list) or not artifacts:
-            raise ShadowComparisonError(f"{label}.artifacts must be non-empty")
-        artifact_ids: set[str] = set()
-        roles: set[str] = set()
-        for artifact_index, artifact in enumerate(artifacts):
-            artifact_label = f"{label}.artifacts[{artifact_index}]"
-            if not isinstance(artifact, dict):
-                raise ShadowComparisonError(f"{artifact_label} must be an object")
-            exact_keys(
-                artifact,
-                required={"id", "role", "path", "bytes", "sha256"},
-                label=artifact_label,
-            )
-            artifact_id = slug_value(artifact["id"], label=f"{artifact_label}.id")
-            if artifact_id in artifact_ids:
-                raise ShadowComparisonError(f"{label}.artifacts has duplicate ids")
-            artifact_ids.add(artifact_id)
-            roles.add(slug_value(artifact["role"], label=f"{artifact_label}.role"))
-            path = Path(text_value(artifact["path"], label=f"{artifact_label}.path"))
-            if path.is_symlink() or not path.is_file():
-                raise ShadowComparisonError(f"{artifact_label}.path must be a regular file")
-            path = path.resolve(strict=True)
-            if is_relative_to(path, source_path):
-                raise ShadowComparisonError(
-                    f"{artifact_label}.path must remain outside the source repo"
-                )
-            byte_count = artifact["bytes"]
-            if (
-                not isinstance(byte_count, int)
-                or isinstance(byte_count, bool)
-                or not 0 <= byte_count <= MAX_ARTIFACT_BYTES
-            ):
-                raise ShadowComparisonError(
-                    f"{artifact_label}.bytes must be 0..{MAX_ARTIFACT_BYTES}"
-                )
-            if not SHA256_PATTERN.fullmatch(str(artifact["sha256"])):
-                raise ShadowComparisonError(f"{artifact_label}.sha256 is invalid")
-            if path.stat().st_size != byte_count:
-                raise ShadowComparisonError(f"{artifact_label}.bytes does not match")
-            if sha256_file(path) != artifact["sha256"]:
-                raise ShadowComparisonError(f"{artifact_label}.sha256 does not match")
-        missing_roles = sorted(set(required_roles) - roles)
-        if missing_roles:
-            raise ShadowComparisonError(
-                f"{label}.artifacts is missing roles: {', '.join(missing_roles)}"
-            )
-        artifact_count += len(artifacts)
-        runtime_checks(
-            variant["runtime_checks"],
-            required_ids=required_checks,
-            artifact_ids=artifact_ids,
-            label=f"{label}.runtime_checks",
-        )
+        artifact_count += variant_artifacts
+        live_verified += variant_live
     if artifact_count > MAX_ARTIFACTS:
         raise ShadowComparisonError(
             f"comparison exceeds the {MAX_ARTIFACTS}-artifact limit"

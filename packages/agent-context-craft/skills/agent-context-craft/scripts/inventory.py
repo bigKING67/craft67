@@ -411,10 +411,27 @@ def probe_guardrails(root: Path, tracked_files: list[str]) -> dict[str, Any]:
     }
 
 
-def collect_inventory(project_dir: Path, extra_protected: list[str] | None = None) -> dict[str, Any]:
-    project = project_dir.resolve()
-    extra = extra_protected or []
+def _parse_git_status_z(stdout: str) -> tuple[list[str], list[str]]:
+    dirty_files: list[str] = []
+    untracked_agent_text: list[str] = []
+    entries = [e for e in stdout.split("\0") if e]
+    i = 0
+    while i < len(entries):
+        entry = entries[i]
+        code = entry[:2]
+        path = entry[3:]
+        if code.startswith("R") or code.startswith("C"):
+            i += 1  # skip original path in rename record
+        if code == "??":
+            if classify_surface(path) is not None:
+                untracked_agent_text.append(path)
+        else:
+            dirty_files.append(path)
+        i += 1
+    return dirty_files, untracked_agent_text
 
+
+def _discover_repository_files(project: Path) -> dict[str, Any]:
     git_top = _git(project, "rev-parse", "--show-toplevel")
     in_git = git_top.returncode == 0
     root = Path(git_top.stdout.strip()).resolve() if in_git else project
@@ -437,20 +454,7 @@ def collect_inventory(project_dir: Path, extra_protected: list[str] | None = Non
             tracked_files = [p for p in ls_res.stdout.split("\0") if p]
         st_res = _git(root, "status", "--porcelain", "-z")
         if st_res.returncode == 0:
-            entries = [e for e in st_res.stdout.split("\0") if e]
-            i = 0
-            while i < len(entries):
-                entry = entries[i]
-                code = entry[:2]
-                path = entry[3:]
-                if code.startswith("R") or code.startswith("C"):
-                    i += 1  # skip original path in rename record
-                if code == "??":
-                    if classify_surface(path) is not None:
-                        untracked_agent_text.append(path)
-                else:
-                    dirty_files.append(path)
-                i += 1
+            dirty_files, untracked_agent_text = _parse_git_status_z(st_res.stdout)
     else:
         for dirpath, dirnames, filenames in os.walk(root):
             dirnames[:] = [d for d in sorted(dirnames) if d not in SKIP_WALK_DIRS]
@@ -458,21 +462,44 @@ def collect_inventory(project_dir: Path, extra_protected: list[str] | None = Non
                 full = Path(dirpath) / fn
                 tracked_files.append(full.relative_to(root).as_posix())
 
-    candidates: list[tuple[str, str]] = []
-    for rel in sorted(set(tracked_files)):
-        cat = classify_surface(rel)
-        if cat is not None:
-            candidates.append((rel, cat))
+    return {
+        "root": root,
+        "in_git": in_git,
+        "head_sha": head_sha,
+        "branch": branch,
+        "dirty_files": dirty_files,
+        "untracked_agent_text": untracked_agent_text,
+        "tracked_files": tracked_files,
+    }
 
-    code_refs = find_runtime_code_references(root, tracked_files, [c[0] for c in candidates])
-    guardrails = probe_guardrails(root, tracked_files)
 
+def _protection_reasons(rel: str, extra: list[str], refs: list[str]) -> list[str]:
+    reasons: list[str] = []
+    if any(glob_match(rel, g) for g in HISTORICAL_GLOBS):
+        reasons.append("historical_record")
+    if any(glob_match(rel, g) for g in VENDOR_GLOBS):
+        reasons.append("vendored_or_upstream")
+    if any(glob_match(rel, g) or fnmatch.fnmatch(rel, g) for g in extra):
+        reasons.append("user_protected")
+    if refs:
+        reasons.append("runtime_prompt_candidate")
+    return reasons
+
+
+def _build_inventory_items(
+    root: Path,
+    candidates: list[tuple[str, str]],
+    code_refs: dict[str, list[str]],
+    dirty_files: list[str],
+    extra: list[str],
+) -> tuple[list[dict[str, Any]], dict[str, int], dict[str, int], int, int, int]:
     items: list[dict[str, Any]] = []
     category_bytes: dict[str, int] = {}
     category_counts: dict[str, int] = {}
     total_bytes = 0
     auditable_bytes = 0
     protected_bytes = 0
+    dirty_set = set(dirty_files)
 
     for rel, cat in candidates:
         full = root / rel
@@ -484,17 +511,8 @@ def collect_inventory(project_dir: Path, extra_protected: list[str] | None = Non
             continue
         size = len(raw)
         lines = raw.count(b"\n") + (1 if raw and not raw.endswith(b"\n") else 0)
-
-        reasons: list[str] = []
-        if any(glob_match(rel, g) for g in HISTORICAL_GLOBS):
-            reasons.append("historical_record")
-        if any(glob_match(rel, g) for g in VENDOR_GLOBS):
-            reasons.append("vendored_or_upstream")
-        if any(glob_match(rel, g) or fnmatch.fnmatch(rel, g) for g in extra):
-            reasons.append("user_protected")
         refs = code_refs.get(rel, [])
-        if refs:
-            reasons.append("runtime_prompt_candidate")
+        reasons = _protection_reasons(rel, extra, refs)
 
         is_protected = bool(reasons)
         total_bytes += size
@@ -513,22 +531,45 @@ def collect_inventory(project_dir: Path, extra_protected: list[str] | None = Non
             "protected": is_protected,
             "protected_reasons": reasons,
             "referenced_by_code": refs[:5],
-            "dirty": rel in dirty_files,
+            "dirty": rel in dirty_set,
         })
 
     items.sort(key=lambda x: (-x["bytes"], x["path"]))
+    return items, category_bytes, category_counts, total_bytes, auditable_bytes, protected_bytes
+
+
+def collect_inventory(project_dir: Path, extra_protected: list[str] | None = None) -> dict[str, Any]:
+    project = project_dir.resolve()
+    extra = extra_protected or []
+
+    repo_state = _discover_repository_files(project)
+    root = repo_state["root"]
+    tracked_files = repo_state["tracked_files"]
+    dirty_files = repo_state["dirty_files"]
+
+    candidates: list[tuple[str, str]] = []
+    for rel in sorted(set(tracked_files)):
+        cat = classify_surface(rel)
+        if cat is not None:
+            candidates.append((rel, cat))
+
+    code_refs = find_runtime_code_references(root, tracked_files, [c[0] for c in candidates])
+    guardrails = probe_guardrails(root, tracked_files)
+    items, category_bytes, category_counts, total_bytes, auditable_bytes, protected_bytes = (
+        _build_inventory_items(root, candidates, code_refs, dirty_files, extra)
+    )
 
     return {
         "schema_version": 2,
         "tool": "agent-context-craft/inventory",
         "baseline": {
             "root": str(root),
-            "in_git": in_git,
-            "branch": branch,
-            "head_sha": head_sha,
+            "in_git": repo_state["in_git"],
+            "branch": repo_state["branch"],
+            "head_sha": repo_state["head_sha"],
             "dirty_tracked_count": len(dirty_files),
             "dirty_tracked_sample": dirty_files[:20],
-            "untracked_agent_text": untracked_agent_text[:50],
+            "untracked_agent_text": repo_state["untracked_agent_text"][:50],
         },
         "summary": {
             "total_files": len(items),

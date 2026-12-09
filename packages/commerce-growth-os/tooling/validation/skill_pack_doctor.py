@@ -52,11 +52,11 @@ def finding(severity: str, code: str, message: str, **details: Any) -> dict[str,
     return {"severity": severity, "code": code, "message": message, "details": details}
 
 
-def diagnose(canonical_root: Path, secondary_roots: list[Path]) -> dict[str, Any]:
-    manifest = load_manifest(MANIFEST)
-    skills = [skill["name"] for skill in manifest["skills"]]
-    findings: list[dict[str, Any]] = []
-
+def _validate_scan_roots(
+    canonical_root: Path,
+    secondary_roots: list[Path],
+    findings: list[dict[str, Any]],
+) -> tuple[Path | None, list[Path]]:
     canonical_scan_root: Path | None = None
     try:
         canonical_scan_root = validate_real_directory(canonical_root)
@@ -90,11 +90,99 @@ def diagnose(canonical_root: Path, secondary_roots: list[Path]) -> dict[str, Any
                     error=str(exc),
                 )
             )
+    return canonical_scan_root, secondary_scan_roots
 
-    code, codex_version = command_output(["codex", "--version"])
-    if code != 0:
-        findings.append(finding("warning", "codex_version_unavailable", "Could not read Codex CLI version."))
 
+def _check_canonical_skill(
+    canonical_scan_root: Path,
+    name: str,
+    built_hashes: dict[str, str],
+    findings: list[dict[str, Any]],
+) -> None:
+    installed = canonical_scan_root / name
+    if not path_exists(installed):
+        findings.append(
+            finding(
+                "error",
+                "canonical_skill_missing",
+                f"Canonical installed Skill is missing: {name}",
+                path=str(installed),
+            )
+        )
+        return
+    try:
+        installed_hashes = tree_hashes(installed)
+    except (OSError, TreeIntegrityError) as exc:
+        findings.append(
+            finding(
+                "error",
+                "canonical_tree_invalid",
+                f"Canonical installed Skill tree is invalid: {name}",
+                path=str(installed),
+                error=str(exc),
+            )
+        )
+    else:
+        if built_hashes != installed_hashes:
+            findings.append(
+                finding(
+                    "error",
+                    "canonical_content_mismatch",
+                    f"Installed content differs from fresh bundle: {name}",
+                    path=str(installed),
+                )
+            )
+
+
+def _check_secondary_skill(
+    secondary_scan_roots: list[Path],
+    name: str,
+    built_hashes: dict[str, str],
+    findings: list[dict[str, Any]],
+) -> None:
+    for secondary_root in secondary_scan_roots:
+        duplicate = secondary_root / name
+        if not path_exists(duplicate):
+            continue
+        try:
+            duplicate_hashes = tree_hashes(duplicate)
+        except (OSError, TreeIntegrityError) as exc:
+            findings.append(
+                finding(
+                    "error",
+                    "duplicate_discovery_invalid",
+                    f"Duplicate discovery tree is invalid: {name}",
+                    path=str(duplicate),
+                    error=str(exc),
+                )
+            )
+        else:
+            if built_hashes == duplicate_hashes:
+                findings.append(
+                    finding(
+                        "warning",
+                        "duplicate_discovery_same",
+                        f"Duplicate discovery copy is content-identical: {name}",
+                        path=str(duplicate),
+                    )
+                )
+            else:
+                findings.append(
+                    finding(
+                        "error",
+                        "duplicate_discovery_mismatch",
+                        f"Duplicate discovery copy differs: {name}",
+                        path=str(duplicate),
+                    )
+                )
+
+
+def _check_built_bundles(
+    skills: list[str],
+    canonical_scan_root: Path | None,
+    secondary_scan_roots: list[Path],
+    findings: list[dict[str, Any]],
+) -> None:
     with tempfile.TemporaryDirectory(prefix="skill-pack-doctor-") as temp:
         result = subprocess.run(
             [sys.executable, str(BUILDER), "--output", temp],
@@ -105,97 +193,33 @@ def diagnose(canonical_root: Path, secondary_roots: list[Path]) -> dict[str, Any
         if result.returncode != 0:
             detail = "\n".join(part for part in (result.stdout.strip(), result.stderr.strip()) if part)
             findings.append(finding("error", "bundle_build_failed", "Fresh bundle build failed.", output=detail[-2000:]))
-        else:
-            for name in skills:
-                built = Path(temp) / name
-                try:
-                    built_hashes = tree_hashes(built)
-                except (OSError, TreeIntegrityError) as exc:
-                    findings.append(
-                        finding(
-                            "error",
-                            "bundle_tree_invalid",
-                            f"Fresh bundle tree is invalid: {name}",
-                            path=str(built),
-                            error=str(exc),
-                        )
+            return
+        for name in skills:
+            built = Path(temp) / name
+            try:
+                built_hashes = tree_hashes(built)
+            except (OSError, TreeIntegrityError) as exc:
+                findings.append(
+                    finding(
+                        "error",
+                        "bundle_tree_invalid",
+                        f"Fresh bundle tree is invalid: {name}",
+                        path=str(built),
+                        error=str(exc),
                     )
-                    continue
-                if canonical_scan_root is not None:
-                    installed = canonical_scan_root / name
-                    if not path_exists(installed):
-                        findings.append(
-                            finding(
-                                "error",
-                                "canonical_skill_missing",
-                                f"Canonical installed Skill is missing: {name}",
-                                path=str(installed),
-                            )
-                        )
-                    else:
-                        try:
-                            installed_hashes = tree_hashes(installed)
-                        except (OSError, TreeIntegrityError) as exc:
-                            findings.append(
-                                finding(
-                                    "error",
-                                    "canonical_tree_invalid",
-                                    f"Canonical installed Skill tree is invalid: {name}",
-                                    path=str(installed),
-                                    error=str(exc),
-                                )
-                            )
-                        else:
-                            if built_hashes != installed_hashes:
-                                findings.append(
-                                    finding(
-                                        "error",
-                                        "canonical_content_mismatch",
-                                        f"Installed content differs from fresh bundle: {name}",
-                                        path=str(installed),
-                                    )
-                                )
+                )
+                continue
+            if canonical_scan_root is not None:
+                _check_canonical_skill(canonical_scan_root, name, built_hashes, findings)
+            _check_secondary_skill(secondary_scan_roots, name, built_hashes, findings)
 
-                for secondary_root in secondary_scan_roots:
-                    duplicate = secondary_root / name
-                    if not path_exists(duplicate):
-                        continue
-                    try:
-                        duplicate_hashes = tree_hashes(duplicate)
-                    except (OSError, TreeIntegrityError) as exc:
-                        findings.append(
-                            finding(
-                                "error",
-                                "duplicate_discovery_invalid",
-                                f"Duplicate discovery tree is invalid: {name}",
-                                path=str(duplicate),
-                                error=str(exc),
-                            )
-                        )
-                    else:
-                        if built_hashes == duplicate_hashes:
-                            findings.append(
-                                finding(
-                                    "warning",
-                                    "duplicate_discovery_same",
-                                    f"Duplicate discovery copy is content-identical: {name}",
-                                    path=str(duplicate),
-                                )
-                            )
-                        else:
-                            findings.append(
-                                finding(
-                                    "error",
-                                    "duplicate_discovery_mismatch",
-                                    f"Duplicate discovery copy differs: {name}",
-                                    path=str(duplicate),
-                                )
-                            )
 
-    for root in (
-        *(root for root in (canonical_scan_root,) if root is not None),
-        *secondary_scan_roots,
-    ):
+def _check_install_artifacts(
+    scan_roots: list[Path],
+    skills: list[str],
+    findings: list[dict[str, Any]],
+) -> None:
+    for root in scan_roots:
         lock = root / INSTALL_LOCK_NAME
         if path_exists(lock):
             findings.append(
@@ -229,6 +253,25 @@ def diagnose(canonical_root: Path, secondary_roots: list[Path]) -> dict[str, Any
                             path=str(stale),
                         )
                     )
+
+
+def diagnose(canonical_root: Path, secondary_roots: list[Path]) -> dict[str, Any]:
+    manifest = load_manifest(MANIFEST)
+    skills = [skill["name"] for skill in manifest["skills"]]
+    findings: list[dict[str, Any]] = []
+
+    canonical_scan_root, secondary_scan_roots = _validate_scan_roots(
+        canonical_root, secondary_roots, findings
+    )
+
+    code, codex_version = command_output(["codex", "--version"])
+    if code != 0:
+        findings.append(finding("warning", "codex_version_unavailable", "Could not read Codex CLI version."))
+
+    _check_built_bundles(skills, canonical_scan_root, secondary_scan_roots, findings)
+
+    scan_roots = ([canonical_scan_root] if canonical_scan_root is not None else []) + secondary_scan_roots
+    _check_install_artifacts(scan_roots, skills, findings)
 
     status_code, status = command_output(["git", "status", "--short", "--branch"])
     if status_code != 0:

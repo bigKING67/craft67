@@ -70,12 +70,6 @@
         ],
         "debtExceptions": [
           {
-            "path": "scripts/verify-layout.py",
-            "function": "inspect_layout",
-            "observed": 35,
-            "reason": "Pre-existing monorepo layout/submodule audit; ratchet ceiling prevents growth."
-          },
-          {
             "path": "scripts/verify-migration.py",
             "function": "main",
             "observed": 24,
@@ -165,27 +159,9 @@
           },
           {
             "path": "skills/agent-context-craft/scripts/ablation.py",
-            "function": "cleanup_logic",
-            "observed": 31,
-            "reason": "Safe cleanup across manifest and standalone layouts; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/agent-context-craft/scripts/ablation.py",
             "function": "main",
             "observed": 22,
             "reason": "CLI subcommand dispatch; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/agent-context-craft/scripts/ablation.py",
-            "function": "score_logic",
-            "observed": 38,
-            "reason": "Unblinding, rubric validation, efficiency join, and hardening queue; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/agent-context-craft/scripts/inventory.py",
-            "function": "collect_inventory",
-            "observed": 39,
-            "reason": "Git/non-Git inventory traversal; ratchet ceiling prevents growth."
           }
         ]
       }
@@ -324,28 +300,10 @@
             "reason": "Top-level CLI command router; ratchet ceiling prevents growth."
           },
           {
-            "path": "skills/workflow-craft/scripts/twc_lib/entry.py",
-            "function": "select",
-            "observed": 33,
-            "reason": "Global/project runtime selection logic; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
-            "function": "_verify",
-            "observed": 37,
-            "reason": "Verification execution and drift detection; ratchet ceiling prevents growth."
-          },
-          {
             "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
             "function": "execute",
             "observed": 23,
             "reason": "Cross-platform process-tree runner; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/workflow-craft/scripts/twc_lib/lifecycle.py",
-            "function": "transition",
-            "observed": 34,
-            "reason": "Task lifecycle state-machine transitions; ratchet ceiling prevents growth."
           },
           {
             "path": "skills/workflow-craft/scripts/twc_lib/modes.py",
@@ -554,20 +512,8 @@
           },
           {
             "path": "skills/3d-craft/scripts/3d_craft.py",
-            "function": "browser_runtime_errors",
-            "observed": 34,
-            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/3d-craft/scripts/3d_craft.py",
             "function": "run_contract_errors",
             "observed": 22,
-            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/3d-craft/scripts/3d_craft.py",
-            "function": "scene_contract_errors",
-            "observed": 37,
             "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
           },
           {
@@ -713,20 +659,8 @@
           },
           {
             "path": "scripts/eval_behavior.py",
-            "function": "main",
-            "observed": 34,
-            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "scripts/eval_behavior.py",
             "function": "normalize_fact_tool_arguments",
             "observed": 21,
-            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "scripts/eval_behavior.py",
-            "function": "validate_payload",
-            "observed": 36,
             "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
           }
         ]
@@ -804,12 +738,6 @@
           },
           {
             "path": "tooling/build/verify_release.py",
-            "function": "verify_archive",
-            "observed": 30,
-            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "tooling/build/verify_release.py",
             "function": "verify_release_directory",
             "observed": 21,
             "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
@@ -866,12 +794,6 @@
             "path": "tooling/installation/install_skill_pack.py",
             "function": "recover_installation",
             "observed": 28,
-            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "tooling/validation/skill_pack_doctor.py",
-            "function": "diagnose",
-            "observed": 38,
             "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
           }
         ]
@@ -933,20 +855,8 @@
         "debtExceptions": [
           {
             "path": "skills/creative-craft/scripts/creative_craft_contracts.py",
-            "function": "_validate_schema_node",
-            "observed": 32,
-            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/creative-craft/scripts/creative_craft_contracts.py",
             "function": "validate_copy_sheet",
             "observed": 26,
-            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/creative-craft/scripts/creative_craft_contracts.py",
-            "function": "validate_edit_document",
-            "observed": 33,
             "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
           },
           {
@@ -981,38 +891,14 @@
           },
           {
             "path": "skills/creative-craft/scripts/creative_craft_project.py",
-            "function": "_project_reference_cross_checks",
-            "observed": 38,
-            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/creative-craft/scripts/creative_craft_project.py",
             "function": "validate_brand_pack",
             "observed": 26,
-            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/creative-craft/scripts/creative_craft_project.py",
-            "function": "validate_reference_pack",
-            "observed": 33,
             "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
           },
           {
             "path": "skills/creative-craft/scripts/creative_craft_project_ops.py",
             "function": "_seed_project",
             "observed": 28,
-            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/creative-craft/scripts/creative_craft_runtime.py",
-            "function": "doctor",
-            "observed": 31,
-            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/creative-craft/scripts/creative_craft_video.py",
-            "function": "evaluate_gate",
-            "observed": 30,
             "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
           }
         ]
@@ -1105,21 +991,9 @@
             "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
           },
           {
-            "path": "skills/money-craft/scripts/fred_adapter.py",
-            "function": "_validate_payload",
-            "observed": 39,
-            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
-          },
-          {
             "path": "skills/money-craft/scripts/fuyao_client.py",
             "function": "FuyaoClient._request_once",
             "observed": 24,
-            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/money-craft/scripts/money_craft.py",
-            "function": "main",
-            "observed": 30,
             "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
           },
           {
@@ -1172,12 +1046,6 @@
           },
           {
             "path": "skills/money-craft/scripts/research_run.py",
-            "function": "_research_status_locked",
-            "observed": 31,
-            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/money-craft/scripts/research_run.py",
             "function": "derived_case",
             "observed": 24,
             "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
@@ -1186,12 +1054,6 @@
             "path": "skills/money-craft/scripts/research_run.py",
             "function": "finalize_workspace",
             "observed": 22,
-            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/money-craft/scripts/research_run.py",
-            "function": "load_workspace",
-            "observed": 33,
             "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
           },
           {
@@ -1213,12 +1075,6 @@
             "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
           },
           {
-            "path": "skills/money-craft/scripts/storage_dedupe.py",
-            "function": "dedupe",
-            "observed": 30,
-            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
-          },
-          {
             "path": "skills/money-craft/scripts/tracking_workflow.py",
             "function": "_tracking_status_locked",
             "observed": 22,
@@ -1226,20 +1082,8 @@
           },
           {
             "path": "skills/money-craft/scripts/tracking_workflow.py",
-            "function": "_verify_tracking_locked",
-            "observed": 31,
-            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/money-craft/scripts/tracking_workflow.py",
             "function": "validate_state",
             "observed": 21,
-            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/money-craft/scripts/tracking_workflow.py",
-            "function": "verify_revision",
-            "observed": 36,
             "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
           },
           {
@@ -1334,12 +1178,6 @@
           },
           {
             "path": "skills/design-craft/lib/design_craft/comp_fidelity.py",
-            "function": "_validate_report_structure",
-            "observed": 31,
-            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/design-craft/lib/design_craft/comp_fidelity.py",
             "function": "validate_report",
             "observed": 22,
             "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
@@ -1348,18 +1186,6 @@
             "path": "skills/design-craft/lib/design_craft/reference_contract.py",
             "function": "build_reference_pack",
             "observed": 29,
-            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/design-craft/lib/design_craft/reference_contract.py",
-            "function": "validate_card",
-            "observed": 34,
-            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/design-craft/lib/design_craft/reference_contract.py",
-            "function": "validate_catalog",
-            "observed": 37,
             "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
           },
           {
@@ -1375,21 +1201,9 @@
             "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
           },
           {
-            "path": "skills/design-craft/scripts/design_craft_browser_evidence.py",
-            "function": "validate_score_json",
-            "observed": 30,
-            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
-          },
-          {
             "path": "skills/design-craft/scripts/design_craft_shadow_compare.py",
             "function": "build_comparison",
             "observed": 21,
-            "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/design-craft/scripts/design_craft_shadow_compare.py",
-            "function": "validate_comparison",
-            "observed": 38,
             "reason": "Pre-existing complexity baseline; ratchet ceiling prevents growth."
           },
           {

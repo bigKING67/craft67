@@ -755,6 +755,72 @@ def _validate_metrics(value: Any, *, label: str, changed_delta: float) -> dict[s
     return normalized
 
 
+def _validate_report_regions(
+    regions: Any,
+    *,
+    width: int,
+    height: int,
+    changed_delta: float,
+) -> None:
+    if not isinstance(regions, list) or not 1 <= len(regions) <= 24:
+        raise CompFidelityError("manifest.regions must contain 1 to 24 entries")
+    seen: set[str] = set()
+    region_pixels = 0
+    for index, region in enumerate(regions):
+        label = f"manifest.regions[{index}]"
+        record = _exact_fields(
+            region,
+            {"id", "box", "salience", "dimensions", "note", "metrics", "artifacts"},
+            label=label,
+        )
+        region_id = record["id"]
+        if not isinstance(region_id, str) or not SLUG.fullmatch(region_id) or region_id in seen:
+            raise CompFidelityError(f"{label}.id must be a unique lowercase slug")
+        seen.add(region_id)
+        box = record["box"]
+        if not isinstance(box, list) or len(box) != 4 or any(isinstance(item, bool) or not isinstance(item, int) for item in box):
+            raise CompFidelityError(f"{label}.box must be [x, y, width, height] integers")
+        x, y, region_width, region_height = box
+        if x < 0 or y < 0 or region_width < 1 or region_height < 1 or x + region_width > width or y + region_height > height:
+            raise CompFidelityError(f"{label}.box leaves the coordinate space")
+        region_pixels += region_width * region_height
+        if record["salience"] not in SALIENCE:
+            raise CompFidelityError(f"{label}.salience is invalid")
+        dimensions = record["dimensions"]
+        if not isinstance(dimensions, list) or not dimensions or len(dimensions) != len(set(dimensions)) or not set(dimensions) <= DIMENSIONS:
+            raise CompFidelityError(f"{label}.dimensions is invalid")
+        if not isinstance(record["note"], str) or not record["note"].strip():
+            raise CompFidelityError(f"{label}.note must be non-empty")
+        _validate_metrics(record["metrics"], label=f"{label}.metrics", changed_delta=changed_delta)
+        _exact_fields(record["artifacts"], {"pair", "heatmap"}, label=f"{label}.artifacts")
+    if region_pixels > MAX_REGION_PIXELS or 3 * (width * height + region_pixels) > MAX_ARTIFACT_PIXELS:
+        raise CompFidelityError("manifest region or artifact work exceeds the processing bound")
+
+
+def _validate_report_advisory(advisory: Any, overall_metrics: dict[str, Any]) -> None:
+    if advisory is None:
+        return
+    advisory_record = _exact_fields(advisory, {"status", "failed_metrics", "thresholds"}, label="manifest.advisory")
+    if advisory_record["status"] not in {"within", "outside"}:
+        raise CompFidelityError("manifest.advisory.status is invalid")
+    failed = advisory_record["failed_metrics"]
+    thresholds = advisory_record["thresholds"]
+    if not isinstance(failed, list) or len(failed) != len(set(failed)) or not set(failed) <= METRIC_NAMES:
+        raise CompFidelityError("manifest.advisory.failed_metrics is invalid")
+    if not isinstance(thresholds, dict) or not thresholds or not set(thresholds) <= METRIC_NAMES:
+        raise CompFidelityError("manifest.advisory.thresholds is invalid")
+    for key, value in thresholds.items():
+        _number(value, label=f"manifest.advisory.thresholds.{key}")
+    expected_status = "outside" if failed else "within"
+    expected_failed = sorted(
+        key
+        for key, maximum in thresholds.items()
+        if overall_metrics[key] > maximum
+    )
+    if advisory_record["status"] != expected_status or failed != expected_failed:
+        raise CompFidelityError("manifest.advisory disagrees with metrics and thresholds")
+
+
 def _validate_report_structure(report: dict[str, Any]) -> None:
     top_fields = {
         "schema",
@@ -804,62 +870,9 @@ def _validate_report_structure(report: dict[str, Any]) -> None:
         if (inputs[name]["width"], inputs[name]["height"]) != (width, height):
             raise CompFidelityError(f"manifest.inputs.{name} dimensions disagree with coordinate_space")
     _validate_metrics(report["overall_metrics"], label="manifest.overall_metrics", changed_delta=changed_delta)
-    regions = report["regions"]
-    if not isinstance(regions, list) or not 1 <= len(regions) <= 24:
-        raise CompFidelityError("manifest.regions must contain 1 to 24 entries")
-    seen: set[str] = set()
-    region_pixels = 0
-    for index, region in enumerate(regions):
-        label = f"manifest.regions[{index}]"
-        record = _exact_fields(
-            region,
-            {"id", "box", "salience", "dimensions", "note", "metrics", "artifacts"},
-            label=label,
-        )
-        region_id = record["id"]
-        if not isinstance(region_id, str) or not SLUG.fullmatch(region_id) or region_id in seen:
-            raise CompFidelityError(f"{label}.id must be a unique lowercase slug")
-        seen.add(region_id)
-        box = record["box"]
-        if not isinstance(box, list) or len(box) != 4 or any(isinstance(item, bool) or not isinstance(item, int) for item in box):
-            raise CompFidelityError(f"{label}.box must be [x, y, width, height] integers")
-        x, y, region_width, region_height = box
-        if x < 0 or y < 0 or region_width < 1 or region_height < 1 or x + region_width > width or y + region_height > height:
-            raise CompFidelityError(f"{label}.box leaves the coordinate space")
-        region_pixels += region_width * region_height
-        if record["salience"] not in SALIENCE:
-            raise CompFidelityError(f"{label}.salience is invalid")
-        dimensions = record["dimensions"]
-        if not isinstance(dimensions, list) or not dimensions or len(dimensions) != len(set(dimensions)) or not set(dimensions) <= DIMENSIONS:
-            raise CompFidelityError(f"{label}.dimensions is invalid")
-        if not isinstance(record["note"], str) or not record["note"].strip():
-            raise CompFidelityError(f"{label}.note must be non-empty")
-        _validate_metrics(record["metrics"], label=f"{label}.metrics", changed_delta=changed_delta)
-        _exact_fields(record["artifacts"], {"pair", "heatmap"}, label=f"{label}.artifacts")
-    if region_pixels > MAX_REGION_PIXELS or 3 * (width * height + region_pixels) > MAX_ARTIFACT_PIXELS:
-        raise CompFidelityError("manifest region or artifact work exceeds the processing bound")
+    _validate_report_regions(report["regions"], width=width, height=height, changed_delta=changed_delta)
     _exact_fields(report["artifacts"], {"heatmap", "side_by_side"}, label="manifest.artifacts")
-    advisory = report["advisory"]
-    if advisory is not None:
-        advisory_record = _exact_fields(advisory, {"status", "failed_metrics", "thresholds"}, label="manifest.advisory")
-        if advisory_record["status"] not in {"within", "outside"}:
-            raise CompFidelityError("manifest.advisory.status is invalid")
-        failed = advisory_record["failed_metrics"]
-        thresholds = advisory_record["thresholds"]
-        if not isinstance(failed, list) or len(failed) != len(set(failed)) or not set(failed) <= METRIC_NAMES:
-            raise CompFidelityError("manifest.advisory.failed_metrics is invalid")
-        if not isinstance(thresholds, dict) or not thresholds or not set(thresholds) <= METRIC_NAMES:
-            raise CompFidelityError("manifest.advisory.thresholds is invalid")
-        for key, value in thresholds.items():
-            _number(value, label=f"manifest.advisory.thresholds.{key}")
-        expected_status = "outside" if failed else "within"
-        expected_failed = sorted(
-            key
-            for key, maximum in thresholds.items()
-            if report["overall_metrics"][key] > maximum
-        )
-        if advisory_record["status"] != expected_status or failed != expected_failed:
-            raise CompFidelityError("manifest.advisory disagrees with metrics and thresholds")
+    _validate_report_advisory(report["advisory"], report["overall_metrics"])
     limitations = report["limitations"]
     if not isinstance(limitations, list) or len(limitations) < 3 or any(not isinstance(item, str) or not item.strip() for item in limitations):
         raise CompFidelityError("manifest.limitations must contain at least three non-empty statements")

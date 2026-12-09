@@ -31,8 +31,7 @@ def safe_path(root, path):
             raise WorkflowError('Workflow entry contains a symlink or non-directory: ' + str(current))
 
 
-def select(root, host='codex', apply=False):
-    """Return a command location, without importing or running project code."""
+def _discover_candidates(root):
     candidates = []
     for relative in dict.fromkeys(HOST_PATHS.values()):
         path = root / relative
@@ -50,34 +49,24 @@ def select(root, host='codex', apply=False):
             # attribute this global process's protocol constant to older code.
             identity.pop("protocol_version")
             candidates.append((path, identity))
-    state = layout.directory(root)
-    safe_path(root, state)
-    lock_path = state / 'toolchain.lock.json'
-    if lock_path.is_symlink() or (state / 'config.toml').is_symlink():
-        raise WorkflowError('Project policy or lock is a symlink')
-    if candidates:
-        preferred = root / HOST_PATHS[host]
-        path, identity = next((row for row in candidates if row[0] == preferred), candidates[0])
-        if any(other != identity for _, other in candidates):
-            raise WorkflowError('Project host installations disagree; review the fixed project version')
-        if lock_path.exists():
-            lock = read_json(lock_path)
-            if not isinstance(lock, dict) or any(lock.get(k) != v for k, v in identity.items()):
-                raise WorkflowError('Project runtime does not match its toolchain lock; no global fallback')
-        return dict(status='ok', action='use_project_runtime', applied=False,
-                    skill=str(path / 'SKILL.md'), cli=str(path / 'scripts/twc.py'), runtime=identity,
-                    host_loading='unverified')
-    if state.exists():
-        raise WorkflowError('Existing workflow has no fixed project runtime; restore the version in its lock')
-    if policy.installation_integrity() != 'matched':
-        raise WorkflowError('Pinning requires an unchanged installation from a verified fixed artifact')
-    workspace.resolve(root, 'HEAD')
-    target = root / HOST_PATHS[host]
-    if not apply:
-        return dict(status='attention_required', action='pin_project_runtime', applied=False,
-                    target=str(target), runtime=policy.runtime_identity(),
-                    next_steps=['choose_development_mode', 'pin_project_runtime_then_initialize'],
-                    host_loading='unverified')
+    return candidates
+
+
+def _select_existing_candidate(root, host, candidates, lock_path):
+    preferred = root / HOST_PATHS[host]
+    path, identity = next((row for row in candidates if row[0] == preferred), candidates[0])
+    if any(other != identity for _, other in candidates):
+        raise WorkflowError('Project host installations disagree; review the fixed project version')
+    if lock_path.exists():
+        lock = read_json(lock_path)
+        if not isinstance(lock, dict) or any(lock.get(k) != v for k, v in identity.items()):
+            raise WorkflowError('Project runtime does not match its toolchain lock; no global fallback')
+    return dict(status='ok', action='use_project_runtime', applied=False,
+                skill=str(path / 'SKILL.md'), cli=str(path / 'scripts/twc.py'), runtime=identity,
+                host_loading='unverified')
+
+
+def _materialize_pin_payload():
     # Only a new directory is written. User rules, state, global settings and
     # existing host entries are never upgraded or rewritten here.
     # Materialize and validate the immutable payload before touching the project.
@@ -90,51 +79,83 @@ def select(root, host='codex', apply=False):
     if {name: (digest(data), len(data)) for name, data in files.items() if name != MARKER} != expected:
         raise WorkflowError('Source installation changed while pinning')
     files[MARKER] = (json.dumps(marker, ensure_ascii=False, indent=2, sort_keys=True) + '\n').encode('utf-8')
+    return files
+
+
+def _pin_to_fd(root, host, target, state, parent, stage, files):
+    os.mkdir(stage, dir_fd=parent)
+    descriptor = os.open(stage, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+    published = False
+    owned = os.fstat(descriptor)
+    try:
+        write_at(descriptor, files)
+        check_destination(root, target, state, os.fstat(parent))
+        os.rename(stage, target.name, src_dir_fd=parent, dst_dir_fd=parent)
+        published = True
+        return dict(select(root, host), applied=True)
+    except BaseException:
+        if published:
+            found = os.stat(target.name, dir_fd=parent, follow_symlinks=False)
+            if (found.st_dev, found.st_ino) == (owned.st_dev, owned.st_ino):
+                remove_at(parent, target.name)
+        raise
+    finally:
+        os.close(descriptor)
+        remove_at(parent, stage)
+
+
+def _pin_to_path(root, host, target, state, parent, stage, files):
+    staging = parent / stage
+    staging.mkdir()
+    published = False
+    owned = staging.stat()
+    try:
+        for name, data in files.items():
+            path = staging / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        check_destination(root, target, state, parent.stat())
+        staging.rename(target)
+        published = True
+        return dict(select(root, host), applied=True)
+    except BaseException:
+        if published and target.exists():
+            found = target.lstat()
+            if (found.st_dev, found.st_ino) == (owned.st_dev, owned.st_ino):
+                shutil.rmtree(target)
+        raise
+    finally:
+        if staging.exists():
+            shutil.rmtree(staging)
+
+
+def select(root, host='codex', apply=False):
+    """Return a command location, without importing or running project code."""
+    candidates = _discover_candidates(root)
+    state = layout.directory(root)
+    safe_path(root, state)
+    lock_path = state / 'toolchain.lock.json'
+    if lock_path.is_symlink() or (state / 'config.toml').is_symlink():
+        raise WorkflowError('Project policy or lock is a symlink')
+    if candidates:
+        return _select_existing_candidate(root, host, candidates, lock_path)
+    if state.exists():
+        raise WorkflowError('Existing workflow has no fixed project runtime; restore the version in its lock')
+    if policy.installation_integrity() != 'matched':
+        raise WorkflowError('Pinning requires an unchanged installation from a verified fixed artifact')
+    workspace.resolve(root, 'HEAD')
+    target = root / HOST_PATHS[host]
+    if not apply:
+        return dict(status='attention_required', action='pin_project_runtime', applied=False,
+                    target=str(target), runtime=policy.runtime_identity(),
+                    next_steps=['choose_development_mode', 'pin_project_runtime_then_initialize'],
+                    host_loading='unverified')
+    files = _materialize_pin_payload()
     with pinning_parent(root, target.parent) as parent:
         stage = '.workflow-craft-entry-' + uuid.uuid4().hex
         if isinstance(parent, int):
-            os.mkdir(stage, dir_fd=parent)
-            descriptor = os.open(stage, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
-            published = False
-            owned = os.fstat(descriptor)
-            try:
-                write_at(descriptor, files)
-                check_destination(root, target, state, os.fstat(parent))
-                os.rename(stage, target.name, src_dir_fd=parent, dst_dir_fd=parent)
-                published = True
-                return dict(select(root, host), applied=True)
-            except BaseException:
-                if published:
-                    found = os.stat(target.name, dir_fd=parent, follow_symlinks=False)
-                    if (found.st_dev, found.st_ino) == (owned.st_dev, owned.st_ino):
-                        remove_at(parent, target.name)
-                raise
-            finally:
-                os.close(descriptor)
-                remove_at(parent, stage)
-        else:
-            staging = parent / stage
-            staging.mkdir()
-            published = False
-            owned = staging.stat()
-            try:
-                for name, data in files.items():
-                    path = staging / name
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    path.write_bytes(data)
-                check_destination(root, target, state, parent.stat())
-                staging.rename(target)
-                published = True
-                return dict(select(root, host), applied=True)
-            except BaseException:
-                if published and target.exists():
-                    found = target.lstat()
-                    if (found.st_dev, found.st_ino) == (owned.st_dev, owned.st_ino):
-                        shutil.rmtree(target)
-                raise
-            finally:
-                if staging.exists():
-                    shutil.rmtree(staging)
+            return _pin_to_fd(root, host, target, state, parent, stage, files)
+        return _pin_to_path(root, host, target, state, parent, stage, files)
 
 
 

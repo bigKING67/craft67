@@ -1631,52 +1631,73 @@ def error_payload(
     }
 
 
+def _run_doctor(_args: argparse.Namespace) -> int:
+    payload = doctor_payload()
+    print_json(payload)
+    return 0 if payload["python"]["supported"] and payload["runtime"]["canonical_files_present"] else 1
+
+
+def _run_self_test(_args: argparse.Namespace) -> int:
+    payload = self_test_payload()
+    print_json(payload)
+    return 0 if payload["runtime_valid"] else 1
+
+
+def _run_portfolio(args: argparse.Namespace) -> int:
+    result = portfolio_audit.review_file(args.input)
+    print_json(result)
+    return 0 if result["valid"] else 2
+
+
+def _run_earnings(args: argparse.Namespace) -> int:
+    if args.earnings_command == "drivers":
+        result = earnings_drivers.review_file(args.input)
+    elif args.earnings_command == "crosscheck-preview":
+        result = earnings_crosscheck.check_file(args.input, args.baseline)
+    elif args.earnings_command == "inspect-preview":
+        result = earnings_baseline.inspect_baseline(args.baseline)
+    elif args.earnings_command == "seal-preview":
+        result = earnings_baseline.seal(args.input, args.output)
+    elif args.earnings_command == "replay-preview":
+        result = earnings_baseline.replay(args.baseline, args.input)
+    else:
+        result = earnings_update.review_file(args.input, args.previous_thesis)
+    print_json(result)
+    return 0 if result["valid"] else EXIT_SCHEMA
+
+
+def _data_error_context(
+    args: argparse.Namespace,
+) -> tuple[str | None, Mapping[str, Any] | None, str | None]:
+    if args.command != "data":
+        return None, None, None
+    operation = getattr(args, "resolved_operation", getattr(args, "data_command", None))
+    parameters = getattr(args, "sanitized_parameters", None)
+    provider = getattr(args, "resolved_provider", getattr(args, "provider", "fuyao"))
+    return operation, parameters, provider
+
+
 def main() -> int:
     parser = build_parser()
     args = parser.parse_args()
+    handlers: dict[str, Callable[[argparse.Namespace], int]] = {
+        "doctor": _run_doctor,
+        "self-test": _run_self_test,
+        "data": run_data,
+        "audit": run_audit,
+        "research": run_research,
+        "portfolio": _run_portfolio,
+        "earnings": _run_earnings,
+        "thesis": run_thesis,
+        "track": run_track,
+        "report": run_report,
+        "storage": run_storage,
+    }
     try:
-        if args.command == "doctor":
-            payload = doctor_payload()
-            print_json(payload)
-            return 0 if payload["python"]["supported"] and payload["runtime"]["canonical_files_present"] else 1
-        if args.command == "self-test":
-            payload = self_test_payload()
-            print_json(payload)
-            return 0 if payload["runtime_valid"] else 1
-        if args.command == "data":
-            return run_data(args)
-        if args.command == "audit":
-            return run_audit(args)
-        if args.command == "research":
-            return run_research(args)
-        if args.command == "portfolio":
-            result = portfolio_audit.review_file(args.input)
-            print_json(result)
-            return 0 if result["valid"] else 2
-        if args.command == "earnings":
-            if args.earnings_command == "drivers":
-                result = earnings_drivers.review_file(args.input)
-            elif args.earnings_command == "crosscheck-preview":
-                result = earnings_crosscheck.check_file(args.input, args.baseline)
-            elif args.earnings_command == "inspect-preview":
-                result = earnings_baseline.inspect_baseline(args.baseline)
-            elif args.earnings_command == "seal-preview":
-                result = earnings_baseline.seal(args.input, args.output)
-            elif args.earnings_command == "replay-preview":
-                result = earnings_baseline.replay(args.baseline, args.input)
-            else:
-                result = earnings_update.review_file(args.input, args.previous_thesis)
-            print_json(result)
-            return 0 if result["valid"] else EXIT_SCHEMA
-        if args.command == "thesis":
-            return run_thesis(args)
-        if args.command == "track":
-            return run_track(args)
-        if args.command == "report":
-            return run_report(args)
-        if args.command == "storage":
-            return run_storage(args)
-        raise MoneyCraftError("usage_error", "unsupported command", exit_code=EXIT_USAGE)
+        handler = handlers.get(args.command)
+        if handler is None:
+            raise MoneyCraftError("usage_error", "unsupported command", exit_code=EXIT_USAGE)
+        return handler(args)
     except WorkflowError as exc:
         print_json(
             {
@@ -1687,24 +1708,12 @@ def main() -> int:
         )
         return exc.exit_code
     except MoneyCraftError as exc:
-        operation = (
-            getattr(args, "resolved_operation", getattr(args, "data_command", None))
-            if args.command == "data"
-            else None
-        )
-        parameters = getattr(args, "sanitized_parameters", None) if args.command == "data" else None
-        provider = getattr(args, "resolved_provider", getattr(args, "provider", "fuyao")) if args.command == "data" else None
+        operation, parameters, provider = _data_error_context(args)
         print_json(error_payload(exc, operation, parameters, provider))
         return exc.exit_code
     except OSError as exc:
         wrapped = MoneyCraftError("local_io_error", sanitize_message(exc), exit_code=EXIT_PROVIDER)
-        operation = (
-            getattr(args, "resolved_operation", getattr(args, "data_command", None))
-            if args.command == "data"
-            else None
-        )
-        parameters = getattr(args, "sanitized_parameters", None) if args.command == "data" else None
-        provider = getattr(args, "resolved_provider", getattr(args, "provider", "fuyao")) if args.command == "data" else None
+        operation, parameters, provider = _data_error_context(args)
         print_json(error_payload(wrapped, operation, parameters, provider))
         return wrapped.exit_code
 

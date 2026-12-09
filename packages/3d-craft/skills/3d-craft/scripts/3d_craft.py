@@ -494,6 +494,124 @@ def nonempty_unique_strings(value: Any, *, allowed: set[str] | None = None) -> b
     )
 
 
+def _is_vec3(value: Any) -> bool:
+    return isinstance(value, list) and len(value) == 3 and all(is_number(item) for item in value)
+
+
+def _scene_dimensions_errors(dimensions: Any) -> list[str]:
+    if not exact_keys(dimensions, {"width", "depth", "height", "tolerance_percent"}, {"width", "depth", "height"}):
+        return ["scene dimensions are malformed"]
+    errors: list[str] = []
+    if any(not is_number(dimensions.get(name)) or dimensions[name] <= 0 for name in ("width", "depth", "height")):
+        errors.append("scene dimensions must be finite positive numbers")
+    tolerance = dimensions.get("tolerance_percent")
+    if tolerance is not None and (not is_number(tolerance) or tolerance < 0):
+        errors.append("scene dimension tolerance is invalid")
+    return errors
+
+
+def _scene_identity_feature_errors(features: Any) -> list[str]:
+    if not isinstance(features, list) or not features:
+        return ["scene identity_features must be a nonempty list"]
+    errors: list[str] = []
+    feature_ids: list[str] = []
+    for feature in features:
+        if not exact_keys(feature, {"id", "description", "importance", "status"}, {"id", "description", "importance", "status"}):
+            errors.append("scene identity feature is malformed")
+            continue
+        feature_id = feature.get("id")
+        if not isinstance(feature_id, str) or not feature_id or not isinstance(feature.get("description"), str) or not feature["description"]:
+            errors.append("scene identity feature text is invalid")
+        else:
+            feature_ids.append(feature_id)
+        if feature.get("importance") not in {"critical", "major", "minor"} or feature.get("status") not in {"specified", "observed", "inferred", "unverified"}:
+            errors.append("scene identity feature enums are invalid")
+    if len(feature_ids) != len(set(feature_ids)):
+        errors.append("scene identity feature IDs must be unique")
+    return errors
+
+
+def _scene_runtime_errors(runtime: Any) -> list[str]:
+    if not exact_keys(runtime, {"engine", "renderer", "target_devices"}, {"engine", "renderer", "target_devices"}):
+        return ["scene runtime is malformed"]
+    if (
+        runtime.get("engine") not in {"none", "three", "r3f"}
+        or runtime.get("renderer") not in {"none", "webgl"}
+        or not isinstance(runtime.get("target_devices"), list)
+        or len(runtime["target_devices"]) != len(set(runtime["target_devices"]))
+        or any(item not in {"desktop", "mobile"} for item in runtime["target_devices"])
+    ):
+        return ["scene runtime values are invalid"]
+    return []
+
+
+def _scene_performance_budget_errors(performance_budget: Any) -> list[str]:
+    if performance_budget is None:
+        return []
+    performance_keys = {
+        "viewport",
+        "device_pixel_ratio",
+        "warmup_ms",
+        "sample_ms",
+        "resource_reload_cycles",
+        "max_geometry_delta",
+        "max_texture_delta",
+    }
+    performance = as_object(performance_budget)
+    viewport = performance.get("viewport")
+    if not exact_keys(performance_budget, performance_keys, performance_keys) or not (
+        isinstance(viewport, list)
+        and len(viewport) == 2
+        and all(isinstance(value, int) and not isinstance(value, bool) and value > 0 for value in viewport)
+        and is_number(performance.get("device_pixel_ratio"))
+        and performance["device_pixel_ratio"] > 0
+        and isinstance(performance.get("warmup_ms"), int)
+        and not isinstance(performance.get("warmup_ms"), bool)
+        and performance["warmup_ms"] >= 0
+        and isinstance(performance.get("sample_ms"), int)
+        and not isinstance(performance.get("sample_ms"), bool)
+        and performance["sample_ms"] > 0
+        and isinstance(performance.get("resource_reload_cycles"), int)
+        and not isinstance(performance.get("resource_reload_cycles"), bool)
+        and performance["resource_reload_cycles"] >= 3
+        and all(
+            isinstance(performance.get(name), int)
+            and not isinstance(performance.get(name), bool)
+            and performance[name] >= 0
+            for name in ("max_geometry_delta", "max_texture_delta")
+        )
+    ):
+        return ["scene performance_profile budget is malformed"]
+    return []
+
+
+def _scene_budgets_errors(budgets: Any) -> list[str]:
+    budget_names = {
+        "status",
+        "asset_bytes",
+        "triangles",
+        "draw_calls",
+        "textures",
+        "frame_p95_ms",
+        "performance_profile",
+        "required_node_coverage_percent",
+        "bbox_drift_percent",
+    }
+    if not exact_keys(budgets, budget_names, {"status"}) or budgets.get("status") not in {"approved", "provisional"}:
+        return ["scene budgets are malformed"]
+    errors: list[str] = []
+    for name, value in budgets.items():
+        if name in {"status", "performance_profile"} or value is None:
+            continue
+        if not is_number(value) or value < 0 or (name in {"asset_bytes", "triangles", "draw_calls", "textures"} and not isinstance(value, int)):
+            errors.append(f"scene budget {name} is invalid")
+    coverage = budgets.get("required_node_coverage_percent")
+    if is_number(coverage) and coverage > 100:
+        errors.append("scene required_node_coverage_percent exceeds 100")
+    errors.extend(_scene_performance_budget_errors(budgets.get("performance_profile")))
+    return errors
+
+
 def scene_contract_errors(scene: Any) -> list[str]:
     errors: list[str] = []
     required = {
@@ -508,121 +626,24 @@ def scene_contract_errors(scene: Any) -> list[str]:
     if scene.get("origin_policy") not in {"object-base-center", "world-origin", "declared-custom"}:
         errors.append("scene origin_policy is invalid")
     framing_center = scene.get("framing_center")
-    if scene.get("origin_policy") == "declared-custom" and not (
-        isinstance(framing_center, list) and len(framing_center) == 3 and all(is_number(item) for item in framing_center)
-    ):
+    if scene.get("origin_policy") == "declared-custom" and not _is_vec3(framing_center):
         errors.append("declared-custom origin requires a finite three-number framing_center")
-    if framing_center is not None and not (
-        isinstance(framing_center, list) and len(framing_center) == 3 and all(is_number(item) for item in framing_center)
-    ):
+    if framing_center is not None and not _is_vec3(framing_center):
         errors.append("scene framing_center is invalid")
     if scene.get("topology_policy") not in {"closed", "open-allowed"}:
         errors.append("scene topology_policy is invalid")
     if scene.get("authoring_mode") not in AUTHORING_MODES:
         errors.append("scene authoring_mode is invalid")
-    dimensions = scene.get("dimensions")
-    if not exact_keys(dimensions, {"width", "depth", "height", "tolerance_percent"}, {"width", "depth", "height"}):
-        errors.append("scene dimensions are malformed")
-    else:
-        if any(not is_number(dimensions.get(name)) or dimensions[name] <= 0 for name in ("width", "depth", "height")):
-            errors.append("scene dimensions must be finite positive numbers")
-        tolerance = dimensions.get("tolerance_percent")
-        if tolerance is not None and (not is_number(tolerance) or tolerance < 0):
-            errors.append("scene dimension tolerance is invalid")
-    features = scene.get("identity_features")
-    feature_ids: list[str] = []
-    if not isinstance(features, list) or not features:
-        errors.append("scene identity_features must be a nonempty list")
-    else:
-        for feature in features:
-            if not exact_keys(feature, {"id", "description", "importance", "status"}, {"id", "description", "importance", "status"}):
-                errors.append("scene identity feature is malformed")
-                continue
-            feature_id = feature.get("id")
-            if not isinstance(feature_id, str) or not feature_id or not isinstance(feature.get("description"), str) or not feature["description"]:
-                errors.append("scene identity feature text is invalid")
-            else:
-                feature_ids.append(feature_id)
-            if feature.get("importance") not in {"critical", "major", "minor"} or feature.get("status") not in {"specified", "observed", "inferred", "unverified"}:
-                errors.append("scene identity feature enums are invalid")
-        if len(feature_ids) != len(set(feature_ids)):
-            errors.append("scene identity feature IDs must be unique")
+    errors.extend(_scene_dimensions_errors(scene.get("dimensions")))
+    errors.extend(_scene_identity_feature_errors(scene.get("identity_features")))
     if not nonempty_unique_strings(scene.get("components")):
         errors.append("scene components must be unique nonempty strings")
     if not nonempty_unique_strings(scene.get("materials")):
         errors.append("scene materials must be unique nonempty strings")
     if not nonempty_unique_strings(scene.get("cameras"), allowed=set(FIXED_VIEWS)) or set(scene["cameras"]) != set(FIXED_VIEWS):
         errors.append("scene cameras must contain the six fixed views exactly once")
-    runtime = scene.get("runtime")
-    if not exact_keys(runtime, {"engine", "renderer", "target_devices"}, {"engine", "renderer", "target_devices"}):
-        errors.append("scene runtime is malformed")
-    elif (
-        runtime.get("engine") not in {"none", "three", "r3f"}
-        or runtime.get("renderer") not in {"none", "webgl"}
-        or not isinstance(runtime.get("target_devices"), list)
-        or len(runtime["target_devices"]) != len(set(runtime["target_devices"]))
-        or any(item not in {"desktop", "mobile"} for item in runtime["target_devices"])
-    ):
-        errors.append("scene runtime values are invalid")
-    budget_names = {
-        "status",
-        "asset_bytes",
-        "triangles",
-        "draw_calls",
-        "textures",
-        "frame_p95_ms",
-        "performance_profile",
-        "required_node_coverage_percent",
-        "bbox_drift_percent",
-    }
-    budgets = scene.get("budgets")
-    if not exact_keys(budgets, budget_names, {"status"}) or budgets.get("status") not in {"approved", "provisional"}:
-        errors.append("scene budgets are malformed")
-    else:
-        for name, value in budgets.items():
-            if name in {"status", "performance_profile"} or value is None:
-                continue
-            if not is_number(value) or value < 0 or (name in {"asset_bytes", "triangles", "draw_calls", "textures"} and not isinstance(value, int)):
-                errors.append(f"scene budget {name} is invalid")
-        coverage = budgets.get("required_node_coverage_percent")
-        if is_number(coverage) and coverage > 100:
-            errors.append("scene required_node_coverage_percent exceeds 100")
-        performance_budget = budgets.get("performance_profile")
-        if performance_budget is not None:
-            performance_keys = {
-                "viewport",
-                "device_pixel_ratio",
-                "warmup_ms",
-                "sample_ms",
-                "resource_reload_cycles",
-                "max_geometry_delta",
-                "max_texture_delta",
-            }
-            performance = as_object(performance_budget)
-            viewport = performance.get("viewport")
-            if not exact_keys(performance_budget, performance_keys, performance_keys) or not (
-                isinstance(viewport, list)
-                and len(viewport) == 2
-                and all(isinstance(value, int) and not isinstance(value, bool) and value > 0 for value in viewport)
-                and is_number(performance.get("device_pixel_ratio"))
-                and performance["device_pixel_ratio"] > 0
-                and isinstance(performance.get("warmup_ms"), int)
-                and not isinstance(performance.get("warmup_ms"), bool)
-                and performance["warmup_ms"] >= 0
-                and isinstance(performance.get("sample_ms"), int)
-                and not isinstance(performance.get("sample_ms"), bool)
-                and performance["sample_ms"] > 0
-                and isinstance(performance.get("resource_reload_cycles"), int)
-                and not isinstance(performance.get("resource_reload_cycles"), bool)
-                and performance["resource_reload_cycles"] >= 3
-                and all(
-                    isinstance(performance.get(name), int)
-                    and not isinstance(performance.get(name), bool)
-                    and performance[name] >= 0
-                    for name in ("max_geometry_delta", "max_texture_delta")
-                )
-            ):
-                errors.append("scene performance_profile budget is malformed")
+    errors.extend(_scene_runtime_errors(scene.get("runtime")))
+    errors.extend(_scene_budgets_errors(scene.get("budgets")))
     evidence = scene.get("required_evidence")
     if not isinstance(evidence, list) or len(evidence) != len(set(evidence)) or any(item not in KNOWN_EVIDENCE for item in evidence):
         errors.append("scene required_evidence is invalid")
@@ -1180,75 +1201,43 @@ def web_profile_observation_errors(observation: Any) -> list[str]:
     return errors
 
 
-def browser_runtime_errors(browser: Any) -> list[str]:
-    """Validate the portable browser-runtime contract without third-party packages."""
-    if not isinstance(browser, dict):
-        return ["browser runtime report must be an object"]
-    errors: list[str] = []
-    required = {
-        "schema",
-        "status",
-        "runtime",
-        "console_errors",
-        "asset",
-        "network",
-        "raf",
-        "metrics",
-        "lifecycle",
-        "cross_runtime",
-        "responsive_layout",
-        "warnings",
-        "unverified",
-    }
-    if not exact_keys(browser, BROWSER_REPORT_KEYS, required):
-        errors.append("browser runtime keys do not match browser-runtime.v1")
-    if browser.get("schema") != "3d-craft.browser-runtime.v1" or browser.get("runtime") != "browser67":
-        errors.append("browser runtime schema or runtime is invalid")
-    if browser.get("status") not in {"ready", "BLOCKED", "FAIL"}:
-        errors.append("browser runtime status is invalid")
-    if browser.get("status") == "BLOCKED" and (
-        browser.get("page_status") != "ready"
-        or not isinstance(browser.get("blocker"), str)
-        or not browser.get("blocker", "").strip()
-    ):
-        errors.append("a blocked browser report requires page_status ready and a blocker")
-    if browser.get("status") == "ready" and "desktop_screenshot" not in browser:
-        errors.append("a ready browser report requires a desktop screenshot")
-    if not isinstance(browser.get("console_errors"), int) or isinstance(browser.get("console_errors"), bool) or browser["console_errors"] < 0:
-        errors.append("browser console_errors must be a nonnegative integer")
-
-    asset = browser.get("asset")
+def _browser_asset_errors(asset: Any) -> list[str]:
     if not exact_keys(asset, {"sha256", "bytes", "url"}, {"sha256", "bytes"}):
-        errors.append("browser asset binding is malformed")
-    elif (
+        return ["browser asset binding is malformed"]
+    if (
         not HASH_PATTERN.fullmatch(str(asset.get("sha256")))
         or not isinstance(asset.get("bytes"), int)
         or isinstance(asset.get("bytes"), bool)
         or asset["bytes"] < 0
         or ("url" in asset and (not isinstance(asset["url"], str) or not asset["url"].strip()))
     ):
-        errors.append("browser asset binding values are invalid")
+        return ["browser asset binding values are invalid"]
+    return []
 
-    network = browser.get("network")
+
+def _browser_network_errors(network: Any) -> list[str]:
     if not exact_keys(network, {"status", "http_status", "bytes", "sha256", "note"}, {"status"}):
-        errors.append("browser network observation is malformed")
-    else:
-        if network.get("status") not in {"PASS", "FAIL"}:
-            errors.append("browser network observation values are invalid")
-        elif network.get("status") == "PASS" and (
-            not isinstance(network.get("bytes"), int)
-            or isinstance(network.get("bytes"), bool)
-            or network["bytes"] < 0
-            or not HASH_PATTERN.fullmatch(str(network.get("sha256")))
-        ):
-            errors.append("a passing browser network observation requires bytes and SHA-256")
-        elif "bytes" in network and (
-            not isinstance(network["bytes"], int) or isinstance(network["bytes"], bool) or network["bytes"] < 0
-        ):
-            errors.append("browser network bytes are invalid")
-        elif "sha256" in network and not HASH_PATTERN.fullmatch(str(network["sha256"])):
-            errors.append("browser network SHA-256 is invalid")
+        return ["browser network observation is malformed"]
+    if network.get("status") not in {"PASS", "FAIL"}:
+        return ["browser network observation values are invalid"]
+    if network.get("status") == "PASS" and (
+        not isinstance(network.get("bytes"), int)
+        or isinstance(network.get("bytes"), bool)
+        or network["bytes"] < 0
+        or not HASH_PATTERN.fullmatch(str(network.get("sha256")))
+    ):
+        return ["a passing browser network observation requires bytes and SHA-256"]
+    if "bytes" in network and (
+        not isinstance(network["bytes"], int) or isinstance(network["bytes"], bool) or network["bytes"] < 0
+    ):
+        return ["browser network bytes are invalid"]
+    if "sha256" in network and not HASH_PATTERN.fullmatch(str(network["sha256"])):
+        return ["browser network SHA-256 is invalid"]
+    return []
 
+
+def _browser_telemetry_errors(browser: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
     raf = browser.get("raf")
     if not exact_keys(raf, {"delta", "start_frame", "end_frame", "status"}, {"delta"}) or not is_number(as_object(raf).get("delta")) or raf["delta"] < 0:
         errors.append("browser RAF observation is malformed")
@@ -1271,7 +1260,11 @@ def browser_runtime_errors(browser: Any) -> list[str]:
         and profile_observation["bytes"] >= 0
     ):
         errors.append("browser profile-observation binding is malformed")
-    lifecycle = browser.get("lifecycle")
+    return errors
+
+
+def _browser_lifecycle_errors(lifecycle: Any) -> list[str]:
+    errors: list[str] = []
     if not exact_keys(
         lifecycle,
         {
@@ -1321,22 +1314,11 @@ def browser_runtime_errors(browser: Any) -> list[str]:
         if not context_valid:
             errors.append("browser context-loss observation is malformed or contradicts a PASS verdict")
     errors.extend(resource_stability_errors(as_object(lifecycle).get("resource_stability")))
-    cross_runtime = browser.get("cross_runtime")
-    cross_keys = {"required_node_coverage_percent", "bbox_drift_percent"}
-    if not exact_keys(cross_runtime, cross_keys | {"note"}, cross_keys) or any(
-        not is_number(as_object(cross_runtime).get(name)) or cross_runtime[name] < 0 for name in cross_keys
-    ):
-        errors.append("browser cross-runtime observation is malformed")
-    responsive = browser.get("responsive_layout")
-    if not exact_keys(
-        responsive,
-        {"status", "horizontal_overflow", "viewport", "scroll_extent"},
-        {"status", "horizontal_overflow"},
-    ) or as_object(responsive).get("status") not in {"PASS", "FAIL", "UNVERIFIED"} or not isinstance(
-        as_object(responsive).get("horizontal_overflow"), bool
-    ):
-        errors.append("browser responsive-layout observation is malformed")
+    return errors
 
+
+def _browser_screenshot_errors(browser: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
     for name in ("desktop_screenshot", "mobile_screenshot"):
         entry = browser.get(name)
         if entry is None:
@@ -1362,6 +1344,67 @@ def browser_runtime_errors(browser: Any) -> list[str]:
             or entry.get("visual_review") not in {"PASS", "FAIL", "UNVERIFIED"}
         ):
             errors.append(f"browser {name} values are invalid")
+    return errors
+
+
+def browser_runtime_errors(browser: Any) -> list[str]:
+    """Validate the portable browser-runtime contract without third-party packages."""
+    if not isinstance(browser, dict):
+        return ["browser runtime report must be an object"]
+    errors: list[str] = []
+    required = {
+        "schema",
+        "status",
+        "runtime",
+        "console_errors",
+        "asset",
+        "network",
+        "raf",
+        "metrics",
+        "lifecycle",
+        "cross_runtime",
+        "responsive_layout",
+        "warnings",
+        "unverified",
+    }
+    if not exact_keys(browser, BROWSER_REPORT_KEYS, required):
+        errors.append("browser runtime keys do not match browser-runtime.v1")
+    if browser.get("schema") != "3d-craft.browser-runtime.v1" or browser.get("runtime") != "browser67":
+        errors.append("browser runtime schema or runtime is invalid")
+    if browser.get("status") not in {"ready", "BLOCKED", "FAIL"}:
+        errors.append("browser runtime status is invalid")
+    if browser.get("status") == "BLOCKED" and (
+        browser.get("page_status") != "ready"
+        or not isinstance(browser.get("blocker"), str)
+        or not browser.get("blocker", "").strip()
+    ):
+        errors.append("a blocked browser report requires page_status ready and a blocker")
+    if browser.get("status") == "ready" and "desktop_screenshot" not in browser:
+        errors.append("a ready browser report requires a desktop screenshot")
+    if not isinstance(browser.get("console_errors"), int) or isinstance(browser.get("console_errors"), bool) or browser["console_errors"] < 0:
+        errors.append("browser console_errors must be a nonnegative integer")
+
+    errors.extend(_browser_asset_errors(browser.get("asset")))
+    errors.extend(_browser_network_errors(browser.get("network")))
+    errors.extend(_browser_telemetry_errors(browser))
+    errors.extend(_browser_lifecycle_errors(browser.get("lifecycle")))
+    cross_runtime = browser.get("cross_runtime")
+    cross_keys = {"required_node_coverage_percent", "bbox_drift_percent"}
+    if not exact_keys(cross_runtime, cross_keys | {"note"}, cross_keys) or any(
+        not is_number(as_object(cross_runtime).get(name)) or cross_runtime[name] < 0 for name in cross_keys
+    ):
+        errors.append("browser cross-runtime observation is malformed")
+    responsive = browser.get("responsive_layout")
+    if not exact_keys(
+        responsive,
+        {"status", "horizontal_overflow", "viewport", "scroll_extent"},
+        {"status", "horizontal_overflow"},
+    ) or as_object(responsive).get("status") not in {"PASS", "FAIL", "UNVERIFIED"} or not isinstance(
+        as_object(responsive).get("horizontal_overflow"), bool
+    ):
+        errors.append("browser responsive-layout observation is malformed")
+
+    errors.extend(_browser_screenshot_errors(browser))
     for name in ("warnings", "unverified"):
         value = browser.get(name)
         if not isinstance(value, list) or any(not isinstance(item, str) or not item.strip() for item in value):

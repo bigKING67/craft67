@@ -260,6 +260,160 @@ def evaluator_metadata() -> dict[str, Any]:
     }
 
 
+def _validate_case_metadata(
+    case: object,
+    index: int,
+    schema: object,
+    ids: set[str],
+    errors: list[str],
+) -> str | None:
+    label = f"case[{index}]"
+    if not isinstance(case, dict):
+        errors.append(f"{label} must be an object")
+        return None
+    case_id = case.get("id")
+    if not isinstance(case_id, str) or not case_id.strip():
+        errors.append(f"{label}.id must be a non-empty string")
+        case_id = label
+    elif case_id in ids:
+        errors.append(f"duplicate behavior case id: {case_id}")
+    else:
+        ids.add(case_id)
+    suite = case.get("suite")
+    if suite not in VALID_SUITES:
+        errors.append(f"{case_id}.suite must be one of {sorted(VALID_SUITES)}")
+    track = case.get("track")
+    if schema == SCHEMA and track not in VALID_TRACKS:
+        errors.append(f"{case_id}.track must be one of {sorted(VALID_TRACKS)}")
+    elif track is not None and track not in VALID_TRACKS:
+        errors.append(f"{case_id}.track must be one of {sorted(VALID_TRACKS)}")
+    tags = case.get("tags")
+    if (
+        not isinstance(tags, list)
+        or not tags
+        or not all(isinstance(tag, str) and tag.strip() for tag in tags)
+        or len(tags) != len(set(tags))
+    ):
+        errors.append(f"{case_id}.tags must be unique non-empty strings")
+    if not isinstance(case.get("request"), str) or not case["request"].strip():
+        errors.append(f"{case_id}.request must be a non-empty string")
+    limits = case.get("limits")
+    if limits is not None and (
+        not isinstance(limits, dict)
+        or set(limits) != {"max_han_characters"}
+        or type(limits.get("max_han_characters")) is not int
+        or limits["max_han_characters"] < 1
+    ):
+        errors.append(
+            f"{case_id}.limits must contain one positive max_han_characters integer"
+        )
+    max_revisions = case.get("max_revisions", 0)
+    if type(max_revisions) is not int or max_revisions not in {0, 1}:
+        errors.append(f"{case_id}.max_revisions must be 0 or 1")
+    return case_id
+
+
+def _validate_case_sources(
+    case: dict[str, Any],
+    case_id: str,
+    root: Path,
+    errors: list[str],
+) -> None:
+    has_source = isinstance(case.get("source"), str) and bool(case["source"].strip())
+    has_source_file = isinstance(case.get("source_file"), str) and bool(
+        case["source_file"].strip()
+    )
+    has_sources = isinstance(case.get("sources"), list) and bool(case["sources"])
+    if sum((has_source, has_source_file, has_sources)) != 1:
+        errors.append(
+            f"{case_id} must define exactly one of source, source_file, or sources"
+        )
+        return
+    try:
+        resolved = case_sources(case, root)
+    except ContractError as exc:
+        errors.append(f"{case_id}: {exc}")
+    else:
+        source_ids = [item["source_id"] for item in resolved]
+        if len(source_ids) != len(set(source_ids)):
+            errors.append(f"{case_id}.sources source_id values must be unique")
+
+
+def _validate_case_expected(
+    case: dict[str, Any],
+    case_id: str,
+    errors: list[str],
+) -> bool:
+    expected = case.get("expected")
+    if not isinstance(expected, dict):
+        errors.append(f"{case_id}.expected must be an object")
+        return False
+    for field in ("must", "must_not"):
+        values = expected.get(field)
+        if (
+            not isinstance(values, list)
+            or not values
+            or not all(isinstance(value, str) and value.strip() for value in values)
+            or len(values) != len(set(values))
+        ):
+            errors.append(f"{case_id}.expected.{field} must be unique non-empty strings")
+    return True
+
+
+def _validate_reader_test(
+    reader_test: object,
+    case_id: str,
+    errors: list[str],
+) -> None:
+    if reader_test is None:
+        return
+    if not isinstance(reader_test, dict):
+        errors.append(f"{case_id}.reader_test must be an object")
+        return
+    persona = reader_test.get("persona")
+    questions = reader_test.get("questions")
+    if not isinstance(persona, str) or not persona.strip():
+        errors.append(f"{case_id}.reader_test.persona must be non-empty")
+    if not isinstance(questions, list) or not questions:
+        errors.append(f"{case_id}.reader_test.questions must be non-empty")
+        return
+    question_ids: list[str] = []
+    for question in questions:
+        if not isinstance(question, dict):
+            errors.append(
+                f"{case_id}.reader_test questions must be objects"
+            )
+            continue
+        question_id = question.get("id")
+        question_text = question.get("question")
+        answer_key = question.get("answer_key")
+        if not isinstance(question_id, str) or not question_id.strip():
+            errors.append(
+                f"{case_id}.reader_test question ids must be non-empty"
+            )
+        else:
+            question_ids.append(question_id)
+        if not isinstance(question_text, str) or not question_text.strip():
+            errors.append(
+                f"{case_id}.reader_test question text must be non-empty"
+            )
+        if (
+            not isinstance(answer_key, list)
+            or not answer_key
+            or not all(
+                isinstance(value, str) and value.strip()
+                for value in answer_key
+            )
+        ):
+            errors.append(
+                f"{case_id}.reader_test answer_key must be non-empty strings"
+            )
+    if len(question_ids) != len(set(question_ids)):
+        errors.append(
+            f"{case_id}.reader_test question ids must be unique"
+        )
+
+
 def validate_payload(payload: object, root: Path = ROOT) -> list[str]:
     errors: list[str] = []
     if not isinstance(payload, dict):
@@ -273,134 +427,18 @@ def validate_payload(payload: object, root: Path = ROOT) -> list[str]:
 
     ids: set[str] = set()
     for index, case in enumerate(cases):
-        label = f"case[{index}]"
-        if not isinstance(case, dict):
-            errors.append(f"{label} must be an object")
+        case_id = _validate_case_metadata(case, index, schema, ids, errors)
+        if case_id is None:
             continue
-        case_id = case.get("id")
-        if not isinstance(case_id, str) or not case_id.strip():
-            errors.append(f"{label}.id must be a non-empty string")
-            case_id = label
-        elif case_id in ids:
-            errors.append(f"duplicate behavior case id: {case_id}")
-        else:
-            ids.add(case_id)
-        suite = case.get("suite")
-        if suite not in VALID_SUITES:
-            errors.append(f"{case_id}.suite must be one of {sorted(VALID_SUITES)}")
-        track = case.get("track")
-        if schema == SCHEMA and track not in VALID_TRACKS:
-            errors.append(f"{case_id}.track must be one of {sorted(VALID_TRACKS)}")
-        elif track is not None and track not in VALID_TRACKS:
-            errors.append(f"{case_id}.track must be one of {sorted(VALID_TRACKS)}")
-        tags = case.get("tags")
-        if (
-            not isinstance(tags, list)
-            or not tags
-            or not all(isinstance(tag, str) and tag.strip() for tag in tags)
-            or len(tags) != len(set(tags))
-        ):
-            errors.append(f"{case_id}.tags must be unique non-empty strings")
-        if not isinstance(case.get("request"), str) or not case["request"].strip():
-            errors.append(f"{case_id}.request must be a non-empty string")
-        limits = case.get("limits")
-        if limits is not None and (
-            not isinstance(limits, dict)
-            or set(limits) != {"max_han_characters"}
-            or type(limits.get("max_han_characters")) is not int
-            or limits["max_han_characters"] < 1
-        ):
-            errors.append(
-                f"{case_id}.limits must contain one positive max_han_characters integer"
-            )
-        max_revisions = case.get("max_revisions", 0)
-        if type(max_revisions) is not int or max_revisions not in {0, 1}:
-            errors.append(f"{case_id}.max_revisions must be 0 or 1")
-
-        has_source = isinstance(case.get("source"), str) and bool(case["source"].strip())
-        has_source_file = isinstance(case.get("source_file"), str) and bool(
-            case["source_file"].strip()
-        )
-        has_sources = isinstance(case.get("sources"), list) and bool(case["sources"])
-        if sum((has_source, has_source_file, has_sources)) != 1:
-            errors.append(
-                f"{case_id} must define exactly one of source, source_file, or sources"
-            )
-        else:
-            try:
-                resolved = case_sources(case, root)
-            except ContractError as exc:
-                errors.append(f"{case_id}: {exc}")
-            else:
-                source_ids = [item["source_id"] for item in resolved]
-                if len(source_ids) != len(set(source_ids)):
-                    errors.append(f"{case_id}.sources source_id values must be unique")
-
-        expected = case.get("expected")
-        if not isinstance(expected, dict):
-            errors.append(f"{case_id}.expected must be an object")
+        _validate_case_sources(case, case_id, root, errors)
+        if not _validate_case_expected(case, case_id, errors):
             continue
-        for field in ("must", "must_not"):
-            values = expected.get(field)
-            if (
-                not isinstance(values, list)
-                or not values
-                or not all(isinstance(value, str) and value.strip() for value in values)
-                or len(values) != len(set(values))
-            ):
-                errors.append(f"{case_id}.expected.{field} must be unique non-empty strings")
         errors.extend(
             semantic_contract_errors(
                 case.get("semantic_contract"), f"{case_id}.semantic_contract"
             )
         )
-        reader_test = case.get("reader_test")
-        if reader_test is not None:
-            if not isinstance(reader_test, dict):
-                errors.append(f"{case_id}.reader_test must be an object")
-            else:
-                persona = reader_test.get("persona")
-                questions = reader_test.get("questions")
-                if not isinstance(persona, str) or not persona.strip():
-                    errors.append(f"{case_id}.reader_test.persona must be non-empty")
-                if not isinstance(questions, list) or not questions:
-                    errors.append(f"{case_id}.reader_test.questions must be non-empty")
-                else:
-                    question_ids: list[str] = []
-                    for question in questions:
-                        if not isinstance(question, dict):
-                            errors.append(
-                                f"{case_id}.reader_test questions must be objects"
-                            )
-                            continue
-                        question_id = question.get("id")
-                        question_text = question.get("question")
-                        answer_key = question.get("answer_key")
-                        if not isinstance(question_id, str) or not question_id.strip():
-                            errors.append(
-                                f"{case_id}.reader_test question ids must be non-empty"
-                            )
-                        else:
-                            question_ids.append(question_id)
-                        if not isinstance(question_text, str) or not question_text.strip():
-                            errors.append(
-                                f"{case_id}.reader_test question text must be non-empty"
-                            )
-                        if (
-                            not isinstance(answer_key, list)
-                            or not answer_key
-                            or not all(
-                                isinstance(value, str) and value.strip()
-                                for value in answer_key
-                            )
-                        ):
-                            errors.append(
-                                f"{case_id}.reader_test answer_key must be non-empty strings"
-                            )
-                    if len(question_ids) != len(set(question_ids)):
-                        errors.append(
-                            f"{case_id}.reader_test question ids must be unique"
-                        )
+        _validate_reader_test(case.get("reader_test"), case_id, errors)
     return errors
 
 
@@ -2266,86 +2304,134 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+def _validate_cli_args(args: argparse.Namespace) -> str | None:
     if args.runs < 1:
-        print("ERROR: --runs must be at least 1", file=sys.stderr)
-        return 2
+        return "--runs must be at least 1"
     if args.timeout < 1:
-        print("ERROR: --timeout must be at least 1", file=sys.stderr)
-        return 2
+        return "--timeout must be at least 1"
     if args.raw_jsonl_max_bytes < MIN_RAW_JSONL_MAX_BYTES:
-        print(
-            "ERROR: --raw-jsonl-max-bytes must be at least "
-            f"{MIN_RAW_JSONL_MAX_BYTES}",
-            file=sys.stderr,
-        )
-        return 2
+        return f"--raw-jsonl-max-bytes must be at least {MIN_RAW_JSONL_MAX_BYTES}"
     if args.rejudge and args.calibrate_judge:
-        print("ERROR: --rejudge and --calibrate-judge are mutually exclusive", file=sys.stderr)
-        return 2
+        return "--rejudge and --calibrate-judge are mutually exclusive"
     if args.focused_editorial and (args.rejudge or args.calibrate_judge):
-        print("ERROR: --focused-editorial requires a generation run", file=sys.stderr)
-        return 2
+        return "--focused-editorial requires a generation run"
     if args.calibrate_judge and args.case_ids:
-        print("ERROR: --case selects generation cases, not judge calibration fixtures", file=sys.stderr)
-        return 2
-    if args.skill is not None:
-        if not (args.skill / "SKILL.md").is_file():
-            print(f"ERROR: --skill has no SKILL.md: {args.skill}", file=sys.stderr)
-            return 2
-        global SKILL_ROOT
-        SKILL_ROOT = args.skill.resolve()
-    if args.rejudge:
-        try:
-            result = rejudge_case(
-                case_dir=args.rejudge,
-                judge_model=args.judge_model,
-                judge_thinking=args.judge_thinking,
-                timeout=args.timeout,
-                keep_raw_jsonl=args.keep_raw_jsonl,
-                raw_jsonl_max_bytes=args.raw_jsonl_max_bytes,
-            )
-        except ContractError as exc:
-            print(f"ERROR: {exc}", file=sys.stderr)
-            return 2
-        print(json.dumps(result, ensure_ascii=False))
-        return 0 if result["status"] == "PASS" else 1
-    if args.calibrate_judge:
-        try:
-            fixtures = load_judge_fixtures()
-        except ContractError as exc:
-            print(f"ERROR: {exc}", file=sys.stderr)
-            return 2
-        timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        output_root = (
-            args.output_dir.resolve()
-            if args.output_dir
-            else ROOT
-            / ".artifacts"
-            / "write-craft-evals"
-            / f"{timestamp}-judge-calibration"
-        )
-        if output_root.exists():
-            print(f"ERROR: output directory already exists: {output_root}", file=sys.stderr)
-            return 2
-        output_root.mkdir(parents=True)
-        summary = calibrate_judge(
-            fixtures=fixtures,
-            output_root=output_root,
+        return "--case selects generation cases, not judge calibration fixtures"
+    if args.skill is not None and not (args.skill / "SKILL.md").is_file():
+        return f"--skill has no SKILL.md: {args.skill}"
+    return None
+
+
+def _run_rejudge_mode(args: argparse.Namespace) -> int:
+    try:
+        result = rejudge_case(
+            case_dir=args.rejudge,
             judge_model=args.judge_model,
             judge_thinking=args.judge_thinking,
             timeout=args.timeout,
             keep_raw_jsonl=args.keep_raw_jsonl,
             raw_jsonl_max_bytes=args.raw_jsonl_max_bytes,
         )
-        print(
-            json.dumps(
-                {"status": summary["status"], "output": str(output_root)},
-                ensure_ascii=False,
-            )
+    except ContractError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, ensure_ascii=False))
+    return 0 if result["status"] == "PASS" else 1
+
+
+def _run_calibrate_mode(args: argparse.Namespace) -> int:
+    try:
+        fixtures = load_judge_fixtures()
+    except ContractError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    output_root = (
+        args.output_dir.resolve()
+        if args.output_dir
+        else ROOT
+        / ".artifacts"
+        / "write-craft-evals"
+        / f"{timestamp}-judge-calibration"
+    )
+    if output_root.exists():
+        print(f"ERROR: output directory already exists: {output_root}", file=sys.stderr)
+        return 2
+    output_root.mkdir(parents=True)
+    summary = calibrate_judge(
+        fixtures=fixtures,
+        output_root=output_root,
+        judge_model=args.judge_model,
+        judge_thinking=args.judge_thinking,
+        timeout=args.timeout,
+        keep_raw_jsonl=args.keep_raw_jsonl,
+        raw_jsonl_max_bytes=args.raw_jsonl_max_bytes,
+    )
+    print(
+        json.dumps(
+            {"status": summary["status"], "output": str(output_root)},
+            ensure_ascii=False,
         )
-        return 0 if summary["status"] == "PASS" else 1
+    )
+    return 0 if summary["status"] == "PASS" else 1
+
+
+def _build_eval_run_summary(
+    args: argparse.Namespace,
+    cases: list[dict[str, Any]],
+    results: list[dict[str, Any]],
+    *,
+    started_at: str,
+    reader_model: str,
+    reader_judge_model: str,
+    aborted: bool,
+) -> dict[str, Any]:
+    return {
+        "schema": "write-craft.eval-run.v1",
+        "started_at": started_at,
+        "finished_at": utc_now(),
+        "pi_version": pi_version(),
+        "evaluator": evaluator_metadata(),
+        "structured_output": structured_output_metadata(),
+        "git": git_state(),
+        "skill_sha256": skill_digest(),
+        "cases_schema": SCHEMA,
+        "suite": args.suite,
+        "track": args.track or "all",
+        "selected_case_ids": [case["id"] for case in cases],
+        "runs_per_case": args.runs,
+        "generator": {"model": args.model, "thinking": args.thinking},
+        "judge": {"model": args.judge_model, "thinking": args.judge_thinking},
+        "reader": {"model": reader_model, "thinking": args.reader_thinking},
+        "reader_judge": {
+            "model": reader_judge_model,
+            "thinking": args.reader_judge_thinking,
+        },
+        "timeout_seconds": args.timeout,
+        "raw_jsonl": {
+            "enabled": args.keep_raw_jsonl,
+            "max_bytes_per_stage": args.raw_jsonl_max_bytes,
+        },
+        "usage_summary": merge_usage_summaries(
+            *[
+                result["usage_summary"]
+                for result in results
+                if isinstance(result.get("usage_summary"), dict)
+            ]
+        ),
+        "aborted_after_system_error": aborted,
+        "focused_editorial": args.focused_editorial,
+        "editorial_status": (
+            "NOT_EVALUATED" if aborted or any("editorial" not in item for item in results)
+            else "NEEDS_EDIT" if any(item["editorial"]["status"] == "NEEDS_EDIT" for item in results)
+            else "NO_ISSUES_FOUND"
+        ),
+        "status": aggregate_status([item["status"] for item in results]),
+        "results": results,
+    }
+
+
+def _run_generation_mode(args: argparse.Namespace) -> int:
     if not args.model:
         print("ERROR: --model is required unless --rejudge is used", file=sys.stderr)
         return 2
@@ -2400,54 +2486,36 @@ def main(argv: list[str] | None = None) -> int:
         if aborted:
             break
 
-    summary = {
-        "schema": "write-craft.eval-run.v1",
-        "started_at": started_at,
-        "finished_at": utc_now(),
-        "pi_version": pi_version(),
-        "evaluator": evaluator_metadata(),
-        "structured_output": structured_output_metadata(),
-        "git": git_state(),
-        "skill_sha256": skill_digest(),
-        "cases_schema": SCHEMA,
-        "suite": args.suite,
-        "track": args.track or "all",
-        "selected_case_ids": [case["id"] for case in cases],
-        "runs_per_case": args.runs,
-        "generator": {"model": args.model, "thinking": args.thinking},
-        "judge": {"model": args.judge_model, "thinking": args.judge_thinking},
-        "reader": {"model": reader_model, "thinking": args.reader_thinking},
-        "reader_judge": {
-            "model": reader_judge_model,
-            "thinking": args.reader_judge_thinking,
-        },
-        "timeout_seconds": args.timeout,
-        "raw_jsonl": {
-            "enabled": args.keep_raw_jsonl,
-            "max_bytes_per_stage": args.raw_jsonl_max_bytes,
-        },
-        "usage_summary": merge_usage_summaries(
-            *[
-                result["usage_summary"]
-                for result in results
-                if isinstance(result.get("usage_summary"), dict)
-            ]
-        ),
-        "aborted_after_system_error": aborted,
-        "focused_editorial": args.focused_editorial,
-        "editorial_status": (
-            "NOT_EVALUATED" if aborted or any("editorial" not in item for item in results)
-            else "NEEDS_EDIT" if any(item["editorial"]["status"] == "NEEDS_EDIT" for item in results)
-            else "NO_ISSUES_FOUND"
-        ),
-        "status": aggregate_status([item["status"] for item in results]),
-        "results": results,
-    }
+    summary = _build_eval_run_summary(
+        args,
+        cases,
+        results,
+        started_at=started_at,
+        reader_model=reader_model,
+        reader_judge_model=reader_judge_model,
+        aborted=aborted,
+    )
     write_json(output_root / "run.json", summary)
     print(json.dumps({"status": summary["status"], "output": str(output_root)}, ensure_ascii=False))
     return 0 if (summary["status"] == "PASS" and (
         not args.focused_editorial or summary["editorial_status"] == "NO_ISSUES_FOUND"
     )) else 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    arg_error = _validate_cli_args(args)
+    if arg_error is not None:
+        print(f"ERROR: {arg_error}", file=sys.stderr)
+        return 2
+    if args.skill is not None:
+        global SKILL_ROOT
+        SKILL_ROOT = args.skill.resolve()
+    if args.rejudge:
+        return _run_rejudge_mode(args)
+    if args.calibrate_judge:
+        return _run_calibrate_mode(args)
+    return _run_generation_mode(args)
 
 
 if __name__ == "__main__":

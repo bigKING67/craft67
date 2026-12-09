@@ -205,15 +205,8 @@ def verify(root, config, policy_hash, selected=(), execute_commands=False, appro
         return _verify(root, config, policy_hash, checks, names, online, task, session)
 
 
-def _verify(root, config, policy_hash, checks, names, online, task, session):
-    require_lock(root)
-    if load(root)[1] != policy_hash:
-        raise WorkflowError('Project policy changed before verification; review the current policy')
-    from .models import local_directory
-    local_directory(root)  # Fail before executing if evidence cannot safely be written.
-    before = inspect(root, config['integration']['base_ref'])
+def _resolve_verify_context(root, config, before, task, session):
     bound = binding(root, session)
-    source = config.get('coordination', {})
     if bound:
         ref = bound.get('task_ref')
         if ref != task_ref(config, task_label(ref)):
@@ -228,20 +221,15 @@ def _verify(root, config, policy_hash, checks, names, online, task, session):
             raise WorkflowError('Start the lifecycle task in this session before recording verification')
     if task_record:
         tasks.preflight(root, ref)  # Fail before executing if the summary cannot be committed.
-    record = envelope('VerificationEvidence', task_ref=ref,
-                      contract_sha256=task_record['contract_sha256'] if task_record else None,
-                      actor=actors.snapshot(root, config, online),
-                      before=before, after=None, policy_sha256=policy_hash,
-                      toolchain=runtime_identity(), checks=[], status='incomplete',
-                      provenance='local_execution_unattested', ci_refs=[], drift=[])
-    prior = tasks.check_observations(config, ref, task_record, tasks.evidence(root, ref), before,
-                                    policy_hash, record['toolchain']) if task_record else {}
-    target = local_target(root, 'evidence', record['run_id'] + '.json')
-    if target.exists():
-        raise WorkflowError('Evidence destination already exists')
+    return bound, ref, task_record
+
+
+def _run_verify_checks(root, config, policy_hash, checks, names, prior, record):
+    source = config.get('coordination', {})
+    token_env = source.get('token_env', f'TWC_{source.get("provider", "local").upper()}_TOKEN')
+    identity_token_env = source.get('identity_token_env')
     for name in names:
-        result = execute(root, name, checks[name], source.get('token_env', f'TWC_{source.get("provider", "local").upper()}_TOKEN'),
-                         source.get('identity_token_env'))
+        result = execute(root, name, checks[name], token_env, identity_token_env)
         result['supersedes'] = sorted(prior.get(name, {}))
         record['checks'].append(result)
         if result['status'] != 'passed':
@@ -264,6 +252,9 @@ def _verify(root, config, policy_hash, checks, names, online, task, session):
                 if meta_key in checks[name]:
                     skipped[meta_key] = checks[name][meta_key]
             record['checks'].append(skipped)
+
+
+def _record_verify_drift(root, config, policy_hash, before, bound, ref, task_record, session, record):
     try:
         record['after'] = inspect(root, config['integration']['base_ref'])
         if code_identity(before) != code_identity(record['after']):
@@ -289,15 +280,41 @@ def _verify(root, config, policy_hash, checks, names, online, task, session):
             record['drift'].append('member_name_changed_during_execution')
     except WorkflowError:
         record['drift'].append('state_unreadable_after_execution')
+
+
+def _overall_verify_status(record):
     states = {row['status'] for row in record['checks']}
     if record['drift'] or 'incomplete' in states:
-        record['status'] = 'incomplete'
-    elif 'failed' in states:
-        record['status'] = 'failed'
-    elif 'not_run' in states:
-        record['status'] = 'not_run'
-    else:
-        record['status'] = 'passed'
+        return 'incomplete'
+    if 'failed' in states:
+        return 'failed'
+    if 'not_run' in states:
+        return 'not_run'
+    return 'passed'
+
+
+def _verify(root, config, policy_hash, checks, names, online, task, session):
+    require_lock(root)
+    if load(root)[1] != policy_hash:
+        raise WorkflowError('Project policy changed before verification; review the current policy')
+    from .models import local_directory
+    local_directory(root)  # Fail before executing if evidence cannot safely be written.
+    before = inspect(root, config['integration']['base_ref'])
+    bound, ref, task_record = _resolve_verify_context(root, config, before, task, session)
+    record = envelope('VerificationEvidence', task_ref=ref,
+                      contract_sha256=task_record['contract_sha256'] if task_record else None,
+                      actor=actors.snapshot(root, config, online),
+                      before=before, after=None, policy_sha256=policy_hash,
+                      toolchain=runtime_identity(), checks=[], status='incomplete',
+                      provenance='local_execution_unattested', ci_refs=[], drift=[])
+    prior = tasks.check_observations(config, ref, task_record, tasks.evidence(root, ref), before,
+                                    policy_hash, record['toolchain']) if task_record else {}
+    target = local_target(root, 'evidence', record['run_id'] + '.json')
+    if target.exists():
+        raise WorkflowError('Evidence destination already exists')
+    _run_verify_checks(root, config, policy_hash, checks, names, prior, record)
+    _record_verify_drift(root, config, policy_hash, before, bound, ref, task_record, session, record)
+    record['status'] = _overall_verify_status(record)
     path = save_local(root, 'evidence', record)
     shared = tasks.save_evidence(root, ref, task_record, record) if task_record else None
     return dict(evidence=path, task_evidence=shared,

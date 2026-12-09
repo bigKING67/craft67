@@ -235,6 +235,108 @@ def pagination_warning(operation: str, payload: dict[str, Any]) -> str | None:
     return None
 
 
+def _validate_pagination(
+    payload: dict[str, Any],
+    parameters: dict[str, Any],
+    rows: list[Any],
+) -> None:
+    if "limit" in parameters and len(rows) > parameters["limit"]:
+        raise FredAdapterError("malformed_response", "FRED page exceeds the requested limit")
+    if not any(key in payload for key in ("count", "offset", "limit")):
+        return
+    for key in ("count", "offset", "limit"):
+        value = payload.get(key)
+        if type(value) is not int or value < (1 if key == "limit" else 0):
+            raise FredAdapterError("malformed_response", "FRED pagination metadata is invalid")
+    if payload["offset"] != parameters.get("offset", 0) or (
+        "limit" in parameters and payload["limit"] != parameters["limit"]
+    ):
+        raise FredAdapterError("malformed_response", "FRED pagination does not match the request")
+    if len(rows) != min(payload["limit"], max(0, payload["count"] - payload["offset"])):
+        raise FredAdapterError("malformed_response", "FRED page length contradicts pagination metadata")
+
+
+def _validate_series_rows(
+    operation: str,
+    parameters: dict[str, Any],
+    rows: list[Any],
+) -> None:
+    if any(
+        not isinstance(row, dict) or not isinstance(row.get("id"), str) or not row["id"].strip()
+        for row in rows
+    ):
+        raise FredAdapterError("malformed_response", "FRED series row has an invalid identity")
+    if operation == "series" and (len(rows) != 1 or rows[0]["id"] != parameters.get("series_id")):
+        raise FredAdapterError("malformed_response", "FRED series response does not match the requested identity")
+
+
+def _validate_vintages(
+    payload: dict[str, Any],
+    parameters: dict[str, Any],
+    rows: list[Any],
+) -> None:
+    if any(not _canonical_date(date) for date in rows):
+        raise FredAdapterError("malformed_response", "FRED vintage dates contain an invalid date")
+    start, end = parameters.get("realtime_start"), parameters.get("realtime_end")
+    for key in ("realtime_start", "realtime_end"):
+        if key in parameters and payload.get(key) != parameters[key]:
+            raise FredAdapterError("malformed_response", "FRED vintage response does not match the requested range")
+    if any((start is not None and date < start) or (end is not None and date > end) for date in rows):
+        raise FredAdapterError("malformed_response", "FRED vintage date is outside the requested range")
+
+
+def _validate_as_of(
+    payload: dict[str, Any],
+    parameters: dict[str, Any],
+    rows: list[Any],
+) -> None:
+    # The CLI's as-known-on contract requests a single closed real-time day.
+    # A row's validity interval may span that day; do not require equal endpoints.
+    as_of = parameters.get("realtime_start")
+    if as_of is None or as_of != parameters.get("realtime_end"):
+        return
+    if not _canonical_date(as_of) or any(payload.get(key) != as_of for key in ("realtime_start", "realtime_end")):
+        raise FredAdapterError("malformed_response", "FRED response does not match the requested as-of date")
+    for row in rows:
+        start = row.get("realtime_start") if isinstance(row, dict) else None
+        end = row.get("realtime_end") if isinstance(row, dict) else None
+        if not (_canonical_date(start) and _canonical_date(end) and start <= as_of <= end):
+            raise FredAdapterError("malformed_response", "FRED row is not valid on the requested as-of date")
+
+
+def _validate_observations(
+    payload: dict[str, Any],
+    parameters: dict[str, Any],
+    rows: list[Any],
+) -> None:
+    if "units" in parameters and payload.get("units") != parameters["units"]:
+        raise FredAdapterError("malformed_response", "FRED units do not match the requested transformation")
+    # CLI uses the default real-time-period format. Other formats carry
+    # different value fields and must not be silently treated as this one.
+    output_type = payload.get("output_type", 1)
+    if type(output_type) is not int or output_type != 1:
+        raise FredAdapterError("malformed_response", "unsupported FRED observation output type")
+    for index, row in enumerate(rows):
+        valid = isinstance(row, dict)
+        date = row.get("date") if valid else None
+        value = row.get("value") if valid else None
+        valid = valid and _canonical_date(date)
+        if valid:
+            start, end = parameters.get("observation_start"), parameters.get("observation_end")
+            if (start is not None and date < start) or (end is not None and date > end):
+                raise FredAdapterError("malformed_response", "FRED observation is outside the requested date range")
+        if value != ".":
+            numeric = isinstance(value, str) and re.fullmatch(
+                r"[+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", value
+            )
+            try:
+                valid = bool(valid and numeric and Decimal(value).is_finite())
+            except InvalidOperation:
+                valid = False
+        if not valid:
+            raise FredAdapterError("malformed_response", f"FRED observation row {index} has an invalid date or value")
+
+
 def _validate_payload(operation: str, payload: dict[str, Any], parameters: dict[str, Any]) -> None:
     expected = {
         "search": "seriess",
@@ -249,70 +351,16 @@ def _validate_payload(operation: str, payload: dict[str, Any], parameters: dict[
         )
 
     rows = payload[expected]
-    if operation in {"search", "observations", "vintages"} and "limit" in parameters and len(rows) > parameters["limit"]:
-        raise FredAdapterError("malformed_response", "FRED page exceeds the requested limit")
-    if operation in {"search", "observations", "vintages"} and any(key in payload for key in ("count", "offset", "limit")):
-        for key in ("count", "offset", "limit"):
-            value = payload.get(key)
-            if type(value) is not int or value < (1 if key == "limit" else 0):
-                raise FredAdapterError("malformed_response", "FRED pagination metadata is invalid")
-        if payload["offset"] != parameters.get("offset", 0) or ("limit" in parameters and payload["limit"] != parameters["limit"]):
-            raise FredAdapterError("malformed_response", "FRED pagination does not match the request")
-        if len(rows) != min(payload["limit"], max(0, payload["count"] - payload["offset"])):
-            raise FredAdapterError("malformed_response", "FRED page length contradicts pagination metadata")
+    if operation in {"search", "observations", "vintages"}:
+        _validate_pagination(payload, parameters, rows)
     if operation in {"series", "search"}:
-        if any(not isinstance(row, dict) or not isinstance(row.get("id"), str)
-               or not row["id"].strip() for row in rows):
-            raise FredAdapterError("malformed_response", "FRED series row has an invalid identity")
-        if operation == "series" and (len(rows) != 1 or rows[0]["id"] != parameters.get("series_id")):
-            raise FredAdapterError("malformed_response", "FRED series response does not match the requested identity")
+        _validate_series_rows(operation, parameters, rows)
     if operation == "vintages":
-        if any(not _canonical_date(date) for date in rows):
-            raise FredAdapterError("malformed_response", "FRED vintage dates contain an invalid date")
-        start, end = parameters.get("realtime_start"), parameters.get("realtime_end")
-        for key in ("realtime_start", "realtime_end"):
-            if key in parameters and payload.get(key) != parameters[key]:
-                raise FredAdapterError("malformed_response", "FRED vintage response does not match the requested range")
-        if any((start is not None and date < start) or (end is not None and date > end) for date in rows):
-            raise FredAdapterError("malformed_response", "FRED vintage date is outside the requested range")
-
-    # The CLI's as-known-on contract requests a single closed real-time day.
-    # A row's validity interval may span that day; do not require equal endpoints.
-    as_of = parameters.get("realtime_start")
-    if operation in {"series", "observations"} and as_of is not None and as_of == parameters.get("realtime_end"):
-        if not _canonical_date(as_of) or any(payload.get(key) != as_of for key in ("realtime_start", "realtime_end")):
-            raise FredAdapterError("malformed_response", "FRED response does not match the requested as-of date")
-        for row in rows:
-            start = row.get("realtime_start") if isinstance(row, dict) else None
-            end = row.get("realtime_end") if isinstance(row, dict) else None
-            if not (_canonical_date(start) and _canonical_date(end) and start <= as_of <= end):
-                raise FredAdapterError("malformed_response", "FRED row is not valid on the requested as-of date")
-
+        _validate_vintages(payload, parameters, rows)
+    if operation in {"series", "observations"}:
+        _validate_as_of(payload, parameters, rows)
     if operation == "observations":
-        if "units" in parameters and payload.get("units") != parameters["units"]:
-            raise FredAdapterError("malformed_response", "FRED units do not match the requested transformation")
-        # CLI uses the default real-time-period format. Other formats carry
-        # different value fields and must not be silently treated as this one.
-        output_type = payload.get("output_type", 1)
-        if type(output_type) is not int or output_type != 1:
-            raise FredAdapterError("malformed_response", "unsupported FRED observation output type")
-        for index, row in enumerate(payload[expected]):
-            valid = isinstance(row, dict)
-            date = row.get("date") if valid else None
-            value = row.get("value") if valid else None
-            valid = valid and _canonical_date(date)
-            if valid:
-                start, end = parameters.get("observation_start"), parameters.get("observation_end")
-                if (start is not None and date < start) or (end is not None and date > end):
-                    raise FredAdapterError("malformed_response", "FRED observation is outside the requested date range")
-            if value != ".":
-                numeric = isinstance(value, str) and re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", value)
-                try:
-                    valid = bool(valid and numeric and Decimal(value).is_finite())
-                except InvalidOperation:
-                    valid = False
-            if not valid:
-                raise FredAdapterError("malformed_response", f"FRED observation row {index} has an invalid date or value")
+        _validate_observations(payload, parameters, rows)
 
 
 class FredClient:

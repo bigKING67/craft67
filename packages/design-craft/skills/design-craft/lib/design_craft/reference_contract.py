@@ -232,185 +232,192 @@ def _validate_rights(
     return rights
 
 
-def validate_card(
-    payload: Any, *, today: date | None = None
-) -> tuple[list[str], list[str]]:
-    errors: list[str] = []
-    warnings: list[str] = []
-    card = _object(payload, "card", errors)
-    if card is None:
-        return errors, warnings
-    _exact_keys(card, CARD_KEYS, "card", errors)
-    if card.get("schema") != CARD_SCHEMA:
-        errors.append(f"card.schema must be {CARD_SCHEMA}")
-    card_id = _string(card.get("id"), "card.id", errors)
-    if card_id is not None and not ID_PATTERN.fullmatch(card_id):
-        errors.append("card.id must use lowercase path-safe characters")
-    status = card.get("status")
-    if status not in CARD_STATUSES:
-        errors.append(f"card.status must be one of {list(CARD_STATUSES)}")
+def _validate_card_source(value: Any, errors: list[str]) -> None:
+    source = _object(value, "card.source", errors)
+    if source is None:
+        return
+    _exact_keys(
+        source,
+        {"provider", "issue_date", "post_url", "observed_at", "source_sha256"},
+        "card.source",
+        errors,
+    )
+    _string(source.get("provider"), "card.source.provider", errors)
+    _date(source.get("issue_date"), "card.source.issue_date", errors)
+    _url(source.get("post_url"), "card.source.post_url", errors, https_only=True)
+    _date(source.get("observed_at"), "card.source.observed_at", errors)
+    source_sha = _string(source.get("source_sha256"), "card.source.source_sha256", errors)
+    if source_sha is not None and not SHA256_PATTERN.fullmatch(source_sha):
+        errors.append("card.source.source_sha256 must be a lowercase SHA-256 digest")
 
-    source = _object(card.get("source"), "card.source", errors)
-    if source is not None:
-        _exact_keys(
-            source,
-            {"provider", "issue_date", "post_url", "observed_at", "source_sha256"},
-            "card.source",
-            errors,
+
+def _validate_card_origin(value: Any, errors: list[str]) -> None:
+    origin = _object(value, "card.origin", errors)
+    if origin is None:
+        return
+    allowed_origin_keys = {"url", "domain", "title", "source_description"}
+    missing_origin = {"url", "domain", "title"} - set(origin)
+    extra_origin = set(origin) - allowed_origin_keys
+    if missing_origin or extra_origin:
+        errors.append(
+            "card.origin keys mismatch "
+            f"missing={sorted(missing_origin)} extra={sorted(extra_origin)}"
         )
-        _string(source.get("provider"), "card.source.provider", errors)
-        _date(source.get("issue_date"), "card.source.issue_date", errors)
-        _url(source.get("post_url"), "card.source.post_url", errors, https_only=True)
-        _date(source.get("observed_at"), "card.source.observed_at", errors)
-        source_sha = _string(source.get("source_sha256"), "card.source.source_sha256", errors)
-        if source_sha is not None and not SHA256_PATTERN.fullmatch(source_sha):
-            errors.append("card.source.source_sha256 must be a lowercase SHA-256 digest")
-
-    origin = _object(card.get("origin"), "card.origin", errors)
-    if origin is not None:
-        allowed_origin_keys = {"url", "domain", "title", "source_description"}
-        missing_origin = {"url", "domain", "title"} - set(origin)
-        extra_origin = set(origin) - allowed_origin_keys
-        if missing_origin or extra_origin:
-            errors.append(
-                "card.origin keys mismatch "
-                f"missing={sorted(missing_origin)} extra={sorted(extra_origin)}"
-            )
-        origin_url = _url(origin.get("url"), "card.origin.url", errors)
-        domain = _string(origin.get("domain"), "card.origin.domain", errors)
-        _string(origin.get("title"), "card.origin.title", errors)
-        if "source_description" in origin:
-            _string(
-                origin.get("source_description"),
-                "card.origin.source_description",
-                errors,
-                allow_empty=True,
-                max_length=1000,
-            )
-        if origin_url and domain and urlparse(origin_url).hostname != domain.lower():
-            errors.append("card.origin.domain must match card.origin.url hostname")
-
-    classification = _object(card.get("classification"), "card.classification", errors)
-    reference_roles: list[str] = []
-    recommended_modes: list[str] = []
-    blocked_modes: list[str] = []
-    if classification is not None:
-        _exact_keys(
-            classification,
-            {
-                "source_surface",
-                "product_archetype",
-                "reference_roles",
-                "recommended_surface_modes",
-                "blocked_surface_modes",
-            },
-            "card.classification",
-            errors,
-        )
-        _string(classification.get("source_surface"), "card.classification.source_surface", errors)
+    origin_url = _url(origin.get("url"), "card.origin.url", errors)
+    domain = _string(origin.get("domain"), "card.origin.domain", errors)
+    _string(origin.get("title"), "card.origin.title", errors)
+    if "source_description" in origin:
         _string(
-            classification.get("product_archetype"),
-            "card.classification.product_archetype",
+            origin.get("source_description"),
+            "card.origin.source_description",
             errors,
+            allow_empty=True,
+            max_length=1000,
         )
-        reference_roles = _string_list(
-            classification.get("reference_roles"),
-            "card.classification.reference_roles",
-            errors,
-            allowed=REFERENCE_ROLES,
-        )
-        recommended_modes = _string_list(
-            classification.get("recommended_surface_modes"),
-            "card.classification.recommended_surface_modes",
-            errors,
-            allowed=SURFACE_MODES,
-        )
-        blocked_modes = _string_list(
-            classification.get("blocked_surface_modes"),
-            "card.classification.blocked_surface_modes",
-            errors,
-            allowed=SURFACE_MODES,
-        )
-        overlap = sorted(set(recommended_modes).intersection(blocked_modes))
-        if overlap:
-            errors.append(f"card.classification surface modes overlap: {overlap}")
+    if origin_url and domain and urlparse(origin_url).hostname != domain.lower():
+        errors.append("card.origin.domain must match card.origin.url hostname")
 
-    evidence = _object(card.get("evidence"), "card.evidence", errors)
+
+def _validate_card_classification(
+    value: Any, errors: list[str]
+) -> tuple[list[str], list[str]]:
+    classification = _object(value, "card.classification", errors)
+    if classification is None:
+        return [], []
+    _exact_keys(
+        classification,
+        {
+            "source_surface",
+            "product_archetype",
+            "reference_roles",
+            "recommended_surface_modes",
+            "blocked_surface_modes",
+        },
+        "card.classification",
+        errors,
+    )
+    _string(classification.get("source_surface"), "card.classification.source_surface", errors)
+    _string(
+        classification.get("product_archetype"),
+        "card.classification.product_archetype",
+        errors,
+    )
+    reference_roles = _string_list(
+        classification.get("reference_roles"),
+        "card.classification.reference_roles",
+        errors,
+        allowed=REFERENCE_ROLES,
+    )
+    recommended_modes = _string_list(
+        classification.get("recommended_surface_modes"),
+        "card.classification.recommended_surface_modes",
+        errors,
+        allowed=SURFACE_MODES,
+    )
+    blocked_modes = _string_list(
+        classification.get("blocked_surface_modes"),
+        "card.classification.blocked_surface_modes",
+        errors,
+        allowed=SURFACE_MODES,
+    )
+    overlap = sorted(set(recommended_modes).intersection(blocked_modes))
+    if overlap:
+        errors.append(f"card.classification surface modes overlap: {overlap}")
+    return reference_roles, recommended_modes
+
+
+def _validate_card_evidence(value: Any, errors: list[str]) -> dict[str, str]:
+    evidence = _object(value, "card.evidence", errors)
     evidence_statuses: dict[str, str] = {}
-    if evidence is not None:
-        _exact_keys(evidence, set(EVIDENCE_FACETS), "card.evidence", errors)
-        for facet in EVIDENCE_FACETS:
-            facet_payload = _object(evidence.get(facet), f"card.evidence.{facet}", errors)
-            if facet_payload is None:
-                continue
-            _exact_keys(
-                facet_payload,
-                {"status", "evidence_refs", "notes"},
-                f"card.evidence.{facet}",
-                errors,
-            )
-            facet_status = facet_payload.get("status")
-            if facet_status not in EVIDENCE_STATUSES:
-                errors.append(
-                    f"card.evidence.{facet}.status must be one of {list(EVIDENCE_STATUSES)}"
-                )
-            elif isinstance(facet_status, str):
-                evidence_statuses[facet] = facet_status
-            refs = _string_list(
-                facet_payload.get("evidence_refs"),
-                f"card.evidence.{facet}.evidence_refs",
-                errors,
-            )
-            _string(
-                facet_payload.get("notes"),
-                f"card.evidence.{facet}.notes",
-                errors,
-                allow_empty=True,
-            )
-            if facet_status in {"observed", "partial"} and not refs:
-                errors.append(
-                    f"card.evidence.{facet}.evidence_refs must identify observed evidence"
-                )
-
-    observations = _string_list(card.get("observations"), "card.observations", errors)
-    transferable = _string_list(
-        card.get("transferable_mechanisms"), "card.transferable_mechanisms", errors
-    )
-    do_not_copy = _string_list(card.get("do_not_copy"), "card.do_not_copy", errors)
-    unsuitable = _string_list(
-        card.get("not_suitable_when"), "card.not_suitable_when", errors
-    )
-    project_refs = _string_list(
-        card.get("project_validation_refs"), "card.project_validation_refs", errors
-    )
-    _validate_rights(card.get("rights"), "card.rights", errors)
-
-    lifecycle = _object(card.get("lifecycle"), "card.lifecycle", errors)
-    reviewed_at: date | None = None
-    review_after: date | None = None
-    if lifecycle is not None:
+    if evidence is None:
+        return evidence_statuses
+    _exact_keys(evidence, set(EVIDENCE_FACETS), "card.evidence", errors)
+    for facet in EVIDENCE_FACETS:
+        facet_payload = _object(evidence.get(facet), f"card.evidence.{facet}", errors)
+        if facet_payload is None:
+            continue
         _exact_keys(
-            lifecycle, {"reviewed_at", "review_after"}, "card.lifecycle", errors
-        )
-        reviewed_at = _date(
-            lifecycle.get("reviewed_at"),
-            "card.lifecycle.reviewed_at",
+            facet_payload,
+            {"status", "evidence_refs", "notes"},
+            f"card.evidence.{facet}",
             errors,
-            nullable=True,
         )
-        review_after = _date(
-            lifecycle.get("review_after"),
-            "card.lifecycle.review_after",
-            errors,
-            nullable=True,
-        )
-        if reviewed_at and review_after and review_after < reviewed_at:
-            errors.append("card.lifecycle.review_after must not precede reviewed_at")
-        if today and review_after and review_after < today and status != "stale":
-            warnings.append(
-                f"card {card_id or '<unknown>'} passed review_after and should be stale"
+        facet_status = facet_payload.get("status")
+        if facet_status not in EVIDENCE_STATUSES:
+            errors.append(
+                f"card.evidence.{facet}.status must be one of {list(EVIDENCE_STATUSES)}"
             )
+        elif isinstance(facet_status, str):
+            evidence_statuses[facet] = facet_status
+        refs = _string_list(
+            facet_payload.get("evidence_refs"),
+            f"card.evidence.{facet}.evidence_refs",
+            errors,
+        )
+        _string(
+            facet_payload.get("notes"),
+            f"card.evidence.{facet}.notes",
+            errors,
+            allow_empty=True,
+        )
+        if facet_status in {"observed", "partial"} and not refs:
+            errors.append(
+                f"card.evidence.{facet}.evidence_refs must identify observed evidence"
+            )
+    return evidence_statuses
 
+
+def _validate_card_lifecycle(
+    value: Any,
+    *,
+    card_id: str | None,
+    status: Any,
+    today: date | None,
+    errors: list[str],
+    warnings: list[str],
+) -> tuple[date | None, date | None]:
+    lifecycle = _object(value, "card.lifecycle", errors)
+    if lifecycle is None:
+        return None, None
+    _exact_keys(
+        lifecycle, {"reviewed_at", "review_after"}, "card.lifecycle", errors
+    )
+    reviewed_at = _date(
+        lifecycle.get("reviewed_at"),
+        "card.lifecycle.reviewed_at",
+        errors,
+        nullable=True,
+    )
+    review_after = _date(
+        lifecycle.get("review_after"),
+        "card.lifecycle.review_after",
+        errors,
+        nullable=True,
+    )
+    if reviewed_at and review_after and review_after < reviewed_at:
+        errors.append("card.lifecycle.review_after must not precede reviewed_at")
+    if today and review_after and review_after < today and status != "stale":
+        warnings.append(
+            f"card {card_id or '<unknown>'} passed review_after and should be stale"
+        )
+    return reviewed_at, review_after
+
+
+def _validate_card_status_rules(
+    *,
+    status: Any,
+    observations: list[str],
+    transferable: list[str],
+    do_not_copy: list[str],
+    unsuitable: list[str],
+    reference_roles: list[str],
+    recommended_modes: list[str],
+    evidence_statuses: dict[str, str],
+    reviewed_at: date | None,
+    review_after: date | None,
+    project_refs: list[str],
+    errors: list[str],
+) -> None:
     reviewed_statuses = {
         "reviewed",
         "exemplar_only",
@@ -441,7 +448,217 @@ def validate_card(
         errors.append("project_validated card requires project_validation_refs")
     if status == "candidate" and project_refs:
         errors.append("candidate card must not claim project validation")
+
+
+def validate_card(
+    payload: Any, *, today: date | None = None
+) -> tuple[list[str], list[str]]:
+    errors: list[str] = []
+    warnings: list[str] = []
+    card = _object(payload, "card", errors)
+    if card is None:
+        return errors, warnings
+    _exact_keys(card, CARD_KEYS, "card", errors)
+    if card.get("schema") != CARD_SCHEMA:
+        errors.append(f"card.schema must be {CARD_SCHEMA}")
+    card_id = _string(card.get("id"), "card.id", errors)
+    if card_id is not None and not ID_PATTERN.fullmatch(card_id):
+        errors.append("card.id must use lowercase path-safe characters")
+    status = card.get("status")
+    if status not in CARD_STATUSES:
+        errors.append(f"card.status must be one of {list(CARD_STATUSES)}")
+
+    _validate_card_source(card.get("source"), errors)
+    _validate_card_origin(card.get("origin"), errors)
+    reference_roles, recommended_modes = _validate_card_classification(
+        card.get("classification"), errors
+    )
+    evidence_statuses = _validate_card_evidence(card.get("evidence"), errors)
+
+    observations = _string_list(card.get("observations"), "card.observations", errors)
+    transferable = _string_list(
+        card.get("transferable_mechanisms"), "card.transferable_mechanisms", errors
+    )
+    do_not_copy = _string_list(card.get("do_not_copy"), "card.do_not_copy", errors)
+    unsuitable = _string_list(
+        card.get("not_suitable_when"), "card.not_suitable_when", errors
+    )
+    project_refs = _string_list(
+        card.get("project_validation_refs"), "card.project_validation_refs", errors
+    )
+    _validate_rights(card.get("rights"), "card.rights", errors)
+
+    reviewed_at, review_after = _validate_card_lifecycle(
+        card.get("lifecycle"),
+        card_id=card_id,
+        status=status,
+        today=today,
+        errors=errors,
+        warnings=warnings,
+    )
+    _validate_card_status_rules(
+        status=status,
+        observations=observations,
+        transferable=transferable,
+        do_not_copy=do_not_copy,
+        unsuitable=unsuitable,
+        reference_roles=reference_roles,
+        recommended_modes=recommended_modes,
+        evidence_statuses=evidence_statuses,
+        reviewed_at=reviewed_at,
+        review_after=review_after,
+        project_refs=project_refs,
+        errors=errors,
+    )
     return errors, warnings
+
+
+def _validate_catalog_cards(
+    cards_value: Any,
+    *,
+    today: date | None,
+    errors: list[str],
+    warnings: list[str],
+) -> dict[str, dict[str, Any]]:
+    cards: list[dict[str, Any]] = []
+    if not isinstance(cards_value, list):
+        errors.append("catalog.cards must be an array")
+    else:
+        for index, card in enumerate(cards_value):
+            if isinstance(card, dict):
+                cards.append(card)
+            card_errors, card_warnings = validate_card(card, today=today)
+            errors.extend(f"catalog.cards[{index}]: {error}" for error in card_errors)
+            warnings.extend(f"catalog.cards[{index}]: {warning}" for warning in card_warnings)
+    card_ids = [card.get("id") for card in cards if isinstance(card.get("id"), str)]
+    if len(card_ids) != len(set(card_ids)):
+        errors.append("catalog.cards must have unique ids")
+    return {str(card["id"]): card for card in cards if isinstance(card.get("id"), str)}
+
+
+def _validate_hypothesis_promotion(
+    path: str,
+    status: Any,
+    *,
+    supporting_cards: list[dict[str, Any]],
+    expected_urls: list[str],
+    origin_refs: list[str],
+    target_refs: list[str],
+    comparative_refs: list[str],
+    errors: list[str],
+) -> None:
+    promotable = {
+        "proposed",
+        "project_validated",
+        "comparative_validated",
+        "absorbed",
+    }
+    if status in promotable:
+        if len(expected_urls) < 3:
+            errors.append(f"{path} requires at least three unique origins")
+        invalid_support = [
+            card.get("id")
+            for card in supporting_cards
+            if card.get("status") not in {"reviewed", "project_validated"}
+        ]
+        if invalid_support:
+            errors.append(f"{path} has non-reviewed supporting cards: {invalid_support}")
+    if status in {"project_validated", "comparative_validated", "absorbed"} and not target_refs:
+        errors.append(f"{path} requires target_validation_refs")
+    if status in {"comparative_validated", "absorbed"} and not comparative_refs:
+        errors.append(f"{path} requires comparative_eval_refs")
+    reused_refs = sorted(set(target_refs) & set(comparative_refs))
+    if reused_refs:
+        errors.append(
+            f"{path} must not reuse evidence across target_validation_refs "
+            f"and comparative_eval_refs: {reused_refs}"
+        )
+    if status == "absorbed" and not origin_refs:
+        errors.append(f"{path} requires origin_audit_refs")
+
+
+def _validate_catalog_hypothesis(
+    item: Any,
+    *,
+    index: int,
+    cards_by_id: dict[str, dict[str, Any]],
+    errors: list[str],
+) -> str | None:
+    path = f"catalog.hypotheses[{index}]"
+    hypothesis = _object(item, path, errors)
+    if hypothesis is None:
+        return None
+    expected = {
+        "id",
+        "mechanism",
+        "supporting_card_ids",
+        "unique_origin_urls",
+        "disconfirming_evidence",
+        "origin_audit_refs",
+        "target_validation_refs",
+        "comparative_eval_refs",
+        "status",
+    }
+    _exact_keys(hypothesis, expected, path, errors)
+    hypothesis_id = _string(hypothesis.get("id"), f"{path}.id", errors)
+    if hypothesis_id and not ID_PATTERN.fullmatch(hypothesis_id):
+        errors.append(f"{path}.id must use lowercase path-safe characters")
+    _string(hypothesis.get("mechanism"), f"{path}.mechanism", errors)
+    supporting = _string_list(
+        hypothesis.get("supporting_card_ids"), f"{path}.supporting_card_ids", errors
+    )
+    urls = _string_list(
+        hypothesis.get("unique_origin_urls"), f"{path}.unique_origin_urls", errors
+    )
+    for url_index, url in enumerate(urls):
+        _url(url, f"{path}.unique_origin_urls[{url_index}]", errors)
+    _string_list(
+        hypothesis.get("disconfirming_evidence"),
+        f"{path}.disconfirming_evidence",
+        errors,
+    )
+    origin_refs = _string_list(
+        hypothesis.get("origin_audit_refs"), f"{path}.origin_audit_refs", errors
+    )
+    target_refs = _string_list(
+        hypothesis.get("target_validation_refs"),
+        f"{path}.target_validation_refs",
+        errors,
+    )
+    comparative_refs = _string_list(
+        hypothesis.get("comparative_eval_refs"),
+        f"{path}.comparative_eval_refs",
+        errors,
+    )
+    status = hypothesis.get("status")
+    if status not in HYPOTHESIS_STATUSES:
+        errors.append(f"{path}.status must be one of {list(HYPOTHESIS_STATUSES)}")
+
+    missing_cards = sorted(set(supporting) - set(cards_by_id))
+    if missing_cards:
+        errors.append(f"{path} references missing cards: {missing_cards}")
+    supporting_cards = [cards_by_id[card_id] for card_id in supporting if card_id in cards_by_id]
+    expected_urls = sorted(
+        {
+            str(card.get("origin", {}).get("url"))
+            for card in supporting_cards
+            if isinstance(card.get("origin"), dict)
+            and isinstance(card["origin"].get("url"), str)
+        }
+    )
+    if urls != expected_urls:
+        errors.append(f"{path}.unique_origin_urls must equal sorted supporting origins")
+    _validate_hypothesis_promotion(
+        path,
+        status,
+        supporting_cards=supporting_cards,
+        expected_urls=expected_urls,
+        origin_refs=origin_refs,
+        target_refs=target_refs,
+        comparative_refs=comparative_refs,
+        errors=errors,
+    )
+    return hypothesis_id
 
 
 def validate_catalog(
@@ -462,21 +679,9 @@ def validate_catalog(
     _date(catalog.get("observed_at"), "catalog.observed_at", errors)
     _validate_rights(catalog.get("source_policy"), "catalog.source_policy", errors)
 
-    cards_value = catalog.get("cards")
-    cards: list[dict[str, Any]] = []
-    if not isinstance(cards_value, list):
-        errors.append("catalog.cards must be an array")
-    else:
-        for index, card in enumerate(cards_value):
-            if isinstance(card, dict):
-                cards.append(card)
-            card_errors, card_warnings = validate_card(card, today=today)
-            errors.extend(f"catalog.cards[{index}]: {error}" for error in card_errors)
-            warnings.extend(f"catalog.cards[{index}]: {warning}" for warning in card_warnings)
-    card_ids = [card.get("id") for card in cards if isinstance(card.get("id"), str)]
-    if len(card_ids) != len(set(card_ids)):
-        errors.append("catalog.cards must have unique ids")
-    cards_by_id = {str(card["id"]): card for card in cards if isinstance(card.get("id"), str)}
+    cards_by_id = _validate_catalog_cards(
+        catalog.get("cards"), today=today, errors=errors, warnings=warnings
+    )
 
     hypotheses = catalog.get("hypotheses")
     if not isinstance(hypotheses, list):
@@ -484,100 +689,11 @@ def validate_catalog(
         return errors, warnings
     hypothesis_ids: list[str] = []
     for index, item in enumerate(hypotheses):
-        path = f"catalog.hypotheses[{index}]"
-        hypothesis = _object(item, path, errors)
-        if hypothesis is None:
-            continue
-        expected = {
-            "id",
-            "mechanism",
-            "supporting_card_ids",
-            "unique_origin_urls",
-            "disconfirming_evidence",
-            "origin_audit_refs",
-            "target_validation_refs",
-            "comparative_eval_refs",
-            "status",
-        }
-        _exact_keys(hypothesis, expected, path, errors)
-        hypothesis_id = _string(hypothesis.get("id"), f"{path}.id", errors)
+        hypothesis_id = _validate_catalog_hypothesis(
+            item, index=index, cards_by_id=cards_by_id, errors=errors
+        )
         if hypothesis_id:
             hypothesis_ids.append(hypothesis_id)
-            if not ID_PATTERN.fullmatch(hypothesis_id):
-                errors.append(f"{path}.id must use lowercase path-safe characters")
-        _string(hypothesis.get("mechanism"), f"{path}.mechanism", errors)
-        supporting = _string_list(
-            hypothesis.get("supporting_card_ids"), f"{path}.supporting_card_ids", errors
-        )
-        urls = _string_list(
-            hypothesis.get("unique_origin_urls"), f"{path}.unique_origin_urls", errors
-        )
-        for url_index, url in enumerate(urls):
-            _url(url, f"{path}.unique_origin_urls[{url_index}]", errors)
-        _string_list(
-            hypothesis.get("disconfirming_evidence"),
-            f"{path}.disconfirming_evidence",
-            errors,
-        )
-        origin_refs = _string_list(
-            hypothesis.get("origin_audit_refs"), f"{path}.origin_audit_refs", errors
-        )
-        target_refs = _string_list(
-            hypothesis.get("target_validation_refs"),
-            f"{path}.target_validation_refs",
-            errors,
-        )
-        comparative_refs = _string_list(
-            hypothesis.get("comparative_eval_refs"),
-            f"{path}.comparative_eval_refs",
-            errors,
-        )
-        status = hypothesis.get("status")
-        if status not in HYPOTHESIS_STATUSES:
-            errors.append(f"{path}.status must be one of {list(HYPOTHESIS_STATUSES)}")
-
-        missing_cards = sorted(set(supporting) - set(cards_by_id))
-        if missing_cards:
-            errors.append(f"{path} references missing cards: {missing_cards}")
-        supporting_cards = [cards_by_id[card_id] for card_id in supporting if card_id in cards_by_id]
-        expected_urls = sorted(
-            {
-                str(card.get("origin", {}).get("url"))
-                for card in supporting_cards
-                if isinstance(card.get("origin"), dict)
-                and isinstance(card["origin"].get("url"), str)
-            }
-        )
-        if urls != expected_urls:
-            errors.append(f"{path}.unique_origin_urls must equal sorted supporting origins")
-        promotable = {
-            "proposed",
-            "project_validated",
-            "comparative_validated",
-            "absorbed",
-        }
-        if status in promotable:
-            if len(expected_urls) < 3:
-                errors.append(f"{path} requires at least three unique origins")
-            invalid_support = [
-                card.get("id")
-                for card in supporting_cards
-                if card.get("status") not in {"reviewed", "project_validated"}
-            ]
-            if invalid_support:
-                errors.append(f"{path} has non-reviewed supporting cards: {invalid_support}")
-        if status in {"project_validated", "comparative_validated", "absorbed"} and not target_refs:
-            errors.append(f"{path} requires target_validation_refs")
-        if status in {"comparative_validated", "absorbed"} and not comparative_refs:
-            errors.append(f"{path} requires comparative_eval_refs")
-        reused_refs = sorted(set(target_refs) & set(comparative_refs))
-        if reused_refs:
-            errors.append(
-                f"{path} must not reuse evidence across target_validation_refs "
-                f"and comparative_eval_refs: {reused_refs}"
-            )
-        if status == "absorbed" and not origin_refs:
-            errors.append(f"{path} requires origin_audit_refs")
     if len(hypothesis_ids) != len(set(hypothesis_ids)):
         errors.append("catalog.hypotheses must have unique ids")
     return errors, warnings

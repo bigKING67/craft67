@@ -131,120 +131,111 @@ def is_repository_checkout(root: Path) -> bool:
     return all((root / rel).is_file() for rel in sentinels)
 
 
-def doctor(root: Path = REPO_ROOT) -> Result:
-    r = Result()
-    skill_root = root / "skills" / "creative-craft"
-    context = ValidationContext(skill_root)
-    required = [
-        "README.md",
-        "README.zh-CN.md",
-        "LICENSE",
-        "VERSION",
-        "package.json",
-        ".codex-plugin/plugin.json",
-        "sources.lock.json",
-    ]
-    for rel in required:
-        r.require((root / rel).is_file(), f"missing required file: {rel}")
-    r.extend(validate_skill_runtime(skill_root))
+def _doctor_version_parity(root: Path, version: str, r: Result) -> None:
+    if (root / "skills/creative-craft/VERSION").is_file():
+        r.require(
+            (root / "skills/creative-craft/VERSION")
+            .read_text(encoding="utf-8")
+            .strip()
+            == version,
+            "root and skill VERSION do not match",
+        )
+    for rel, field_path in [
+        ("package.json", ("version",)),
+        (".codex-plugin/plugin.json", ("version",)),
+    ]:
+        path = root / rel
+        if path.is_file():
+            try:
+                data = load_json(path)
+                actual: Any = data
+                for field_name in field_path:
+                    actual = actual[field_name]
+                r.require(
+                    actual == version,
+                    f"{rel} version {actual!r} does not match {version!r}",
+                )
+            except (ValueError, KeyError) as exc:
+                r.errors.append(str(exc))
 
-    if (root / "VERSION").is_file():
-        version = (root / "VERSION").read_text(encoding="utf-8").strip()
-        if (root / "skills/creative-craft/VERSION").is_file():
+    package_path = root / "package.json"
+    plugin_path = root / ".codex-plugin/plugin.json"
+    if package_path.is_file() and plugin_path.is_file():
+        try:
+            package_metadata = load_json(package_path)
+            plugin_metadata = load_json(plugin_path)
+            package_python = package_metadata.get("creativeCraft", {}).get("python")
+            plugin_python = plugin_metadata.get("runtime", {}).get("python")
             r.require(
-                (root / "skills/creative-craft/VERSION")
-                .read_text(encoding="utf-8")
-                .strip()
-                == version,
-                "root and skill VERSION do not match",
+                nonempty(package_python),
+                "package.json must declare creativeCraft.python",
             )
-        for rel, field_path in [
-            ("package.json", ("version",)),
-            (".codex-plugin/plugin.json", ("version",)),
-        ]:
-            path = root / rel
-            if path.is_file():
-                try:
-                    data = load_json(path)
-                    actual: Any = data
-                    for field_name in field_path:
-                        actual = actual[field_name]
-                    r.require(
-                        actual == version,
-                        f"{rel} version {actual!r} does not match {version!r}",
-                    )
-                except (ValueError, KeyError) as exc:
-                    r.errors.append(str(exc))
-
-        package_path = root / "package.json"
-        plugin_path = root / ".codex-plugin/plugin.json"
-        if package_path.is_file() and plugin_path.is_file():
-            try:
-                package_metadata = load_json(package_path)
-                plugin_metadata = load_json(plugin_path)
-                package_python = package_metadata.get("creativeCraft", {}).get("python")
-                plugin_python = plugin_metadata.get("runtime", {}).get("python")
-                r.require(
-                    nonempty(package_python),
-                    "package.json must declare creativeCraft.python",
-                )
-                r.require(
-                    plugin_python == package_python,
-                    ".codex-plugin/plugin.json runtime.python must match package.json creativeCraft.python",
-                )
-            except ValueError as exc:
-                r.errors.append(str(exc))
-
-        expected_tag = f"v{version}"
-        published_install_tag = expected_tag
-        if package_path.is_file():
-            try:
-                package_metadata = load_json(package_path)
-                creative_craft_metadata = package_metadata.get("creativeCraft", {})
-                release_status = creative_craft_metadata.get("releaseStatus")
-                r.require(
-                    release_status in {"unreleased-candidate", "released"},
-                    "package.json creativeCraft.releaseStatus must be unreleased-candidate or released",
-                )
-                declared_tag = creative_craft_metadata.get("publishedInstallTag")
-                if declared_tag is not None:
-                    r.require(
-                        isinstance(declared_tag, str)
-                        and re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", declared_tag)
-                        is not None,
-                        "package.json creativeCraft.publishedInstallTag must be an immutable release tag",
-                    )
-                    if isinstance(declared_tag, str):
-                        published_install_tag = declared_tag
-                if release_status == "released":
-                    r.require(
-                        published_install_tag == expected_tag,
-                        "released package metadata must publish the tag matching VERSION",
-                    )
-                elif release_status == "unreleased-candidate":
-                    r.require(
-                        published_install_tag != expected_tag,
-                        "unreleased candidate metadata must not claim its VERSION tag is published",
-                    )
-            except ValueError as exc:
-                r.errors.append(str(exc))
-        for rel in ("adapters/pi/README.md", "adapters/codex/README.md"):
-            path = root / rel
-            if not path.is_file():
-                r.errors.append(f"missing Tier 1 adapter documentation: {rel}")
-                continue
-            tags = re.findall(
-                r"(?<![A-Za-z0-9])v[0-9]+\.[0-9]+\.[0-9]+",
-                path.read_text(encoding="utf-8"),
+            r.require(
+                plugin_python == package_python,
+                ".codex-plugin/plugin.json runtime.python must match package.json creativeCraft.python",
             )
-            r.require(bool(tags), f"{rel} must contain an immutable release tag")
-            for tag in sorted(set(tags)):
-                r.require(
-                    tag == published_install_tag,
-                    f"{rel} install tag {tag!r} does not match declared published tag {published_install_tag!r}",
-                )
+        except ValueError as exc:
+            r.errors.append(str(exc))
 
-    ignored_parts = {".git", ".venv", "__pycache__", "dist", "node_modules"}
+
+def _doctor_release_tags(root: Path, version: str, r: Result) -> None:
+    expected_tag = f"v{version}"
+    published_install_tag = expected_tag
+    package_path = root / "package.json"
+    if package_path.is_file():
+        try:
+            package_metadata = load_json(package_path)
+            creative_craft_metadata = package_metadata.get("creativeCraft", {})
+            release_status = creative_craft_metadata.get("releaseStatus")
+            r.require(
+                release_status in {"unreleased-candidate", "released"},
+                "package.json creativeCraft.releaseStatus must be unreleased-candidate or released",
+            )
+            declared_tag = creative_craft_metadata.get("publishedInstallTag")
+            if declared_tag is not None:
+                r.require(
+                    isinstance(declared_tag, str)
+                    and re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", declared_tag)
+                    is not None,
+                    "package.json creativeCraft.publishedInstallTag must be an immutable release tag",
+                )
+                if isinstance(declared_tag, str):
+                    published_install_tag = declared_tag
+            if release_status == "released":
+                r.require(
+                    published_install_tag == expected_tag,
+                    "released package metadata must publish the tag matching VERSION",
+                )
+            elif release_status == "unreleased-candidate":
+                r.require(
+                    published_install_tag != expected_tag,
+                    "unreleased candidate metadata must not claim its VERSION tag is published",
+                )
+        except ValueError as exc:
+            r.errors.append(str(exc))
+    for rel in ("adapters/pi/README.md", "adapters/codex/README.md"):
+        path = root / rel
+        if not path.is_file():
+            r.errors.append(f"missing Tier 1 adapter documentation: {rel}")
+            continue
+        tags = re.findall(
+            r"(?<![A-Za-z0-9])v[0-9]+\.[0-9]+\.[0-9]+",
+            path.read_text(encoding="utf-8"),
+        )
+        r.require(bool(tags), f"{rel} must contain an immutable release tag")
+        for tag in sorted(set(tags)):
+            r.require(
+                tag == published_install_tag,
+                f"{rel} install tag {tag!r} does not match declared published tag {published_install_tag!r}",
+            )
+
+
+def _doctor_json_and_sources(
+    root: Path,
+    context: ValidationContext,
+    ignored_parts: set[str],
+    r: Result,
+) -> None:
     for path in sorted(root.rglob("*.json")):
         if any(part in ignored_parts for part in path.parts):
             continue
@@ -271,6 +262,32 @@ def doctor(root: Path = REPO_ROOT) -> Result:
                     f"sources.lock.json has duplicate source id {source['id']}",
                 )
                 source_ids.add(source["id"])
+
+
+def doctor(root: Path = REPO_ROOT) -> Result:
+    r = Result()
+    skill_root = root / "skills" / "creative-craft"
+    context = ValidationContext(skill_root)
+    required = [
+        "README.md",
+        "README.zh-CN.md",
+        "LICENSE",
+        "VERSION",
+        "package.json",
+        ".codex-plugin/plugin.json",
+        "sources.lock.json",
+    ]
+    for rel in required:
+        r.require((root / rel).is_file(), f"missing required file: {rel}")
+    r.extend(validate_skill_runtime(skill_root))
+
+    if (root / "VERSION").is_file():
+        version = (root / "VERSION").read_text(encoding="utf-8").strip()
+        _doctor_version_parity(root, version, r)
+        _doctor_release_tags(root, version, r)
+
+    ignored_parts = {".git", ".venv", "__pycache__", "dist", "node_modules"}
+    _doctor_json_and_sources(root, context, ignored_parts, r)
 
     for path in sorted(root.rglob("*.md")):
         if any(part in ignored_parts for part in path.parts):

@@ -278,51 +278,26 @@ class ReferencePackGraph:
     result: Result = field(default_factory=Result)
 
 
-def validate_reference_pack(
-    root: Path, context: ValidationContext | None = None
-) -> ReferencePackGraph:
-    source_root = Path(root).expanduser()
-    root_is_symlink = source_root.is_symlink()
-    resolved_root = source_root.resolve()
-    manifest_path = resolved_root / "reference-pack.json"
-    graph = ReferencePackGraph(resolved_root, manifest_path, {})
-    graph.result.require(
-        not root_is_symlink, "reference pack root must not be a symlink"
-    )
-    graph.result.require(
-        resolved_root.is_dir(),
-        f"reference pack root is not a directory: {resolved_root}",
-    )
-    if not resolved_root.is_dir():
-        return graph
-    if manifest_path.is_symlink():
-        graph.result.errors.append("reference-pack.json must not be a symlink")
-        return graph
-    try:
-        manifest = load_json(manifest_path)
-    except ValueError as exc:
-        graph.result.errors.append(str(exc))
-        return graph
-    graph.manifest = manifest
-    _, manifest_result = validate_data(manifest, "reference-pack", context)
-    graph.result.extend(manifest_result)
-    if not manifest_result.ok:
-        return graph
-
+def _load_reference_pack_ledger(
+    graph: ReferencePackGraph,
+    manifest: dict[str, Any],
+    resolved_root: Path,
+    context: ValidationContext | None,
+) -> bool:
     ledger_ref = manifest.get("asset_ledger", {})
     if not isinstance(ledger_ref, dict):
-        return graph
+        return False
     ledger_path, error = _safe_relative_path(
         resolved_root, ledger_ref.get("path"), label="asset_ledger.path"
     )
     if error:
         graph.result.errors.append(error)
-        return graph
+        return False
     if ledger_path is None or not ledger_path.is_file():
         graph.result.errors.append(
             f"asset ledger file does not exist: {ledger_ref.get('path')!r}"
         )
-        return graph
+        return False
     graph.ledger_path = ledger_path
     graph.result.require(
         sha256_file(ledger_path) == ledger_ref.get("sha256"),
@@ -332,7 +307,7 @@ def validate_reference_pack(
         graph.ledger = load_json(ledger_path)
     except ValueError as exc:
         graph.result.errors.append(str(exc))
-        return graph
+        return False
     _, ledger_result = validate_data(graph.ledger, "asset-ledger", context)
     graph.result.errors.extend(
         f"asset ledger: {message}" for message in ledger_result.errors
@@ -345,7 +320,14 @@ def validate_reference_pack(
         graph.ledger.get("project_id") == expected_project_id,
         f"asset ledger project_id must be {expected_project_id!r}",
     )
+    return True
 
+
+def _validate_reference_source_snapshots(
+    graph: ReferencePackGraph,
+    manifest: dict[str, Any],
+    resolved_root: Path,
+) -> None:
     for index, source in enumerate(manifest.get("source_references", [])):
         if not isinstance(source, dict) or source.get("snapshot_path") is None:
             continue
@@ -368,6 +350,11 @@ def validate_reference_pack(
                 f"{source.get('snapshot_path')}",
             )
 
+
+def _validate_reference_pack_assets(
+    graph: ReferencePackGraph,
+    resolved_root: Path,
+) -> dict[str, dict[str, Any]]:
     assets: dict[str, dict[str, Any]] = {}
     for index, asset in enumerate(graph.ledger.get("assets", [])):
         if not isinstance(asset, dict):
@@ -401,7 +388,14 @@ def validate_reference_pack(
                     sha256_file(asset_path) == digest,
                     f"asset ledger assets[{index}] sha256 mismatch: {path_or_uri}",
                 )
+    return assets
 
+
+def _validate_reference_pack_entities(
+    graph: ReferencePackGraph,
+    manifest: dict[str, Any],
+    assets: dict[str, dict[str, Any]],
+) -> None:
     source_ids = {
         str(source.get("source_id"))
         for source in manifest.get("source_references", [])
@@ -441,6 +435,44 @@ def validate_reference_pack(
                     in {"CLEARED", "LIMITED", "NOT_APPLICABLE"},
                     f"approved reference input {asset.get('asset_id')!r} has unresolved consent",
                 )
+
+
+def validate_reference_pack(
+    root: Path, context: ValidationContext | None = None
+) -> ReferencePackGraph:
+    source_root = Path(root).expanduser()
+    root_is_symlink = source_root.is_symlink()
+    resolved_root = source_root.resolve()
+    manifest_path = resolved_root / "reference-pack.json"
+    graph = ReferencePackGraph(resolved_root, manifest_path, {})
+    graph.result.require(
+        not root_is_symlink, "reference pack root must not be a symlink"
+    )
+    graph.result.require(
+        resolved_root.is_dir(),
+        f"reference pack root is not a directory: {resolved_root}",
+    )
+    if not resolved_root.is_dir():
+        return graph
+    if manifest_path.is_symlink():
+        graph.result.errors.append("reference-pack.json must not be a symlink")
+        return graph
+    try:
+        manifest = load_json(manifest_path)
+    except ValueError as exc:
+        graph.result.errors.append(str(exc))
+        return graph
+    graph.manifest = manifest
+    _, manifest_result = validate_data(manifest, "reference-pack", context)
+    graph.result.extend(manifest_result)
+    if not manifest_result.ok:
+        return graph
+
+    if not _load_reference_pack_ledger(graph, manifest, resolved_root, context):
+        return graph
+    _validate_reference_source_snapshots(graph, manifest, resolved_root)
+    assets = _validate_reference_pack_assets(graph, resolved_root)
+    _validate_reference_pack_entities(graph, manifest, assets)
     return graph
 
 
@@ -608,6 +640,253 @@ def _project_brand_cross_checks(graph: ProjectGraph) -> None:
         )
 
 
+def _index_reference_histories(
+    graph: ProjectGraph,
+    history_records: list[dict[str, Any]],
+    packs: dict[str, dict[str, Any]],
+) -> dict[str, dict[str, dict[str, Any]]]:
+    histories: dict[str, dict[str, dict[str, Any]]] = {}
+    for record in history_records:
+        history = record["data"]
+        archived_binding = history.get("binding", {})
+        if not isinstance(archived_binding, dict):
+            continue
+        pack_id = str(archived_binding.get("reference_pack_id"))
+        history_id = str(history.get("history_id"))
+        pack_histories = histories.setdefault(pack_id, {})
+        graph.result.require(
+            history_id not in pack_histories,
+            f"duplicate reference binding history {history_id!r}",
+        )
+        pack_histories[history_id] = record
+        expected_history_path = (
+            graph.root
+            / ".creative-craft"
+            / "reference-lineage"
+            / pack_id
+            / reference_history_filename(history_id)
+        )
+        graph.result.require(
+            record["path"] == expected_history_path,
+            f"reference binding history {history_id!r} uses a non-canonical path",
+        )
+        graph.result.require(
+            archived_binding.get("project_id") == graph.manifest.get("project_id"),
+            f"reference binding history {history_id!r} project_id differs from project manifest",
+        )
+        graph.result.require(
+            pack_id in packs,
+            f"reference binding history {history_id!r} has no current Reference Pack",
+        )
+    return histories
+
+
+def _index_project_ledger_assets(graph: ProjectGraph) -> dict[str, dict[str, Any]]:
+    project_ledgers = [
+        record for (kind, _), record in graph.records.items() if kind == "asset-ledger"
+    ]
+    return {
+        str(asset.get("asset_id")): asset
+        for record in project_ledgers
+        for asset in record["data"].get("assets", [])
+        if isinstance(asset, dict)
+    }
+
+
+def _check_reference_binding_lineage(
+    graph: ProjectGraph,
+    pack_id: str,
+    binding: dict[str, Any],
+    pack_histories: dict[str, dict[str, Any]],
+) -> None:
+    current_binding_id = str(binding.get("binding_id"))
+    graph.result.require(
+        current_binding_id not in pack_histories,
+        f"current reference binding {current_binding_id!r} must not also be archived",
+    )
+    visited: set[str] = set()
+    predecessor = binding.get("previous_binding_id")
+    while predecessor is not None:
+        predecessor_id = str(predecessor)
+        if predecessor_id in visited:
+            graph.result.errors.append(
+                f"reference binding lineage for {pack_id!r} contains a cycle at {predecessor_id!r}"
+            )
+            break
+        visited.add(predecessor_id)
+        history_record = pack_histories.get(predecessor_id)
+        if history_record is None:
+            graph.result.errors.append(
+                f"reference binding {current_binding_id!r} has unresolved predecessor "
+                f"{predecessor_id!r}"
+            )
+            break
+        archived_binding = history_record["data"].get("binding", {})
+        if not isinstance(archived_binding, dict):
+            break
+        graph.result.require(
+            archived_binding.get("project_id") == binding.get("project_id"),
+            f"reference binding predecessor {predecessor_id!r} belongs to another project",
+        )
+        graph.result.require(
+            archived_binding.get("reference_pack_id") == pack_id,
+            f"reference binding predecessor {predecessor_id!r} belongs to another pack",
+        )
+        predecessor = archived_binding.get("previous_binding_id")
+    graph.result.require(
+        visited == set(pack_histories),
+        f"reference binding lineage for {pack_id!r} contains orphan history records",
+    )
+
+
+def _check_reference_selected_assets(
+    graph: ProjectGraph,
+    pack_id: str,
+    pack: dict[str, Any],
+    binding: dict[str, Any],
+    expected_snapshot_value: str,
+    snapshot_graph: ReferencePackGraph,
+    project_assets: dict[str, dict[str, Any]],
+) -> None:
+    entities = {
+        str(entity.get("reference_id")): entity
+        for entity in pack.get("entities", [])
+        if isinstance(entity, dict)
+    }
+    selected_ids = binding.get("selected_reference_ids", [])
+    for reference_id in selected_ids:
+        graph.result.require(
+            reference_id in entities,
+            f"reference binding {pack_id!r} selects unknown reference {reference_id!r}",
+        )
+        entity = entities.get(str(reference_id), {})
+        for asset_id in entity.get("asset_refs", []):
+            graph.result.require(
+                asset_id in project_assets,
+                f"reference binding {pack_id!r} selected asset {asset_id!r} is absent from project ledger",
+            )
+            source_asset = next(
+                (
+                    asset
+                    for asset in snapshot_graph.ledger.get("assets", [])
+                    if isinstance(asset, dict) and asset.get("asset_id") == asset_id
+                ),
+                None,
+            )
+            project_asset = project_assets.get(str(asset_id))
+            if source_asset and project_asset:
+                source_value = str(source_asset.get("path_or_uri"))
+                expected_value = (
+                    source_value
+                    if _is_external_asset_uri(source_value)
+                    else f"{expected_snapshot_value}/{Path(source_value).as_posix()}"
+                )
+                graph.result.require(
+                    project_asset.get("path_or_uri") == expected_value,
+                    f"reference binding {pack_id!r} asset {asset_id!r} path differs from snapshot",
+                )
+                graph.result.require(
+                    project_asset.get("sha256") == source_asset.get("sha256"),
+                    f"reference binding {pack_id!r} asset {asset_id!r} digest differs from snapshot",
+                )
+
+
+def _check_reference_pack_binding(
+    graph: ProjectGraph,
+    pack_id: str,
+    pack_record: dict[str, Any],
+    binding_record: dict[str, Any],
+    pack_histories: dict[str, dict[str, Any]],
+    project_assets: dict[str, dict[str, Any]],
+) -> None:
+    pack = pack_record["data"]
+    binding = binding_record["data"]
+    expected_binding_path = (
+        graph.root / ".creative-craft" / "reference-bindings" / f"{pack_id}.json"
+    )
+    graph.result.require(
+        binding_record["path"] == expected_binding_path,
+        f"reference binding {pack_id!r} uses a non-canonical path",
+    )
+    graph.result.require(
+        binding.get("project_id") == graph.manifest.get("project_id"),
+        f"reference binding {pack_id!r} project_id differs from project manifest",
+    )
+    graph.result.require(
+        binding.get("pack_version") == pack.get("version"),
+        f"reference binding {pack_id!r} pack_version differs from reference pack",
+    )
+    graph.result.require(
+        pack.get("status") != "revoked",
+        f"project must not bind revoked reference pack {pack_id!r}",
+    )
+    if pack.get("status") == "draft":
+        graph.result.warnings.append(
+            f"reference pack {pack_id!r} is draft; treat its contents as exploratory evidence"
+        )
+    elif pack.get("status") == "superseded":
+        graph.result.warnings.append(
+            f"reference pack {pack_id!r} is superseded; preserve it only as historical evidence"
+        )
+
+    _check_reference_binding_lineage(graph, pack_id, binding, pack_histories)
+
+    snapshot = binding.get("snapshot", {})
+    snapshot_value = snapshot.get("path") if isinstance(snapshot, dict) else None
+    expected_snapshot_value = f".creative-craft/reference-snapshots/{pack_id}"
+    graph.result.require(
+        snapshot_value == expected_snapshot_value,
+        f"reference binding {pack_id!r} snapshot.path must be {expected_snapshot_value}",
+    )
+    snapshot_path, snapshot_error = _safe_project_path(graph.root, snapshot_value)
+    graph.result.require(
+        snapshot_error is None,
+        f"reference binding {pack_id!r} snapshot: {snapshot_error}",
+    )
+    if snapshot_path is None or not snapshot_path.is_dir():
+        graph.result.errors.append(
+            f"reference binding {pack_id!r} snapshot directory does not exist"
+        )
+        return
+    graph.result.require(
+        pack_record["path"] == snapshot_path / "reference-pack.json",
+        f"registered reference pack {pack_id!r} is not the bound snapshot manifest",
+    )
+    snapshot_graph = validate_reference_pack(snapshot_path)
+    graph.result.errors.extend(
+        f"reference snapshot {pack_id!r}: {message}"
+        for message in snapshot_graph.result.errors
+    )
+    graph.result.warnings.extend(
+        f"reference snapshot {pack_id!r}: {message}"
+        for message in snapshot_graph.result.warnings
+    )
+    try:
+        actual_tree_sha = tree_sha256(snapshot_path)
+    except ValueError as exc:
+        graph.result.errors.append(str(exc))
+    else:
+        graph.result.require(
+            actual_tree_sha == snapshot.get("tree_sha256"),
+            f"reference binding {pack_id!r} snapshot tree_sha256 mismatch",
+        )
+    source = binding.get("source", {})
+    graph.result.require(
+        isinstance(source, dict)
+        and source.get("pack_sha256") == pack_record["sha256"],
+        f"reference binding {pack_id!r} source.pack_sha256 differs from snapshot",
+    )
+    _check_reference_selected_assets(
+        graph,
+        pack_id,
+        pack,
+        binding,
+        expected_snapshot_value,
+        snapshot_graph,
+        project_assets,
+    )
+
+
 def _project_reference_cross_checks(graph: ProjectGraph) -> None:
     pack_records = [
         record
@@ -646,209 +925,17 @@ def _project_reference_cross_checks(graph: ProjectGraph) -> None:
         "every reference pack must have exactly one matching reference binding",
     )
 
-    histories: dict[str, dict[str, dict[str, Any]]] = {}
-    for record in history_records:
-        history = record["data"]
-        archived_binding = history.get("binding", {})
-        if not isinstance(archived_binding, dict):
-            continue
-        pack_id = str(archived_binding.get("reference_pack_id"))
-        history_id = str(history.get("history_id"))
-        pack_histories = histories.setdefault(pack_id, {})
-        graph.result.require(
-            history_id not in pack_histories,
-            f"duplicate reference binding history {history_id!r}",
-        )
-        pack_histories[history_id] = record
-        expected_history_path = (
-            graph.root
-            / ".creative-craft"
-            / "reference-lineage"
-            / pack_id
-            / reference_history_filename(history_id)
-        )
-        graph.result.require(
-            record["path"] == expected_history_path,
-            f"reference binding history {history_id!r} uses a non-canonical path",
-        )
-        graph.result.require(
-            archived_binding.get("project_id") == graph.manifest.get("project_id"),
-            f"reference binding history {history_id!r} project_id differs from project manifest",
-        )
-        graph.result.require(
-            pack_id in packs,
-            f"reference binding history {history_id!r} has no current Reference Pack",
-        )
-
-    project_ledgers = [
-        record for (kind, _), record in graph.records.items() if kind == "asset-ledger"
-    ]
-    project_assets = {
-        str(asset.get("asset_id")): asset
-        for record in project_ledgers
-        for asset in record["data"].get("assets", [])
-        if isinstance(asset, dict)
-    }
+    histories = _index_reference_histories(graph, history_records, packs)
+    project_assets = _index_project_ledger_assets(graph)
     for pack_id in sorted(set(packs).intersection(bindings)):
-        pack_record = packs[pack_id]
-        binding_record = bindings[pack_id]
-        pack = pack_record["data"]
-        binding = binding_record["data"]
-        expected_binding_path = (
-            graph.root / ".creative-craft" / "reference-bindings" / f"{pack_id}.json"
+        _check_reference_pack_binding(
+            graph,
+            pack_id,
+            packs[pack_id],
+            bindings[pack_id],
+            histories.get(pack_id, {}),
+            project_assets,
         )
-        graph.result.require(
-            binding_record["path"] == expected_binding_path,
-            f"reference binding {pack_id!r} uses a non-canonical path",
-        )
-        graph.result.require(
-            binding.get("project_id") == graph.manifest.get("project_id"),
-            f"reference binding {pack_id!r} project_id differs from project manifest",
-        )
-        graph.result.require(
-            binding.get("pack_version") == pack.get("version"),
-            f"reference binding {pack_id!r} pack_version differs from reference pack",
-        )
-        graph.result.require(
-            pack.get("status") != "revoked",
-            f"project must not bind revoked reference pack {pack_id!r}",
-        )
-        if pack.get("status") == "draft":
-            graph.result.warnings.append(
-                f"reference pack {pack_id!r} is draft; treat its contents as exploratory evidence"
-            )
-        elif pack.get("status") == "superseded":
-            graph.result.warnings.append(
-                f"reference pack {pack_id!r} is superseded; preserve it only as historical evidence"
-            )
-
-        pack_histories = histories.get(pack_id, {})
-        current_binding_id = str(binding.get("binding_id"))
-        graph.result.require(
-            current_binding_id not in pack_histories,
-            f"current reference binding {current_binding_id!r} must not also be archived",
-        )
-        visited: set[str] = set()
-        predecessor = binding.get("previous_binding_id")
-        while predecessor is not None:
-            predecessor_id = str(predecessor)
-            if predecessor_id in visited:
-                graph.result.errors.append(
-                    f"reference binding lineage for {pack_id!r} contains a cycle at {predecessor_id!r}"
-                )
-                break
-            visited.add(predecessor_id)
-            history_record = pack_histories.get(predecessor_id)
-            if history_record is None:
-                graph.result.errors.append(
-                    f"reference binding {current_binding_id!r} has unresolved predecessor "
-                    f"{predecessor_id!r}"
-                )
-                break
-            archived_binding = history_record["data"].get("binding", {})
-            if not isinstance(archived_binding, dict):
-                break
-            graph.result.require(
-                archived_binding.get("project_id") == binding.get("project_id"),
-                f"reference binding predecessor {predecessor_id!r} belongs to another project",
-            )
-            graph.result.require(
-                archived_binding.get("reference_pack_id") == pack_id,
-                f"reference binding predecessor {predecessor_id!r} belongs to another pack",
-            )
-            predecessor = archived_binding.get("previous_binding_id")
-        graph.result.require(
-            visited == set(pack_histories),
-            f"reference binding lineage for {pack_id!r} contains orphan history records",
-        )
-
-        snapshot = binding.get("snapshot", {})
-        snapshot_value = snapshot.get("path") if isinstance(snapshot, dict) else None
-        expected_snapshot_value = f".creative-craft/reference-snapshots/{pack_id}"
-        graph.result.require(
-            snapshot_value == expected_snapshot_value,
-            f"reference binding {pack_id!r} snapshot.path must be {expected_snapshot_value}",
-        )
-        snapshot_path, snapshot_error = _safe_project_path(graph.root, snapshot_value)
-        graph.result.require(
-            snapshot_error is None,
-            f"reference binding {pack_id!r} snapshot: {snapshot_error}",
-        )
-        if snapshot_path is None or not snapshot_path.is_dir():
-            graph.result.errors.append(
-                f"reference binding {pack_id!r} snapshot directory does not exist"
-            )
-            continue
-        graph.result.require(
-            pack_record["path"] == snapshot_path / "reference-pack.json",
-            f"registered reference pack {pack_id!r} is not the bound snapshot manifest",
-        )
-        snapshot_graph = validate_reference_pack(snapshot_path)
-        graph.result.errors.extend(
-            f"reference snapshot {pack_id!r}: {message}"
-            for message in snapshot_graph.result.errors
-        )
-        graph.result.warnings.extend(
-            f"reference snapshot {pack_id!r}: {message}"
-            for message in snapshot_graph.result.warnings
-        )
-        try:
-            actual_tree_sha = tree_sha256(snapshot_path)
-        except ValueError as exc:
-            graph.result.errors.append(str(exc))
-        else:
-            graph.result.require(
-                actual_tree_sha == snapshot.get("tree_sha256"),
-                f"reference binding {pack_id!r} snapshot tree_sha256 mismatch",
-            )
-        source = binding.get("source", {})
-        graph.result.require(
-            isinstance(source, dict)
-            and source.get("pack_sha256") == pack_record["sha256"],
-            f"reference binding {pack_id!r} source.pack_sha256 differs from snapshot",
-        )
-
-        entities = {
-            str(entity.get("reference_id")): entity
-            for entity in pack.get("entities", [])
-            if isinstance(entity, dict)
-        }
-        selected_ids = binding.get("selected_reference_ids", [])
-        for reference_id in selected_ids:
-            graph.result.require(
-                reference_id in entities,
-                f"reference binding {pack_id!r} selects unknown reference {reference_id!r}",
-            )
-            entity = entities.get(str(reference_id), {})
-            for asset_id in entity.get("asset_refs", []):
-                graph.result.require(
-                    asset_id in project_assets,
-                    f"reference binding {pack_id!r} selected asset {asset_id!r} is absent from project ledger",
-                )
-                source_asset = next(
-                    (
-                        asset
-                        for asset in snapshot_graph.ledger.get("assets", [])
-                        if isinstance(asset, dict) and asset.get("asset_id") == asset_id
-                    ),
-                    None,
-                )
-                project_asset = project_assets.get(str(asset_id))
-                if source_asset and project_asset:
-                    source_value = str(source_asset.get("path_or_uri"))
-                    expected_value = (
-                        source_value
-                        if _is_external_asset_uri(source_value)
-                        else f"{expected_snapshot_value}/{Path(source_value).as_posix()}"
-                    )
-                    graph.result.require(
-                        project_asset.get("path_or_uri") == expected_value,
-                        f"reference binding {pack_id!r} asset {asset_id!r} path differs from snapshot",
-                    )
-                    graph.result.require(
-                        project_asset.get("sha256") == source_asset.get("sha256"),
-                        f"reference binding {pack_id!r} asset {asset_id!r} digest differs from snapshot",
-                    )
 
 
 def _index_project_assets_and_routes(

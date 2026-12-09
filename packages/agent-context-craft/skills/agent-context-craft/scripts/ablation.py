@@ -946,47 +946,35 @@ def _index_keymap_entries(keymap: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return entries
 
 
-def score_logic(
-    keymap: dict[str, Any],
-    grades_data: dict[str, Any],
-    min_replicates: int,
-    prune_threshold: float,
-    order: list[str] | None = None,
-    *,
-    require_criteria: bool = False,
-    require_cross_family: bool = False,
-    transcript_audit: dict[str, Any] | None = None,
-) -> tuple[int, dict[str, Any]]:
-    entries = _index_keymap_entries(keymap)
-
+def _index_grades(grades_data: dict[str, Any]) -> dict[str, dict[str, Any]]:
     grade_map: dict[str, dict[str, Any]] = {}
     for g in grades_data.get("grades", []):
         cid = g.get("candidate_id")
         if cid in grade_map:
             raise ValueError(f"Duplicate grade for {cid}")
         grade_map[cid] = g
+    return grade_map
 
-    missing = sorted(set(entries) - set(grade_map))
-    extra = sorted(set(grade_map) - set(entries))
-    if missing or extra:
-        return 2, {
-            "status": "incomplete",
-            "reason": "Grade set does not match sealed keymap",
-            "missing_candidates": missing,
-            "unexpected_candidates": extra,
-        }
 
-    # Ensure either all grades provide criteria_scores or none do
-    any_criteria = any(grade_map[cid].get("criteria_scores") is not None for cid in entries)
-    expected_criteria: tuple[str, ...] | None = None
-    by_cond: dict[str, list[dict[str, Any]]] = {}
+def _index_run_efficiency(transcript_audit: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
     run_eff_map: dict[str, dict[str, Any]] = {}
     if isinstance(transcript_audit, dict):
         for r in transcript_audit.get("runs", []):
             if isinstance(r, dict) and r.get("run_id") and isinstance(r.get("efficiency"), dict):
                 if r.get("transcript_exists", True):
                     run_eff_map[str(r["run_id"])] = r["efficiency"]
+    return run_eff_map
 
+
+def _group_graded_rows(
+    entries: dict[str, dict[str, Any]],
+    grade_map: dict[str, dict[str, Any]],
+    run_eff_map: dict[str, dict[str, Any]],
+) -> tuple[dict[str, list[dict[str, Any]]], tuple[str, ...] | None]:
+    # Ensure either all grades provide criteria_scores or none do
+    any_criteria = any(grade_map[cid].get("criteria_scores") is not None for cid in entries)
+    expected_criteria: tuple[str, ...] | None = None
+    by_cond: dict[str, list[dict[str, Any]]] = {}
     for cid in sorted(entries):
         meta = entries[cid]
         g = grade_map[cid]
@@ -1003,30 +991,14 @@ def score_logic(
             "defects": g.get("defects") if isinstance(g.get("defects"), list) else [],
             "efficiency": run_eff_map.get(str(meta["run_id"])),
         })
+    return by_cond, expected_criteria
 
-    judge_audit = _build_judge_audit(grades_data, expected_criteria)
-    if require_criteria and expected_criteria is None:
-        return 2, {
-            "status": "invalid_rubric",
-            "reason": f"--require-criteria demands {MIN_RUBRIC_CRITERIA}-{MAX_RUBRIC_CRITERIA} criteria_scores per candidate",
-            "judge_audit": judge_audit,
-        }
-    if require_cross_family and judge_audit["cross_family_judge"] is not True:
-        return 2, {
-            "status": "invalid_judge",
-            "reason": "--require-cross-family demands distinct non-empty worker_model_family and judge_model_family",
-            "judge_audit": judge_audit,
-        }
 
-    cond_order = order if order else sorted(by_cond.keys())
-    under_replicated = {c: len(by_cond.get(c, [])) for c in cond_order if len(by_cond.get(c, [])) < min_replicates}
-    if under_replicated:
-        return 2, {
-            "status": "incomplete",
-            "reason": f"Requires >= {min_replicates} replicates per condition before pruning",
-            "under_replicated": under_replicated,
-        }
-
+def _build_condition_summary(
+    cond_order: list[str],
+    by_cond: dict[str, list[dict[str, Any]]],
+    expected_criteria: tuple[str, ...] | None,
+) -> dict[str, dict[str, Any]]:
     summary: dict[str, dict[str, Any]] = {}
     for c in cond_order:
         rows = by_cond[c]
@@ -1050,7 +1022,14 @@ def score_logic(
         if eff_rows:
             entry["efficiency_medians"] = _summarize_efficiency(eff_rows)
         summary[c] = entry
+    return summary
 
+
+def _build_condition_comparisons(
+    cond_order: list[str],
+    summary: dict[str, dict[str, Any]],
+    prune_threshold: float,
+) -> list[dict[str, Any]]:
     comparisons: list[dict[str, Any]] = []
     for i in range(len(cond_order)):
         for j in range(i + 1, len(cond_order)):
@@ -1078,7 +1057,61 @@ def score_logic(
             if eff_lg.get("total_tokens") is not None and eff_sm.get("total_tokens") is not None:
                 comp["total_tokens_delta"] = round(eff_lg["total_tokens"] - eff_sm["total_tokens"], 3)
             comparisons.append(comp)
+    return comparisons
 
+
+def score_logic(
+    keymap: dict[str, Any],
+    grades_data: dict[str, Any],
+    min_replicates: int,
+    prune_threshold: float,
+    order: list[str] | None = None,
+    *,
+    require_criteria: bool = False,
+    require_cross_family: bool = False,
+    transcript_audit: dict[str, Any] | None = None,
+) -> tuple[int, dict[str, Any]]:
+    entries = _index_keymap_entries(keymap)
+    grade_map = _index_grades(grades_data)
+
+    missing = sorted(set(entries) - set(grade_map))
+    extra = sorted(set(grade_map) - set(entries))
+    if missing or extra:
+        return 2, {
+            "status": "incomplete",
+            "reason": "Grade set does not match sealed keymap",
+            "missing_candidates": missing,
+            "unexpected_candidates": extra,
+        }
+
+    run_eff_map = _index_run_efficiency(transcript_audit)
+    by_cond, expected_criteria = _group_graded_rows(entries, grade_map, run_eff_map)
+
+    judge_audit = _build_judge_audit(grades_data, expected_criteria)
+    if require_criteria and expected_criteria is None:
+        return 2, {
+            "status": "invalid_rubric",
+            "reason": f"--require-criteria demands {MIN_RUBRIC_CRITERIA}-{MAX_RUBRIC_CRITERIA} criteria_scores per candidate",
+            "judge_audit": judge_audit,
+        }
+    if require_cross_family and judge_audit["cross_family_judge"] is not True:
+        return 2, {
+            "status": "invalid_judge",
+            "reason": "--require-cross-family demands distinct non-empty worker_model_family and judge_model_family",
+            "judge_audit": judge_audit,
+        }
+
+    cond_order = order if order else sorted(by_cond.keys())
+    under_replicated = {c: len(by_cond.get(c, [])) for c in cond_order if len(by_cond.get(c, [])) < min_replicates}
+    if under_replicated:
+        return 2, {
+            "status": "incomplete",
+            "reason": f"Requires >= {min_replicates} replicates per condition before pruning",
+            "under_replicated": under_replicated,
+        }
+
+    summary = _build_condition_summary(cond_order, by_cond, expected_criteria)
+    comparisons = _build_condition_comparisons(cond_order, summary, prune_threshold)
     hardening_queue = _build_hardening_queue(by_cond)
 
     return 0, {
@@ -1128,6 +1161,81 @@ def _assert_safe_child(raw_path: Path, allowed_parent: Path, protected_repo: Pat
     return resolved
 
 
+def _collect_manifest_cleanup_targets(
+    manifest: dict[str, Any],
+    seen: set[Path],
+    targets: list[tuple[Path, str, Path | None]],
+) -> tuple[Path, Path | None]:
+    out_raw = manifest.get("out_dir")
+    if not out_raw:
+        raise ValueError("Manifest missing out_dir")
+    out_dir = Path(out_raw).resolve()
+    repo_raw = manifest.get("repo")
+    repo_path = Path(repo_raw).resolve() if repo_raw else None
+    if repo_path is not None and (out_dir == repo_path or out_dir in repo_path.parents):
+        raise ValueError(f"Refusing cleanup: out_dir {out_dir} overlaps repo {repo_path}")
+    for run in manifest.get("runs", []):
+        for key in ("worktree", "iso_home"):
+            raw = run.get(key)
+            if not raw:
+                continue
+            cand_raw = Path(raw)
+            cand_res = _assert_safe_child(cand_raw, out_dir, protected_repo=repo_path)
+            if cand_res not in seen and cand_raw.exists():
+                seen.add(cand_res)
+                targets.append((cand_res, key, repo_path if key == "worktree" else None))
+    return out_dir, repo_path
+
+
+def _collect_ablation_dir_cleanup_targets(
+    ablation_dir: Path,
+    prune_repo: Path | None,
+    seen: set[Path],
+    targets: list[tuple[Path, str, Path | None]],
+) -> None:
+    if ablation_dir.is_symlink():
+        raise ValueError(f"Refusing symlink ablation_dir: {ablation_dir}")
+    root = ablation_dir.resolve()
+    if not root.is_dir():
+        raise ValueError(f"ablation_dir does not exist or is not a directory: {root}")
+    candidates: list[tuple[Path, str]] = [(root / "snapshots", "snapshots")]
+    runs_root = root / "runs"
+    if runs_root.exists():
+        if runs_root.is_symlink():
+            raise ValueError(f"Refusing symlink runs dir: {runs_root}")
+        if runs_root.is_dir():
+            for child in sorted(runs_root.iterdir()):
+                if child.is_dir() and not child.is_symlink():
+                    candidates.append((child / "repo", "run_repo"))
+                    candidates.append((child / "iso_home", "iso_home"))
+    for cand_raw, kind in candidates:
+        if not cand_raw.exists() and not cand_raw.is_symlink():
+            continue
+        cand_res = _assert_safe_child(cand_raw, root, protected_repo=prune_repo)
+        if cand_res not in seen:
+            seen.add(cand_res)
+            targets.append((cand_res, kind, None))
+
+
+def _execute_cleanup_targets(
+    targets: list[tuple[Path, str, Path | None]],
+    *,
+    dry_run: bool,
+) -> tuple[list[dict[str, Any]], int]:
+    entries: list[dict[str, Any]] = []
+    total_bytes = 0
+    for target_path, kind, wt_repo in targets:
+        size_bytes = _dir_bytes(target_path)
+        total_bytes += size_bytes
+        if not dry_run:
+            if wt_repo is not None and wt_repo.is_dir():
+                _git(wt_repo, "worktree", "remove", "--force", str(target_path))
+            if target_path.exists():
+                shutil.rmtree(target_path)
+        entries.append({"path": str(target_path), "kind": kind, "bytes": size_bytes})
+    return entries, total_bytes
+
+
 def cleanup_logic(
     manifest: dict[str, Any] | None = None,
     ablation_dir: Path | None = None,
@@ -1142,62 +1250,12 @@ def cleanup_logic(
     manifest_out_dir: Path | None = None
 
     if manifest is not None:
-        out_raw = manifest.get("out_dir")
-        if not out_raw:
-            raise ValueError("Manifest missing out_dir")
-        out_dir = Path(out_raw).resolve()
-        manifest_out_dir = out_dir
-        repo_raw = manifest.get("repo")
-        repo_path = Path(repo_raw).resolve() if repo_raw else None
-        if repo_path is not None and (out_dir == repo_path or out_dir in repo_path.parents):
-            raise ValueError(f"Refusing cleanup: out_dir {out_dir} overlaps repo {repo_path}")
-        prune_repo = repo_path
-        for run in manifest.get("runs", []):
-            for key in ("worktree", "iso_home"):
-                raw = run.get(key)
-                if not raw:
-                    continue
-                cand_raw = Path(raw)
-                cand_res = _assert_safe_child(cand_raw, out_dir, protected_repo=repo_path)
-                if cand_res not in seen and cand_raw.exists():
-                    seen.add(cand_res)
-                    targets.append((cand_res, key, repo_path if key == "worktree" else None))
+        manifest_out_dir, prune_repo = _collect_manifest_cleanup_targets(manifest, seen, targets)
 
     if ablation_dir is not None:
-        if ablation_dir.is_symlink():
-            raise ValueError(f"Refusing symlink ablation_dir: {ablation_dir}")
-        root = ablation_dir.resolve()
-        if not root.is_dir():
-            raise ValueError(f"ablation_dir does not exist or is not a directory: {root}")
-        candidates: list[tuple[Path, str]] = [(root / "snapshots", "snapshots")]
-        runs_root = root / "runs"
-        if runs_root.exists():
-            if runs_root.is_symlink():
-                raise ValueError(f"Refusing symlink runs dir: {runs_root}")
-            if runs_root.is_dir():
-                for child in sorted(runs_root.iterdir()):
-                    if child.is_dir() and not child.is_symlink():
-                        candidates.append((child / "repo", "run_repo"))
-                        candidates.append((child / "iso_home", "iso_home"))
-        for cand_raw, kind in candidates:
-            if not cand_raw.exists() and not cand_raw.is_symlink():
-                continue
-            cand_res = _assert_safe_child(cand_raw, root, protected_repo=prune_repo)
-            if cand_res not in seen:
-                seen.add(cand_res)
-                targets.append((cand_res, kind, None))
+        _collect_ablation_dir_cleanup_targets(ablation_dir, prune_repo, seen, targets)
 
-    entries: list[dict[str, Any]] = []
-    total_bytes = 0
-    for target_path, kind, wt_repo in targets:
-        size_bytes = _dir_bytes(target_path)
-        total_bytes += size_bytes
-        if not dry_run:
-            if wt_repo is not None and wt_repo.is_dir():
-                _git(wt_repo, "worktree", "remove", "--force", str(target_path))
-            if target_path.exists():
-                shutil.rmtree(target_path)
-        entries.append({"path": str(target_path), "kind": kind, "bytes": size_bytes})
+    entries, total_bytes = _execute_cleanup_targets(targets, dry_run=dry_run)
 
     if not dry_run and manifest_out_dir is not None:
         work_container = manifest_out_dir / "work"

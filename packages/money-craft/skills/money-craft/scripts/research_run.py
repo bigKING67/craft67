@@ -653,23 +653,7 @@ def validate_state(state: dict[str, Any]) -> None:
             raise ResearchRunError("invalid_state", "run-state event timestamp is invalid")
 
 
-def load_workspace(workspace: Path | str) -> tuple[Path, dict[str, Any], dict[str, Any], dict[str, Any]]:
-    root = workspace_path(workspace)
-    if not root.is_dir():
-        raise ResearchRunError("missing_workspace", "research workspace does not exist")
-    plan = load_json(root / "plan.json")
-    case = load_json(root / "case.json")
-    state = load_json(root / "run-state.json")
-    validate_state(state)
-    plan_sha256 = sha256_file(root / "plan.json")
-    if state.get("plan_sha256") != plan_sha256 or case.get("plan_sha256") != plan_sha256:
-        raise ResearchRunError("plan_drift", "plan.json changed after workspace initialization")
-    expected_case = derived_case(plan, plan_sha256)
-    if case.get("schema") != CASE_SCHEMA:
-        raise ResearchRunError("invalid_case", f"case schema must be {CASE_SCHEMA}")
-    for field in ("identity", "as_of", "provider_documentation", "operations"):
-        if case.get(field) != expected_case[field]:
-            raise ResearchRunError("case_drift", f"case.{field} no longer matches plan.json")
+def _validate_case_source_collections(case: dict[str, Any], expected_case: dict[str, Any]) -> None:
     for collection in ("official_sources", "public_sources"):
         actual_sources = case.get(collection, [])
         if not isinstance(actual_sources, list) or len(actual_sources) != len(expected_case.get(collection, [])):
@@ -688,23 +672,30 @@ def load_workspace(workspace: Path | str) -> tuple[Path, dict[str, Any], dict[st
                     allowed.update({"captured_at", "observed_at"})
             if set(actual) != allowed:
                 raise ResearchRunError("invalid_case", f"{expected['id']} contains unsupported metadata")
-    evidence_root = root / "evidence"
-    if evidence_root.is_symlink():
-        raise ResearchRunError("invalid_case", "research evidence directory must not be a symlink")
+
+
+def _validate_capture_staging(evidence_root: Path, case: dict[str, Any]) -> None:
     capture_root = evidence_root / "captures"
     if capture_root.is_symlink():
         raise ResearchRunError("invalid_case", "research capture directory must not be a symlink")
+    if not capture_root.is_dir():
+        return
     operations_by_id = {item["id"]: item for item in case["operations"]}
-    if capture_root.is_dir():
-        for path in capture_root.iterdir():
-            staged = re.fullmatch(r"\.(S[0-9]{2,4})\.staging\.[0-9a-f]{32}", path.name)
-            source_id = staged.group(1) if staged else path.name
-            operation = operations_by_id.get(source_id)
-            if operation is None:
-                continue
-            normalized = evidence_root / operation["output"]
-            if staged or not normalized.exists():
-                raise ResearchRunError("incomplete_collection", "capture has no normalized result or capture staging remains; preserve this workspace and create a new run")
+    for path in capture_root.iterdir():
+        staged = re.fullmatch(r"\.(S[0-9]{2,4})\.staging\.[0-9a-f]{32}", path.name)
+        source_id = staged.group(1) if staged else path.name
+        operation = operations_by_id.get(source_id)
+        if operation is None:
+            continue
+        normalized = evidence_root / operation["output"]
+        if staged or not normalized.exists():
+            raise ResearchRunError(
+                "incomplete_collection",
+                "capture has no normalized result or capture staging remains; preserve this workspace and create a new run",
+            )
+
+
+def _validate_import_staging(evidence_root: Path, case: dict[str, Any], state: dict[str, Any]) -> None:
     official_by_id = {item["id"]: item for item in file_sources(case)}
     for path in evidence_root.iterdir():
         published = re.fullmatch(r"(S[0-9]{2,4})-(?:official|public)\.(pdf|html)", path.name)
@@ -714,13 +705,48 @@ def load_workspace(workspace: Path | str) -> tuple[Path, dict[str, Any], dict[st
             continue
         source = official_by_id[match.group(1)]
         if staging or source["status"] == "pending":
-            raise ResearchRunError("incomplete_import", "unregistered official evidence or import staging remains; preserve this workspace and create a new run")
+            raise ResearchRunError(
+                "incomplete_import",
+                "unregistered official evidence or import staging remains; preserve this workspace and create a new run",
+            )
     imported_ids = {item["id"] for item in file_sources(case) if item["status"] == "imported"}
-    recorded_ids = {event.get("details", {}).get("source_id") for event in state["events"]
-                    if event.get("type") in {"official-source-imported", "public-source-imported"} and isinstance(event.get("details"), dict)
-                    and isinstance(event["details"].get("source_id"), str)}
+    recorded_ids = {
+        event.get("details", {}).get("source_id")
+        for event in state["events"]
+        if event.get("type") in {"official-source-imported", "public-source-imported"}
+        and isinstance(event.get("details"), dict)
+        and isinstance(event["details"].get("source_id"), str)
+    }
     if not imported_ids.issubset(recorded_ids):
-        raise ResearchRunError("incomplete_import", "official import has no completion event; preserve this workspace and create a new run")
+        raise ResearchRunError(
+            "incomplete_import",
+            "official import has no completion event; preserve this workspace and create a new run",
+        )
+
+
+def load_workspace(workspace: Path | str) -> tuple[Path, dict[str, Any], dict[str, Any], dict[str, Any]]:
+    root = workspace_path(workspace)
+    if not root.is_dir():
+        raise ResearchRunError("missing_workspace", "research workspace does not exist")
+    plan = load_json(root / "plan.json")
+    case = load_json(root / "case.json")
+    state = load_json(root / "run-state.json")
+    validate_state(state)
+    plan_sha256 = sha256_file(root / "plan.json")
+    if state.get("plan_sha256") != plan_sha256 or case.get("plan_sha256") != plan_sha256:
+        raise ResearchRunError("plan_drift", "plan.json changed after workspace initialization")
+    expected_case = derived_case(plan, plan_sha256)
+    if case.get("schema") != CASE_SCHEMA:
+        raise ResearchRunError("invalid_case", f"case schema must be {CASE_SCHEMA}")
+    for field in ("identity", "as_of", "provider_documentation", "operations"):
+        if case.get(field) != expected_case[field]:
+            raise ResearchRunError("case_drift", f"case.{field} no longer matches plan.json")
+    _validate_case_source_collections(case, expected_case)
+    evidence_root = root / "evidence"
+    if evidence_root.is_symlink():
+        raise ResearchRunError("invalid_case", "research evidence directory must not be a symlink")
+    _validate_capture_staging(evidence_root, case)
+    _validate_import_staging(evidence_root, case, state)
     return root, plan, case, state
 
 
@@ -1655,11 +1681,13 @@ def research_status(workspace: Path | str) -> dict[str, Any]:
     return _research_status_locked(workspace)
 
 
-def _research_status_locked(workspace: Path | str, *, require_finalization_event: bool = True) -> dict[str, Any]:
-    root, plan, case, state = load_workspace(workspace)
-    provider_results, provider_pending, provider_gaps = inspect_provider(root, case)
-    official_results, official_pending = inspect_official(root, case)
-    public_results, _public_pending = inspect_official(root, case, "public_sources")
+def _compute_evidence_stages(
+    plan: dict[str, Any],
+    case: dict[str, Any],
+    provider_pending: list[str],
+    provider_gaps: list[str],
+    official_pending: list[str],
+) -> tuple[str, str]:
     provider_stage = "not_applicable" if not case["operations"] else "pending"
     if case["operations"] and len(provider_pending) < len(case["operations"]):
         provider_stage = "incomplete" if provider_pending else ("complete_with_gaps" if provider_gaps else "complete")
@@ -1671,24 +1699,18 @@ def _research_status_locked(workspace: Path | str, *, require_finalization_event
     official_stage = "pending" if len(official_pending) == required_official_count else (
         "incomplete" if official_pending else "complete"
     )
-    evidence_sources = available_evidence_sources(root, case)
-    report_checks = document_audits(
-        root / "report.md", plan, "money-craft.report.v1", evidence_sources=evidence_sources
-    )
-    thesis_checks = document_audits(
-        root / "thesis.md", plan, "money-craft.thesis.v1", evidence_sources=evidence_sources
-    )
-    reconciliation_checks = reconciliation_audit(root, plan, case)
-    reconciliation_valid = reconciliation_checks is None or reconciliation_checks["valid"]
-    report_stage = "complete" if report_checks["valid"] else "draft"
-    thesis_stage = "complete" if thesis_checks["valid"] else "draft"
-    plan_sha256 = sha256_file(root / "plan.json")
-    receipt_valid, receipt_error = receipt_status(
-        root, plan, plan_sha256, case=case, run_id=state["run_id"], provider_gaps=provider_gaps
-    )
-    manifest_exists = (root / "evidence-manifest.json").is_file()
-    ready_for_report = not provider_pending and not official_pending
-    citation_binding_valid = report_checks["citation_binding"]["valid"] and thesis_checks["citation_binding"]["valid"]
+    return provider_stage, official_stage
+
+
+def _build_status_assessment(
+    *,
+    provider_pending: list[str],
+    official_pending: list[str],
+    provider_gaps: list[str],
+    receipt_valid: bool,
+    receipt_error: str | None,
+    citation_binding_valid: bool,
+) -> dict[str, str]:
     if provider_pending or official_pending:
         evidence_coverage = "PENDING"
     elif provider_gaps:
@@ -1707,7 +1729,7 @@ def _research_status_locked(workspace: Path | str, *, require_finalization_event
     else:
         receipt_integrity = "PENDING"
         artifact_integrity = "VERIFIED"
-    assessment = {
+    return {
         "artifact_integrity": artifact_integrity,
         "receipt_integrity": receipt_integrity,
         "evidence_coverage": evidence_coverage,
@@ -1715,21 +1737,19 @@ def _research_status_locked(workspace: Path | str, *, require_finalization_event
         "claim_support": "UNVERIFIED",
         "source_freshness": "UNVERIFIED",
     }
-    finalization_recorded, finalization_error = finalization_event_status(
-        state, sha256_file(root / "evidence-manifest.json") if manifest_exists else None, len(provider_gaps), receipt_valid=receipt_valid
-    )
-    complete = (
-        finalization_error is None
-        and (finalization_recorded or not require_finalization_event)
-        and receipt_valid
-        and ready_for_report
-        and report_checks["valid"]
-        and thesis_checks["valid"]
-        and reconciliation_valid
-        and manifest_exists
-        and citation_binding_valid
-    )
-    warnings = []
+
+
+def _collect_status_warnings(
+    *,
+    finalization_recorded: bool,
+    finalization_error: str | None,
+    receipt_valid: bool,
+    receipt_error: str | None,
+    provider_gaps: list[str],
+    reconciliation_checks: dict[str, Any] | None,
+    citation_binding_valid: bool,
+) -> list[str]:
+    warnings: list[str] = []
     if finalization_error:
         warnings.append(finalization_error)
     elif receipt_valid and not finalization_recorded:
@@ -1742,6 +1762,112 @@ def _research_status_locked(workspace: Path | str, *, require_finalization_event
         warnings.append("financial reconciliation is incomplete or invalid")
     if not citation_binding_valid:
         warnings.append("report or thesis citations are not bound to passed or imported research evidence")
+    return warnings
+
+
+def _build_status_stages(
+    *,
+    finalization_recorded: bool,
+    provider_stage: str,
+    official_stage: str,
+    report_valid: bool,
+    thesis_valid: bool,
+    reconciliation_checks: dict[str, Any] | None,
+    reconciliation_valid: bool,
+    manifest_exists: bool,
+    receipt_valid: bool,
+) -> dict[str, str]:
+    return {
+        "finalization_event": "complete" if finalization_recorded else "pending",
+        "plan": "complete",
+        "provider_evidence": provider_stage,
+        "official_evidence": official_stage,
+        "report": "complete" if report_valid else "draft",
+        "thesis": "complete" if thesis_valid else "draft",
+        "financial_reconciliation": (
+            "not-required-legacy"
+            if reconciliation_checks is None
+            else ("complete" if reconciliation_checks["valid"] else "draft")
+        ),
+        "audit": (
+            "complete"
+            if report_valid and thesis_valid and reconciliation_valid
+            else "pending"
+        ),
+        "manifest": "complete" if manifest_exists else "pending",
+        "receipt": "complete" if receipt_valid else "pending",
+    }
+
+
+def _research_status_locked(workspace: Path | str, *, require_finalization_event: bool = True) -> dict[str, Any]:
+    root, plan, case, state = load_workspace(workspace)
+    provider_results, provider_pending, provider_gaps = inspect_provider(root, case)
+    official_results, official_pending = inspect_official(root, case)
+    public_results, _public_pending = inspect_official(root, case, "public_sources")
+    provider_stage, official_stage = _compute_evidence_stages(
+        plan, case, provider_pending, provider_gaps, official_pending
+    )
+    evidence_sources = available_evidence_sources(root, case)
+    report_checks = document_audits(
+        root / "report.md", plan, "money-craft.report.v1", evidence_sources=evidence_sources
+    )
+    thesis_checks = document_audits(
+        root / "thesis.md", plan, "money-craft.thesis.v1", evidence_sources=evidence_sources
+    )
+    reconciliation_checks = reconciliation_audit(root, plan, case)
+    reconciliation_valid = reconciliation_checks is None or reconciliation_checks["valid"]
+    plan_sha256 = sha256_file(root / "plan.json")
+    receipt_valid, receipt_error = receipt_status(
+        root, plan, plan_sha256, case=case, run_id=state["run_id"], provider_gaps=provider_gaps
+    )
+    manifest_exists = (root / "evidence-manifest.json").is_file()
+    ready_for_report = not provider_pending and not official_pending
+    citation_binding_valid = report_checks["citation_binding"]["valid"] and thesis_checks["citation_binding"]["valid"]
+    assessment = _build_status_assessment(
+        provider_pending=provider_pending,
+        official_pending=official_pending,
+        provider_gaps=provider_gaps,
+        receipt_valid=receipt_valid,
+        receipt_error=receipt_error,
+        citation_binding_valid=citation_binding_valid,
+    )
+    finalization_recorded, finalization_error = finalization_event_status(
+        state,
+        sha256_file(root / "evidence-manifest.json") if manifest_exists else None,
+        len(provider_gaps),
+        receipt_valid=receipt_valid,
+    )
+    complete = (
+        finalization_error is None
+        and (finalization_recorded or not require_finalization_event)
+        and receipt_valid
+        and ready_for_report
+        and report_checks["valid"]
+        and thesis_checks["valid"]
+        and reconciliation_valid
+        and manifest_exists
+        and citation_binding_valid
+    )
+    warnings = _collect_status_warnings(
+        finalization_recorded=finalization_recorded,
+        finalization_error=finalization_error,
+        receipt_valid=receipt_valid,
+        receipt_error=receipt_error,
+        provider_gaps=provider_gaps,
+        reconciliation_checks=reconciliation_checks,
+        citation_binding_valid=citation_binding_valid,
+    )
+    stages = _build_status_stages(
+        finalization_recorded=finalization_recorded,
+        provider_stage=provider_stage,
+        official_stage=official_stage,
+        report_valid=report_checks["valid"],
+        thesis_valid=thesis_checks["valid"],
+        reconciliation_checks=reconciliation_checks,
+        reconciliation_valid=reconciliation_valid,
+        manifest_exists=manifest_exists,
+        receipt_valid=receipt_valid,
+    )
     return {
         "schema": STATUS_SCHEMA,
         "valid": True,
@@ -1749,26 +1875,7 @@ def _research_status_locked(workspace: Path | str, *, require_finalization_event
         "identity": plan["identity"],
         "as_of": plan["as_of"],
         "plan_sha256": plan_sha256,
-        "stages": {
-            "finalization_event": "complete" if finalization_recorded else "pending",
-            "plan": "complete",
-            "provider_evidence": provider_stage,
-            "official_evidence": official_stage,
-            "report": report_stage,
-            "thesis": thesis_stage,
-            "financial_reconciliation": (
-                "not-required-legacy"
-                if reconciliation_checks is None
-                else ("complete" if reconciliation_checks["valid"] else "draft")
-            ),
-            "audit": (
-                "complete"
-                if report_checks["valid"] and thesis_checks["valid"] and reconciliation_valid
-                else "pending"
-            ),
-            "manifest": "complete" if manifest_exists else "pending",
-            "receipt": "complete" if receipt_valid else "pending",
-        },
+        "stages": stages,
         "missing_sources": [*provider_pending, *official_pending],
         "provider_gaps": provider_gaps,
         "provider_results": provider_results,

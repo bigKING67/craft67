@@ -200,19 +200,7 @@ def create(root, config, policy_hash, task, contract_path, parent=None, session=
     return dict(status='ok', task_ref=ref, execution_state='planning', session=session, merge_authorized=False)
 
 
-@sessions.serialized
-def transition(root, config, policy_hash, action, task=None, session=None, reviewed=(), review_evidence=()):
-    _owner(config)
-    session = sessions.require(session)
-    policy.require_lock(root)
-    if policy.load(root)[1] != policy_hash:
-        raise WorkflowError('Project policy changed; reload before changing task execution')
-    bound = context.binding(root, session)
-    if action == 'finish':
-        # Explicitly end this session's pointer, even after a branch switch; no task state write.
-        sessions.clear(root, session)
-        return dict(status='ok', session=session, task_state_changed=False, binding_cleared=bool(bound))
-    tree = graph(root, config)
+def _resolve_transition_target(root, config, action, task, bound, session, tree):
     if action in ('start', 'reopen') and task:
         ref = task_ref(config, task)
         if bound and bound.get('task_ref') != ref:
@@ -227,6 +215,72 @@ def transition(root, config, policy_hash, action, task=None, session=None, revie
     row = tree.get(task_label(ref)) if ref else None
     if row is None:
         raise WorkflowError('Task record missing; create or prepare its contract first')
+    return ref, row
+
+
+def _build_completion(root, config, policy_hash, runtime, tree, ref, row, code, actor, reviewed, review_evidence):
+    if len(set(reviewed)) != len(reviewed) or (review_evidence and not reviewed):
+        raise WorkflowError('Review evidence must accompany distinct explicit acceptance IDs')
+    if any(relative_path(root, path) == tasks.directory(root, ref) / 'task.json' for path in review_evidence):
+        raise WorkflowError('The task record being changed cannot serve as its own review evidence')
+    sources = review_sources(root, review_evidence)
+    problems = blockers(root, config, policy_hash, runtime, row, code, reviewed, sources)
+    descendants = children(tree, ref)
+    for label, child in descendants.items():
+        if completion_problems(root, config, policy_hash, runtime, tree, child, code):
+            problems.append('child_not_currently_completed:' + label)
+    completion = dict(at=now(), actor=actor, contract_sha256=row['contract_sha256'],
+                      policy_sha256=policy_hash, toolchain=runtime, code=workspace.portable(code),
+                      reviewed=list(reviewed), review_sources=sources,
+                      children={label: digest(canonical(child['execution']['completion']))
+                                for label, child in descendants.items() if child.get('execution')},
+                      authority='local_execution_only', merge_authorized=False)
+    return problems, completion
+
+
+def _transition_finalize(root, config, policy_hash, action, ref, row, previous, state, tree, bound,
+                         session, actor, reviewed, review_evidence):
+    required = 'in_progress' if action == 'complete' else 'completed'
+    if state != required:
+        raise WorkflowError('Task must be ' + required + ' before ' + action)
+    runtime = policy.runtime_identity()
+    code = workspace.inspect(root, config['integration']['base_ref'])
+    if action == 'archive':
+        problems = completion_problems(root, config, policy_hash, runtime, tree, row, code)
+        completion = previous['completion']
+    else:
+        problems, completion = _build_completion(
+            root, config, policy_hash, runtime, tree, ref, row, code, actor, reviewed, review_evidence,
+        )
+    if problems:
+        return None, dict(status='attention_required', task_ref=ref, execution_state=state, blockers=problems,
+                          applied=False, merge_authorized=False)
+    if (policy.load(root)[1] != policy_hash or policy.runtime_identity() != runtime
+            or graph(root, config) != tree
+            or workspace.code_identity(workspace.inspect(root, config['integration']['base_ref'])) != workspace.code_identity(code)
+            or context.binding(root, session) != bound
+            or review_sources(root, [source['path'] for source in completion['review_sources']]) != completion['review_sources']):
+        raise WorkflowError('Completion inputs changed during validation; no transition was written')
+    row = _save(root, row, 'completed' if action == 'complete' else 'archived', action, actor, completion=completion)
+    if action == 'archive':
+        sessions.clear(root, session)
+    return row, None
+
+
+@sessions.serialized
+def transition(root, config, policy_hash, action, task=None, session=None, reviewed=(), review_evidence=()):
+    _owner(config)
+    session = sessions.require(session)
+    policy.require_lock(root)
+    if policy.load(root)[1] != policy_hash:
+        raise WorkflowError('Project policy changed; reload before changing task execution')
+    bound = context.binding(root, session)
+    if action == 'finish':
+        # Explicitly end this session's pointer, even after a branch switch; no task state write.
+        sessions.clear(root, session)
+        return dict(status='ok', session=session, task_state_changed=False, binding_cleared=bool(bound))
+    tree = graph(root, config)
+    ref, row = _resolve_transition_target(root, config, action, task, bound, session, tree)
     previous = row.get('execution')
     state = previous['state'] if previous else 'unmanaged'
     actor = actors.snapshot(root, config, online=False)
@@ -253,43 +307,12 @@ def transition(root, config, policy_hash, action, task=None, session=None, revie
         row = _save(root, row, 'in_progress', 'reopen', actor)
         sessions.write(root, dict(task_ref=ref, branch=code['branch']), session)
     elif action in ('complete', 'archive'):
-        required = 'in_progress' if action == 'complete' else 'completed'
-        if state != required:
-            raise WorkflowError('Task must be ' + required + ' before ' + action)
-        runtime = policy.runtime_identity()
-        code = workspace.inspect(root, config['integration']['base_ref'])
-        if action == 'archive':
-            problems = completion_problems(root, config, policy_hash, runtime, tree, row, code)
-            completion = previous['completion']
-        else:
-            if len(set(reviewed)) != len(reviewed) or (review_evidence and not reviewed):
-                raise WorkflowError('Review evidence must accompany distinct explicit acceptance IDs')
-            if any(relative_path(root, path) == tasks.directory(root, ref) / 'task.json' for path in review_evidence):
-                raise WorkflowError('The task record being changed cannot serve as its own review evidence')
-            sources = review_sources(root, review_evidence)
-            problems = blockers(root, config, policy_hash, runtime, row, code, reviewed, sources)
-            descendants = children(tree, ref)
-            for label, child in descendants.items():
-                if completion_problems(root, config, policy_hash, runtime, tree, child, code):
-                    problems.append('child_not_currently_completed:' + label)
-            completion = dict(at=now(), actor=actor, contract_sha256=row['contract_sha256'],
-                              policy_sha256=policy_hash, toolchain=runtime, code=workspace.portable(code),
-                              reviewed=list(reviewed), review_sources=sources,
-                              children={label: digest(canonical(child['execution']['completion']))
-                                        for label, child in descendants.items() if child.get('execution')},
-                              authority='local_execution_only', merge_authorized=False)
-        if problems:
-            return dict(status='attention_required', task_ref=ref, execution_state=state, blockers=problems,
-                        applied=False, merge_authorized=False)
-        if (policy.load(root)[1] != policy_hash or policy.runtime_identity() != runtime
-                or graph(root, config) != tree
-                or workspace.code_identity(workspace.inspect(root, config['integration']['base_ref'])) != workspace.code_identity(code)
-                or context.binding(root, session) != bound
-                or review_sources(root, [source['path'] for source in completion['review_sources']]) != completion['review_sources']):
-            raise WorkflowError('Completion inputs changed during validation; no transition was written')
-        row = _save(root, row, 'completed' if action == 'complete' else 'archived', action, actor, completion=completion)
-        if action == 'archive':
-            sessions.clear(root, session)
+        row, attention = _transition_finalize(
+            root, config, policy_hash, action, ref, row, previous, state, tree, bound,
+            session, actor, reviewed, review_evidence,
+        )
+        if attention is not None:
+            return attention
     else:
         raise WorkflowError('Unknown lifecycle transition')
     return dict(status='ok', task_ref=ref, execution_state=row['execution']['state'], session=session,

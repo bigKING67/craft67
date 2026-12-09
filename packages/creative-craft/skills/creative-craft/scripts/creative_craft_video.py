@@ -505,6 +505,57 @@ def _check_plan_changes(root: Path, data: dict[str, Any], gate: Gate) -> None:
         gate.info["approval_reason"] = PLAN_CHANGE_NOTE
 
 
+def _gate_evidence_stage(stage_id: str, stage: dict[str, Any], gate: Gate) -> None:
+    if not stage["artifacts"]:
+        gate.block(f"record at least one {stage_id} artifact or skip the stage")
+
+
+def _gate_plan(
+    root: Path, data: dict[str, Any], plan: dict[str, Any] | None, gate: Gate
+) -> None:
+    bound = _latest(data, ("plan",), "production-plan")
+    if bound is None:
+        gate.block("record a production-plan in the plan stage")
+        return
+    if plan is None or not plan.get("brief_ref"):
+        return
+    ref = plan["brief_ref"]
+    try:
+        matches = sha256_file(_safe_file(root, ref["path"])) == ref["sha256"]
+    except ValueError as exc:
+        gate.block(f"brief_ref: {exc}")
+    else:
+        if not matches:
+            gate.block(f"brief_ref digest differs from {ref['path']}")
+
+
+def _gate_select(plan: dict[str, Any] | None, gate: Gate) -> None:
+    if plan is None:
+        gate.block("select needs a production plan")
+        return
+    candidates = []
+    for beat in plan["beats"]:
+        if beat["source_kind"] == "tbd":
+            gate.block(f"beat {beat['id']} source is still tbd")
+        elif beat["source_kind"] == "footage":
+            if beat["selection"] is None:
+                gate.block(f"footage beat {beat['id']} has no selected source range")
+            elif beat["selection"]["status"] == "candidate":
+                candidates.append(beat["id"])
+    gate.info["candidates"] = candidates
+
+
+def _gate_assemble(root: Path, data: dict[str, Any], gate: Gate) -> None:
+    edit = _latest(data, ("assemble",), "edit-document")
+    if edit is None:
+        gate.block("record an edit-document revision in the assemble stage")
+        return
+    try:
+        _read_contract(root, edit)
+    except (ValueError, OSError) as exc:
+        gate.block(str(exc))
+
+
 def evaluate_gate(
     root: Path,
     data: dict[str, Any],
@@ -524,55 +575,20 @@ def evaluate_gate(
     plan = _plan(root, data, gate)
     if stage_id in {"select", "generate"}:
         _check_plan_changes(root, data, gate)
-    if stage_id in {"brief", "reference"}:
-        if not stage["artifacts"]:
-            gate.block(f"record at least one {stage_id} artifact or skip the stage")
-    elif stage_id == "plan":
-        bound = _latest(data, ("plan",), "production-plan")
-        if bound is None:
-            gate.block("record a production-plan in the plan stage")
-        elif plan is not None and plan.get("brief_ref"):
-            ref = plan["brief_ref"]
-            try:
-                matches = sha256_file(_safe_file(root, ref["path"])) == ref["sha256"]
-            except ValueError as exc:
-                gate.block(f"brief_ref: {exc}")
-            else:
-                if not matches:
-                    gate.block(f"brief_ref digest differs from {ref['path']}")
-    elif stage_id == "select":
-        if plan is None:
-            gate.block("select needs a production plan")
-        else:
-            candidates = []
-            for beat in plan["beats"]:
-                if beat["source_kind"] == "tbd":
-                    gate.block(f"beat {beat['id']} source is still tbd")
-                elif beat["source_kind"] == "footage":
-                    if beat["selection"] is None:
-                        gate.block(
-                            f"footage beat {beat['id']} has no selected source range"
-                        )
-                    elif beat["selection"]["status"] == "candidate":
-                        candidates.append(beat["id"])
-            gate.info["candidates"] = candidates
-    elif stage_id == "generate":
-        _gate_generate(root, data, plan, gate)
-    elif stage_id == "assemble":
-        edit = _latest(data, ("assemble",), "edit-document")
-        if edit is None:
-            gate.block("record an edit-document revision in the assemble stage")
-        else:
-            try:
-                _read_contract(root, edit)
-            except (ValueError, OSError) as exc:
-                gate.block(str(exc))
-    elif stage_id == "inspect":
-        _gate_inspect(root, data, gate)
-    elif stage_id == "revise":
-        _gate_revise(root, data, gate)
-    elif stage_id == "export":
-        _gate_export(root, data, plan, gate)
+    stage_checks = {
+        "brief": lambda: _gate_evidence_stage(stage_id, stage, gate),
+        "reference": lambda: _gate_evidence_stage(stage_id, stage, gate),
+        "plan": lambda: _gate_plan(root, data, plan, gate),
+        "select": lambda: _gate_select(plan, gate),
+        "generate": lambda: _gate_generate(root, data, plan, gate),
+        "assemble": lambda: _gate_assemble(root, data, gate),
+        "inspect": lambda: _gate_inspect(root, data, gate),
+        "revise": lambda: _gate_revise(root, data, gate),
+        "export": lambda: _gate_export(root, data, plan, gate),
+    }
+    check = stage_checks.get(stage_id)
+    if check is not None:
+        check()
     if not gate.ok:
         gate.outcome = "blocked"
     elif (

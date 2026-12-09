@@ -132,6 +132,94 @@ def _unchanged(path: Path, metadata: os.stat_result) -> bool:
     )
 
 
+def _group_by_device_and_size(
+    files: list[tuple[Path, os.stat_result]],
+) -> dict[tuple[int, int], list[tuple[Path, os.stat_result]]]:
+    # One representative path per inode; hard links to the same inode are already shared.
+    by_inode: dict[tuple[int, int], tuple[Path, os.stat_result]] = {}
+    for path, metadata in sorted(files, key=lambda item: str(item[0])):
+        by_inode.setdefault((metadata.st_dev, metadata.st_ino), (path, metadata))
+    by_size: dict[tuple[int, int], list[tuple[Path, os.stat_result]]] = collections.defaultdict(list)
+    for path, metadata in by_inode.values():
+        by_size[(metadata.st_dev, metadata.st_size)].append((path, metadata))
+    return by_size
+
+
+def _group_by_content_digest(
+    candidates: list[tuple[Path, os.stat_result]],
+    record: Callable[[Path | None, str], None],
+) -> dict[str, list[tuple[Path, os.stat_result]]]:
+    prefixes: dict[str, list[tuple[Path, os.stat_result]]] = collections.defaultdict(list)
+    for path, metadata in candidates:
+        try:
+            prefixes[_prefix_digest(path)].append((path, metadata))
+        except OSError:
+            record(path, "local_io_error")
+    digests: dict[str, list[tuple[Path, os.stat_result]]] = collections.defaultdict(list)
+    for same_prefix in prefixes.values():
+        if len(same_prefix) < 2:
+            continue
+        for path, metadata in same_prefix:
+            try:
+                digests[sha256_file(path)].append((path, metadata))
+            except OSError:
+                record(path, "local_io_error")
+    return digests
+
+
+def _partition_duplicate_members(
+    members: list[tuple[Path, os.stat_result]],
+) -> tuple[Path, os.stat_result, list[tuple[Path, os.stat_result]], int]:
+    # Prefer a sealed copy as the clone source: it is the one guaranteed not to change.
+    members.sort(key=lambda item: (_replaceable(*item), str(item[0])))
+    keeper, keeper_meta = members[0]
+    targets: list[tuple[Path, os.stat_result]] = []
+    non_replaceable = 0
+    for path, metadata in members[1:]:
+        if _replaceable(path, metadata):
+            targets.append((path, metadata))
+        else:
+            non_replaceable += 1
+    return keeper, keeper_meta, targets, non_replaceable
+
+
+def _replace_with_clone(
+    keeper: Path,
+    keeper_meta: os.stat_result,
+    path: Path,
+    metadata: os.stat_result,
+    digest: str,
+    clone: Callable[[Path, Path], None],
+    record: Callable[[Path | None, str], None],
+) -> tuple[bool, bool]:
+    temporary = path.with_name(f".{path.name}.dedup-{uuid.uuid4().hex}")
+    try:
+        if not _unchanged(keeper, keeper_meta) or not _unchanged(path, metadata):
+            record(path, "changed_during_scan")
+            return False, False
+        clone(keeper, temporary)
+        if sha256_file(temporary) != digest:
+            raise StorageError("changed_during_scan", "clone does not match hashed content")
+        os.chmod(temporary, stat.S_IMODE(metadata.st_mode))
+        os.utime(temporary, ns=(metadata.st_atime_ns, metadata.st_mtime_ns))
+        os.replace(temporary, path)
+        return True, False
+    except StorageError as exc:
+        record(path, exc.kind)
+        return False, False
+    except OSError as exc:
+        if exc.errno in UNSUPPORTED_ERRNOS:
+            record(None, "clone_unsupported")
+            return False, True
+        record(path, "local_io_error")
+        return False, False
+    finally:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            record(path, "cleanup_failed")
+
+
 def dedupe(
     root: Path | str,
     *,
@@ -157,13 +245,7 @@ def dedupe(
         if path is not None and len(errors) < MAX_REPORTED_ERRORS:
             errors.append({"path": str(path.relative_to(root)), "kind": kind})
 
-    # One representative path per inode; hard links to the same inode are already shared.
-    by_inode: dict[tuple[int, int], tuple[Path, os.stat_result]] = {}
-    for path, metadata in sorted(files, key=lambda item: str(item[0])):
-        by_inode.setdefault((metadata.st_dev, metadata.st_ino), (path, metadata))
-    by_size: dict[tuple[int, int], list[tuple[Path, os.stat_result]]] = collections.defaultdict(list)
-    for path, metadata in by_inode.values():
-        by_size[(metadata.st_dev, metadata.st_size)].append((path, metadata))
+    by_size = _group_by_device_and_size(files)
 
     groups = 0
     cloned = 0
@@ -175,33 +257,12 @@ def dedupe(
             break
         if len(candidates) < 2:
             continue
-        digests: dict[str, list[tuple[Path, os.stat_result]]] = collections.defaultdict(list)
-        prefixes: dict[str, list[tuple[Path, os.stat_result]]] = collections.defaultdict(list)
-        for path, metadata in candidates:
-            try:
-                prefixes[_prefix_digest(path)].append((path, metadata))
-            except OSError:
-                record(path, "local_io_error")
-        for same_prefix in prefixes.values():
-            if len(same_prefix) < 2:
-                continue
-            for path, metadata in same_prefix:
-                try:
-                    digests[sha256_file(path)].append((path, metadata))
-                except OSError:
-                    record(path, "local_io_error")
+        digests = _group_by_content_digest(candidates, record)
         for digest, members in digests.items():
             if len(members) < 2:
                 continue
-            # Prefer a sealed copy as the clone source: it is the one guaranteed not to change.
-            members.sort(key=lambda item: (_replaceable(*item), str(item[0])))
-            keeper, keeper_meta = members[0]
-            targets = []
-            for path, metadata in members[1:]:
-                if _replaceable(path, metadata):
-                    targets.append((path, metadata))
-                else:
-                    not_replaceable += 1
+            keeper, keeper_meta, targets, skipped = _partition_duplicate_members(members)
+            not_replaceable += skipped
             if not targets:
                 continue
             groups += 1
@@ -212,32 +273,12 @@ def dedupe(
                     continue
                 if unsupported:
                     break
-                temporary = path.with_name(f".{path.name}.dedup-{uuid.uuid4().hex}")
-                try:
-                    if not _unchanged(keeper, keeper_meta) or not _unchanged(path, metadata):
-                        record(path, "changed_during_scan")
-                        continue
-                    clone(keeper, temporary)
-                    if sha256_file(temporary) != digest:
-                        raise StorageError("changed_during_scan", "clone does not match hashed content")
-                    os.chmod(temporary, stat.S_IMODE(metadata.st_mode))
-                    os.utime(temporary, ns=(metadata.st_atime_ns, metadata.st_mtime_ns))
-                    os.replace(temporary, path)
+                did_clone, unsupported = _replace_with_clone(
+                    keeper, keeper_meta, path, metadata, digest, clone, record
+                )
+                if did_clone:
                     cloned += 1
                     duplicate_bytes += size
-                except StorageError as exc:
-                    record(path, exc.kind)
-                except OSError as exc:
-                    if exc.errno in UNSUPPORTED_ERRNOS:
-                        unsupported = True
-                        record(None, "clone_unsupported")
-                    else:
-                        record(path, "local_io_error")
-                finally:
-                    try:
-                        temporary.unlink(missing_ok=True)
-                    except OSError:
-                        record(path, "cleanup_failed")
 
     return {
         "schema": SCHEMA,
