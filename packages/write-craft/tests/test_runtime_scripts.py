@@ -198,8 +198,75 @@ class RuntimeScriptsTests(unittest.TestCase):
         unwrap_res = _run_skill_script("unwrap_paragraphs.py", "--check", "SKILL.md", "references")
         self.assertEqual(unwrap_res.returncode, 0, unwrap_res.stdout + unwrap_res.stderr)
 
-        links_res = _run_skill_script("doc_check.py", "--check-links", "SKILL.md", "references")
+        links_res = _run_skill_script("doc_check.py", "--check-links", "--check-structure", "SKILL.md", "references")
         self.assertEqual(links_res.returncode, 0, links_res.stdout + links_res.stderr)
+
+    def test_doc_check_structure_catches_heading_jump_unlabeled_fence_and_ragged_table(self) -> None:
+        bad_md = (
+            "# 一级标题\n\n"
+            "### 跳级三级标题\n\n"
+            "```\n"
+            "echo no language\n"
+            "```\n\n"
+            "| 列一 | 列二 |\n"
+            "| --- | --- |\n"
+            "| 只有一列 |\n"
+        )
+        issues = doc_check.check_markdown_structure(bad_md)
+        kinds = {item["kind"] for item in issues}
+        self.assertEqual(kinds, {"heading_jump", "missing_code_language", "table_columns"})
+
+        good_md = (
+            "# 一级标题\n\n"
+            "## 二级标题\n\n"
+            "### 三级标题\n\n"
+            "```bash\n"
+            "echo ok\n"
+            "```\n\n"
+            "| 列一 | 列二 |\n"
+            "| --- | --- |\n"
+            "| `a|b` | 值二 |\n"
+        )
+        self.assertEqual(doc_check.check_markdown_structure(good_md), [])
+
+    def test_doc_check_target_hints_for_feishu_and_wechat(self) -> None:
+        feishu_md = (
+            "---\n"
+            "title: test\n"
+            "---\n\n"
+            "# 标题\n\n"
+            "- 一层\n"
+            "  - 二层\n"
+            "      - 三层深嵌套\n\n"
+            "| A | B | C | D | E | F |\n"
+            "| --- | --- | --- | --- | --- | --- |\n"
+            "| 1 | 2 | 3 | 4 | 5 | 6 |\n"
+        )
+        feishu_kinds = {item["kind"] for item in doc_check.check_target_format(feishu_md, "feishu")}
+        self.assertEqual(feishu_kinds, {"feishu_frontmatter", "feishu_deep_list", "feishu_wide_table"})
+
+        wechat_md = (
+            "# 文章标题\n\n"
+            + ("这是一段很长的手机端段落测试内容用于检验超过二百二十字提示。" * 10)
+            + "\n\n正文里有外链 [文档](https://example.com/a)。\n\n"
+            "| 列一 | 列二 | 列三 | 列四 |\n"
+            "| --- | --- | --- | --- |\n"
+            "| 1 | 2 | 3 | 4 |\n\n"
+            "```python\n"
+            + ("x = " + "a" * 80)
+            + "\n```\n\n"
+            "## 参考链接\n\n"
+            "1. https://example.com/ok-in-ref\n"
+        )
+        wechat_hints = doc_check.check_target_format(wechat_md, "wechat")
+        wechat_kinds = {item["kind"] for item in wechat_hints}
+        self.assertEqual(
+            wechat_kinds,
+            {"wechat_long_paragraph", "wechat_inline_link", "wechat_wide_table", "wechat_wide_code"},
+        )
+        # URL inside 参考链接 section must NOT trigger wechat_inline_link.
+        link_lines = [item["line"] for item in wechat_hints if item["kind"] == "wechat_inline_link"]
+        self.assertEqual(len(link_lines), 1)
 
     def test_md_structure_handles_nested_fences_inside_list_items(self) -> None:
         text = "- 列表项\n  ```bash\n  阀值 postgresql\n  ```\n正文。\n"

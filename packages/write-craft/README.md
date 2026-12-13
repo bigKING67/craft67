@@ -36,8 +36,9 @@ python3 -B skills/write-craft/scripts/lint_copy.py --fix --diff --keep '示例Ap
 # 检查或展开中文 Markdown 段落硬换行（保持一段一行）
 python3 -B skills/write-craft/scripts/unwrap_paragraphs.py --check docs/guide.md
 
-# 精确汉字预算、防御否定密度、跨段重复与相对链接/锚点检查
-python3 -B skills/write-craft/scripts/doc_check.py --max-han 500 --check-links README.md
+# 精确汉字预算、防御否定密度、重复片段、结构与发布载体格式/链接检查
+python3 -B skills/write-craft/scripts/doc_check.py --max-han 500 --check-links --check-structure --target github README.md
+python3 -B skills/write-craft/scripts/doc_check.py --target wechat posts/article.md
 ```
 
 ## 安装与加载

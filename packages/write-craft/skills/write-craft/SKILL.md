@@ -60,7 +60,7 @@ description: 将复杂技术方案、项目提案、阶段进展、产品文档�
 
 - 撰写、改写或润色中文时，读取 [自然中文表达](references/clear-chinese.md)（其清晰度、精准度与通读自检同样适用于英文）。在成稿前一次完成结构、段落贡献、句间关系与措辞通读，改后回核来源，不因精简删掉限定条件。
 - 涉及校对、术语统一、错词排查、标点、中西文留白、技术专名大小写或数量逻辑时，读取 [术语与排版](references/terminology-and-typography.md)。
-- 需同步优化文档视觉层级或发往飞书、Word、Google Docs 等富文本载体时，读取 [文档呈现](references/document-presentation.md)；具体平台写入和纯排版操作交由对应平台 Skill。
+- 需同步优化文档视觉层级或发往飞书、公众号、个人博客站、GitHub、Word 等载体时，读取 [文档呈现](references/document-presentation.md)；具体平台写入和纯排版操作交由对应平台 Skill。
 
 ## 运行时确定性检查脚本
 
@@ -68,7 +68,7 @@ description: 将复杂技术方案、项目提案、阶段进展、产品文档�
 
 - 文案错词、数量逻辑与排版检查：`python3 -B scripts/lint_copy.py [--typography] [--fix --diff] [--keep 专名] <文件>`
 - 展开中文段落硬换行（保持一段一行）：`python3 -B scripts/unwrap_paragraphs.py [--check|--stdout] <文件>`
-- 精确汉字计数、防御否定密度、跨段重复与相对链接/锚点检查：`python3 -B scripts/doc_check.py [--max-han N] [--check-links] <文件>`
+- 精确汉字计数、防御否定密度、重复片段、结构与载体格式/链接检查：`python3 -B scripts/doc_check.py [--max-han N] [--check-links] [--check-structure] [--target feishu|wechat|blog|github] <文件>`
 
 脚本只检查确定项和风险线索，不替代人工或上下文判断；使用 `--fix` 前须先 `--diff` 预览并在授权编辑范围内写回。
 
