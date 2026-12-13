@@ -219,33 +219,36 @@ Write Craft 的定位扩展为多场景写作，README 作为决策文档之外�
 - 结论：按每条用例的最新规则版本，三个生成模型的 31 条用例均已通过，但 Codex 的结果来自多轮拼合，且每条
   只跑 1～2 次；未经真人验收，不构成发布基线。
 
-## Fenng `Tech-Doc-Style-Chinese`：中文原生化、分层场景与确定性脚本重构
+## 长期设计参考：Fenng `Tech-Doc-Style-Chinese`（非 vendored）
 
-评审日期：2026-12-13。来源：[Fenng/Tech-Doc-Style-Chinese](https://github.com/Fenng/Tech-Doc-Style-Chinese)，
-固定版本：`cde3a4725256374dea20f4bc1196bfae5c543893`（main），MIT License，Copyright (c) 2026 Fenng。
-按非 vendored 来源评审处理：未新增 upstream checkout，未修改 `upstreams.lock.json`，所有文档与脚本均独立编写。
+- **审阅日期**：2026-12-13
+- **固定审阅快照**：`cde3a4725256374dea20f4bc1196bfae5c543893`（提交时间 2026-12-12；经公开仓库 API 核验近期待续高频维护，连续修复中文排版保护、URL/命令选项边界与段落拼接留白）
+- **许可证与兼容性**：MIT License，Copyright (c) 2026 Fenng；与本包 MIT 兼容
+- **三类直链**：
+  - 上游项目目录：https://github.com/Fenng/Tech-Doc-Style-Chinese
+  - 固定提交快照：https://github.com/Fenng/Tech-Doc-Style-Chinese/tree/cde3a4725256374dea20f4bc1196bfae5c543893
+  - 固定提交许可：[LICENSE](https://github.com/Fenng/Tech-Doc-Style-Chinese/blob/cde3a4725256374dea20f4bc1196bfae5c543893/LICENSE)
 
-### 已读范围
+### 重点借鉴方向（固定快照直链）
 
-- `SKILL.md`、`README.md`、`LICENSE`
-- `references/controlled-technical-chinese.md`、`references/natural-chinese.md`、`references/terminology-and-typography.md`、`references/api-status-copy.md`、`references/project-overrides-example.md`
-- `scripts/lint_copy_rules.py`、`scripts/typography.py`、`scripts/unwrap_md_paragraphs.py`
-
-### 吸收与本地化重构
-
-| 来源方法 | 本地问题 | 落点与调整 |
+| 借鉴实践 | 上游固定快照文档 | 本地落点与调整 |
 | --- | --- | --- |
-| 中文原生高信噪比入口与按需参考 | 常规决策改写必读 1,030 行英文长文，易诱发翻译腔与防御腔 | 全套 `SKILL.md` 与核心参考重写为简明中文、去重消肿，常规必读路径降至约 255 行 |
-| 四任务模式分离（新增校对） | 仅改错词/标点/留白时缺轻模式，容易越权改结构 | `SKILL.md` 新增 **校对（Proofread）** 模式 |
-| 目标项目约定优先与覆盖模板 | 缺少读取目标仓库 `AGENTS.md` / 术语表的显式优先级 | `SKILL.md` 规则优先级第 2 位 + `references/project-overrides-template.md` |
-| 受控中文（ASD-STE100 思路） | 工程说明、操作步骤与故障排查缺去歧义与步骤边界指导 | 新增场景 `references/technical-docs.md`（条件/风险先于动作、一步一动作、人工与系统行为分离、允许标注可能原因假设） |
-| 术语、错词、数量逻辑、排版与自动检查边界 | 排版与确定错词全靠 LLM 肉眼判断 | 新增 `references/terminology-and-typography.md` 与 `skills/write-craft/scripts/` 零依赖运行时脚本（`md_structure.py`、`lint_copy.py`、`unwrap_paragraphs.py`、`doc_check.py`） |
+| 中文原生高信噪比入口与四模式分离（新增校对） | [SKILL.md](https://github.com/Fenng/Tech-Doc-Style-Chinese/blob/cde3a4725256374dea20f4bc1196bfae5c543893/SKILL.md) | `SKILL.md` 全量重写为简明中文（80 行），常规决策改写必读路径由 ~1,030 行英文压至 ~255 行中文，新增 **校对（Proofread）** 模式 |
+| 自然中文去 AI 味的正向判断问句 | [natural-chinese.md](https://github.com/Fenng/Tech-Doc-Style-Chinese/blob/cde3a4725256374dea20f4bc1196bfae5c543893/references/natural-chinese.md) | `references/clear-chinese.md` 瘦身并改用正向判断问句，保留作者口吻与事实条件 |
+| 受控中文（ASD-STE100 去歧义思路） | [controlled-technical-chinese.md](https://github.com/Fenng/Tech-Doc-Style-Chinese/blob/cde3a4725256374dea20f4bc1196bfae5c543893/references/controlled-technical-chinese.md) | 新增 `references/technical-docs.md`（条件/风险先于动作、一步一动作、人工与系统行为分离、允许标注可能原因假设） |
+| 术语、错词、数量逻辑、排版与自动检查边界 | [terminology-and-typography.md](https://github.com/Fenng/Tech-Doc-Style-Chinese/blob/cde3a4725256374dea20f4bc1196bfae5c543893/references/terminology-and-typography.md) | 新增 `references/terminology-and-typography.md`（不强迫直角引号 `「」`，改为跟随项目/原文约定并查全文一致性） |
+| 目标项目覆盖模板 | [project-overrides-example.md](https://github.com/Fenng/Tech-Doc-Style-Chinese/blob/cde3a4725256374dea20f4bc1196bfae5c543893/references/project-overrides-example.md) | `SKILL.md` 规则优先级第 2 位 + `references/project-overrides-template.md` |
+| 零依赖文案检查、保守排版与段落展开架构 | [lint_copy_rules.py](https://github.com/Fenng/Tech-Doc-Style-Chinese/blob/cde3a4725256374dea20f4bc1196bfae5c543893/scripts/lint_copy_rules.py)、[typography.py](https://github.com/Fenng/Tech-Doc-Style-Chinese/blob/cde3a4725256374dea20f4bc1196bfae5c543893/scripts/typography.py)、[unwrap_md_paragraphs.py](https://github.com/Fenng/Tech-Doc-Style-Chinese/blob/cde3a4725256374dea20f4bc1196bfae5c543893/scripts/unwrap_md_paragraphs.py) | 独立实现 `skills/write-craft/scripts/` 4 模块（`md_structure.py`、`lint_copy.py`、`unwrap_paragraphs.py`、`doc_check.py`） |
 
 ### 明确不采用
 
-- 不将直角引号 `「」` 设为硬默认（改为默认跟项目/原文约定并检查全文一致性，适配大陆商业方案普遍用 `“”` 的场景）。
-- 不将产品 UI 微文案（按钮、空状态、导航）或完整 API 参考手册纳入 Write Craft 触发面。
+- 不将直角引号 `「」` 设为硬默认（适配大陆商业方案普遍使用 `“”` 的场景）。
+- 不将产品 UI 微文案（按钮、空状态、导航）或完整 API 参考手册（[api-status-copy.md](https://github.com/Fenng/Tech-Doc-Style-Chinese/blob/cde3a4725256374dea20f4bc1196bfae5c543893/references/api-status-copy.md)）纳入 Write Craft 触发面。
 - 不将黑话词表、句长或被动句设为无条件失败门禁；脚本仅对确定错词与明确专名大小写报 `error`，其余作为 `warning`/`style` 提示人工判断。
 
-当前状态：规则重写、运行时脚本、单测与 L2 静态守卫已落地。2026-12-13 在 Pi `1.10.0` 下以 `deepseek/deepseek-flash` 完成开发实测：旧版 `0.3.2` vs 新版三篇首稿 A/B 对照显示短稿 Token 降 53%、长方案防御否定密度从 4.5/1k 降至 1.9/1k 且重复清零；全量 35 条初跑 24/35 PASS（新增 4 条场景用例 4/4 PASS），针对 11 条失败做净增 8 行定向修补后，11/11 定向复测全部 PASS（含 `readme-translation-keeps-parity`）。当前仍属开发期跨快照实测，尚未完成冻结快照单次全量回归、评审校准与独立真人验收，因此保持 `0.3.2` 开发态，未宣称达到 `0.4.0` 发布门槛。
+### 长期复查规则与运行时边界
+
+- **按需复查，不盲目跟随**：仅当本包在中文排版边界、受控操作文档或确定性检查脚本上出现具体改进需求时，再按需复查上游对应文件；每次采纳新思路时须同步更新本节固定提交哈希，并附带本包离线测试与实机评测证据。
+- **零运行时依赖边界**：Write Craft 运行时完全由本包 `skills/write-craft/` 内自有固定产物提供；未新增 submodule，未修改 `upstreams.lock.json`，未复制或 vendor 上游原文或脚本代码；上游仅作设计参考，不构成安装或运行依赖。
+- **验收状态声明**：已登记长期参考不等同于已完成发布验收。2026-12-13 在 Pi `1.10.0` 下以 `deepseek/deepseek-flash` 完成开发实测：旧版 `0.3.2` vs 新版三篇首稿 A/B 对照显示短稿 Token 降 53%、长方案防御否定密度从 4.5/1k 降至 1.9/1k 且重复清零；全量 35 条初跑 24/35 PASS（新增 4 条场景用例 4/4 PASS），针对 11 条失败做净增 8 行定向修补后，11/11 定向复测全部 PASS（含 `readme-translation-keeps-parity`）。当前仍属开发期跨快照实测，尚未完成冻结快照单次全量回归、评审校准与独立真人验收，因此保持 `0.3.2` 开发态，未宣称达到 `0.4.0` 发布门槛。
 
