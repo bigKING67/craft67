@@ -1,7 +1,7 @@
 interface:
   display_name: "Write Craft"
-  short_description: "把复杂技术方案写成清晰的决策文档，或改写、翻译、校对项目 README 与工程操作文档"
-  default_prompt: "使用 $write-craft，把这份技术或项目材料重组为目标读者能看懂、能判断、能直接使用的清晰文档。"
+  short_description: "撰写、改写、诊断与校对决策文档、项目 README、产品与工程文档，以及实战复盘类技术博客"
+  default_prompt: "使用 $write-craft，把这份技术或项目材料整理为目标读者能看懂、能判断、能直接使用的清晰文档。"
 
 policy:
   allow_implicit_invocation: true

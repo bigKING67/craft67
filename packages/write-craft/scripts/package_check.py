@@ -37,6 +37,7 @@ REQUIRED_PATHS = {
     "skills/write-craft/references/readme.md",
     "skills/write-craft/references/source-integrity.md",
     "skills/write-craft/references/source-map.md",
+    "skills/write-craft/references/tech-blog.md",
     "skills/write-craft/references/technical-docs.md",
     "skills/write-craft/references/terminology-and-typography.md",
     "skills/write-craft/scripts/doc_check.py",

@@ -5,13 +5,14 @@ Root-level files under `packages/write-craft/` (`scripts/`, `tests/`, `evals/`, 
 
 ## Current boundary
 
-- **Core architecture**: a lean, Chinese-native layered writing Skill covering four task modes (**Draft**, **Rewrite**, **Proofread**, **Diagnose**), target-project override discovery, and three on-demand document scenarios:
+- **Core architecture**: a lean, Chinese-native layered writing Skill covering four task modes (**Draft**, **Rewrite**, **Proofread**, **Diagnose**), target-project override discovery, and four on-demand document scenarios:
   1. **Decision and project communication** (default): proposals, approvals, progress updates, option comparisons, versions for different readers, technical-to-business explanations (`references/decision-documents.md`).
   2. **Project README**: audit, rewrite, translation, and bilingual parity for repository entry documents (`references/readme.md`).
-  3. **Engineering and operational docs**: technical design notes (RFCs), operational procedures, deployment guides, troubleshooting, and changelogs (`references/technical-docs.md`).
+  3. **Product and engineering docs**: product overviews, concept notes, task-based how-to guides, FAQs, engineering proposals (RFCs), operational procedures, deployment guides, troubleshooting, and changelogs (`references/technical-docs.md`).
+  4. **Tech blogs and engineering notes**: war stories, post-incident/debugging write-ups, architecture evolution, and technical trade-off essays in a practical engineering-note voice (`references/tech-blog.md`).
 - Preserve evidence, uncertainty, constraints, trade-offs, machine-readable literals, and the difference between planned, implemented, and verified behavior.
 - Offload deterministic copy, typography, paragraph-unwrapping, Han budget, and local-link checks to `skills/write-craft/scripts/` (`lint_copy.py`, `unwrap_paragraphs.py`, `doc_check.py`) rather than inflating prose rules.
-- Do not absorb advertising copy, product UI microcopy, complete API reference manuals, document-platform write operations (Feishu/Word), or pure visual formatting into the trigger surface.
+- Do not absorb advertising copy, promotional advertorials, product UI microcopy, complete API reference manuals, document-platform write operations (Feishu/Word), or pure visual formatting into the trigger surface.
 - Prefer a useful complete draft when the supplied material is sufficient. Ask only for missing information that can change the decision, scope, cost, acceptance, or material risk.
 
 ## Adding a scenario

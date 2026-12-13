@@ -212,6 +212,8 @@ class RepositoryContractTests(unittest.TestCase):
         decisions = (reference_root / "decision-documents.md").read_text(encoding="utf-8")
         diagnosis = (reference_root / "diagnosis.md").read_text(encoding="utf-8")
         technical = (reference_root / "technical-docs.md").read_text(encoding="utf-8")
+        tech_blog = (reference_root / "tech-blog.md").read_text(encoding="utf-8")
+        clear_cn = (reference_root / "clear-chinese.md").read_text(encoding="utf-8")
         typography = (reference_root / "terminology-and-typography.md").read_text(encoding="utf-8")
 
         self.assertIn("校对（Proofread）", skill_text)
@@ -219,6 +221,7 @@ class RepositoryContractTests(unittest.TestCase):
         self.assertIn("decision-documents.md", skill_text)
         self.assertIn("readme.md", skill_text)
         self.assertIn("technical-docs.md", skill_text)
+        self.assertIn("tech-blog.md", skill_text)
         self.assertIn("terminology-and-typography.md", skill_text)
         self.assertIn("project-overrides-template.md", skill_text)
         self.assertIn("document-presentation.md", skill_text)
@@ -242,12 +245,19 @@ class RepositoryContractTests(unittest.TestCase):
         self.assertIn("读者看完不知道如何回应", diagnosis)
         self.assertIn("推导业务贡献", diagnosis)
         self.assertIn("条件与风险先于动作", technical)
+        self.assertIn("任务指南（How-to）", technical)
         self.assertIn("可能原因", technical)
+        self.assertIn("三句之内立住现场", tech_blog)
+        self.assertIn("实测必带条件", tech_blog)
+        self.assertIn("不强拆二级标题", clear_cn)
         self.assertIn("自动检查边界", typography)
         self.assertIn("proofread-mode-preserves-structure-and-tone", case_ids)
         self.assertIn("technical-ops-steps-condition-before-action", case_ids)
         self.assertIn("technical-docs-routing-excludes-api-and-ui", case_ids)
         self.assertIn("troubleshooting-preserves-hypotheses-and-stop-conditions", case_ids)
+        self.assertIn("tech-blog-war-story-keeps-voice-and-boundaries", case_ids)
+        self.assertIn("product-guide-organizes-by-user-task", case_ids)
+        self.assertIn("tech-blog-and-product-doc-routing-boundaries", case_ids)
         presentation_case = next(
             case
             for case in cases
