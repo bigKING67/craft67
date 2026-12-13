@@ -1,207 +1,59 @@
-# Source integrity
+# 事实保真
 
-Read this reference for every Draft, Rewrite, and Diagnose in every scenario.
-Its rules matter most when material has multiple sources, consequential facts,
-ambiguous evidence, or an explanation that could be mistaken for a new claim.
-The aim is faithful transformation, not literal copying.
+撰写、改写或审阅前读取本文件；在多来源、高影响、证据模糊或容易把解释误写成新主张的场景下尤为重要。目标是忠实重组，而不是照搬原句。
 
-Plausibility is not provenance. A cause, workflow step, baseline state, owner,
-decision, boundary, or reader behavior remains unsupported when the source does
-not state or entail it, even if it sounds normal and does not contradict the
-source. Mark a user-authorized proposal as a proposal; otherwise omit it or
-preserve the actual unknown.
+**合情合理不等于有来源依据。** 只要来源没有陈述或必然蕴含，哪怕听起来很常见、也不与原文矛盾，新增的原因、流程环节、现状基线、负责人、审批节点或读者反应都属于无依据添加。受来源约束的文档不必凑齐常规章节；材料只给出组件名时，只说明组件，不为了像一份完整方案而补造流程或「待确认」清单。
 
-Source-bounded writing does not need to look conventionally complete. Before
-turning components into a process, identify source support for every actor,
-input, action, review point, output, and boundary. If the source provides only
-component or capability names, describe only those components or capabilities.
-Do not create a workflow, baseline, owner, or `待确认` item to fill the missing
-shape of a familiar proposal.
+## 允许的有益重组
 
-## Allow useful transformation
+在保持原意的前提下，以下改写有效：
 
-These changes are normally valid when they preserve meaning:
+- 用来源支持的人或系统动作解释术语；
+- 把多条明确步骤概括为一个有边界的流程（例如将「检索片段、排入时间线、渲染成片」概括为「生成视频初稿」，但不扩写成「每天自动生产百条高转化视频」）；
+- 按读者任务重组分组和顺序，删除不含新增条件或例外的重复内容。
 
-- explain a term through source-supported actions by a person or system;
-- summarize several stated steps as one bounded workflow;
-- group related facts and reorder them for the reader;
-- state the supported topic or purpose more directly; and
-- remove repetition that carries no additional condition or exception.
+## 双向核对与关系绑定
 
-For example, if the source says the system retrieves clips, arranges them on a
-timeline, and renders the result, “生成视频初稿” can be a faithful summary.
-“每天自动生产一百条高转化视频” adds unsupported capacity, automation, and
-outcome claims.
+交付前从两个方向检查标题、摘要、表格、正文、附录和下一步（正文正确救不了误导性标题）：
 
-## Check the relationships introduced by grouping
+- **成稿 → 来源**：每条影响理解或判断的陈述都有来源支持，或已显式标为建议/未知。
+- **来源 → 成稿**：每条影响本次阅读任务的事实、条件、例外和既定决策都仍然可见。
+- **防分组串味**：合并两条真事可能造出假关系，核对标题、表头和概括句中的主语、地点、时间、因果与状态归属。
+- **引用随陈述移动**：拆句或调序时，把 `下降 38%[2]` 紧绑在对应数据上，不让引用漂移到更宽泛的结论。
 
-Combining true facts can create an unsupported relationship. Check the modifiers
-and grouping labels in headings, opening summaries and tables as carefully as
-the individual facts: does the source assign this place, owner, cause, time or
-status to this particular action or object? Nearby records do not establish
-that link. Keep the facts separate if the relationship is not supported.
+## 保护语义、状态与情态强度
 
-Citations and data sources move with the statement they support. When a
-sentence is split or reordered, keep `下降 38%[2]` bound to the number; do not
-let the citation drift onto a broader conclusion it does not support.
+拒绝以下常见失真改写：
 
-## Check in both directions
-
-Before delivery, check both directions:
-
-- **Draft to source:** every statement that changes understanding or a decision
-  has support, is clearly marked as a proposal, or is explicitly unknown.
-- **Source to draft:** every source fact, condition, exception, and decision that
-  matters to this reader's task remains visible.
-
-Apply the same check to an intermediate outline or fact-to-section map before
-using it to draft. A generated map is an editing aid, not a new factual source:
-reject unsupported status or causal links there rather than carry them into
-polished prose.
-
-Run this check across the title, summary, tables, captions, body, appendix, and
-next-step language. A correct body does not repair a misleading title.
-
-## Protect meaning, not just nouns and numbers
-
-Reject transformations such as:
-
-| Source meaning | Distorted rewrite |
+| 来源原意 | 失真改写（禁止） |
 | --- | --- |
-| completed testing | testing passed |
-| completed listed tasks | overall progress is normal or on schedule |
-| production status not stated | never tested in production |
-| requires additional budget | guaranteed if funded |
-| aims to reduce manual time | has reduced manual time |
-| some samples improved | all tasks improved |
-| budget is proposed | budget is approved |
-| a field is not required | collecting that field is forbidden |
-| human review remains now | can never be automated |
-| real-time use requires more investment | phase one excludes real-time use |
-| two metrics changed together | one metric caused the other |
+| 完成测试 / 完成本地测试 | 测试通过 / 功能正常 |
+| 完成已列出的几项任务 | 整体进展正常 / 按计划推进 / 顺利 |
+| 未提及投产状态 | 从未在生产环境测试过 |
+| 实时生成需要额外 GPU 预算 | 当前版本不具备该能力 / 首期排除该能力 / 需单独申请预算 |
+| 目标减少人工耗时 | 已经减少人工耗时 |
+| 部分样本改善 | 所有任务改善 |
+| 预算为拟申请金额 | 预算已批准 |
+| 不要求填写某字段 | 禁止采集该字段 |
+| 当前/本期必须人工确认 | 永久如此 / 不是过渡做法 / 以后也不会自动化 |
+| 两个指标同时变化 | 一个指标导致了另一个指标 |
 
-Also preserve modality and time: `cannot`, `not yet supported`, `not yet
-verified`, `planned`, and `approved` are different states.
+反向情态同样保真：`不要求`、`暂不`、`先保留` 表示当前阶段不作要求，不等于 `不做`、`不涉及`、`由人工处理` 或承诺归入后续阶段。`试点不要求建成完整平台` 可写为 `试点只需做好单一类目，不需要完整平台`；`每天 200 张是后续目标，不是试点门槛` 仅在来源指明对应阶段时才移到该阶段，否则留在范围说明处。
 
-Do not turn a current, phase-specific, or approved boundary into a permanent
-commitment. `当前/本期必须人工确认` does not support `永久如此`, `不是过渡做法`,
-or `以后也不会自动化` unless the source states that time scope.
+## 沉默、缺口与短进展
 
-Keep the modality exact in the other direction too. `不要求`, `暂不`, and `先保留`
-state what the phase does not require; they are not `不做`, `不涉及`, `由人工处理`,
-or a promise that the item belongs to a later stage. `试点不要求建成完整平台` can
-become `试点只需做好单一类目，不需要完整平台`. A target such as `每天 200 张是后续
-目标，不是试点门槛` can move to the stage that pursues it only when the source
-places it there; otherwise keep the non-requirement where the scope is stated.
+- **状态动词保持精确**：`不能`、`暂不支持`、`尚未验证`、`计划实现`、`已验证`、`已批准` 彼此不同。交付前扫一遍新增的评价词（`通过`、`正常`、`顺利`、`符合计划`）和新增动作目的、验收或核对义务，无依据则删。
+- **沉默不等于明确未知**：仅当用户要求缺口分析，或缺失会直接阻断当前决策/行动时才指出缺口，并用 `材料未说明` 而非升级为 `尚未决定`。如果来源已给 10 分钟验收门槛和总预算，不额外补写 `材料未提供当前基线` 或 `费用构成待补`。
+- **保持来源的未知粒度**：来源明确列出「尚无响应基线、负责人和预算」时，视为封闭清单，不擅自拆成费用明细、里程碑审批、故障处理、使用范围、交付方式等额外「缺失信息」，也不把未知升级为「推进前必须补齐」的审批门槛。
+- **短进展不扩写**：来源若仅说明「本周完成接口联调和本地测试；下周处理监控；当前没有需管理层协调的事项」，完整汇报就只写这三项事实，不补「团队按计划推进」「整体顺利」或「尚未给出测试结论」。
 
-## Status, scope and missing information
+## 多来源、自相矛盾与双口径冲突
 
-Preserve evidence-bearing status verbs exactly: completing a test is not the
-same as passing it, and completing listed tasks does not prove that the overall
-project is normal, on schedule, or proceeding as planned. Do not add those
-stronger judgments unless the source states them. In a short progress update,
-do not add `测试通过`, `功能正常`, `进展正常`, `顺利`, or `按计划推进` merely
-because tasks were completed.
-Preserve cost conditions as cost conditions: `实时生成需要额外 GPU 预算`
-does not say the current version lacks real-time capability, that the phase
-excludes it, that the current proposal excludes the budget, that a separate
-application is required, or that no budget is needed when it is not enabled.
-Before delivery, scan every evaluative or operational clause that was not in
-the source. Remove new success labels (`通过`, `正常`, `顺利`, `符合计划`), missing-
-field claims, obligations, purposes, or verification steps unless the source
-states or necessarily entails them. Mentioning an activity does not authorize
-inventing why it is done, how it will be checked, or what later decision it
-supports.
-Silence is not an explicitly named unknown and does not by itself authorize a
-new gap. Surface an absent field only when the user asked for gap analysis or
-when the absence directly prevents this reader from completing the current
-decision or action; say `材料未说明` rather than upgrading it to `尚未决定`. For
-example, if the source already gives a 10-minute acceptance threshold and a
-total budget, do not add `材料未提供当前基线`, `费用构成待补`, or similar gaps merely
-because those fields are common in project documents.
-Plausible but unstated causes, workflows, baselines, owners, decisions, and
-boundaries are still unsupported. Merely not contradicting the source is not
-evidence; add them only as visibly separate suggestions when **propose** applies.
-Completeness means covering the relevant supported material, not filling every
-conventional section. A shorter source-bounded draft is more complete than a
-polished document whose missing links were supplied by convention.
-
-Keep unknowns at the source's granularity. If the source names budget, schedule,
-baseline, and acceptance threshold as unknown, do not unpack them into cost
-categories, milestone approvals, trial size, failure handling, owners, module
-inputs or outputs, or other “missing information”. You may state the direct
-decision dimension an unknown leaves unresolved, such as cost or timing, but do
-not turn it into a new prerequisite, approval process, or future decision rule.
-A trial and its measurement plan do not by themselves establish whether, when,
-or how a later rollout decision will be made.
-
-When the source explicitly names its unknowns, treat that list as closed for
-the current draft. For example, `尚无响应基线、负责人和预算` supports marking
-only those three gaps; it does not support adding system capability, usage
-scope, delivery method, new owner roles, or a “must complete before proceeding”
-gate.
-
-Missing information can limit a decision without proving that approval is
-impossible or that the gap must be filled before any action. Use the narrowest
-supported consequence unless the request or source defines the approval gate.
-
-## Handle multiple sources and conflicts
-
-Keep source identity and version distinct. A later date or a filename such as
-“最终版” does not by itself prove authority. Apply a correction only when the
-user, approval record, or explicit version relationship supports it. Otherwise
-state the conflict and its decision impact instead of choosing the more
-optimistic, convenient, or detailed claim.
-
-A single source can conflict with itself, for example by stating that the data
-cannot separate two causes and then naming one as the main cause. Do not
-silently weaken or repeat the conclusion: keep the author's conclusion and its
-stated limit, and put the tension in the status passage or open items.
-
-Do not resolve a conflict for the reader by computing results under the
-unconfirmed alternative. This covers any calculation basis: a rate, price,
-subsidy standard, headcount, quantity, or scope. When two sources give
-different bases and the source only reports totals under one of them, name
-both values, say which figures use which, and say what remains unconfirmed.
-Stop there. This holds even when the other basis looks likely to apply and
-even when the user asks to make each option's cost clear: the clear cost is
-the stated total plus the open question, not a second table. Do not recommend
-budgeting on the unconfirmed basis either. Recomputing every option under the
-other basis adds figures the source does not give and needs allocation choices
-it does not make, such as how a partial unit is charged. A headcount example:
-the plan prices 85 staff, and a later notice may add 12 contractors. Write
-“报价按85人计算；如纳入12名外包人员，人数为97人，是否纳入尚待确认”, not
-“按97人测算，甲、乙方案分别为……”. Real failure, after the user asked “别自己补”:
-“如按100元套算，甲、乙、丙每晚分别为1200元、700元、1200元……丙的第一节按半晚
-（50元）计。” Faithful version: “教务处按每人每晚80元测算，上表金额均按此标准；
-财务处邮件称2026年起标准为100元，尚未核实以哪个为准。” Direct arithmetic
-on figures the source already gives, such as the difference between two stated
-totals, is not this kind of recomputation, unless the user forbids any
-calculation.
-
-When traceability is required, cite the real supplied source location. Do not
-invent line numbers, quotes, hashes, or provenance. A valid quote proves where
-text came from; it does not by itself prove that the interpretation is correct.
-
-## Classify claims before composing
-
-Internally classify material as:
-
-- confirmed fact or observed state;
-- judgment or recommendation;
-- goal or intended outcome;
-- assumption or hypothesis to test;
-- unknown or missing decision input.
-
-Do not expose this ledger unless it helps the user. Never turn a goal into an
-observed result, an expectation into a promise, a generated artifact into a
-business outcome, or an unknown into a plausible-sounding number. Preserve
-source attribution when the document depends on external evidence.
-
-## Short status updates
-
-Keep a short status update at the source's granularity. A source that says
-`本周完成接口联调和本地测试；下周处理监控；当前没有需管理层协调的事项`
-supports a complete update with exactly those three facts. It does not support
-an added closing judgment such as `进展正常`, `团队按计划推进`, or `整体顺利`, or
-an appended caveat such as `尚未给出测试结论`.
+- **保留来源权威关系**：较晚日期或「最终版」文件名不自动构成更高权威。只有在用户、审批记录或明确版本关系支持时才采用修订版；否则并列说明冲突及其对决策的影响，不挑更乐观或更详细的版本。
+- **单一来源内部矛盾**：例如先称数据无法区分两个原因、后又指定其中一个为主因时，不要悄悄削弱结论或掩盖矛盾；保留作者结论及其自述限制，在现状或待决项中点出张力。
+- **双口径冲突严禁按未确认口径重算**：适用于任何计算基数（单价、费率、补贴标准、人数、数量、范围）。两份材料给出不同基数且原文只按其一算过合计时，写出两个基数、指明现有合计按哪一套算、说明另一套尚未确认，到此为止——即使另一套看起来更可能适用，或用户要求写清各方案费用。不按未确认基数重算各方案总额，也不建议按它编预算。
+  - 正确写法：「教务处按每人每晚 80 元测算，上表金额均按此标准；财务处邮件称 2026 年起标准为 100 元，尚未核实以哪个为准。」
+  - 正确写法（人数）：「报价按 85 人计算；如纳入 12 名外包人员，人数为 97 人，是否纳入尚待确认。」
+  - 禁止写法：「如按 100 元套算，甲、乙、丙每晚分别为……」「按 97 人测算，甲、乙方案分别为……」
+  - 对来源已给总额做直接差额（如甲比乙每年贵 2 万元）不属于此类重算（除非用户明确禁止任何计算）。
+- **可追溯性**：需要标出出处时只引用真实存在的来源位置，不编造行号、引文或哈希。

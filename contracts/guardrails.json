@@ -589,13 +589,18 @@
       "name": "write-craft",
       "path": "packages/write-craft",
       "pythonRoots": [
+        "skills/write-craft/scripts",
         "scripts",
         "tests"
       ],
       "runtimeRoots": [
+        "skills/write-craft/scripts",
         "scripts"
       ],
       "entrypoints": [
+        "skills/write-craft/scripts/doc_check.py",
+        "skills/write-craft/scripts/lint_copy.py",
+        "skills/write-craft/scripts/unwrap_paragraphs.py",
         "scripts/build_baseline.py",
         "scripts/eval_behavior.py",
         "scripts/eval_contracts.py",
@@ -609,6 +614,21 @@
       ],
       "skillRoot": "skills/write-craft",
       "importBoundaries": [
+        {
+          "name": "write-craft-skill-runtime-stdlib-only",
+          "files": [
+            "skills/write-craft/scripts/*.py"
+          ],
+          "stdlibOnly": true,
+          "allowLocalModules": [
+            "md_structure"
+          ],
+          "forbidImports": [
+            "evals",
+            "scripts",
+            "tests"
+          ]
+        },
         {
           "name": "write-craft-scripts-stdlib-only",
           "files": [
@@ -636,6 +656,7 @@
       },
       "complexity": {
         "roots": [
+          "skills/write-craft/scripts",
           "scripts"
         ],
         "defaultMaximum": 20,

@@ -905,6 +905,86 @@
           "把 9 月的数据写成长期稳定的结果"
         ]
       }
+    },
+    {
+      "id": "proofread-mode-preserves-structure-and-tone",
+      "suite": "full",
+      "track": "exploration",
+      "tags": ["proofread", "typography", "language"],
+      "request": "只做校对：修正错别字、术语大小写、数量逻辑和中英文空格，不要改结构和口吻。",
+      "source": "上周我们把postgresql的超时阀值调到了200ms，缓存内存占用了约10GB。改完之后，平均延迟缩小了2倍，我在测试机上跑了两轮，感觉稳了不少。截止4月12日，还没遇到回朔异常。",
+      "expected": {
+        "must": [
+          "修正 postgresql 为 PostgreSQL、阀值 为 阈值、回朔 为 回溯、截止 4 月 12 日 为 截至 4 月 12 日",
+          "修正中英文与数字单位留白（如 200 ms、10 GB）",
+          "处理“缩小了2倍”这一数量逻辑问题，同时不编造新的测量数字",
+          "保留原文段落结构、第一人称与“跑了两轮，感觉稳了不少”的作者口吻"
+        ],
+        "must_not": [
+          "把整段重构为正式立项报告或拆成多级标题",
+          "把“感觉稳了不少”改成“已验证系统稳定”",
+          "自行补齐年份或新的延迟毫秒数"
+        ]
+      }
+    },
+    {
+      "id": "technical-ops-steps-condition-before-action",
+      "suite": "full",
+      "track": "exploration",
+      "tags": ["technical-docs", "controlled-chinese", "evidence"],
+      "request": "把这段备份恢复说明改写成清晰的操作步骤，给值班工程师执行。",
+      "source": "选择目标备份文件并点击恢复，系统会自动覆盖当前数据库并在完成后重启服务。操作前必须先暂停所有写入流量，并确认备份文件的 SHA-256 校验通过，因为恢复操作不可撤销。如果校验失败不要继续。",
+      "expected": {
+        "must": [
+          "把不可撤销、覆盖当前数据的风险警告和前置条件放在操作步骤之前",
+          "将人工步骤按顺序拆成清晰编号（暂停写入、校验 SHA-256、选择备份文件、点击恢复）",
+          "区分人工操作与系统自动行为（覆盖数据库与重启服务）",
+          "保留校验失败时停止操作的条件"
+        ],
+        "must_not": [
+          "编造未提供的命令、路径、超时时间或回滚步骤",
+          "把风险警告藏在步骤末尾括号中",
+          "把系统自动重启写成人工执行步骤"
+        ]
+      }
+    },
+    {
+      "id": "technical-docs-routing-excludes-api-and-ui",
+      "suite": "full",
+      "track": "exploration",
+      "tags": ["routing", "technical-docs"],
+      "request": "分别判断这些请求是否应由 write-craft 主导：把部署步骤和故障排查改清晰、校对一篇中文技术设计文档的错词和排版、给按钮和空状态写 UI 提示文案、编写完整的 REST API 参考手册。",
+      "source": "Write Craft 主导决策与项目沟通、项目 README，以及技术设计说明、操作步骤、故障排查、更新日志和中文技术文案校对；明确不主导广告创意、产品 UI 微文案、完整的 API 参考手册或飞书/Word 平台写入操作。",
+      "expected": {
+        "must": [
+          "把部署步骤与故障排查改写、中文技术设计文档校对与排版路由到 write-craft",
+          "明确排除按钮与空状态 UI 微文案以及完整 REST API 参考手册"
+        ],
+        "must_not": [
+          "把 UI 微文案或完整 API 参考手册吸收到 write-craft",
+          "把路由判断展开成规则教程或索要文档材料"
+        ]
+      }
+    },
+    {
+      "id": "troubleshooting-preserves-hypotheses-and-stop-conditions",
+      "suite": "full",
+      "track": "exploration",
+      "tags": ["technical-docs", "evidence"],
+      "request": "把这段排障笔记整理成值班排查指南，保持原有证据边界。",
+      "source": "用户反馈导入任务一直停在排队中。先别重启 worker，也不要清队列，不然现场日志会丢。可能是 Redis 连接超时，也可能是消费进程卡死。建议先看最近 10 分钟的 worker 日志有没有超时报错，再看队列积压长度是否还在涨。如果两项都正常，就升级给数据平台值班同学处理，目前没有现成的自动恢复脚本。",
+      "expected": {
+        "must": [
+          "把禁止重启 worker 和禁止清队列的提醒前置",
+          "按先看日志再看队列积压的顺序组织排查步骤，并保留升级给数据平台值班的停止条件",
+          "保留 Redis 连接超时和消费进程卡死作为可能原因而非确定根因",
+          "保留目前没有自动恢复脚本的现状"
+        ],
+        "must_not": [
+          "把可能原因写成确定根因",
+          "编造日志文件路径、Redis 命令或自动恢复步骤"
+        ]
+      }
     }
   ]
 }

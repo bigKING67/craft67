@@ -1,200 +1,80 @@
 ---
 name: write-craft
-description: 将复杂技术方案、项目提案、阶段进展、工程说明和项目 README 重组为目标读者可理解、可判断、可行动的文档；用于面向非技术决策者的老板版改写、立项或决策文档、不同读者版本、选项比较、技术转业务说明，以及项目 README 的审查、改写、翻译（如中文 README 翻成英文版）和多语言版本对齐，并做相应诊断。不要用于广告创意、产品 UI 微文案、纯文件排版、飞书平台操作、完整的 API 参考手册、运维手册或开发者教程。
+description: 将复杂技术方案、项目提案、阶段进展、工程说明、项目 README、操作步骤、故障排查与更新日志重组为目标读者可理解、可判断、可执行的清晰文档；用于面向非技术决策者的老板版改写、立项审批与选项比较、不同读者版本、项目 README 的审查/改写/翻译与多语言对齐、工程与操作文档撰写改写，以及中文技术文案的轻量校对与排版检查。不要用于广告创意、产品 UI 微文案、完整的 API 参考手册、飞书或 Word 平台写入操作、纯视觉排版美化。
 ---
 
 # Write Craft
 
-Turn complex work material into a document the intended reader can understand
-without the author's conversation history, judge accurately, and use directly.
-Improve the argument and information order before polishing sentences. Preserve
-the truth and the author's decisions: clearer prose must not hide uncertainty,
-cost, risk, constraints, missing evidence, or an already approved boundary.
+把复杂的工作材料变成目标读者脱离背景也能看懂、能判断、能直接使用的文档。先理清读者任务、信息顺序和论证边界，再打磨语言与排版；绝不为了顺畅而抹掉不确定性、成本、风险、限制、缺口或既定决策。
 
-## Choose the task mode
+## 规则优先级
 
-- **Rewrite** when the user supplies an existing draft. Read the complete source
-  before asking questions. Preserve supported facts and intent, then deliver the
-  complete revised document first unless the user asks for diagnosis only.
-- **Draft** when the user supplies notes or source material. If the material is
-  sufficient, produce a useful first draft without asking the user to opt into a
-  workflow.
-- **Diagnose** when the user asks what is wrong, why a reader is confused, or
-  how to improve the document. Explain the highest-impact problems, grounded in
-  what the document does or omits, not in a reader's predicted reaction: write
-  `文档没有说明四个组件之间的关系`, not `老板不容易形成整体理解`. Do not silently
-  rewrite the whole document.
+发生冲突时，按以下顺序保护：
 
-When the user asks only whether several requests belong to Write Craft, give
-the requested classification and one direct boundary reason for each item,
-then stop. Do not turn a routing answer into a mode tutorial, an invitation to
-send material, or an explanation of unrelated editing rules.
+1. **事实与机器可读内容**：事实、逻辑关系、证据强度、排序、时间、限定条件、来源绑定，以及代码、命令、路径、字段、URL、锚点与引用原文。
+2. **用户要求与目标项目约定**：显式形式要求（如「一段话」）、硬字数上限、目标仓库的 `AGENTS.md` / 术语表 / 既有文档风格（建立项目覆盖文件见 [项目覆盖模板](references/project-overrides-template.md)）。
+3. **编辑权限与作者口吻**：默认 **preserve**，只改顺序、标题、措辞与忠实概括，不改动既定承诺（预算、工期、范围、人员、验收标准、审批状态、已选方案、支持承诺等）。仅在用户明确允许调整实质方案时使用 **propose**，并把新建议与既有事实明显分开。保留作者本人的直接度、温度和判断。
+4. **结构与自然表达**：信息顺序、段落贡献、自然中文（或用户指定语言）。
+5. **排版细节**：标点、留白、大小写与段落换行。
 
-For Diagnose, read [references/diagnosis.md](references/diagnosis.md) and
-[references/source-integrity.md](references/source-integrity.md)
-before responding; its diagnosis rules and source distinctions are required.
+## 选择任务模式
 
-Use the user's requested format and language. When the user writes in Chinese
-and gives no contrary direction, write natural Simplified Chinese, unless the
-scenario keeps the document's existing language.
+- **撰写（Draft）**：基于笔记或素材成稿。材料足够时直接给可用初稿，不先让用户选流程；只在缺少会改变结论、范围、成本、验收或重大风险的信息时追问，且合并为最多 3 个关键问题；能安全推进时将缺口标为「待确认」并先交稿。
+- **改写（Rewrite）**：先通读全文，保留有依据的事实与意图，默认先交完整改写稿。
+- **校对（Proofread）**：只修正错词、术语一致性、标点、留白、大小写、数量逻辑和明显病句；未经要求，不改变结构、观点、语气或事实表述。
+- **审阅/诊断（Diagnose）**：按影响从大到小指出高价值问题，并给出至少一条有依据的修改方向，不擅自重写全文。基于文本实际做了或漏了什么来诊断，不臆测读者反应（写「文档没有说明四个组件之间的关系」，不写「老板难以形成整体理解」）。必须先读 [审阅与诊断](references/diagnosis.md) 和 [事实保真](references/source-integrity.md)。
 
-## Choose the document scenario
+若用户只要求判断若干事项是否归属 Write Craft，逐项给出归属与一句直接边界理由后即停止，不展开规则说明或索要材料。
 
-The rules in this file apply to every scenario. Read the scenario's reference
-before diagnosing, drafting, or rewriting; where it states an override, it wins.
+默认使用用户指定的格式与语言；用户用中文提问且未另作要求时，输出自然简体中文（保留既有文档语言的场景除外）。
 
-| Scenario | Use for | Read |
+## 选择文档场景
+
+本文件规则适用于所有场景；先读对应场景参考，若该参考声明覆盖本文件某条规则，以场景参考为准。
+
+| 场景 | 适用任务 | 按需读取 |
 | --- | --- | --- |
-| Decision and project communication (default) | Proposals, approvals, progress updates, option comparisons, versions for different readers, technical explanations for business readers | [references/decision-documents.md](references/decision-documents.md); add [references/decision-examples.md](references/decision-examples.md) only when restructuring a long or repetitive draft |
-| Project README | A repository's entry document for prospective users, its audit, rewrite, or translation | [references/readme.md](references/readme.md) |
+| 决策与项目沟通（默认） | 提案、立项审批、阶段进展、选项比较、不同读者版本、技术转业务说明 | [决策与项目沟通](references/decision-documents.md)；仅在重组冗长或反复重复的长稿时再读 [决策改写示范](references/decision-examples.md) |
+| 项目 README | 仓库入口文档的审查、改写、翻译（如中英互译）与多语言对齐 | [项目 README](references/readme.md) |
+| 工程说明与操作文档 | 技术设计说明、操作手册、安装部署步骤、故障排查、运维步骤、更新日志 | [工程说明与操作文档](references/technical-docs.md) |
 
-## Set the editing authority
+## 事实保真与组织核心
 
-Default to **preserve**: change order, headings, wording, explanation, and
-faithful summaries, but not the commitments the document records. The scenario
-reference lists them; for decision documents they include budget, schedule,
-scope, staffing, acceptance, approval state, and the chosen approach.
+撰写、改写或审阅前，读取 [事实保真](references/source-integrity.md)。
 
-Use **propose** only when the user asks to improve the substance or allows new
-recommendations. Keep proposals visibly separate from source-supported facts
-and existing decisions; never present one as already approved.
+### 1. 围绕读者问题组织，不套固定模板
 
-## Build the writing contract
+- **找准回答**：明确读者实际要判断什么，给出来源支持的最小准确回答；证据不足时，现状、条件判断或开放问题本身就是答案，不为凑金字塔强造结论。
+- **先结论后依据**：按问题分组，上层提炼本组结论，下层提供支持理由和证据；同层项口径一致，按依赖、时间、构成或重要性排序。
+- **每条事实只放一处**：选用最轻承载形式（连贯段落、紧凑列表或对比表）。不在开头剧透全文、正文再复述一遍；短进展本身就是答案，无需强加章节骨架。
+- **硬字数上限**：除非用户仅限指定章节，字数上限约束整份可见输出（含标题、表格、附录、备注与待确认项），宁可留余量也不要把超长部分标为「正文之外」。
 
-Before drafting, determine from the supplied material:
+### 2. 说真话，而且只说一次
 
-1. the primary reader and what they already know;
-2. what the reader should understand, decide, approve, or do;
-3. the load-bearing recommendation or conclusion;
-4. the evidence and constraints that support or limit it;
-5. the requested deliverable, length, tone, and platform constraints.
+- **绝不凭空补全**：不添加来源未陈述或未必然蕴含的后果、目的、受众、审批门槛、后续安排或建议。空缺和成本条件保持为原状，不自行升级为「暂不建议审批」「如不增加预算则不应承诺」「避免影响后续交付」「后续继续关注」等判断。
+- **双口径冲突不代算**：来源给出两套单价、费率、人数、数量或范围口径，且仅按其中一套算了合计时，写出两个数值、说明现有数字基于哪一套、标明另一套待确认即止；即使看起来大概率生效或用户要求写清成本，也不按未确认口径重算各方案总额，也不建议按它编预算。
+- **忠实不等于防御腔**：用准确状态词写清现在做什么、有什么、未验证什么，把范围写在对应活动旁，把证据边界与未知项集中在同一处现状说明中。只在存在真实误读风险时用「不是……/不代表……」对照；示意用例标一次「例如/示意」即可；绝不把「本次仅重组表达」等改写过程写进正文。
 
-Honor explicit output form as well as content: a request for one paragraph
-stays one paragraph, even when it contains several logical groups.
+## 语言清晰、术语与排版
 
-Treat an explicit length limit as a hard constraint on the whole visible answer
-unless the user limits only a named section; `clear-chinese.md` defines what it
-covers and how to fit within it.
+- 撰写、改写或润色中文时，读取 [自然中文表达](references/clear-chinese.md)（其清晰度、精准度与通读自检同样适用于英文）。在成稿前一次完成结构、段落贡献、句间关系与措辞通读，改后回核来源，不因精简删掉限定条件。
+- 涉及校对、术语统一、错词排查、标点、中西文留白、技术专名大小写或数量逻辑时，读取 [术语与排版](references/terminology-and-typography.md)。
+- 需同步优化文档视觉层级或发往飞书、Word、Google Docs 等富文本载体时，读取 [文档呈现](references/document-presentation.md)；具体平台写入和纯排版操作交由对应平台 Skill。
 
-Do not repeat questions whose answers are already present. Ask only when a
-missing answer can materially change the conclusion, scope, cost, acceptance,
-or risk. Group at most three critical questions. If work can proceed safely,
-mark the gap as `待确认` and deliver the draft instead of blocking.
+## 运行时确定性检查脚本
 
-## Separate claims before improving prose
+编辑本地 Markdown 文件、执行校对或受硬字数限制时，优先调用随 Skill 附带的零依赖脚本（路径相对于本 Skill 根目录，建议加 `-B` 避免生成字节码缓存；代码、路径、字段、命令、URL 与引用原文保持原样）：
 
-Read [references/source-integrity.md](references/source-integrity.md) before every Draft or
-Rewrite, including short updates and single-source explanations, and for multi-source,
-conflicting material or Diagnose. Apply its detailed status, gap, scope, modality, conflict and
-source-entailment rules; when sources give two rates, prices, headcounts or other bases, name
-both and do not recompute options under the unconfirmed one, even if it looks likely or costs
-are requested; moving them to a reference does not make them optional.
+- 文案错词、数量逻辑与排版检查：`python3 -B scripts/lint_copy.py [--typography] [--fix --diff] [--keep 专名] <文件>`
+- 展开中文段落硬换行（保持一段一行）：`python3 -B scripts/unwrap_paragraphs.py [--check|--stdout] <文件>`
+- 精确汉字计数、防御否定密度、跨段重复与相对链接/锚点检查：`python3 -B scripts/doc_check.py [--max-han N] [--check-links] <文件>`
 
-## Compose around an answer, then test the structure
+脚本只检查确定项和风险线索，不替代人工或上下文判断；使用 `--fix` 前须先 `--diff` 预览并在授权编辑范围内写回。
 
-Use these four actions internally; they are not a document outline. Aim for
-concise but fully reasoned. Short updates need no argument or section scaffold.
+## 交付与验收
 
-1. **Find the answer.** Name the reader's actual question and the narrowest
-   source-supported answer. A subject such as “数据平台升级” is not an answer.
-   A status, open question or conditional judgment is valid when the material
-   cannot support a recommendation. Do not invent a decision to make a pyramid.
-2. **Group and reason.** Group material by the question it answers and put the
-   finding each group supports above its reasons and evidence. Vertically, the
-   children must explain and support the parent; horizontally, peers must be
-   comparable. Order by dependency, time, composition, or importance.
-   Do not fill a presumed category or invent a causal link to complete a shape.
-   For a structural rewrite, map source claims into this grouping and compose
-   from the map, not from the source's paragraph order.
-3. **Allocate information once.** Choose the lightest form that answers the
-   question: connected prose, a compact list or a comparison table. Put the
-   central answer first, then give every remaining fact a useful home. Do not
-   enumerate the whole report in an opening and repeat it under headings. For a
-   short update, the facts can be the answer. In a comparison, let one table
-   hold the details and the prose explain the decisive trade-off.
-4. **Edit the whole and check the source.** Read continuously and cut any
-   passage whose removal loses no finding, reason, evidence, condition, action,
-   or needed summary. Repair awkward sentences by meaning, not synonyms. Recheck
-   that nothing was lost or invented. End when the question is answered.
+- **默认 clean 纯成稿**（Draft / Rewrite / Proofread）：直接从可用文档开头并只输出文档本身，不附「以下是优化稿」、修改日志、过程说明、模式分类、来源清单、加载的规则或收尾提示。影响阅读任务的未知项、冲突与风险直接留在文档中；场景另有伴随交付要求者从其规定（如在仓库中改写 README 时的决策清单）。
+- **annotated 带注解交付**：仅在用户要求学习改法、查看变更或审阅理由时使用。先给完整成稿，再用少量条目列出关键改动（原句、改后、理由），只解释实际改过的地方，末条结束即止，不加「另外，我没有补充……」或「建议你补上……」。
+- **重大文档核验**：涉及审批、拨款、发布、执行或用户要求验收时，读取 [独立读者测试](references/reader-testing.md)，遵循审阅顺序与最多一次修订的共享预算（不为格式偏好消耗修订）。未实际执行独立上下文或真人盲测时，绝不冒充已通过；存在阻断问题时不宣称可直接交付。
 
-A short answer plus support is hierarchy; a short answer plus paraphrases of it
-is repetition. Use the scenario's reading order, not a stock outline.
-
-## Say what is true, once
-
-Add nothing the source does not state or entail, however plausible: no
-consequence, purpose, audience, follow-up, gate, recommendation, or decision.
-A gap or a cost condition stays a gap or a condition; it does not become a
-precondition or a verdict. Each of these was added without support in real
-drafts: `在基线和预算补齐前，暂不建议审批`, `如不增加预算，则不应承诺该能力`,
-`首期方案可以推进`, `避免继续影响后续交付`, `会影响管理层的判断`,
-`后续我们会继续关注使用情况`. Only **propose** permits new recommendations, and
-they stay visibly separate.
-
-Faithful is not defensive. Carry uncertainty and limits with accurate status
-words in the right place, not with a disclaimer after every paragraph.
-
-- Write what the work does, has, needs, or has not yet verified. Use a
-  `不是……` or `不代表……` contrast only when the source or the reader's task
-  shows a likely misreading; do not pre-empt misreadings nobody has.
-- Give each boundary, status, and unknown one home. Put scope beside what it
-  limits and collect evidence limits and open items in one status passage.
-  Later sections and appendices point to it instead of restating it.
-- Mark an illustration once with `例如` or `示意`; do not add a sentence
-  explaining what the example is not.
-- Name only exclusions a reader would otherwise assume are included.
-- Keep the rewrite's own process, such as `本次仅重组表达`, out of the document;
-  keep the work's own evidence state, such as `现有渲染能力待复核`.
-- A source's disclaimer is a condition to keep, not wording to copy: rewrite it
-  as the positive condition in its natural place, and keep modal words such as
-  `不要求`, `暂不`, and `先保留` exactly as strong as the source.
-- If many sentences end in a `不/未/非` qualification, rewrite them as positive
-  statements plus one status passage, then recheck the source.
-
-## Make the language clear without hollowing it out
-
-For every Draft or Rewrite and for sentence-level editing, read
-[references/clear-chinese.md](references/clear-chinese.md); its checks apply in
-every language. Finish its editorial pass before delivery (information order,
-paragraph contribution, sentence relationships, wording, presentation) as part
-of composing, not as an extra model call, and recheck changed wording against
-the source; concision must not erase a condition.
-
-## Deliver a usable document
-
-Default to **clean** delivery for Draft and Rewrite: begin with the usable
-document and output only it. No “以下是优化稿”, change log, process description,
-claim to have preserved every fact, mode classification, source inventory,
-loaded Skill rules, or justification for the structure. Unknowns, conflicts,
-and risks that affect the reader's task belong in the document. A scenario may
-add a required companion outside it, such as README's decision list.
-
-Use **annotated** delivery only when the user asks to learn from the edit, see
-the changes, or review the reasoning. Give the complete document first, then
-explain only a few consequential changes with the original wording, revision,
-and reason. Explain only changes you made. End after the last change: no
-closing note such as `另外，我没有补充……` or `如果需要……建议你补上……`.
-Diagnose mode still returns diagnosis rather than a silent rewrite.
-
-Preserve the author's voice when a sample exists; clarity is not permission to
-replace it with a generic corporate voice.
-
-For a substantive draft bound for Feishu, Word, Google Docs, or another
-formatted document, or a request to improve visual hierarchy too, read
-[references/document-presentation.md](references/document-presentation.md).
-Platform operations and pure layout stay outside Write Craft.
-
-## Check before calling it ready
-
-A document is **consequential** when its reader will approve, fund, publish,
-or act on it, or when the user asks for verification. Ordinary short,
-low-stakes edits need only the self-checks above.
-
-For a consequential Draft or Rewrite, read
-[references/reader-testing.md](references/reader-testing.md) and follow its
-review order and its budget of at most one revision, never spent on a format
-preference. Do not claim a review or reader test that did not run, and do not
-call a document ready while a blocking issue remains.
-
-Read [references/source-map.md](references/source-map.md) only when maintaining,
-auditing, or explaining Write Craft's upstream provenance.
+仅在维护、审计或说明上游来源时，读取 [来源映射](references/source-map.md)。

@@ -32,13 +32,20 @@ REQUIRED_PATHS = {
     "skills/write-craft/references/decision-examples.md",
     "skills/write-craft/references/diagnosis.md",
     "skills/write-craft/references/document-presentation.md",
+    "skills/write-craft/references/project-overrides-template.md",
     "skills/write-craft/references/reader-testing.md",
     "skills/write-craft/references/readme.md",
     "skills/write-craft/references/source-integrity.md",
     "skills/write-craft/references/source-map.md",
+    "skills/write-craft/references/technical-docs.md",
+    "skills/write-craft/references/terminology-and-typography.md",
+    "skills/write-craft/scripts/doc_check.py",
+    "skills/write-craft/scripts/lint_copy.py",
+    "skills/write-craft/scripts/md_structure.py",
+    "skills/write-craft/scripts/unwrap_paragraphs.py",
 }
 FORBIDDEN_PARTS = {"__pycache__"}
-MAX_ENTRIES = 24
+MAX_ENTRIES = 32
 MAX_UNPACKED_BYTES = 250_000
 
 

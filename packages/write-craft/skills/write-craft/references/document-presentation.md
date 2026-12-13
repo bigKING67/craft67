@@ -1,125 +1,29 @@
-# Document presentation
+# 文档呈现
 
-Use this reference when a substantive Write Craft draft must be delivered as a
-formatted document, or when the user asks to improve both the writing and the
-visual hierarchy. It defines platform-neutral presentation decisions. The
-destination platform's document Skill or editor still owns the actual write,
-styles, permissions, and readback.
+当实质性文档要交付为富文本载体（飞书、Word、Google Docs 等），或用户要求同时优化写作与视觉层级时读取本文件。本文件只定义平台中立的结构与视觉决策；具体平台写入、权限、块 ID、样式操作与回读仍归对应平台 Skill 或编辑器。
 
-## Make formatting carry meaning
+## 让格式服务理解，而非掩盖空洞
 
-Formatting should help the reader locate the conclusion, status, evidence,
-boundary, and requested action. It should not compensate for an unclear
-argument or make an unsupported claim look authoritative.
+先完成信息顺序与论证结构，再谈排版；格式只帮助读者快速定位结论、状态、证据、边界和行动，不能替无依据的主张背书。修改既有文档时，保留有效的既有视觉语言，只改妨碍扫读和比较的地方。
 
-Finish the information structure before styling it. When editing an existing
-document, preserve its useful visual language and change only the elements that
-obscure hierarchy, status, or comparison.
+## 首屏可读性与克制层级
 
-## Keep the first screen useful
+- **首屏聚焦核心**：标题在常规阅读宽度下尽量控制在 1–2 行内（不靠删掉关键范围限定词来缩标题）；首屏让读者一眼看到核心结论或边界、当前证据状态或重大不确定性，以及真实待决事项（如有）。
+- **克制标题与段落**：只给真正进入导航的章节加标题，不为每个字段或单句起标题；层级一致，不把整行标题都再加一层粗体；每段一件事，步骤/选项/检查项用列表，论证与解释留作连贯正文；服务双受众的长稿把独立决策入口放前、工程附录清晰分节放后。
 
-For a decision entry or business-facing summary, the opening view should make
-the source-supported core easy to locate:
+## 节制强调与语义配色
 
-- a concise title that normally fits within one or two lines at the expected
-  reading width;
-- the recommendation, current conclusion, or scope boundary;
-- the current evidence state or most consequential uncertainty; and
-- the reader's real decision or input, when the source supplies one.
+- **强调是稀缺资源**：顶部最多用一处高亮块/导语承载核心判断，不给每节套卡片；加粗只标短标签或决定性短语，不整段加粗；标题、高亮块、正文和表格不把同一句结论翻来覆去重写三遍。
+- **遵循载体默认样式**：优先用目标平台默认字体、字号、行距和原生标题样式；不随意混搭字体字号；不靠给每节插分割线代替标题间距；Emoji 仅在承担稳定语义或导航角色时少量使用，不每行挂图标，不用无标尺星级评分。
+- **语义配色（可选）**：主强调色至多一套，状态色保持一致——蓝色表说明、黄色表注意或待确认、红色表阻断或重大风险、**绿色仅用于已验证或已批准状态**（不把目标或建议标绿）。颜色永远不能作为唯一区分手段，必须同时用文字写清 `已验证`、`待确认`、`风险` 或 `不通过`。
 
-Do not shorten a title by deleting a scope-bearing condition. If a long project
-name is required, shorten the explanatory subtitle instead.
+## 表格、图示与目录
 
-## Use a restrained hierarchy
+- 紧凑的静态行列对照（范围、选项、阶段、职责、验收标准）优先用原生表格；控制列数避免窄屏溢出，表头清晰，单元格不塞长段叙述。
+- 只有当序列、分支决策、系统关系或时间线用图比文字更易懂时才配图；装饰性架构图不能让未验证流程成真。
+- 平台已有可靠原生标题导航时，不再手写冗余目录。
 
-- Use headings for real sections that belong in navigation, not for every
-  field, sentence, or method.
-- Keep heading levels consistent and avoid adding bold markup inside every
-  heading merely to make it look stronger.
-- Give each paragraph one job. Split a dense paragraph when it combines, for
-  example, current status with the limits of historical evidence.
-- Use lists for genuine steps, choices, materials, or checks. Keep reasoning,
-  explanation, and transitions as prose.
-- For a long document that serves two audiences, keep a self-contained
-  decision entry first and a clearly named engineering appendix afterward.
+## 内容层与平台层分工及渲染核验
 
-## Budget emphasis
-
-Treat emphasis as a limited resource:
-
-- Use one strong summary treatment near the top when it materially improves
-  scanning. A callout, shaded lead, or equivalent is enough; do not create one
-  for every section.
-- Bold a short label or the few words that carry the decision. Do not bold whole
-  paragraphs or repeat the same conclusion in several visual forms.
-- Apply the editorial pass in `clear-chinese.md` across visual forms too: a
-  callout, heading, and table should not each retell the same paragraph without
-  a useful navigation, comparison, or independent-reading role.
-- Prefer the platform's default typeface, body size, spacing, and native
-  heading styles. Mixed fonts and manual size changes usually weaken
-  consistency and portability.
-- Use emoji only when it has a stable navigation or semantic role. Do not add an
-  emoji to every heading, convert status into decorative icons, or use star
-  ratings without a defined scale.
-- Do not insert horizontal rules between every section. Heading spacing already
-  provides separation in most native document editors.
-
-## Use color semantically
-
-Color is optional. When it helps, use one primary accent family and a small,
-consistent status vocabulary:
-
-- blue for neutral information or explanation;
-- yellow for attention or an unresolved item;
-- red for a blocker, error, or material risk; and
-- green only for a genuinely verified or approved state.
-
-Always state the meaning in words. Color must never be the only way to
-distinguish `已验证`, `待确认`, `风险`, or `不通过`. Avoid coloring ordinary prose
-for decoration, and do not turn goals or recommendations green merely because
-they are desirable.
-
-## Choose tables and diagrams deliberately
-
-Use a native table for compact, static row-and-column relationships such as
-scope, options, stages, responsibilities, or acceptance criteria. Keep the
-number of columns small enough to read at the destination width, use a clear
-header row, and avoid placing long narrative paragraphs into cells.
-
-Use a diagram only when it makes a real sequence, branching decision, system
-relationship, or timeline easier to understand than prose. A decorative
-architecture picture does not make an unsupported workflow true.
-
-Prefer the platform's native heading navigation for long documents. Do not add
-a manually maintained table of contents when it merely duplicates reliable
-native navigation.
-
-## Separate content from platform operations
-
-Write Craft may choose semantic structure such as a lead summary, heading
-levels, a comparison table, or labels for status and uncertainty. It does not
-own Feishu permissions, browser editing, font controls, block IDs, or document
-write operations. Route those actions to the destination platform's document
-capability.
-
-If the user asks only to beautify or operate an existing platform document,
-without substantive decision writing, the platform document Skill should lead.
-If the user asks for both, Write Craft owns the content hierarchy and the
-platform Skill applies it safely.
-
-## Verify the rendered result
-
-When a real destination document is available and visual inspection is in
-scope, check the rendered result at a representative reading width:
-
-- title wrapping and first-screen hierarchy;
-- paragraph density and heading rhythm;
-- table width, overflow, and cell readability;
-- whether callouts, bold, color, and emoji still reflect their intended
-  semantics; and
-- whether native navigation and the appendix boundary remain clear.
-
-After a platform write, read back the affected content. A successful write
-response does not by itself prove that the document is complete or visually
-sound. If rendered inspection was not available, report structure as verified
-and visual quality as unverified rather than guessing.
+- Write Craft 负责语义结构、标题层级、对比表和状态标注；若用户只需美化或操作飞书/Word 文档而无实质写作需求，交由平台 Skill 主导。
+- 写入真实富文本平台且具备可视化核验条件时，在代表性阅读宽度下检查标题换行、首屏层级、段落密度、表格溢出、强调语义与附录边界，并在写入后回读变更内容。**写入成功响应不等于视觉无误**；若未实际查看渲染效果，应如实报告「结构已核验、视觉渲染未核验」，不要猜测。

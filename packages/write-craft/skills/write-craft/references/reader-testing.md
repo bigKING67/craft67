@@ -1,159 +1,50 @@
-# Reader testing
+# 独立读者测试
 
-Read this reference for every consequential Draft or Rewrite, as `SKILL.md`
-defines it. Reader testing checks whether the final document works without the
-author's conversation history. It is not a confidence ritual and must not be
-claimed unless a genuinely fresh context received only the final document and
-test questions.
+当文档属于**重大文档**（读者将据此审批、拨款、发布、执行，或用户明确要求验证）时读取本文件。读者测试用于验证成稿脱离作者背景后是否真正可用，不是走过场；除非确实有干净上下文只收到了终稿与问题，否则绝不宣称已执行盲测。
 
-## Contents
+## 一、审阅顺序与单一修订预算
 
-- Review order and revision budget
-- Prepare answerable understanding points
-- Run a human reading test
-- Use an independent model context when appropriate
-- Interpret results without confusing disagreement with misunderstanding
-- Revise within a fixed budget
+把初稿、来源核对与读者测试视为同一套有界质量流程：
 
-## Review order and revision budget
+1. **先做来源双向核对**（`source-integrity.md`），不拿明知有事实错误的草稿去浪费盲测。
+2. 仅当独立上下文可用且获授权时执行独立审阅或盲测；否则仅做自查，并如实说明未独立验证。
+3. 若做独立编辑审阅，只给审阅者「任务要求 + 完整成稿」连续通读；编辑提出的候选问题必须再由掌握来源的核对者逐项确认或驳回，不把个人风格偏好当成缺陷。
+4. **共享至多一次修订预算**：事实阻断项、盲测暴露的理解缺口、或经来源确认的实质编辑问题（如重复表达或论证断层），合并在**最多一次**完整修订中解决，绝不为纯格式偏好消耗修订，后续测试也不重置预算。修订后重核受影响的检查（语言修改后须复核事实保真）。
+5. 修订后若仍存在未解阻断冲突或无依据主张，不得宣称可直接交付，应把剩余限制单独简洁说明；clean 正文中始终不夹带测试说明。
 
-Treat drafting, source review, and any reader test as one bounded quality
-workflow. After the first draft, apply the two-way check in
-`source-integrity.md` before asking a blind reader to interpret the document.
-Use a genuinely independent context for review only when the capability is
-available and authorized; otherwise self-check and do not claim independence.
+## 二、准备可检验的中立问题
 
-When independent review is used to assess writing quality, give the editor the
-request and complete draft as a separate reading task. A long source checklist
-is not a substitute for reading the prose continuously. The source reviewer
-must confirm or reject the editor's proposed issues against the request and
-sources before revision. Keep preferences distinct from located problems and
-preserve necessary actors, conditions and checks.
+围绕本次沟通目的，从来源提取 5–8 个真实读者会问的中立问题（按需覆盖问题、范围与排除项、证据与未验证项、资源/工期/依赖、风险与止损条件、待决动作），不问「读起来顺不顺」，也不把期待答案埋进问题里。
 
-If a fact or reader check finds a blocking issue, or a confirmed editorial check
-locates an actual problem such as duplicated meaning or an unsupported argument,
-use at most one additional revision. Remove, narrow, or correctly label
-unsupported claims; repair the located problem without dropping necessary
-conditions. Do not revise merely to satisfy a reviewer's format preference.
-Then rerun the affected checks, including source fidelity after an editorial
-change. All three kinds of feedback share this one revision budget; a later
-reader test does not reset it. If a blocking conflict, unsupported claim or
-located editorial problem remains, do not call the document ready; surface the
-unresolved limitation. Keep clean copy free of testing instructions; if
-validation status is requested or required for acceptance, report the missing
-check separately and concisely.
+## 三、真人盲测与独立模型上下文
 
-## Prepare answerable understanding points
+- **真人盲测**：探索性验证可选 3–5 份真实脱敏文档（至少含一份原本技术细节淹没重点的原稿），找未参与讨论的读者只看终稿，请其：① 自由复述文档主旨；② 回答中立问题；③ 指出仍不清楚或缺少背景之处。第一轮完成前不做口头补充，并如实记录独立性、阅读耗时/回读位置、事后额外口头解释的内容、剩余手工改稿量与测试局限。
+- **独立模型上下文**：只向干净上下文提供终稿与问题，要求逐题作答并引用文档依据，单列歧义、默认背景和矛盾，绝不透露作者意图、原素材或标准答案。模型测试扩大覆盖面，不替代真人校准；调用跑通不代表回答正确。
 
-Before testing, derive the important understanding points from the source and
-the communication purpose. Choose neutral questions a real reader would ask.
-Cover only the dimensions relevant to this document, such as purpose, process,
-evidence, scope, resources, risks, uncertainty, and requested action. Use
-questions with checkable answers; do not ask whether the prose “feels good” or
-embed the desired answer in the question.
+## 四、区分误解与不同意
 
-Examples:
+对照来源评判盲测结果：
 
-- What problem is this proposal trying to solve now?
-- What is recommended for the first stage, and what is explicitly excluded?
-- What evidence supports the recommendation?
-- Which benefits are observed, estimated, targeted, or still unverified?
-- What people, time, budget, or dependencies are required or still unknown?
-- What could make the proposal fail or cause the team to stop?
-- What decision or action is requested from the reader?
+- 来源有重要事实、终稿漏写导致读者答「文档未说明」→ **覆盖失败，改文档**。
+- 来源本身未知、终稿如实写明未知 → **不是写作失败**。
+- 终稿编造事实且读者准确复述了假事实 → **理解通过，但事实保真失败**。
+- 读者完全看懂方案但仍提出反对或正常业务追问 → **意见分歧，不是写作不清**。
 
-## Run a human reading test
+## 五、无独立上下文时的备用提示词
 
-For exploratory validation, use three to five real, de-identified documents
-when available; include at least one source whose technical detail currently
-buries the main point. This is a practical starting range, not evidence of broad
-generality.
-
-Use a reader who did not write the source, join the project discussion, or see
-the comparison version. Give them only the candidate document. Ask them to:
-
-1. freely restate what the document says;
-2. answer the neutral understanding questions; and
-3. identify what remains unclear or requires more context.
-
-Do not explain the project until this first round is complete. Record:
-
-- whether the reader understood the purpose, workflow, boundaries, and status;
-- what the author had to explain afterward;
-- where the reader reread or struggled to find the point, plus actual reading
-  time when practical; and
-- how much structural, factual, and sentence editing remains before sending.
-
-Do not substitute a synthetic example for a missing real document or describe
-the author's self-review as an independent reader result.
-
-Use a compact record such as:
+无可用或未授权独立上下文时，不冒充已测；仅在用户索要测试辅助工具时单独提供以下提示词（默认不附在 clean 成稿后）：
 
 ```text
-Document and source revision:
-Communication purpose and intended reader:
-Reader independence (what they had seen before):
-Candidate revision:
-Reading time and reread locations:
-Free restatement:
-Question / answer / source-grounded result:
-Extra explanation the author had to provide:
-Remaining structural / factual / sentence edits:
-Test status: completed / partial / not run
-Limitations of this comparison:
-```
+你是一名没有参与该项目、不了解此前讨论的独立读者。只根据下面的最终文档回答问题，不要用常识补齐文档没有提供的信息。
 
-## Use an independent model context when appropriate
-
-Give the reader only the final document and questions. Ask it to answer each
-question, cite the section that supports the answer, list ambiguities, identify
-assumed background knowledge, and flag contradictions. Do not include the
-author's intent, prior discussion, expected answers, or suspected defects.
-
-Model review expands coverage; it does not replace human calibration for claims
-about real readers. A successful model response means the stage executed, not
-that its answer was correct.
-
-## Interpret and revise
-
-Complete source-integrity review before blind reading. Do not spend a reader
-test on a draft already known to contain unsupported claims.
-
-Compare the reader's answer with the source-grounded understanding points:
-
-- If the source contains a material fact, the draft omits it, and the reader
-  says “文档未说明”, the reader is correct and coverage failed.
-- If the source is genuinely unknown and the draft says so, lack of a definite
-  answer is not a writing failure.
-- If the draft adds a false fact and the reader repeats it accurately,
-  comprehension succeeded but source integrity failed.
-- A reader can understand a proposal and still disagree with it or ask a normal
-  business question. Disagreement is not evidence of unclear writing.
-
-Fix the document, not the test, when a material question cannot be answered,
-within the shared budget above. Report first-draft and revised results
-separately. Do not keep trying until one favorable output appears or polish
-indefinitely for minor preferences.
-
-## Fallback prompt
-
-When no independent context is available or authorized, do not claim the test
-was executed. Provide this prompt for a new conversation only when the user asks
-for a testing aid; do not append it to clean copy by default. When validation
-status is requested or required for acceptance, report the unrun check separately
-without substituting this prompt for evidence:
-
-```text
-你是一名没有参与该项目、不了解此前讨论的独立读者。只根据下面的最终文档回答问题；不要用常识补齐文档没有提供的信息。
-
-请先回答我附上的每个问题，并为每个答案指出文档中的依据。然后单独列出：
+请先回答每个问题，并为每个答案指出文档中的依据；再单独列出：
 1. 无法从文档回答的问题；
 2. 含义不明确或可能有两种解释的表述；
-3. 文档默认读者已经知道、但没有解释的背景；
-4. 前后矛盾、把目标写成结果或把假设写成事实的地方；
-5. 读者可能因此做出错误决定的遗漏。
+3. 文档默认读者已知但未解释的背景；
+4. 前后矛盾、把目标写成结果或把假设写成事实之处；
+5. 可能导致误判的遗漏。
 
-如果文档没有给出答案，请明确写“文档未说明”，不要猜测。
+文档未给出答案时请明确写「文档未说明」，不要猜测。
 
 【待测试文档】
 <粘贴最终文档>

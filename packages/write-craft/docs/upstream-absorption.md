@@ -218,3 +218,34 @@ Write Craft 的定位扩展为多场景写作，README 作为决策文档之外�
   切换行是唯一允许的差异；随后 Codex 2/2、Sonnet 1/1 通过。
 - 结论：按每条用例的最新规则版本，三个生成模型的 31 条用例均已通过，但 Codex 的结果来自多轮拼合，且每条
   只跑 1～2 次；未经真人验收，不构成发布基线。
+
+## Fenng `Tech-Doc-Style-Chinese`：中文原生化、分层场景与确定性脚本重构
+
+评审日期：2026-12-13。来源：[Fenng/Tech-Doc-Style-Chinese](https://github.com/Fenng/Tech-Doc-Style-Chinese)，
+固定版本：`cde3a4725256374dea20f4bc1196bfae5c543893`（main），MIT License，Copyright (c) 2026 Fenng。
+按非 vendored 来源评审处理：未新增 upstream checkout，未修改 `upstreams.lock.json`，所有文档与脚本均独立编写。
+
+### 已读范围
+
+- `SKILL.md`、`README.md`、`LICENSE`
+- `references/controlled-technical-chinese.md`、`references/natural-chinese.md`、`references/terminology-and-typography.md`、`references/api-status-copy.md`、`references/project-overrides-example.md`
+- `scripts/lint_copy_rules.py`、`scripts/typography.py`、`scripts/unwrap_md_paragraphs.py`
+
+### 吸收与本地化重构
+
+| 来源方法 | 本地问题 | 落点与调整 |
+| --- | --- | --- |
+| 中文原生高信噪比入口与按需参考 | 常规决策改写必读 1,030 行英文长文，易诱发翻译腔与防御腔 | 全套 `SKILL.md` 与核心参考重写为简明中文、去重消肿，常规必读路径降至约 255 行 |
+| 四任务模式分离（新增校对） | 仅改错词/标点/留白时缺轻模式，容易越权改结构 | `SKILL.md` 新增 **校对（Proofread）** 模式 |
+| 目标项目约定优先与覆盖模板 | 缺少读取目标仓库 `AGENTS.md` / 术语表的显式优先级 | `SKILL.md` 规则优先级第 2 位 + `references/project-overrides-template.md` |
+| 受控中文（ASD-STE100 思路） | 工程说明、操作步骤与故障排查缺去歧义与步骤边界指导 | 新增场景 `references/technical-docs.md`（条件/风险先于动作、一步一动作、人工与系统行为分离、允许标注可能原因假设） |
+| 术语、错词、数量逻辑、排版与自动检查边界 | 排版与确定错词全靠 LLM 肉眼判断 | 新增 `references/terminology-and-typography.md` 与 `skills/write-craft/scripts/` 零依赖运行时脚本（`md_structure.py`、`lint_copy.py`、`unwrap_paragraphs.py`、`doc_check.py`） |
+
+### 明确不采用
+
+- 不将直角引号 `「」` 设为硬默认（改为默认跟项目/原文约定并检查全文一致性，适配大陆商业方案普遍用 `“”` 的场景）。
+- 不将产品 UI 微文案（按钮、空状态、导航）或完整 API 参考手册纳入 Write Craft 触发面。
+- 不将黑话词表、句长或被动句设为无条件失败门禁；脚本仅对确定错词与明确专名大小写报 `error`，其余作为 `warning`/`style` 提示人工判断。
+
+当前状态：规则重写、运行时脚本、单测与 L2 静态守卫已落地；实机 Pi 多模型回归、A/B 盲评与独立真人验收尚未运行，因此保持 `0.3.2` 开发态，未宣称达到 `0.4.0` 发布门槛。
+

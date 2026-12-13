@@ -1,175 +1,72 @@
-# Project README
+# 项目 README
 
-Use this reference when the user asks to audit, draft, rewrite, or translate a
-project README or a comparable repository entry document. A complete API
-reference manual, a runbook, or a changelog is a different document; a README
-links to them instead of absorbing them.
+当用户要求审查、起草、改写或翻译项目 README 及同类仓库入口文档时读取本文件。完整的 API 参考手册、运维手册与变更日志是独立文档，README 链接到它们，而不是吸收它们。
 
-The README is the reader's first view of the project and often the only one.
-It also states the project's public contract: what the project does, how it is
-used, and what it promises to keep stable. Its job is to let a prospective user
-decide quickly whether the project fits, and leaving early after an accurate
-"not for me" is a successful reading. Persuasion is not the goal.
+README 是潜在用户看到项目的第一扇窗，也是项目的公开契约：说明它是什么、怎么用、承诺保持什么稳定。它的任务是帮读者快速判断是否适用——让不匹配的人尽早离开同样是成功阅读，不必硬推销。
 
-## Contents
+## 一、先辨认读者与项目形态
 
-- Identify the reader and the project shape
-- Order by the reader's decision
-- Diagnose before rewriting
-- Check the repository before editing files
-- Rewrite rules
-- Translated and bilingual READMEs
-- Verify and deliver
+首要读者是**潜在使用者或集成者**，不是维护者也不是作者。发版流程、CI 密钥表、仓库目录导览和内部调试指南服务于维护者，不应混在用户主路径里。
 
-## Identify the reader and the project shape
+根据代码和打包配置（而非旧 README）判断项目形态：
 
-The primary reader is a prospective user or integrator, not a maintainer and
-not the author. Maintainer content such as release steps, CI secret tables,
-repository-structure tours, and debugging guides serves a different reader.
+- **代码库（Library）**：价值在 API，读者往往先看接口再决定是否安装，API 概览可放在安装之前。
+- **应用、CLI、服务或 Agent Skill**：不靠编程调用，快速使用示例之后直接接安装配置，通常无需独立 API 节。
 
-Decide what kind of project this is from the code and packaging, not from the
-old README alone:
+## 二、按读者决策顺序排布
 
-- a **library** whose value is its API: the reader judges the API before
-  installing;
-- an **application, CLI, service, or agent Skill** that is used without
-  programming against it: setup comes right after a usage example, and an API
-  section may not exist.
+把决定「是否适用」的事实放最前面，深入细节留在读者有理由继续看之后（按项目实际裁剪，不为凑齐补空章节）：
 
-## Order by the reader's decision
+1. 项目名称；
+2. 一句话说清它是什么、解决什么问题；
+3. 简短背景（仅当预期读者不熟悉该领域时）；
+4. 真实使用示例：可复制的命令、代码或提示词及其可观察结果；
+5. 安装或配置方式；
+6. API 概览或完整参考链接（代码库可前置）；
+7. 限制、前提条件、支持的平台或版本；
+8. 贡献与维护者文档链接；
+9. 许可证（若采用 AGPL / SSPL 等会限制常见用途的协议，顶部也应简短提示）。
 
-Put the facts that decide fit earliest, and deeper detail only after a reader
-has a reason to stay:
+承载关键信息的图片应随仓库存放，避免只依赖易失效的外链。
 
-1. project name;
-2. one sentence stating what it is and the need it serves;
-3. short background only when the domain is unfamiliar to the expected reader;
-4. a real usage example: command, code, or prompt with its observable result;
-5. install or setup;
-6. API overview, or a link to the full reference (for a library, this can come
-   before install);
-7. limits, caveats, supported platforms or versions;
-8. pointer to contributing and maintainer documentation;
-9. license.
+## 三、诊断常见病症与改仓库前检查
 
-Adapt the order to the project; do not add empty sections to complete it. A
-license that restricts typical use, such as AGPL or SSPL, also needs a short
-note near the top, because it can rule the project out before anything else.
-Images that carry essential information belong in the repository, not only on
-an external host.
+通读旧 README 并对照上述顺序，按读者影响从大到小处理真实问题（遵循 `diagnosis.md` 的有界原则）：**受众混杂**（维护内容穿插在用户主路径中，危害最大）、**先抛内部实现**、**同一事实多处重复**、**旧定位过时**（对照代码核实）、**失效链接/命令/版本范围**、**仓库已有详文档却未链接**。
 
-## Diagnose before rewriting
+直接编辑仓库中的 README 文件前，先做三项检查：
 
-Read the current README completely and compare it with the order above. Report
-or fix the problems that actually appear, in order of reader impact:
+1. **工作区状态**：基于当前检出内容（含未提交改动）改写，绝不丢弃或回滚用户的最新修改；仅当目标文件存在明显不相关的未提交改动时先确认。
+2. **测试固定的文案**：搜索测试、CI 配置和脚本中对 `README`、`CONTRIBUTING` 或特定标题的断言，重构前先摸清约束。
+3. **派生副本**：若包内 README、官网页面或生成文档复制了同一份内容，按范围同步更新或明确说明不在本次范围内。
 
-- **Mixed audiences.** Maintainer procedures interleaved with user content.
-  This is the most common and most damaging problem.
-- **Deep detail first.** Internals, adapters, or architecture before the reader
-  knows what the project is for.
-- **Repeated facts.** The same requirement, version, or behavior stated in
-  several places.
-- **Outdated framing.** Text written when the project supported one tool,
-  platform, or use case still leads after the scope grew. Check the code: the
-  old text may be wrong, not only unbalanced.
-- **Stale references.** Dead relative links, drifted version ranges, deleted
-  files, commands that no longer exist.
-- **Unlinked reference material.** Detailed docs exist in the repository but the
-  README never points to them.
+## 四、改写规则
 
-The rules in `diagnosis.md` still apply: ground each problem in
-the supplied README and repository, not in an imagined reader's reaction.
+- **迁出维护者内容，不要删除**：移至 `CONTRIBUTING.md` 或 `docs/` 并在原位留链接；仅把维护节挪到 README 底部仍属于受众混杂。若是聊天粘贴的文本而非仓库内编辑，在 README 之后另附迁移块，**标签只写目标路径**（如 `CONTRIBUTING.md`），不附来源说明或迁移理由。请求明确只改措辞时，不动结构，只提醒受众混杂。
+- **每条事实只留一处**：细节已在参考文档里的直接给链接，不长篇复述。
+- **示例真实可复制**：命令、代码和输出须有代码支撑；无法证实输出时只给命令或标明结果未实测，绝不编造输出。
+- **对照代码重核每一条旧宣称**：旧 README 只是素材，不是证明；支持平台、默认值、参数和版本保持真实状态（已实现 / 实验性 / 计划中 / 未验证）。
+- **可扫读细节优先用表格**（参数、兼容性、环境变量等），说明取舍保留连贯正文。
+- **不静默破坏测试**：重构导致既有测试断言失效时必须汇报；仅在用户授权仓库改动且涵盖测试时更新断言，并改为校验真实需求（如链接存在或安装路径顺序），绝不悄悄削弱测试。
+- **尊重作者审美**：徽章、字标、配图等装饰元素除非作者同意移除，否则保留。
+- **编辑权限**：默认 **preserve**，不改变声明的项目范围、支持承诺或协议条款；新增功能宣称或支持策略须属 **propose**。
 
-## Check the repository before editing files
+## 五、翻译与多语言 README 对齐
 
-When editing README files in a repository rather than text pasted into the
-conversation, do these checks first:
+- **默认保留原 README 语言**，除非用户要求翻译或新增语言版本（即便用户用另一种语言提问）；回复、诊断和决策清单遵循用户的提问语言。
+- **按意思用目标语言节奏重写**，自由重组语序避免翻译腔；中文版遵循 `clear-chinese.md`，目标社区普遍直接用英文的术语保持英文。
+- **每份语言版本顶部加语言切换行**（如 `[English](README.md) · 简体中文`），即使原文尚未添加；这是唯一允许与原文不同的结构差异，不视为破坏对齐。若只交付译稿，在回复中给原文补配对应的切换行。
+- **其余结构保持平行对齐**：章节、表格、链接与代码块一一对应，便于机械核对一致性；译文标题变化导致页内锚点变化时，同步更新锚点。
+- 译稿文件本身只放译文，不把译者注、对齐说明写入文件；需用户拍板的选择留在回复中。
 
-1. **Working tree state.** Rewrite the README as it exists in the current
-   checkout, including uncommitted edits; they are usually the user's latest
-   material. Never discard or revert them. Ask first only when uncommitted
-   changes in the files you would touch look unrelated to the request.
-2. **Pinned wording.** Search tests, CI configuration, and scripts for README,
-   CONTRIBUTING, or exact headings. Know what is asserted before restructuring.
-3. **Derived copies.** Package READMEs, website pages, or generated docs may
-   duplicate the README. Update them deliberately or state that they are out of
-   scope.
+## 六、核验与交付
 
-## Rewrite rules
+汇报完成前：
 
-- **Move maintainer content; do not delete it.** Put it in `CONTRIBUTING.md`
-  or `docs/` and leave a link where it was. Reordering a README for its users
-  is a structural rewrite: maintainer sections moved to the bottom are still a
-  mixed audience. When the README was pasted rather than edited in a repository,
-  deliver the moved content after the README as a block labeled only with its
-  destination path; never drop it. When the user asked for a
-  structural rewrite, moving content into an existing or new file of that kind
-  is part of the task; for a wording-only request, leave structure alone and
-  mention the mixed audience instead.
-- **One home per fact.** If a detail lives in a reference document, link to it
-  instead of restating it at length.
-- **Usage shows the real interaction.** Use commands, code, and output that the
-  code supports and a reader can copy. Never invent output; when it cannot be
-  confirmed, show the command and omit or mark the result.
-- **Re-verify every carried-forward claim against the code.** The old README is
-  a source, not proof. Supported platforms, defaults, flags, and versions keep
-  their actual status: implemented, experimental, planned, or unverified.
-- **Prefer tables for scannable detail** such as options, compatibility, or
-  environment variables. Keep explanatory prose for trade-offs.
-- **Do not let pinned tests break silently.** When a test asserts exact
-  headings or a file list that the rewrite changes, report it. Change the test
-  only when the user asked for repository edits that include it; then assert
-  the requirement, such as the presence of a link or the order of two install
-  paths, and explain each changed assertion. Never weaken a test silently to
-  make the docs pass.
-- **The author's taste outranks this checklist.** Keep badges, wordmarks,
-  charts, and other decorative elements unless the author agrees to remove
-  them.
+- 运行 `python3 -B scripts/doc_check.py --check-links README.md`（或人工核查）确认所有相对链接、图片路径与页内锚点有效；
+- 运行所有读取 README / CONTRIBUTING 的测试或检查脚本；
+- 以新用户视角从头扫读一遍，确认停读点顺序合理。
 
-Editing authority still applies. Under **preserve**, restructure and clarify,
-but do not change the project's stated scope, support promises, or license
-terms. Recommending a new feature claim or support policy requires **propose**.
+交付形式随输入而定：
 
-## Translated and bilingual READMEs
-
-- Keep the README's existing language unless the user asks for a translation
-  or a second version, even when the user writes to you in another language.
-  Replies, diagnoses, and the decision list follow the user's language.
-- Translate by meaning in the target language's technical-writing rhythm.
-  Restructure sentences freely; sentence-by-sentence mapping produces
-  translationese. For Chinese, apply `clear-chinese.md`.
-- Keep a term in English when the target community actually uses the English
-  term; translate it when a natural native term exists.
-- Start every language version with a language-switch line, such as
-  `[English](README.md) · 简体中文`, even when the original has none yet. It is
-  the one allowed difference from the original and does not break parity. If
-  you deliver only the translation, give the matching line for the original in
-  your reply.
-- Otherwise keep versions structurally parallel: same sections, tables, links,
-  and code blocks, so parity can be checked mechanically.
-- Deliver the translated file only. Do not append a translator's note about
-  parity, choices, or differences; a choice the user must make goes in the
-  reply, not in the file.
-- Update in-page anchor links when translated headings change their anchors.
-
-## Verify and deliver
-
-Before reporting completion:
-
-- check that every relative link and image path resolves;
-- run every test or script that reads the README or CONTRIBUTING;
-- read the final README from top to bottom as a newcomer and note where you
-  would stop; if the stopping points arrive in the wrong order, revise the
-  order.
-
-Delivery depends on the input:
-
-- **Pasted README text:** deliver the clean document as `SKILL.md` describes.
-  When maintainer content moves out, deliver it as a separate block labeled
-  only with its destination path, such as `CONTRIBUTING.md`; the label does
-  not say where the content came from or why it moved.
-- **Files edited in a repository:** the README itself stays free of process
-  commentary, but the reply reports the changes as a short decision list: what
-  moved where, what was removed and why, which test assertions changed, and
-  which claims remain unverified. Reviewers can approve a list of decisions
-  much faster than a prose diff.
+- **粘贴文本**：按 `SKILL.md` 交付 clean 正文；若有迁出的维护内容，另附仅标注目标路径的代码块/文本块。
+- **仓库内直接改文件**：README 文件保持 clean；在回复中给出简短**决策清单**——说明迁走了什么去哪儿、删了什么及原因、改了哪些测试断言、还有哪些宣称待核实。

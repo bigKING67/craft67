@@ -31,6 +31,14 @@ package. No absence of an explicit license is interpreted as permission to copy.
   expressed after reviewing `1d32e803f091ec90808a69683ebf49e8a970a5e7` and
   `f4518a8eab97b8bfebc66a89d34320a89bef6930`. No pattern catalog, word list,
   example, fixture, or script is vendored.
+- **Fenng, `Tech-Doc-Style-Chinese`** — repository MIT, Copyright (c) 2026
+  Fenng. Four-mode separation (including Proofread), STE-inspired controlled
+  Chinese guidance, Chinese terminology/typography/quantitative-logic rules,
+  target-project override template, and zero-dependency lint/unwrap architecture
+  were independently expressed and implemented after reviewing
+  `cde3a4725256374dea20f4bc1196bfae5c543893`. No upstream text or scripts are
+  vendored. Exact reviewed paths, absorption choices, and exclusions are
+  recorded in `docs/upstream-absorption.md`.
 - **Anthropic, `skills`, `doc-coauthoring`** — the reviewed source path does
   not declare reuse terms. Write Craft independently expresses the general
   ideas of context-aware drafting and fresh-reader testing; no text is copied.

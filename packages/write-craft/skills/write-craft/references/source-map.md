@@ -1,40 +1,24 @@
-# Source map
+# 来源映射
 
-This file records method provenance for maintainers. Write Craft remains usable
-without any upstream checkout.
+本文件面向维护者记录 Write Craft 的方法来源与拒绝项；安装包运行时不依赖任何上游仓库检出。
 
-| Upstream | Reviewed capability | Local decision | Local expression |
+| 上游来源 | 评审能力 | 本地决策 | 本地落点 |
 | --- | --- | --- | --- |
-| Anthropic `doc-coauthoring` | Context gathering, iterative structure, fresh-reader testing | Partial, independently expressed | `SKILL.md`, `reader-testing.md` |
-| Anthropic Skill authoring guidance | Concise instructions, progressive references, representative input/output examples | Selectively adopted | `SKILL.md`, `decision-documents.md` |
-| Anthropic agent-evaluation guidance | Separate capability from regression evidence; calibrate model graders with people | Development guidance only | `reader-testing.md`, repository evals |
-| Anthropic `internal-comms` | Internal communication formats | Reference only for a later release | Not in the current trigger surface |
-| `writing-clearly-and-concisely` | Topic-focused paragraphs, concrete language, concision | Language-neutral principles only | `clear-chinese.md` |
-| Composio `content-research-writer` | Research-assisted articles and section feedback | Reference only; outside current scope | Not in the current trigger surface |
-| Arjun `plain-language` | Explain technical material without deleting precision or uncertainty | Selectively absorbed under MIT | `decision-documents.md`, `clear-chinese.md` |
-| Pi Skill documentation | Progressive Skill loading and package integration boundaries | Packaging and validation guidance only | Repository tooling; no runtime dependency |
-| tommy0103 `better-readme` (MIT) | Reader-order README audit, maintainer-content separation, repository pre-checks, translated-README parity | Independently expressed; behavior improvement not yet established | `readme.md`, scenario routing in `SKILL.md` |
-| LifelongLazyLearner `qu-ai-wei` (MIT) and op7418 `Humanizer-zh` (MIT) | Protection order for edits, relation-preserving rewrites, hollow rhetorical frames, stacked adverbials, citation binding | Independently expressed; behavior improvement not yet established | `clear-chinese.md`, `source-integrity.md` |
-| lijigang `ljg-writes` and selected `ljg-paper` guidance | Separate content review from Chinese editing; paragraph contribution, continuity, and reader-facing explanation | Independently expressed methods; behavior improvement not yet established | `SKILL.md`, `clear-chinese.md`, revised examples in `decision-documents.md` |
+| Anthropic `doc-coauthoring` | 上下文收集、迭代结构、独立读者测试 | 部分思想独立重述 | `SKILL.md`、`reader-testing.md` |
+| Anthropic Skill authoring / eval guidance | 渐进披露、代表性示例、能力与回归分离 | 选择性吸收（评测仅开发期） | `SKILL.md`、仓库评测工具 |
+| Anthropic `internal-comms` | 内部沟通格式词表 | 仅作参考，未入触发面 | 未纳入 |
+| `writing-clearly-and-concisely` | 一段一主题、具体动词、删冗余 | 仅吸语言无关原则 | `clear-chinese.md` |
+| Composio `content-research-writer` | 公开文章研究与写作流程 | 仅作参考，未入触发面 | 未纳入 |
+| Arjun `plain-language`（MIT） | 保留精度与不确定性的通俗化改写 | 选择性吸收 | `decision-documents.md`、`clear-chinese.md` |
+| tommy0103 `better-readme`（MIT） | 读者漏斗、维护内容迁出、仓库前检查、双语对齐 | 独立重述（行为增益待实测） | `readme.md`、`SKILL.md` |
+| `qu-ai-wei` & `Humanizer-zh`（MIT） | 保护优先级、关系保真、去空洞对举/拔高/三连、引用绑定 | 独立重述（行为增益待实测） | `clear-chinese.md`、`source-integrity.md` |
+| lijigang `ljg-writes` & 精选 `ljg-paper`（MIT） | 连续通读改中文、按信息贡献删改、对象贯穿解释 | 独立重述（行为增益待实测） | `SKILL.md`、`clear-chinese.md`、`decision-examples.md` |
+| Fenng `Tech-Doc-Style-Chinese`（MIT） | 四模式分离（新增校对）、受控中文（STE 思路）、中文术语/排版/数量逻辑、项目覆盖模板、零依赖确定性检查与自动检查边界 | 选择性吸收并独立实现；不强制直角引号 `「」`，不纳入 UI 微文案，不把黑话词表设成硬阻断 | `SKILL.md`、`technical-docs.md`、`terminology-and-typography.md`、`project-overrides-template.md`、`scripts/` |
 
-The pyramid-building method independently applies the grouping-to-insight
-principle described at https://www.barbaraminto.com/concept (reviewed 2026-09-26).
-No book text or course materials are reproduced; this is not a claim of having
-read the complete book. Local application: `decision-documents.md` and the
-entrypoint compose/group/edit workflow. Writing quality requires evaluation.
+金字塔分组原则依据 Barbara Minto 公开概念说明（https://www.barbaraminto.com/concept）独立编写；另参考微软可扫读内容指南、谷歌开发者文档可访问性指南及 ASD-STE100 公开理念，均未复制原文。完整固定提交哈希与许可边界见仓库 `upstreams.lock.json`、`THIRD_PARTY_NOTICES.md` 与 `docs/upstream-absorption.md`。
 
-The project also consulted public Microsoft guidance on scannable content and
-Google developer-documentation accessibility guidance. Public method guidance
-in this table is not vendored and is not a runtime dependency.
+## 经评审未纳入上游的候选
 
-See the repository-level `upstreams.lock.json`, `THIRD_PARTY_NOTICES.md`, and
-`docs/upstream-absorption.md` for exact revisions and license handling.
-The non-vendored ljg-skills review is pinned in `docs/upstream-absorption.md` at
-`fdea0bea5133246de418d19015f65eeb18699623` (MIT); `ljg-plain` was reviewed only
-as a supplementary reference, not adopted as a style or output contract.
-
-## Reviewed candidates not admitted as upstreams
-
-| Candidate | Reviewed revision | Decision | Reason |
+| 候选来源 | 评审版本 | 决策 | 理由 |
 | --- | --- | --- | --- |
-| `aAAaqwq/AGI-Super-Team`, `feishu-doc-optimizer` | `b996aacc2987904c584316f91591f892ffdf5afd` (MIT) | Not admitted | Its useful hierarchy advice overlaps current guidance, while its tenant-specific reader and repeated whole-document browser deletion are outside Write Craft's runtime boundary. No source text, scripts, credentials, or destructive editing workflow were copied. The local presentation reference is an independent, platform-neutral response to live document evidence and the existing host document contract. |
+| `aAAaqwq/AGI-Super-Team` `feishu-doc-optimizer`（MIT） | `b996aacc2987904c584316f91591f892ffdf5afd` | 不纳入 | 有用的层级建议与本地重叠，其租户绑定假设与破坏性浏览器整篇重写超出 Write Craft 边界。 |
