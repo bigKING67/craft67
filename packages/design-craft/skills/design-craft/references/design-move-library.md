@@ -1,8 +1,9 @@
 # Design move library
 
 Use this after diagnosis, when a critique must become a concrete UI direction or
-implementation plan. Moves are not style presets. Apply them under the project's
-runtime behavior, `DESIGN.md`, components, data model, and product job.
+implementation plan. Moves are structural repairs, not style presets; project
+runtime behavior, `DESIGN.md`, components, data model, and product job always
+win.
 
 ## Contents
 
@@ -24,371 +25,179 @@ runtime behavior, `DESIGN.md`, components, data model, and product job.
 
 ## Treatment variants
 
-Pick the product mood before applying a move. The same structure should not look
-the same in every product.
+Pick product mood as a treatment constraint (not a theme preset) before applying
+a move:
 
-- **Enterprise dense**: compact type, subtle dividers, table-first rhythm,
+- **Enterprise dense:** compact type, subtle dividers, table-first rhythm,
   semantic status color, minimal elevation.
-- **Premium editorial**: larger lead object, calmer scan path, stronger
+- **Premium editorial:** larger lead object, calmer scan path, stronger
   typographic contrast, fewer simultaneous modules.
-- **Developer tool**: command/status grammar, monospace or tabular metrics,
-  inline logs, explicit system state, low decoration.
-- **Ops command center**: blocker-first hierarchy, high-contrast exceptions,
+- **Developer tool:** command/status grammar, monospace/tabular metrics, inline
+  logs, explicit system state, low decoration.
+- **Ops command center:** blocker-first hierarchy, high-contrast exceptions,
   queue/action rail, short labels, strong state semantics.
-- **Consumer playful**: friendlier copy, softer surfaces, more illustration or
-  motion, but still one clear job and restrained state color.
-- **Formal report**: evidence-first narrative, clear scope/date/entity header,
+- **Consumer playful:** friendlier copy, softer surfaces, more illustration or
+  motion, still one clear job and restrained state color.
+- **Formal report:** evidence-first narrative, scope/date/entity header,
   print/export-safe sections, chart takeaways before raw tables.
-
-Use these as treatment constraints, not theme presets. Project `DESIGN.md` and
-runtime evidence still outrank the variant.
 
 ## Before/after anatomy patterns
 
-- **Bad dashboard**: 12 equal KPI cards + decorative chart + table + generic
-  tips. **Better**: lead risk object + supporting metric strip + exception
-  queue + diagnostic chart + task-first table.
-- **Bad table**: schema-order columns + buried status + detached filters.
-  **Better**: identity/status/risk/impact/next-action first, metadata grouped
-  later, filters adjacent to affected data.
-- **Bad form**: database-order fields + generic submit + detached errors.
-  **Better**: decision-grouped sections, local help/error text, verb-object
-  actions, separated destructive controls.
-- **Bad landing page**: centered claim + vague gradient + equal cards.
-  **Better**: audience/job/outcome claim + product proof + workflow sequence +
-  objection handling.
-- **Bad mobile adaptation**: desktop order stacked vertically. **Better**:
-  mobile top task first, advanced controls disclosed, sticky behavior audited,
-  no hover-only affordances.
+- **Dashboard:** 12 equal KPI cards + decorative chart + generic tips -> lead
+  risk object + compact metric strip + exception queue + diagnostic chart +
+  task-first table.
+- **Table:** schema-order columns + buried status + detached filters ->
+  identity/status/risk/impact/next-action first, metadata later, adjacent
+  filters.
+- **Form:** database-order fields + generic submit + detached errors ->
+  decision-grouped sections, local help/error text, verb-object actions,
+  separated destructive controls.
+- **Landing page:** centered claim + vague gradient + equal cards ->
+  audience/job/outcome claim + product proof + workflow sequence + objection
+  handling.
+- **Mobile:** desktop order stacked blindly -> top task first, advanced controls
+  disclosed, sticky clearance audited, no hover-only affordances.
 
 ## Move-budget coverage
 
-When the user caps the response at a small number of moves, spend that budget
-across the broken decision chain instead of using multiple moves on adjacent
-symptoms. Prefer one move for each decisive layer:
-
-1. page command/context band;
-2. lead versus supporting information hierarchy;
-3. primary queue/table/work object placement;
-4. chart, insight, or evidence role;
-5. row/action/status scanability;
-6. typography, color, and surface system;
-7. empty/loading/error/permission/long-content states;
-8. responsive, keyboard, and accessibility behavior.
-
-Combine closely related repairs when needed. For example, fold a distracting
-global CTA into the command-band move, and fix status labels, action labels,
-and identity truncation in one task-first-table move. Do not spend a scarce move
-on a secondary control while a generic insight module, unexplained chart, core
-state, or primary workflow remains unaddressed.
-
-Before finalizing, reconcile every blocking finding against the move list. Each
-blocker must be removed, merged into a named move, or explicitly deferred with
-a reason. A diagnosis-to-move gap is incomplete even when every individual
-recommendation is tasteful.
+When moves are capped, allocate one move per broken layer across the decision
+chain rather than duplicating adjacent symptoms: (1) command/context band, (2)
+lead vs. supporting hierarchy, (3) primary queue/table placement, (4) chart/
+insight evidence role, (5) row/action/status scanability, (6) type/color/surface
+system, (7) loading/empty/error/permission/long-content states, (8) responsive/
+keyboard/accessibility. Fold secondary CTA/shell tweaks into adjacent structural
+moves and reconcile every blocking finding against a move or explicit deferral.
 
 ## Generic AI landing page -> product-specific proof sequence
 
-Problem: The page looks like a polished SaaS template rather than a product with
-a point of view.
-
-Symptoms:
-- Centered hero, vague superlatives, gradient text, three equal feature cards.
-- Illustration or abstract glow appears before product proof.
-- CTA hierarchy is generic and the audience/job is unclear.
-
-Design move:
-- Lead with a specific product claim tied to a user job.
-- Put real product UI, workflow proof, before/after evidence, or concrete
-  customer scenario above generic illustration.
-- Vary section composition: proof strip, workflow section, objection handling,
-  use-case deep dive, then CTA.
-
-Frontend implementation:
-- Replace equal feature cards with one primary proof module and smaller
-  supporting points.
-- Use semantic sections and constrained line lengths.
-- Use project tokens for surface, text, accent, and focus; avoid one-off
-  gradient effects unless they carry brand meaning.
-
-Acceptance criteria:
-- The first screen names the audience, problem, and product outcome.
-- At least one proof object appears before generic feature claims.
-- Primary and secondary CTAs have distinct roles.
+- **Symptoms:** centered generic hero, vague superlatives, gradient text, three
+  equal feature cards, illustration before proof, unclear CTA hierarchy.
+- **Move & implementation:** lead with a specific audience/job/outcome claim and
+  put real product UI, workflow proof, or before/after evidence above generic
+  art. Replace equal cards with one primary proof module + smaller supporting
+  points, semantic sections, constrained measure, and tokenized surfaces (no
+  decorative gradients).
+- **Acceptance criteria:** first screen names audience, problem, and outcome; at
+  least one proof object precedes generic claims; primary/secondary CTAs differ.
 
 ## Dashboard card soup -> decision surface
 
-Problem: A dashboard has many tidy cards but no operational priority.
-
-Symptoms:
-- All KPI cards have equal size, color, and surface weight.
-- Charts, tables, and filters compete for first attention.
-- Critical backlog, risk, or anomaly states are visually equal to routine totals.
-
-Design move:
-- Promote one lead metric or operational state.
-- Convert supporting KPIs into a compact strip.
-- Put exception queue, anomaly list, or next-action panel near the top.
-- Move explanatory or historical charts below the decision surface.
-- Remove generic insight cards. Keep an insight only when it names the entity
-  or segment, observed change/threshold, business impact, and next action or
-  owner; otherwise it is decoration disguised as analysis.
-
-Frontend implementation:
-- Create a `lead + support + action queue` layout instead of an equal grid.
-- Use numeric alignment, semantic status color, and restrained surfaces.
-- Keep filters close to the data they affect.
-
-Acceptance criteria:
-- A user can identify the top action or risk within three seconds.
-- Operational blockers appear before low-risk overview metrics.
-- Every retained chart answers a named operational question, and every retained
-  insight identifies evidence plus an action, owner, or decision.
-- The dashboard still works with long labels, empty data, and narrow viewport.
+- **Symptoms:** equal-weight KPI cards, competing charts/tables/filters,
+  critical risks visually equal to routine totals.
+- **Move & implementation:** build a `lead + support + action queue` layout:
+  promote one lead risk/metric, compress supporting KPIs into a strip, surface
+  the exception/next-action queue near top, move historical charts below, and
+  keep filters adjacent. Cut generic insight cards unless they name entity/
+  segment, observed delta/threshold, impact, and next action/owner. Use numeric
+  alignment, semantic status color, and restrained surfaces.
+- **Acceptance criteria:** top action/risk is obvious in 3 seconds; blockers
+  precede overview totals; every chart/insight binds evidence to a decision;
+  survives long labels, empty data, and narrow viewports.
 
 ## Flat KPI grid -> priority hierarchy
 
-Problem: Metric presentation is tidy but does not guide interpretation.
-
-Symptoms:
-- Metrics are equal width and equal emphasis.
-- Delta, time range, and benchmark are missing or visually weak.
-- Positive, negative, warning, and neutral states share the same treatment.
-
-Design move:
-- Split metrics into lead, supporting, and diagnostic tiers.
-- Pair values with context: comparison, period, threshold, or owner.
-- Use color only for semantic state, not for decoration.
-
-Frontend implementation:
-- Use one larger lead metric card or compact summary band.
-- Align numbers with tabular or mono/data type where appropriate.
-- Add explicit empty/loading/error states for metric modules.
-
-Acceptance criteria:
-- The highest-risk or highest-value metric is visually dominant.
-- Every emphasized number answers "compared to what?"
-- Semantic state remains clear without relying only on color.
+- **Symptoms:** uniform cards missing deltas, periods, or benchmarks; semantic
+  states look identical.
+- **Move & implementation:** split into lead, supporting, and diagnostic tiers
+  with comparison/period/threshold context; use one dominant lead card or
+  compact summary band, tabular numerals, semantic color only for meaning, and
+  explicit loading/empty/error states.
+- **Acceptance criteria:** highest-risk/value metric dominates; every number
+  answers "compared to what?"; state does not rely on color alone.
 
 ## Table as data dump -> task-first table
 
-Problem: A table exposes rows and columns but does not support decisions.
-
-Symptoms:
-- Primary identifier is buried.
-- Columns follow database order rather than user task order.
-- Filters, empty states, and row actions feel detached.
-
-Design move:
-- Put decision-critical columns first.
-- Group metadata and secondary attributes.
-- Make row action, status, and recovery paths explicit.
-
-Frontend implementation:
-- Right-align numeric columns and keep text columns left-aligned.
-- Use sticky or persistent controls only when they aid scanning.
-- Add empty/loading/error states near the table, not at page bottom.
-
-Acceptance criteria:
-- Users can scan identity, status, risk, and next action without horizontal
-  decoding.
-- Long text and narrow screens degrade intentionally.
-- Row actions are discoverable and keyboard reachable.
+- **Symptoms:** buried primary identifier, DB-schema column order, detached
+  filters/empty states/row actions.
+- **Move & implementation:** place identity, status, risk, and next action
+  first, group secondary metadata, right-align numeric columns, use sticky
+  controls only when aiding scan, and place loading/empty/error states inline.
+- **Acceptance criteria:** users scan identity/status/risk/action without
+  horizontal decoding; long text and narrow screens degrade intentionally; row
+  actions are keyboard reachable.
 
 ## Rough form/settings -> guided configuration
 
-Problem: A form follows system fields rather than the user's mental model.
-
-Symptoms:
-- Field order mirrors database schema.
-- Help and error text are detached from fields.
-- Buttons use generic labels like `Submit`, `OK`, or `Confirm`.
-- Dangerous or irreversible controls sit near routine settings.
-
-Design move:
-- Group fields by user decision, not storage model.
-- Move helper/error text local to the relevant field.
-- Separate destructive, advanced, and routine actions.
-- Name actions with verb and object.
-
-Frontend implementation:
-- Use fieldsets/sections, local validation, and stable focus order.
-- Add disabled, loading, error, success, and dirty-state behavior.
-- Keep save behavior explicit: autosave, manual save, or per-section save.
-
-Acceptance criteria:
-- A new user can predict what each setting changes.
-- Error recovery is visible next to the failed input.
-- Destructive actions require clear separation and confirmation.
+- **Symptoms:** schema-ordered fields, detached help/errors, generic `Submit`/
+  `OK`/`Confirm` labels, dangerous actions next to routine ones.
+- **Move & implementation:** group by user decision with fieldsets, keep
+  help/validation errors local to fields, name actions verb+object, separate
+  destructive/advanced controls, define save semantics (auto/manual/section),
+  and cover disabled/loading/error/success/dirty states with stable focus order.
+- **Acceptance criteria:** setting impact is predictable; recovery appears next
+  to failed fields; destructive actions are separated and confirmed.
 
 ## Modal without decision -> focused dialog
 
-Problem: A modal interrupts the user without a single clear decision.
-
-Symptoms:
-- Title describes UI mechanics instead of the decision.
-- Multiple primary-looking actions compete.
-- Escape, close, focus return, or scroll behavior is undefined.
-
-Design move:
-- Give the modal one purpose and a decision title.
-- Put consequence and recovery information before action buttons.
-- Make primary, secondary, and destructive actions visually distinct.
-
-Frontend implementation:
-- Trap focus, support escape/close, restore focus to trigger, and handle body
-  scroll.
-- Use `aria-labelledby` and `aria-describedby` where relevant.
-- Keep content height bounded and scrollable without hiding action buttons.
-
-Acceptance criteria:
-- The title answers "what decision am I making?"
-- Keyboard and screen-reader behavior is testable.
-- Destructive and neutral actions cannot be confused.
+- **Symptoms:** mechanical title, competing primary buttons, undefined Escape/
+  focus-return/scroll behavior.
+- **Move & implementation:** restrict to one decision with a decision title, put
+  consequence and recovery before actions, distinguish primary/secondary/
+  destructive buttons, trap and restore focus, wire `aria-labelledby`/
+  `aria-describedby`, and keep body scrollable without hiding actions.
+- **Acceptance criteria:** title names the decision; keyboard/screen-reader
+  lifecycle is testable; destructive and neutral actions cannot be confused.
 
 ## Navigation scope mix -> clear wayfinding
 
-Problem: Global, local, and contextual navigation are visually mixed.
-
-Symptoms:
-- Current location is not obvious.
-- Sibling pages, filters, tabs, and actions share the same style.
-- Labels overlap in meaning.
-
-Design move:
-- Separate global location, local section, and contextual controls.
-- Make active state visible through more than color.
-- Use mutually exclusive labels and stable order.
-
-Frontend implementation:
-- Use distinct components for nav, tabs, filters, and actions.
-- Preserve focus-visible and aria-current/selected semantics.
-- Keep mobile navigation compressed without hiding core wayfinding.
-
-Acceptance criteria:
-- Users can answer "where am I?" and "where can I go next?"
-- Active state is visible in light and dark themes.
-- Keyboard order follows visual order.
+- **Symptoms:** unclear location; global nav, tabs, filters, and actions share
+  one style or overlapping labels.
+- **Move & implementation:** separate global, local, and contextual controls
+  into distinct components with mutually exclusive labels, non-color active
+  cues, `aria-current`/selected semantics, `focus-visible`, and compressed
+  mobile wayfinding.
+- **Acceptance criteria:** "where am I?" and "where next?" are obvious in light
+  and dark themes; keyboard order matches visual order.
 
 ## Over-cardified list -> composed content surface
 
-Problem: Every object becomes a card, creating noisy repetition.
-
-Symptoms:
-- Border, radius, shadow, and background repeat on every item.
-- The list has no focal point or density gradient.
-- Secondary metadata consumes as much space as primary content.
-
-Design move:
-- Use a flat list, grouped rows, or one primary card with secondary rows.
-- Reserve elevation for selection, overlay, or true hierarchy.
-- Collapse repeated metadata into labels, chips, or columns.
-
-Frontend implementation:
-- Replace nested cards with section containers and row anatomy.
-- Use dividers and spacing before heavy shadows.
-- Define hover/selected/focus states for rows.
-
-Acceptance criteria:
-- The main content scans faster with fewer surfaces.
-- Selected/clickable state remains clear.
-- Density improves without reducing comprehension.
+- **Symptoms:** every item wrapped in borders/radius/shadow with flat focal
+  weight and oversized metadata.
+- **Move & implementation:** replace nested cards with flat lists, grouped rows,
+  or one primary card + dividers/spacing; reserve elevation for selection or
+  overlays; collapse metadata into chips/columns and define hover/selected/focus
+  row states.
+- **Acceptance criteria:** main content scans faster with fewer surfaces;
+  clickable/selected state stays clear; density improves comprehension.
 
 ## Formal report page -> evidence-first narrative
 
-Problem: A report page is either a table wall or a dashboard in disguise.
-
-Symptoms:
-- The period, entity, scope, and conclusion are not immediately visible.
-- Charts lack takeaway labels.
-- Tables dominate before executive summary or narrative.
-
-Design move:
-- Start with compact header, scope, executive summary, and key findings.
-- Use charts to support explicit claims.
-- Put appendix-like raw tables after narrative sections.
-
-Frontend implementation:
-- Use print/export-safe layout, stable chart sizing, and readable axis labels.
-- Keep report sections semantically structured.
-- Verify tooltip clipping, legend wrapping, and small viewport behavior.
-
-Acceptance criteria:
-- A reader can extract the conclusion and evidence path without interacting.
-- Charts answer named questions.
-- Export/print or static share mode does not break hierarchy.
+- **Symptoms:** missing period/entity/scope, charts without takeaways, raw table
+  wall before summary.
+- **Move & implementation:** open with compact header, scope, executive summary,
+  and key findings; tie charts to explicit claims and place raw tables as
+  appendices; ensure print/export-safe semantics, stable sizing, readable axes,
+  and non-clipping tooltips/legends.
+- **Acceptance criteria:** conclusion and evidence path read without clicking;
+  every chart answers a named question; static export preserves hierarchy.
 
 ## Mobile stacked but not prioritized -> mobile decision flow
 
-Problem: The mobile layout fits the viewport but preserves desktop order
-blindly.
-
-Symptoms:
-- Low-priority filters or hero content appears before the user's core action.
-- Sticky elements cover content.
-- Tap targets, long text, and overflow states are untested.
-
-Design move:
-- Reorder by mobile job priority.
-- Collapse advanced controls behind clear disclosure.
-- Keep the primary action reachable without hiding content.
-
-Frontend implementation:
-- Use responsive order intentionally, not only `flex-wrap` or source order.
-- Check 320-390px widths, touch targets, sticky offsets, and keyboard focus.
-- Avoid hover-only affordances.
-
-Acceptance criteria:
-- The first mobile viewport contains the top task or route to it.
-- No horizontal overflow under realistic content.
-- Focus and touch behavior are visible and recoverable.
+- **Symptoms:** low-priority filters/hero push core action below the fold;
+  sticky chrome obscures content; untested targets/overflow.
+- **Move & implementation:** reorder intentionally for mobile job priority,
+  disclose advanced filters, keep primary action reachable, verify 320-390px
+  widths, touch targets, sticky offsets, and keyboard focus, and remove
+  hover-only affordances.
+- **Acceptance criteria:** first viewport exposes the top task or route to it;
+  no horizontal overflow on real content; focus and touch stay recoverable.
 
 ## Decorative motion -> causal motion
 
-Problem: Motion exists because it looks impressive, not because it clarifies
-state.
-
-Symptoms:
-- Frequent animation on every visit or every small interaction.
-- `transition-all`, layout-property animation, or scale-to-zero entry.
-- Motion ignores `prefers-reduced-motion`.
-
-Design move:
-- Delete repeated decorative motion.
-- Keep motion for causality, hierarchy, continuity, or feedback.
-- Use short durations and physical easing only where it helps.
-
-Frontend implementation:
-- Animate transform/opacity before layout properties.
-- Use origin-aware motion for popovers and menus.
-- Gate hover motion for pointer devices and honor reduced motion.
-
-Acceptance criteria:
-- A user who sees the UI often is not slowed or distracted.
-- Reduced-motion path removes nonessential movement.
-- Motion remains interruptible for rapidly triggered UI.
+- **Symptoms:** constant entrance motion on routine visits, `transition-all`,
+  layout-property animation, `scale(0)` entries, ignored reduced motion.
+- **Move & implementation:** cut decorative loops; animate `transform`/`opacity`
+  for causality/continuity/feedback with short durations, origin-aware overlays,
+  pointer-gated hover motion, and `prefers-reduced-motion` fallbacks.
+- **Acceptance criteria:** repeat users are never slowed; reduced motion removes
+  nonessential travel; rapid triggers remain interruptible.
 
 ## Missing states -> resilient product surface
 
-Problem: The happy path looks designed; real states feel unfinished.
-
-Symptoms:
-- Loading, empty, error, disabled, success, focus, and long-content states are
-  missing or generic.
-- Error copy does not explain recovery.
-- Empty state does not point to the next useful action.
-
-Design move:
-- Treat states as part of the component contract.
-- Make recovery local and specific.
-- Use state semantics consistently across the product.
-
-Frontend implementation:
-- Add state variants to shared components or local modules.
-- Use action-object microcopy for buttons and recovery text.
-- Verify keyboard focus, screen-reader labels, and responsive overflow.
-
-Acceptance criteria:
-- Every user-owned state has visible feedback and next action.
-- Errors are recoverable without guessing.
-- States use tokens and component variants rather than one-off styling.
+- **Symptoms:** polished happy path but missing/generic Loading, empty, error,
+  disabled, success, focus, and long-content states.
+- **Move & implementation:** build state variants into shared components using
+  tokens, verb-object recovery copy, actionable empty states, keyboard focus,
+  screen-reader labels, and overflow guards.
+- **Acceptance criteria:** every owned state shows clear feedback and next
+  action; errors recover locally without guessing; states reuse system tokens.

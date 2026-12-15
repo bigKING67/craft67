@@ -14,10 +14,12 @@ All notable local changes to `design-craft` are recorded here.
   (backward-compatible under `design-craft.browser-evidence.v1`) to capture
   `clsScore`, `clsEntryCount`, `fontResourceCount`, `fontTransferBytes`,
   `unsizedImageCount`, and `clickableDivCount`.
-- Prune duplicated patch clauses and repository-only governance sections from
-  installed runtime docs (`SKILL.md`, `validation-contract.md`,
-  `impeccable-workflow.md`, `engineering-quality.md`, `visual-judgment.md`)
-  while keeping zero net new runtime files and preserving all contract gates.
+- Prune duplicated patch clauses, verbose checklists, and repository-only
+  governance sections across installed runtime docs (`SKILL.md`,
+  `validation-contract.md`, `impeccable-workflow.md`, `engineering-quality.md`,
+  `visual-judgment.md`, `product-ui-taste-review.md`, `design-move-library.md`,
+  `surface-playbooks.md`, `system-review.md` — net `-881` lines with zero new
+  runtime files) while preserving all 25 package gates.
 - Add five targeted, measurement-first UI workflows in place: cold-cache
   throttled and post-interaction CLS verification, measured-UI `Skeleton`
   sizing parity, keyboard-only end-to-end traversal, production first-load gzip
@@ -29,7 +31,8 @@ All notable local changes to `design-craft` are recorded here.
   `design_craft_shadow_compare.py`), fix isolated `sys.path` loading in
   `tests/unit/test_dst_invariants.py`, and record the 2026-12-15 bounded
   upstream review (`emilkowalski/skills` through `8660ace`,
-  `jakubkrehel/skills` through `f8457b0`).
+  `jakubkrehel/skills` through `f8457b0`, `impeccable` full 705-commit
+  bare-clone screen through `a5e8518`).
 
 ## 0.8.1 - 2026-11-29
 

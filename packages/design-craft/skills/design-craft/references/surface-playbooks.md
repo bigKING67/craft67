@@ -1,6 +1,6 @@
 # Surface playbooks
 
-Use this to avoid applying the wrong aesthetic to the wrong surface.
+Use this to match visual and interaction grammar to the actual surface job.
 
 ## Contents
 
@@ -18,352 +18,169 @@ Use this to avoid applying the wrong aesthetic to the wrong surface.
 
 ## Choose the surface mode
 
-Choose the mode from the current surface, not the product's category or brand:
+Choose from the surface itself, not the company category:
 
-- `Persuade`: the visitor must understand, decide, and act. Landing, campaign,
-  pricing, and marketing surfaces belong here.
-- `Operate`: the user must complete or monitor a task. Apps, dashboards,
-  editors, admin, settings, and tools belong here.
-- `Read`: the reader must understand structured information. Documentation,
-  articles, guides, help, changelogs, and evidence-heavy reports belong here.
-- `Experience`: the work itself is the destination. Portfolios, galleries, and
-  showcases belong here; the interface should recede behind the artifact.
+- `Persuade`: visitor must understand, decide, and act (landing, pricing,
+  campaign, marketing).
+- `Operate`: user must complete or monitor a task (apps, dashboards, editors,
+  admin, settings, tools).
+- `Read`: reader must absorb structured information (docs, guides, changelogs,
+  evidence-heavy reports).
+- `Experience`: the work itself is the destination (portfolios, galleries,
+  showcases; chrome recedes).
 
-A developer tool's landing page is still `Persuade`; a fashion brand's guide
-is still `Read`. Persist the choice only for the surface being designed.
-
-`Operate` and `Read` surfaces are code-led: do not propose a comp as the
-default first step, because working screens and documents are judged better
-built than pictured. An explicit request for a comp still governs.
+`Operate` and `Read` surfaces are code-led: do not propose a comp as the default
+first step, because working screens and documents are judged better built than
+pictured (an explicit comp request still governs).
 
 ## Landing or brand page
 
-Primary job: persuade, explain, convert, or establish taste.
-
-- Strong design read is mandatory.
-- Visual hierarchy can be expressive.
-- Use proof, contrast, rhythm, and memorable sections.
-- Avoid generic hero + three cards + testimonial grid.
-- Browser verification should cover desktop and mobile.
+Primary job: persuade, explain, convert, or establish taste. Require a strong
+design read, expressive hierarchy, proof/contrast/rhythm, and desktop + mobile
+browser checks; reject generic hero + three cards + testimonial grids.
 
 ## Dashboard or admin app
 
 Primary job: monitor, compare, operate, decide.
 
-- Information architecture beats visual drama.
-- Density should be purposeful, not sparse by default.
-- Tables need scanning, sorting/filtering, empty/loading/error states.
-- Charts need correct scales, labels, legends, tooltips, and responsive behavior.
+- Information architecture and purposeful density beat visual drama; tables need
+  scan/sort/filter plus loading/empty/error states; charts need accurate scales,
+  labels, legends, tooltips, and responsive behavior.
 - Semantic status color (see `design-move-library.md`) sits on top of the
-  established palette only where a state carries meaning, not as decoration.
-- Interpret a KPI delta using the metric's business definition: a lower error
-  rate or cost can be an improvement. Keep the numeric sign and comparison
-  window, with an accessible improvement/worsening cue beyond color. Follow the
-  declared metric formula; a zero denominator or missing comparison period
-  must not produce a fabricated percentage. Show an absolute change or an
-  unavailable-baseline label as the source data permits.
-- A headline number that moves over time shows its recent history, with the
-  onset marked when something changed and the data supports it.
-- When columns collapse on mobile, keep urgent or primary task summaries and
-  actions ahead of long lists where the task priority calls for it. A low-stock
-  rail's Reorder action can become a compact summary above the orders, rather
-  than disappearing below twenty rows. Preserve the underlying details and a
-  coherent reading and keyboard order.
-- Motion should be quiet and state-oriented.
-- A collapsible sidebar keeps expanded labels as the default and collapses to
-  an icon rail (about 56-72px), not to nothing; below the tablet breakpoint it
-  becomes an off-canvas drawer. Rail items keep their names in the DOM, show a
-  tooltip on hover and keyboard focus, and have 44x44px targets. The toggle is
-  a named button with `aria-expanded`, and the rail stays outside `inert` or
-  hidden ancestors.
+  palette only where a state carries meaning, never as decoration.
+- Interpret KPI deltas by the metric's business definition (lower error/cost can
+  be improvement). Retain numeric sign, comparison window, and non-color cues.
+  Never fabricate a percentage on a zero denominator or missing comparison
+  period; show absolute change or an unavailable-baseline label instead.
+- A headline number moving over time shows its recent history, marking onset
+  when a change occurred and data supports it.
+- On mobile collapse, keep urgent or primary task summaries and actions ahead of
+  long lists (e.g., a compact Reorder summary above twenty rows) while
+  preserving underlying details and a coherent reading and keyboard order.
+- Motion stays quiet and state-oriented. A collapsible sidebar defaults to
+  expanded labels, collapses to an icon rail (~56-72px, never nothing), and
+  becomes an off-canvas drawer below tablet. Rail items keep accessible names in
+  the DOM, show tooltips on hover and focus, have 44x44px targets, use a named
+  `aria-expanded` toggle, and stay outside `inert`/hidden ancestors.
 
 ## Persistent agent workspace
 
-Primary job: delegate work, understand its progress, and retain control.
+Primary job: delegate work, supervise progress, and retain control. Ordinary
+chat or AI marketing pages do not trigger this playbook; apply only to supported
+long-running, computer-control, or recurring workflows without inventing backend
+capabilities. Reuse `product-design-principles.md` and `motion-quality.md`.
 
-An AI marketing page or ordinary chat input alone does not trigger this
-playbook.
-
-Use for product surfaces where delegated work outlives a single response,
-users supervise computer actions, or routines run later. Apply only supported
-capabilities; this reference does not require adding agents, scheduling,
-computer control, or a new execution architecture.
-
-### Start from the user's responsibility
-
-Identify what users return to manage: a project, task, workspace, conversation,
-or durable agent role. Preserve established product authority and navigation
-unless the task authorizes a change supported by user needs. A bot roster is
-useful only when durable roles are the user's organizing concept; it does not
-replace the product's session or workspace source of truth.
-
-Reuse [product-design-principles.md](product-design-principles.md) for agency
-and feedback, and [motion-quality.md](motion-quality.md) for motion behavior.
-Apply the following decisions to the affected flow, not every product screen.
-
-### Truthful progress
-
-- Map user-facing status to actual execution events. Distinguish active work,
-  waiting for input, waiting for authorization, a blocking condition, failure,
-  cancellation, and completion where those states exist. Use product-native
-  names; a new backend state enum is not required.
-- A spinner is not evidence of activity. If observation is disconnected or
-  stale, communicate that uncertainty rather than declaring the task running,
-  failed, or complete without evidence. Separate the last observed action from
-  the current connection state.
-- Show a compact status and the next action needed from the user, if any.
-  Offer current-action detail and expandable execution records when useful.
-  Report observed actions and outcomes, not fabricated internal reasoning or
-  invented percentage progress.
-- Make essential detail reachable by keyboard and touch, not only hover.
-  Motion may reinforce a state but cannot be its only indicator; reduced
-  motion must preserve the same information.
-
-### Observe, take control, return control
-
-- When computer control exists, distinguish a status summary, an inspection
-  preview, and interactive control as needed. Opening a preview must not
-  silently transfer ownership or grant execution permission.
-- Identify the affected environment and current controller. Make takeover and
-  return explicit, and reflect acknowledged runtime transitions. Do not show
-  control as transferred merely because the user clicked a button; pending,
-  rejected, and interrupted transfers need honest feedback.
-- Prevent the interface from implying simultaneous independent control when
-  the runtime cannot support it. If ownership enforcement is missing, report
-  that implementation gap; a visual label cannot prove safe handoff.
-- Keep task scope and existing authorization boundaries visible where users
-  decide. Returning control does not grant permission for a new operation.
-
-### Results that fit the task
-
-- Choose prose, a table, a review card, a visualization, or a document from the
-  user's next decision. Avoid converting every response into a card.
-- Separate a proposed action or draft from approval, execution, and confirmed
-  outcome. A successful tool invocation alone does not prove the user's goal
-  succeeded; show partial results and failures where they affect the decision.
-- Let users reopen durable outputs and connect them to their producing task
-  or run. Avoid making a long transcript the only way to find a deliverable.
-- Preserve action context across retries: show which attempt a result belongs
-  to and avoid presenting an earlier failure as the current result. Retrying
-  must respect existing authorization and duplicate-effect constraints.
-
-### Recurring work, when supported
-
-Expose responsibility, schedule or event trigger, relevant timezone, next
-scheduled run when applicable, latest result, pause state, and exceptions that
-need attention. Distinguish pausing future runs from stopping a current run.
-Do not infer shared memory, tool permissions, or autonomous coordination from
-the presence of several agent identities.
-
-### Acceptance in the affected product
-
-Choose checks for the changed capabilities; use the existing
-[validation-contract.md](validation-contract.md) evidence levels. For example:
-
-- An authorization wait stops looking like active execution and exposes the
-  relevant decision; a disconnected observer does not falsely mark completion.
-- A control transfer shows its pending and acknowledged states; returning
-  control restores the supported workflow without implying broader permission.
-- A user can distinguish a draft from an executed result and reopen the output
-  after leaving the conversation; a retry retains attempt-specific outcomes.
-- Essential status is understandable with reduced motion and accessible without
-  hover; a paused routine clearly explains what happens to an in-flight run.
-
-Source review or a mockup can establish intended behavior, not prove live
-execution, ownership enforcement, or usability. Mark unobserved behavior as
-unverified rather than treating a checklist as runtime evidence.
-
-### Design case source and limits
-
-Informed by xAI's [Designing Grok Bot for a world of persistent agents](https://x.ai/news/designing-grok-bot)
-(September 3, 2026; reviewed September 5, 2026), particularly its treatment of
-persistent responsibility, layered supervision, and task-shaped information.
-The operational checks above are Design Craft's own application of those
-ideas. The article is a vendor design account, not independent usability or
-runtime validation. It supplies no authority to copy brand assets, prescribe
-bot counts or avatar styles, or replace local architecture and permissions.
+- **User's organizing responsibility:** anchor navigation on what users manage
+  (project, task, workspace, conversation, or durable role); a bot roster never
+  replaces session/workspace truth.
+- **Truthful progress:** map status to real execution events (active, waiting
+  for input/authorization, blocked, failed, cancelled, complete). A spinner is
+  not activity proof—surface disconnected/stale observation honestly without
+  invented percentages or fabricated reasoning. Expose compact status, required
+  next user action, and expandable records; keep detail reachable via keyboard/
+  touch and clear under reduced motion.
+- **Observe, take control, return control:** separate status summary, read-only
+  preview, and interactive takeover so opening a preview never silently grants
+  execution permission. Identify environment and active controller, show
+  pending/acknowledged/rejected transfers honestly, prevent implied dual control
+  when unsupported (reporting missing ownership enforcement as a gap), and keep
+  authorization scope visible across handoffs.
+- **Task-shaped results:** pick prose, table, review card, chart, or document by
+  the user's next decision (not card-ifying every reply). Separate draft/
+  proposal from approval, execution, and verified outcome; keep durable outputs
+  reopenable outside long transcripts and tag retries by attempt without
+  violating duplicate-effect guards.
+- **Recurring work (when supported):** show responsibility, trigger/timezone,
+  next run, latest result, pause state, and exceptions; distinguish pausing
+  future runs from stopping an active run and never infer shared permissions or
+  memory from multiple agent identities.
+- **Acceptance & source limits:** verify authorization waits, handoff states,
+  reopenable outputs, reduced-motion clarity, and pause semantics via
+  `validation-contract.md`; mark unobserved runtime behavior unverified.
+  (Informed by xAI's 2026-09-03 Grok Bot design account; vendor context only,
+  not independent validation or brand-copy authority.)
 
 ## Data visualization
 
 Primary job: reveal a comparison, trend, composition, distribution, or anomaly.
 
-- Keep the requested deliverable honest: a chart request stays a chart request;
-  analysis alone does not imply a complete report. Use the report mode only
-  when the user asks for a structured narrative deliverable.
-- Pick the chart from the analytical question and data shape, not decoration,
-  a gallery category, or the chart library's most convenient example.
-- Count charts by independent conclusions, not available columns or template
-  slots. Remove repeated views that make the same point.
-- Prefer the simplest familiar encoding that preserves magnitude, order, and
-  uncertainty. For ambiguous or high-consequence choices, compare two or three
-  candidates on encoding truth, label density, reading time, and interaction
-  need; do not force this ceremony for an obvious simple choice.
-- Preserve project `DESIGN.md`, existing component/library choices, and runtime
-  constraints as authority over external chart galleries.
-- Keep tables as supporting evidence when charts can carry the story.
-- Use accessible color ramps and direct labels where possible; color must not
-  be the only cue for series, state, direction, or selection.
-- Verify tooltip overflow, legend wrapping, and small viewport readability.
-- For report composition and encoding-integrity checks, also read
-  `references/report-quality.md`.
+- Keep deliverables honest: a chart request stays a chart request; analysis
+  alone does not imply a complete report.
+- Choose encodings from the analytical question and data shape, not decoration
+  or gallery convenience; count charts by independent conclusions and drop
+  redundant views.
+- Prefer the simplest familiar encoding preserving magnitude, order, and
+  uncertainty (compare 2-3 candidates only for ambiguous/high-consequence
+  cases). Respect project `DESIGN.md` and existing chart libraries over external
+  galleries.
+- Keep tables as supporting evidence when charts carry the story; use accessible
+  ramps and direct labels (never color-only cues); verify tooltip overflow,
+  legend wrapping, and small viewports. Pair with `references/report-quality.md`
+  for encoding-integrity and report rules.
 
 ## Static or special report
 
-Primary job: guide reading and decision-making.
-
-- Use formal report grammar: clear cover, executive summary, section hierarchy,
-  chart-first evidence, quiet navigation, footnote-sized caveats.
-- For dashboard exports, business-review pages, and evidence-heavy report
-  surfaces, also read `references/report-quality.md`.
-- Avoid dashboard hero treatments, heavy rounded cards, decorative section
-  banners, and giant tables as the main narrative.
-- Every chart should answer a question; every table should justify its weight.
-- Caveats belong in footnotes or hover/title when they are secondary.
+Primary job: guide reading and decision-making. Pair with
+`references/report-quality.md`. Use formal report grammar (cover, executive
+summary, clear hierarchy, chart-first evidence, quiet navigation, footnote/hover
+caveats) and avoid dashboard hero cards, decorative banners, or table walls.
 
 ## Mobile flow
 
-Primary job: complete one task under interruption.
-
-- Resolve whether the surface is mobile web, iOS, Android, or adaptive before
-  choosing controls. `surface=mobile` alone is not a native signal.
-- Mobile web touch targets should normally be at least 44 CSS px. Native iOS
-  uses at least `44pt`; Android uses at least `48dp`.
-- Prefer simple flows, visible progress, and forgiving errors.
-- Avoid hover-only behavior.
-- Test long labels and keyboard viewport behavior.
-- For iOS, Android, or adaptive targets, read the matching platform reference
-  and verify system navigation, insets, text scaling, screen reader order, and
-  runtime gesture behavior.
+Primary job: complete one task under interruption. Resolve web vs. iOS/Android/
+adaptive first (`surface=mobile` alone is not native). Use `>= 44 CSS px`
+mobile-web targets (`44pt` iOS / `48dp` Android), forgiving linear flows, no
+hover-only controls, and long-label/keyboard checks; load platform references
+for native targets.
 
 ## Mobile Web platform behavior
 
-Load for a Web/PWA flow with viewport, keyboard, safe-area, touch, scrolling or
-browser-chrome symptoms. Keep `platform=web`; this does not select native iOS,
-Android or React Native guidance. Ordinary responsive spacing alone does not
-require this reference. Project components, browser support and observed
-behavior govern each change; there is no global mobile reset to install.
+Load for Web/PWA viewport, keyboard, safe-area, touch, scroll, or browser-chrome
+symptoms (`platform=web`, never selecting native references; no global reset).
 
-### Viewport and keyboard
-
-- Choose height behavior from the surface: `svh` provides a stable small-viewport
-  baseline; `dvh` tracks dynamic browser UI and may resize content during scroll.
-  Neither guarantees that long content fits. Prefer minimum height and reachable
-  overflow for documents; constrain an app shell only when it owns scrolling.
-  Retain fallbacks only for the project's supported browsers.
-- Distinguish layout viewport from visual viewport before repairing a keyboard
-  overlap. `dvh` alone does not prove keyboard avoidance. In supporting browsers,
-  `interactive-widget=resizes-content` opts into layout-viewport resizing;
-  it is not a cross-browser default or a guarantee for embedded WebViews.
-  Use the existing framework's keyboard strategy; add VisualViewport handling
-  only for a demonstrated gap, with listener cleanup and no double compensation.
-- Keep focused inputs, validation messages and the submit action reachable when
-  the keyboard opens, after dismissal and in landscape. A smaller emulated
-  viewport tests reflow, not a real software keyboard.
-
-### Safe areas and theme
-
-- Use `viewport-fit=cover` only for an intended edge-to-edge layout. Apply
-  `env(safe-area-inset-*, 0px)` to exposed controls and content, retaining the
-  normal spacing token (add or take the maximum as the layout requires).
-  Avoid counting the same inset in both a parent shell and its child bar.
-  Safe-area padding is not keyboard avoidance; zero desktop insets do not prove
-  notched-device correctness. Test browser and standalone modes when shipped.
-- Root canvas and active theme follow `design-system-contract.md`. Browser
-  chrome, manifest colors and platform-specific status-bar settings have
-  different support and lifecycle behavior; inspect the supported target rather
-  than promising that one `theme-color` changes all of them.
-
-### Input and gesture ownership
-
-- Keep content and actions reachable without hover. Gate optional hover effects
-  by input capability, not viewport width or user-agent strings; do not assume
-  mouse, pen and touch are mutually exclusive. `hover`/`pointer` describe the
-  primary input and do not enumerate all attached devices.
-- Separate immediate press feedback from activation. Native buttons and their
-  `click` semantics preserve keyboard access and release/cancel behavior.
-  Pointer-down feedback must not submit, purchase or navigate early; custom
-  gestures must clear feedback on cancellation and lost capture.
-- Diagnose latency before prescribing `touch-action: manipulation`. It permits
-  panning and pinch zoom while restricting additional gestures such as double
-  tap; it is not a general repair for slow handlers or expensive rendering.
-- On a custom horizontal drag surface, consider `pan-y pinch-zoom` when the
-  browser should retain vertical scroll and pinch zoom. Values name browser
-  permissions, not the custom gesture's direction. Ancestor declarations also
-  constrain the effective behavior, and changing it after a gesture starts
-  does not change that gesture. Avoid broad `touch-action: none`; preserve
-  keyboard alternatives and test cross-axis scrolling. Prefer existing native
-  scrolling/scroll-snap when no custom drag behavior is needed.
-- Apply `overscroll-behavior` to the scroll container that owns the conflict.
-  `contain` suppresses chaining while retaining local boundary effects; `none`
-  suppresses those effects too. Root pull-to-refresh/navigation changes require
-  a product reason; do not disable them simply to make a document feel installed.
-  Check short/non-scrollable content as well as a genuinely scrollable sheet.
-- Keep browser tap/long-press feedback unless equivalent scoped feedback exists.
-  Do not globally remove text selection, link previews, callouts or text-size
-  adjustment as a cosmetic reset. Addresses, errors and other copyable content
-  must remain usable.
-
-### Forms and evidence
-
-- Preserve zoom. Investigate computed input font size and actual target behavior
-  when focus causes unwanted zoom. A 16 CSS px input size is a candidate for
-  affected Safari cases, not a reason to overwrite all project typography;
-  `1rem` is not necessarily 16px. Verify on the affected browser, including
-  focus, typing, blur and user text scaling.
-- Match native field semantics and keyboard hints to the data: `inputmode`,
-  `autocomplete`, `enterkeyhint` and suitable input types. Numeric-looking
-  identifiers may need leading zeros and are not automatically number inputs.
-  Keyboard hints neither validate data nor guarantee a particular keyboard.
-- Report source checks, browser/emulated observations and device observations
-  separately. Emulation can verify layout and selected input conditions; it
-  does not establish real browser-bar motion, keyboard, notch, latency or touch
-  feel. For a device-specific symptom, retain an unverified-device status until
-  the affected target is observed. Do not block unrelated desktop work on that
-  missing device evidence or open a LAN server merely because a recipe says so.
-
-### Technical references
-
-Reviewed 2026-09-19; consult the target support matrix before changing behavior:
-
-- [MDN viewport units](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/length#relative_length_units_based_on_viewport)
-- [Chrome keyboard viewport policy](https://developer.chrome.com/blog/viewport-resize-behavior)
-- [WebKit safe-area guidance](https://webkit.org/blog/7929/designing-websites-for-iphone-x/)
-- [Pointer Events: touch-action](https://www.w3.org/TR/pointerevents3/#the-touch-action-css-property)
-- [MDN viewport metadata](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/meta/name/viewport)
-- [MDN overscroll behavior](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/overscroll-behavior)
-
-Selected upstream provenance is in `source-map.md`; its recipes are not a
-second platform or visual authority.
+- **Viewport & keyboard:** `svh` gives a stable small-viewport baseline while
+  `dvh` tracks dynamic chrome and may resize during scroll; prefer `min-height`
+  and reachable overflow for documents. Distinguish layout vs. visual viewport
+  before fixing keyboard overlap (`dvh` alone is not keyboard avoidance;
+  `interactive-widget=resizes-content` is browser-dependent; use VisualViewport
+  only for a proven gap with cleanup). Keep focused inputs, errors, and submit
+  reachable when the keyboard opens, dismisses, or rotates.
+- **Safe areas & theme:** use `viewport-fit=cover` only for edge-to-edge layouts
+  and apply `env(safe-area-inset-*, 0px)` while retaining normal spacing without
+  double-counting parent/child insets (test browser and standalone modes). Root
+  canvas and `theme-color` follow `design-system-contract.md`.
+- **Input & gestures:** keep actions reachable without hover (gate hover by
+  input capability, not width/UA). Separate press feedback from `click`
+  activation; clear custom gestures on cancel/lost capture. Use
+  `touch-action: manipulation` only after diagnosing latency; use `pan-y
+  pinch-zoom` on horizontal drags instead of broad `touch-action: none`, keeping
+  keyboard alternatives and native scroll/scroll-snap when sufficient. Scope
+  `overscroll-behavior` (`contain` vs. `none`) to the conflicting container and
+  never globally disable text selection, callouts, or text-size adjustment.
+- **Forms & evidence:** preserve zoom; check computed input font size (16 CSS px
+  for affected Safari zoom cases without overwriting all typography) and match
+  `inputmode`/`autocomplete`/`enterkeyhint` (keep leading-zero IDs out of
+  `type="number"`). Report source, emulated, and real-device observations
+  separately—emulation tests reflow, not real keyboards, notches, or touch feel.
+- **Technical references (reviewed 2026-09-19):** MDN viewport units/metadata,
+  Chrome keyboard viewport policy, WebKit safe-area guidance, Pointer Events
+  `touch-action`, MDN `overscroll-behavior` (provenance in `source-map.md`).
 
 ## Native phone or tablet app
 
-Primary job: complete the product task while preserving platform trust.
-
-- Read `product-context.md` and resolve the platform before implementation.
-- iOS reads `ios-quality.md`; Android reads `android-quality.md`; adaptive reads
-  both plus `adaptive-quality.md`.
-- Translate brand through system tint/color roles, typography, content, and
-  motion rather than replacing navigation and controls.
-- Restructure for tablets, split-screen, multi-window, orientation, or fold
-  posture; never stretch a phone canvas.
-- Treat simulator/emulator breadth and real-device truth as separate evidence.
+Read `product-context.md` and matching `ios-quality.md` / `android-quality.md` /
+`adaptive-quality.md`. Translate brand through system tint, typography, content,
+and motion; restructure for tablets, split-screen, and folds instead of
+stretching a phone canvas; report simulator/emulator and real-device truth
+separately.
 
 ## Forms and settings
 
-Primary job: configure or submit accurately.
-
-- Group related fields.
-- Labels must be explicit.
-- Help text should be local and concise.
-- Error messages should say what happened and how to recover.
-- Destructive actions need separation and confirmation.
+Group related fields, keep labels explicit, place concise help and recovery
+errors locally, and separate/confirm destructive actions.
 
 ## Existing redesign
 
-Primary job: improve without breaking learned behavior.
-
-- Audit before changing.
-- Preserve brand assets, information architecture, and successful interactions
-  unless the user asked for a full overhaul.
-- Change one visual language at a time.
-- Verify affected routes in browser.
+Audit before changing, preserve brand assets, IA, and working learned behavior
+unless full overhaul is requested, change one visual language at a time, and
+verify affected routes in browser.

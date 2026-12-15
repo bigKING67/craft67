@@ -1,45 +1,23 @@
 # Product UI taste review
 
-Use this when reviewing a concrete non-agent product UI for taste, clarity,
-hierarchy, polish, or "why is this not 100/100 yet?" feedback.
+Use this with `critique` when reviewing a concrete non-agent product UI for
+taste, hierarchy, polish, "not generic" / "more premium" direction, or "why is
+this not 100/100?" feedback. Live runtime evidence, scoped project rules,
+`DESIGN.md`, tokens, components, and product context always outrank this rubric.
 
-This reference turns subjective design comments into a structured, actionable
-review. It is not a replacement for project authority: live runtime evidence,
-scoped project rules, `DESIGN.md`, tokens, components, and product context still
-win over this generic rubric.
-
-When the user needs concrete redesign direction, pair this with
-`design-move-library.md`. When the issue is basic hierarchy, grouping,
-alignment, repetition, or contrast, pair it with
-`foundational-visual-principles.md`.
+Pair with `design-move-library.md` for concrete redesign moves and
+`foundational-visual-principles.md` for basic grouping/alignment/contrast. Do
+not load by default on routine implementation tasks; infer reasonable defaults
+when context is partial unless a missing answer changes visual direction or risk.
 
 ## Contents
 
-- [When to use](#when-to-use)
 - [Design read](#design-read)
-- [Taste rules](#taste-rules)
-- [Review dimensions](#review-dimensions)
-- [Concrete calibration](#concrete-calibration)
+- [Taste rules and calibration](#taste-rules-and-calibration)
 - [100-point score](#100-point-score)
-- [Evidence levels](#evidence-levels)
-- [Severity](#severity)
+- [Evidence levels and severity](#evidence-levels-and-severity)
 - [Page-type checks](#page-type-checks)
 - [Output contract](#output-contract)
-
-## When to use
-
-Use with `critique` when the user asks for:
-
-- A UI score, taste score, or why a design did not get full marks.
-- "Make it more premium", "not generic", "less demo-like", "more polished".
-- Screenshot, Figma, component, page, dashboard, table, form, modal, settings,
-  landing page, card/list, or navigation review.
-- Concrete product UI design issues, not agentic planning UX.
-
-Do not load this by default for every implementation task. Use it when a
-judgment report or taste rubric will change the decision or acceptance criteria.
-If context is incomplete, infer reasonable product defaults and keep moving
-unless the missing answer would change the visual direction or risk profile.
 
 ## Design read
 
@@ -47,354 +25,144 @@ Start with one sentence:
 
 `This should feel <tone> for <audience>, optimized for <primary job>, but <main mismatch>.`
 
-Examples of tone: calm, precise, enterprise-grade, editorial, premium,
-technical, playful, trustworthy, data-dense, minimal.
+Judge whether visual language supports the product job (e.g., finance feeling
+playful, enterprise dashboards feeling demo-like, premium UI buried under loud
+borders/colors, or data UI lacking density and numeric alignment).
 
-Then judge whether the visual language supports that impression. Common
-mismatches: finance that feels playful, creative tools that feel corporate,
-enterprise dashboards that feel demo-like, premium products with too many loud
-borders/colors, productivity UI where decoration slows scanning, or data UI
-without density and numeric-alignment discipline.
+## Taste rules and calibration
 
-## Taste rules
+Core judgment anchors:
 
-- A tasteful interface knows what not to emphasize.
-- Good design does not show less information; it shows information in the right
-  order.
-- White space explains relationships; it is not empty space.
-- Amateur UI looks placed. Good UI looks composed.
-- Consistency lets important differences stand out.
-- Weak contrast feels timid; excessive contrast feels noisy.
-- Composition turns a layout into a designed screen.
-- Typography is the product voice.
-- Expensive-looking UI usually uses less color, not more.
-- Surface treatment should whisper structure, not shout decoration.
-- Polish is the feeling that the interface anticipated what would happen.
-- Inaccessible or edge-case-fragile design is unfinished design.
+- Restraint beats decoration: expensive-looking, restrained UI knows what not to
+  emphasize, uses less color, and whispers structure through spacing and surface
+  hierarchy rather than heavy borders or shadows.
+- Order beats volume: show information in decision order, compose edges/baselines
+  and white space intentionally, let typography carry voice, and treat missing
+  accessibility or edge states as unfinished craft.
 
-## Review dimensions
+Reference anchors when project tokens do not override them:
 
-Score or comment only where relevant to the target:
-
-1. **Design intent**: visual personality matches product category and audience.
-2. **Task focus**: the main task, first focus, and primary action are obvious.
-3. **Information order**: summary, details, advanced options, and actions follow
-   the user's decision flow.
-4. **Proximity**: related items are close; unrelated groups are separated.
-5. **Alignment**: edges, baselines, control heights, numeric alignment, and
-   grid axes feel composed rather than placed.
-6. **Repetition**: similar meanings share type, spacing, color, radius, shadow,
-   component variants, and state treatment.
-7. **Contrast**: hierarchy, priority, action strength, and state changes are
-   clearly different without becoming noisy.
-8. **Composition**: page balance, focal point, density gradient, container
-   width, and visual flow are intentional.
-9. **Rhythm**: spacing and sizing create scan speed and breathing room.
-10. **Typography**: type roles, scale, weight, line-height, line length, and
-    numeric treatment match the job.
-11. **Color**: color is restrained, semantic, accessible, and brand-consistent.
-12. **Surface**: borders, shadows, radius, dividers, backgrounds, and elevation
-    clarify layers without shouting decoration.
-13. **Interaction polish**: hover, focus, active, selected, disabled, loading,
-    empty, error, success, toast, modal, keyboard, and touch states are clear.
-14. **Microcopy**: action labels, errors, empty states, success copy, and helper
-    text reduce uncertainty.
-15. **Accessibility**: contrast, labels, focus, keyboard, semantics, touch
-    targets, color-only state, text scaling, and reduced motion are usable.
-16. **Responsive and edge cases**: long text, translations, numbers, empty data,
-    permissions, sticky elements, and narrow screens survive real content.
-17. **Frontend craft**: tokens, layout primitives, component variants, semantic
-    HTML, state models, responsive rules, and focus styles support the design.
-
-## Concrete calibration
-
-Use these as judgment anchors, not a substitute for the project's own tokens.
-
-Spacing scale:
-
-- 4px: tiny internal adjustment.
-- 8px: tight relationship.
-- 12px: compact component gap.
-- 16px: normal component gap.
-- 24px: group gap.
-- 32px: section gap.
-- 48px: major page gap.
-- 64px or more: landing-page or editorial separation.
-
-Type scale for product UI:
-
-- 12px: captions and metadata.
-- 14px: dense body and table text.
-- 16px: standard body.
-- 20px: section title.
-- 24px: page title.
-- 32px: hero or major title.
-
-Color roles:
-
-- Text primary, text secondary, text muted.
-- Border subtle, border strong.
-- Surface base, surface raised, background canvas.
-- Primary action, primary hover.
-- Danger, warning, success, info.
-
-Surface roles:
-
-- Flat surface: default content areas.
-- Raised surface: cards, panels, popovers.
-- Overlay surface: modals, dropdowns, drawers.
-- Selected surface: active or chosen item.
-- Muted surface: disabled or low-emphasis area.
-
-Implementation smells that usually lower the score:
-
-- Hardcoded spacing, color, radius, font size, or shadows where tokens exist.
-- Fragile one-off margins or absolute positioning used for normal layout.
-- Similar components with different anatomy or state behavior.
-- Missing focus-visible, disabled, loading, empty, error, success, and long-text
-  variants.
-- Color-only state indication or semantic HTML omissions.
+- **Spacing scale:** `4px` micro, `8px` tight, `12px` compact, `16px` normal,
+  `24px` group, `32px` section, `48px` page, `64px+` editorial/landing.
+- **Type scale:** `12px` metadata, `14px` dense body/table, `16px` standard
+  body, `20px` section title, `24px` page title, `32px` hero/major title.
+- **Color & surface roles:** text (`primary`/`secondary`/`muted`), borders
+  (`subtle`/`strong`), surfaces (`canvas`/`flat`/`raised`/`overlay`/`selected`/
+  `muted`), actions (`primary`/`hover`), semantic (`danger`/`warning`/`success`/
+  `info`).
+- **Score-lowering implementation smells:** hardcoded literals where tokens
+  exist, absolute positioning for normal flow, inconsistent component anatomy,
+  missing `focus-visible`/disabled/loading/empty/error/success/long-text states,
+  and color-only status or non-semantic HTML.
 
 ## 100-point score
 
-Use this score for the concrete UI under review. Do not confuse it with
-`scripts/design_craft_score.py --self`, which scores this workflow repo.
-When the exact score is the main deliverable, also read
-`taste-score-calibration.md` and label the evidence level before the score.
+This grades the reviewed UI surface, not `scripts/design_craft_score.py --self`.
+When scoring is central, also read `taste-score-calibration.md` and state the
+evidence level before the score.
 
-| Dimension | Points |
-|---|---:|
-| Design intent and taste direction | 10 |
-| Task focus and attention control | 10 |
-| Information order and structure | 10 |
-| Proximity and grouping | 10 |
-| Alignment and grid discipline | 10 |
-| Repetition and system coherence | 10 |
-| Contrast and hierarchy | 10 |
-| Typography, color, and surface quality | 15 |
-| Interaction polish and microcopy | 10 |
-| Responsive robustness and frontend craft | 5 |
+| Dimension | Pts | What earns full marks vs. deductions |
+| --- | ---: | --- |
+| Design intent & taste direction | 10 | Category/audience fit; deduct for generic personality or decorative noise |
+| Task focus & attention control | 10 | Clear first focus and dominant primary CTA; deduct for competing actions or buried decisions |
+| Information order & structure | 10 | Decision flow from summary to details/actions; deduct for flat weights or premature advanced controls |
+| Proximity & grouping | 10 | Related items grouped, unrelated separated; deduct for ambiguous whitespace or detached helper/error text |
+| Alignment & grid discipline | 10 | Composed edges, baselines, control heights, numeric alignment; deduct for drifting axes or uneven padding |
+| Repetition & system coherence | 10 | Consistent tokens, radii, borders, shadows, variants, states; deduct for one-off styling |
+| Contrast & hierarchy | 10 | Clear action/heading/data separation without noise; deduct for timid or overly loud contrast |
+| Typography, color & surface quality | 15 | Refined roles, readable measure/leading, restrained semantic color, purposeful elevation; deduct for noisy palettes or heavy frames |
+| Interaction polish & microcopy | 10 | Complete interactive/async states, action-object labels, recovery errors, purposeful motion |
+| Responsive robustness & frontend craft | 5 | Survives real content, narrow viewports, permissions, tokens, and reusable semantic primitives |
 
-Maturity bands:
+**Maturity bands:** `0-59` rough/unfinished · `60-74` functional/ordinary ·
+`75-84` clean/generic · `85-92` polished/professional · `93-97` tasteful/refined
+· `98-100` exceptional system-level craft (requires real content, states,
+accessibility, responsive, and implementation evidence).
 
-- 0-59: rough or unfinished.
-- 60-74: functional but ordinary.
-- 75-84: clean but generic.
-- 85-92: polished and professional.
-- 93-97: tasteful and refined.
-- 98-100: exceptional, system-level design quality.
+**Anchors:** on 10-pt rows `10` = intentional, `7` = coherent with minor
+weakness, `4` = rough order, `1` = unclear; on 15-pt `15/11/7/3`; on 5-pt
+`5/3/1`.
 
-Use full marks only when the UI is excellent under real content, states,
-accessibility, responsive behavior, and implementation discipline.
+## Evidence levels and severity
 
-Scoring anchors:
+Label the evidence level before scoring (full contract in
+`validation-contract.md`): **L0 static** (screenshot/prose) · **L1 contextual**
+(+ product/task context) · **L2 browser** (+ DOM/computed style/tokens) ·
+**L3 resilient** (+ responsive & key states) · **L4 before/after** (+ diff and
+validation commands). Never claim states, keyboard, or mobile behavior verified
+below the level that actually exercised them.
 
-- **10-point dimensions**: 10 means excellent and intentional; 7 means coherent
-  with minor weakness; 4 means the idea exists but order or hierarchy is rough;
-  1 means users cannot reliably understand the intended relationship or action.
-- **15-point typography/color/surface dimension**: 15 means type, color, and
-  surface all feel refined; 11 means mostly polished; 7 means functional but
-  generic or rough; 3 means visually immature or inconsistent.
-- **5-point responsive/frontend dimension**: 5 means robust under real content,
-  devices, and implementation; 3 means mostly works with underdefined edges; 1
-  means fragile layout or obvious implementation smells.
-
-Deduct when present:
-
-- Design intent: product-category mismatch, generic personality where the
-  product needs character, decoration that does not support the job, accidental
-  brand/type/surface choices.
-- Task focus: weak primary action, secondary actions competing, critical
-  decision information buried, decorative distraction, no clear focal point.
-- Information order: summary/details not separated, advanced controls too early,
-  vague labels, flat section weights, action before sufficient context.
-- Proximity: related items separated, unrelated items too close, item and
-  section gaps indistinguishable, detached helper/error text, ambiguous
-  whitespace.
-- Alignment: same-level edges drift, card padding differs, control baselines or
-  heights differ, tables lack numeric/text alignment rules, too many axes.
-- Repetition: inconsistent type scale, neutral shades, radius, borders, shadows,
-  component variants, or states.
-- Contrast: primary and secondary actions look similar, headings and body are
-  too close, important data lacks emphasis, too many elements are emphasized,
-  states are hard to distinguish.
-- Typography/color/surface: hierarchy or tone is weak, color is noisy or
-  arbitrary, heavy borders/shadows compensate for weak hierarchy, line-height or
-  line length hurts reading, contrast is insufficient, radius/elevation does not
-  match density.
-- Interaction/microcopy: incomplete hover/focus/active/disabled states, weak
-  loading/empty/error/success states, errors without recovery, vague button
-  labels, distracting or missing motion.
-- Responsive/frontend craft: unclear mobile behavior, long text overflow, empty
-  or permission states missing, magic numbers instead of tokens, repeated
-  one-off components.
-
-## Evidence levels
-
-Label the evidence level before the score:
-
-- **L0 static**: screenshot, wireframe, or description only.
-- **L1 contextual**: screenshot plus product/user/task context.
-- **L2 browser**: browser screenshot plus DOM, computed style, or token
-  evidence.
-- **L3 resilient**: browser evidence across responsive sizes and important
-  interaction states.
-- **L4 before/after**: before/after evidence plus validation commands and
-  implementation diff.
-
-Do not claim hover, focus, loading, empty, error, keyboard, mobile, or
-real-content behavior as verified unless the evidence level actually covers it.
-
-## Severity
-
-- **P0**: blocks understanding, task completion, accessibility, or safe use.
-- **P1**: hurts hierarchy, trust, usability, or perceived quality.
-- **P2**: hurts polish, consistency, or design maturity.
-- **P3**: optional refinement.
+**Severity:** **P0** blocks understanding, task completion, accessibility, or
+safety · **P1** hurts hierarchy, trust, usability, or perceived quality ·
+**P2** hurts polish or consistency · **P3** optional refinement.
 
 ## Page-type checks
 
-- **Forms**: field order, local labels/help/errors, required/optional clarity,
+- **Forms:** decision field order, local labels/help/errors, required clarity,
   submit placement, destructive confirmation.
-- **Tables**: decision-important columns first, right-aligned numbers, primary
-  identifier scanability, relevant filters, empty/loading/error states.
-- **Dashboards**: most important metric first, context/comparison/time range,
-  charts answer questions, anomalies are distinct, detail path exists.
-- **Cards/lists**: consistent anatomy, clear click behavior, title/metadata/body
+- **Tables:** decision columns first, right-aligned numbers, scannable identity,
+  adjacent filters, loading/empty/error states.
+- **Dashboards:** lead metric first with comparison/time range, charts answering
+  named questions, distinct anomalies, drill-down path.
+- **Cards/lists:** consistent anatomy, clear click target, title/metadata/body
   order, no over-cardification.
-- **Modals**: one purpose, decision title, concise content, distinct actions,
-  focus/escape/close/scroll behavior.
-- **Navigation**: location is visible, labels are mutually exclusive, active
-  state is clear, global/local/contextual navigation are not mixed.
-- **Landing pages**: value promise, CTA hierarchy, proof sequence, generous
-  rhythm, typography carries emotion, visuals support the argument.
-- **Settings**: predictable categories, dangerous settings separated, toggle
-  impact explained, save behavior clear, advanced options disclosed.
+- **Modals:** single purpose, decision title, concise consequence, distinct
+  actions, focus/escape/scroll handling.
+- **Navigation:** visible location, mutually exclusive labels, clear active
+  state, separated global/local/contextual scopes.
+- **Landing pages:** specific value promise, CTA hierarchy, proof sequence,
+  generous rhythm, visuals supporting the argument.
+- **Settings:** predictable categories, separated dangerous controls, clear
+  toggle impact and save behavior, disclosed advanced options.
 
 ## Output contract
 
-Default reviews should stop after the score, one-sentence diagnosis, design
-direction, at most five blocking issues, at most five secondary issues, and the
-smallest acceptance checklist. Target 150 lines or fewer.
+Default reviews stop after: `Method`, `Evidence level`, `Score` + band,
+one-sentence diagnosis, design direction, up to 5 blocking + 5 secondary issues,
+and the smallest acceptance checklist (**target <= 150 lines**).
 
-When the user caps concrete recommendations, allocate the move budget across
-the full decision chain. Do not produce two KPI/card moves while leaving a
-blocking chart, generic insight copy, primary table/action problem, missing
-state family, or responsive/accessibility risk without an implementing move.
-Fold secondary CTA or shell refinements into the nearest structural move unless
-they directly block the primary job. Before delivery, map each blocking finding
-to a move or an explicit deferral.
+- **Move-budget coverage:** when recommendations are capped, distribute moves
+  across the full broken decision chain instead of spending two moves on KPI
+  cards while leaving blocking charts, generic insight copy, table/action flaws,
+  missing state families, or responsive/a11y risks unaddressed. Fold secondary
+  CTA/shell tweaks into the nearest structural move; map every blocker to a
+  move or explicit deferral.
+- **Observable visual acceptance criteria:** for every cited type, contrast,
+  spacing, border, radius, or elevation defect, name the affected role, project
+  token or provisional measurable floor, and expected hierarchy change. Without
+  stronger authority, use `14px/1.4` as provisional floor for decision-bearing
+  dense table text, reserve `12-13px` for secondary metadata only, and require
+  WCAG normal-text contrast. Reject vague criteria ("more readable", "better
+  contrast"). Replace or cut generic insight copy unless it names the entity/
+  segment, observed count/threshold, impact/urgency, owner/next action, and a
+  direct filter/action into the affected data.
+- **Fact coverage & baseline-first validation:** bind every cited visual defect
+  to an observable acceptance condition (combining related craft repairs inside
+  one move rather than dropping them). Inspect the current baseline first
+  (viewport/fold, computed type/contrast, token use, decision path) before
+  validating a redesign.
 
-Make visual-craft acceptance criteria observable. For each cited type,
-contrast, spacing, border, radius, or elevation defect, name the affected role,
-the project token or provisional measurable floor, and the expected hierarchy
-change. When no stronger project authority exists, use 14px/1.4 as a provisional
-floor for decision-bearing dense table text, keep 12-13px for secondary metadata
-only, and require WCAG normal-text contrast. Do not accept "make typography more
-readable", "improve contrast", or "tighten spacing" without these specifics.
-Remove generic insight copy, or replace it with a named entity/segment, observed
-count or threshold, business impact or urgency, owner or next action, and a
-direct filter/action into the affected data.
-
-Before delivery, run a coverage check against every explicit visual fact in the
-input. If the review cites small type, low contrast, irregular spacing, numeric
-alignment, or repeated border/radius/shadow treatment, at least one concrete
-move must bind each cited defect to an observable acceptance condition; combine
-related craft repairs inside one move rather than dropping them to stay under
-the move budget. In the validation plan, inspect the current baseline first:
-target viewport and fold, computed type/contrast, spacing/token use, and the
-existing decision path. Validate a redesigned artifact only after that baseline
-can support or overturn the diagnosis.
-
-When the user explicitly asks for an exhaustive review or full scorecard, use
-this expanded structure:
+When the user explicitly requests an exhaustive scorecard, expand with:
 
 ```markdown
 Method: <single-context/degraded/dual-agent, truthfully stated>
 Evidence level: L<0-4> - <what was actually checked>
 
 ## Overall Score
+Score: __ / 100 | Band: <band>
 
-Score: __ / 100
-Design maturity level: <band>
-
-## One-Sentence Diagnosis
-
-<main issue in one sentence>
-
-## Design Direction
-
-<intended visual direction>
+## One-Sentence Diagnosis & Design Direction
+<diagnosis + intended visual direction>
 
 ## Top Issues
-
 | Priority | Location | Category | Problem | Why It Hurts Taste | Recommendation | Acceptance Criteria |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 
-## Detailed Review
-
-### 1. Design Intent
-### 2. Task Focus
-### 3. Information Order
-### 4. Proximity
-### 5. Alignment
-### 6. Repetition
-### 7. Contrast
-### 8. Composition
-### 9. Rhythm
-### 10. Typography
-### 11. Color
-### 12. Surface
-### 13. Interaction Polish
-### 14. Microcopy
-### 15. Accessibility
-### 16. Responsive and Edge Cases
-### 17. Design Craft
-
-## Redesign Recommendation
-
-<page structure, hierarchy, spacing, typography, color, surface, component, state strategy>
-
-## Concrete Before / After Suggestions
-
-Before:
-- <specific current issue>
-
-After:
-- <specific implementation-level improvement>
-
-## Frontend Implementation Notes
-
-- Tokens to add or reuse.
-- Components or variants to standardize.
-- Layout primitives to use.
-- CSS smells to remove.
-- Static scanner findings to address, if `design_craft_css_smell_scan.py`,
-  `design_craft_focus_audit.py`, or `design_craft_token_audit.py` was used.
-- Responsive and state behavior to cover.
-
+## Detailed Review (only applicable dimensions; compress for small targets)
+## Concrete Before / After Suggestions & Frontend Implementation Notes
+(tokens, standardized variants, layout primitives, CSS/focus/token scanner fixes, Loading, empty, error & responsive coverage)
 ## Acceptance Checklist
-
-- [ ] Intended product feeling is clear.
-- [ ] Primary task is obvious within 3 seconds.
-- [ ] First visual focus is correct.
-- [ ] Primary action dominates secondary actions without noise.
-- [ ] Information follows user decision order.
-- [ ] Related items are grouped; unrelated groups are separated.
-- [ ] Layout has stable alignment axes.
-- [ ] Similar components use the same rules.
-- [ ] Typography hierarchy is clear.
-- [ ] Color is restrained, semantic, and accessible.
-- [ ] Surface treatment is subtle and consistent.
-- [ ] Spacing creates rhythm and breathing room.
-- [ ] Interactive states are visible and polished.
-- [ ] Empty, loading, error, and success states are designed.
-- [ ] Microcopy explains actions and recovery.
-- [ ] UI remains accessible.
-- [ ] UI works with real content and responsive layouts.
-- [ ] Design tokens replace unjustified magic numbers.
-- [ ] Components are reusable and maintainable.
+(observable checks bound to cited defects and core job/accessibility/state gates)
 ```
 
-Compress the detailed review when the target is small. Never hide a P0/P1 behind
-decorative polish.
+Never hide a P0/P1 behind decorative polish.

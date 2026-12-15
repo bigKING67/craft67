@@ -356,3 +356,16 @@ boundary remains `b49c65bca8925476cb28fafb64c91f9c7adcf756` and the
 compatibility pin remains `80e4dd0d581fcdb42be62252b7bc07dcd2238330`.
 
 See the [bounded adoption review](upstream-adoption-review-2026-12-09.md).
+
+## 2026-12-15 adoption follow-up
+
+Adoption-screened range:
+`7235f2e420637801cb7a7ef210f51448f467e88c..a5e851836e762f73cd00282c20e4311ac059303f`
+(705 commits, 1,366 changed paths via filtered bare clone across engine
+`0.1.35` → `0.1.51` beta, with 22 changed paths under `skill/`). Disposition:
+`deferred`. Named-world CLI flows, plugin hook quoting/host updates, and
+Rust/live-browser launcher updates do not change the local Skill baseline; the
+selected behavior boundary remains `b49c65bca8925476cb28fafb64c91f9c7adcf756`
+and the compatibility pin remains `80e4dd0d581fcdb42be62252b7bc07dcd2238330`.
+
+See the [bounded adoption review](upstream-adoption-review-2026-12-15.md).
