@@ -79,6 +79,8 @@ def build_interpretation(summary: dict[str, int], findings: list[dict[str, Any]]
         interpretation.append("Layout stability risk: reserve explicit image dimensions or aspect ratios and verify CLS under cold-cache slow-network loads.")
     if rules["implicit-boolean-state-cluster"]:
         interpretation.append("State architecture risk: audit clustered boolean useState hooks for implicit state machines and impossible state combinations.")
+    if rules["motion-without-reduced-motion"]:
+        interpretation.append("Motion accessibility risk: stylesheet declares transitions or animations without a prefers-reduced-motion guard.")
     if not interpretation:
         interpretation.append("No static scanner findings were detected; visual quality still requires product-context and browser evidence.")
     return interpretation

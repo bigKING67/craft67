@@ -5,11 +5,12 @@ All notable local changes to `design-craft` are recorded here.
 ## 0.9.0 - 2026-12-15
 
 - Harden deterministic static scanners (`design_craft_focus_audit.py`,
-  `design_craft_css_smell_scan.py`, `design_craft_static_review.py`) with five
-  new code-first checks: `clickable-non-interactive`, `positive-tabindex`,
-  `icon-button-missing-label`, `img-missing-dimensions`, and
-  `implicit-boolean-state-cluster`, backed by positive and negative unit tests
-  in `tests/unit/test_static_scanners.py`.
+  `design_craft_css_smell_scan.py`, `design_craft_static_review.py`) with six
+  new code-first checks (`clickable-non-interactive`, `positive-tabindex`,
+  `icon-button-missing-label`, `img-missing-dimensions`,
+  `implicit-boolean-state-cluster`, `motion-without-reduced-motion`), fix the
+  `fixed-responsive-width` false positive on CSS `max-width`, and back them
+  with positive and negative unit tests in `tests/unit/test_static_scanners.py`.
 - Extend the redacted `design_craft_browser_evidence.py` runtime sampler
   (backward-compatible under `design-craft.browser-evidence.v1`) to capture
   `clsScore`, `clsEntryCount`, `fontResourceCount`, `fontTransferBytes`,

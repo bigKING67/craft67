@@ -149,6 +149,29 @@ export function MixedSmells() {
             self.assertIn("layout stability risk", joined)
             self.assertIn("state architecture risk", joined)
 
+    def test_css_smell_scan_allows_max_width_and_catches_missing_reduced_motion(self) -> None:
+        bad_css = """
+.shell { width: 100%; max-width: 960px; }
+.panel { min-width: 720px; transition: opacity 150ms ease-out; }
+"""
+        good_css = """
+.shell { width: 100%; max-width: 960px; transition: opacity 150ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .shell { transition: none; }
+}
+"""
+        with tempfile.TemporaryDirectory(prefix="dc-css-motion-") as raw:
+            root = Path(raw)
+            (root / "bad.css").write_text(bad_css, encoding="utf-8")
+            bad_rules = {item["rule"] for item in _run_json("design_craft_css_smell_scan.py", root / "bad.css")["findings"]}
+            self.assertIn("fixed-responsive-width", bad_rules)
+            self.assertIn("motion-without-reduced-motion", bad_rules)
+
+            (root / "good.css").write_text(good_css, encoding="utf-8")
+            good_rules = {item["rule"] for item in _run_json("design_craft_css_smell_scan.py", root / "good.css")["findings"]}
+            self.assertNotIn("fixed-responsive-width", good_rules)
+            self.assertNotIn("motion-without-reduced-motion", good_rules)
+
     def test_browser_evidence_js_samples_cls_fonts_and_semantics_with_valid_syntax(self) -> None:
         check = subprocess.run(
             [sys.executable, str(SCRIPTS_DIR / "design_craft_browser_evidence.py"), "--check", "--print-js"],

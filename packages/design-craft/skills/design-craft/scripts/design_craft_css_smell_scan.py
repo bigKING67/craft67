@@ -115,6 +115,32 @@ def _scan_boolean_state_cluster(root: Path, path: Path, text: str, lines: list[s
     )
 
 
+STYLE_SUFFIXES = {".css", ".scss", ".sass", ".less"}
+MOTION_DECL_RE = re.compile(r"(?:@keyframes\b|(?<![\w-])(?:transition|animation)\s*:\s*(?!none\b))", re.I)
+
+
+def _scan_reduced_motion(root: Path, path: Path, text: str, lines: list[str], findings: list[dict]) -> None:
+    if path.suffix.lower() not in STYLE_SUFFIXES:
+        return
+    if "prefers-reduced-motion" in text.lower():
+        return
+    match = MOTION_DECL_RE.search(text)
+    if not match:
+        return
+    line_no = text.count("\n", 0, match.start()) + 1
+    line_text = lines[line_no - 1] if 0 < line_no <= len(lines) else match.group(0)
+    add(
+        findings,
+        root,
+        path,
+        line_no,
+        "motion-without-reduced-motion",
+        "medium",
+        "Stylesheet declares transition/animation without a @media (prefers-reduced-motion) guard.",
+        line_text,
+    )
+
+
 def scan_file(root: Path, path: Path) -> list[dict]:
     findings: list[dict] = []
     text = path.read_text(encoding="utf-8", errors="ignore")
@@ -122,7 +148,7 @@ def scan_file(root: Path, path: Path) -> list[dict]:
 
     hex_re = re.compile(r"(?<![A-Za-z0-9_-])#[0-9A-Fa-f]{3,8}\b")
     px_re = re.compile(r"(?<![\w-])(?:margin|padding|gap|top|right|bottom|left|width|height|min-width|max-width|min-height|max-height|border-radius)\s*:\s*[^;\n]*\b(?:[3579]|1[13579]|2[13579]|3[13579])px")
-    fixed_width_re = re.compile(r"\b(?:width|min-width|max-width)\s*:\s*(?:[4-9]\d{2,}|1\d{3,})px")
+    fixed_width_re = re.compile(r"(?<![\w-])(?:width|min-width)\s*:\s*(?:[4-9]\d{2,}|1\d{3,})px")
 
     file_hex_count = len(hex_re.findall(text))
     file_shadow_count = len(re.findall(r"\bbox-shadow\s*:", text))
@@ -142,6 +168,7 @@ def scan_file(root: Path, path: Path) -> list[dict]:
 
     _scan_img_dimensions(root, path, text, lines, findings)
     _scan_boolean_state_cluster(root, path, text, lines, findings)
+    _scan_reduced_motion(root, path, text, lines, findings)
 
     if file_hex_count >= 8:
         add(findings, root, path, 1, "hardcoded-color-cluster", "medium", f"{file_hex_count} hardcoded hex colors detected; prefer semantic tokens where available.", lines[0] if lines else "")
