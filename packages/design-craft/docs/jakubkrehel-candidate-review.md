@@ -256,3 +256,14 @@ churn remain outside local absorption; the review boundary advances to
 stays at `672ae44ace6aaed65b86cbb1e2fd6fbea0e79578`.
 
 See the [bounded adoption review](upstream-adoption-review-2026-12-09.md).
+
+## 2026-12-15 adoption follow-up
+
+Adoption-screened range:
+`185cb53a3035d48212cb9b553770400c89e249f3..f8457b0f6c786ae1342d20ecd85ef8e332d652a2`
+(3 commits, 48 changed paths). Latest disposition: `deferred`. Dependabot
+maintenance and repository-wide prose tightening do not advance the selected
+behavior boundary (`672ae44ace6aaed65b86cbb1e2fd6fbea0e79578`); the review
+boundary advances to `f8457b0f6c786ae1342d20ecd85ef8e332d652a2`.
+
+See the [bounded adoption review](upstream-adoption-review-2026-12-15.md).

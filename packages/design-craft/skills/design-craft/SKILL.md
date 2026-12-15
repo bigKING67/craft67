@@ -44,13 +44,12 @@ full evidence and completion boundary.
 
 1. Start at the task boundary.
    - **L0 local visual refinement or read:** inspect applicable instructions,
-     the requested surface and goal, directly associated files, components, or
-     exemplars, and only the visual authority needed for that decision
-     (`DESIGN.md`, tokens, a shared component, or a verified runtime pattern).
-     When changing a repository, inspect `git status --short`. Do not load an
-     unrelated `PRODUCT.md`, platform target, package/build script, or distant
-     route merely as a checklist. Visible work still requires the applicable
-     runtime and visual-acceptance gates.
+     the requested surface, directly associated components/exemplars, and only
+     the visual authority needed (`DESIGN.md`, tokens, shared component, or
+     verified runtime pattern). Check `git status --short` before repo edits;
+     do not load unrelated `PRODUCT.md`, platform targets, or build scripts as
+     ceremony. Visible work still requires the applicable runtime and
+     visual-acceptance gates.
    - **L1+ frontend work, and every functional, system, architecture, or
      platform change:** inspect `git status --short`, relevant `AGENTS.md`,
      `PRODUCT.md`, `DESIGN.md`, package/build scripts, platform targets,
@@ -58,30 +57,25 @@ full evidence and completion boundary.
      from evidence and apply the full product and style-authority contract.
 2. For L1+ frontend work, run the route planner when available:
    `bash ~/.codex/tools/frontend_route_plan.sh --surface <surface> --intent <intent> --scope <scope> [--platform <auto|web|ios|android|adaptive>] [--product-context-path <abs PRODUCT.md>] [--style-authority-path <abs DESIGN.md>] --output compact-json`.
-   Use enum values, not free-form task prose. Use full JSON only for contract
-   audits and human output only for concise interactive inspection.
-3. Treat route `candidate_skills` as candidates. Report `selected_skills` only
+   Pass fixed enum values, not free-form prose; use full JSON only for contract
+   audits and human output for interactive inspection.
+3. Treat route `candidate_skills` as candidates; report `selected_skills` only
    for skills actually read and applied.
-4. Choose the smallest mode that covers the work, then load only its routed
-   references.
-5. Establish the applicable visual authority before changing visual language.
-   For L1+ or functional, system, architecture, and platform work, establish
-   product and style authority before proceeding. Measure before selecting or
-   claiming performance fixes.
-6. When selecting or migrating a headless component primitive, read
-   `references/component-primitive-selection.md`, resolve project authority,
-   and record `keep | adopt | migrate | defer`. A healthy existing library
-   defaults to `keep`; adoption or migration requires project-specific
-   accessibility, compatibility, maintenance, and rollback evidence.
-7. Implement the smallest complete change. Verify visible behavior in a real
-   browser or native runtime when the task requires it; report only artifacts
-   actually produced.
+4. Pick the smallest covering mode and load only its routed references.
+5. Establish visual (and for L1+, product) authority before changing visual
+   language. Measure before selecting or claiming performance fixes.
+6. For headless component primitive selection or migration, read
+   `references/component-primitive-selection.md` and record
+   `keep | adopt | migrate | defer` (healthy existing libraries default to
+   `keep`; changes require project-specific evidence).
+7. Implement the smallest complete change, verify visible behavior in a real
+   browser or native runtime when required, and report only observed artifacts.
 8. Before delivering visible UI work, run the lightweight system-consistency
-   closeout in `references/system-review.md`; escalate to its full review when
-   the task or observed regression crosses the documented trigger boundary.
-9. Deliver files changed, structure impact, validation, observed runtime
-   evidence, performance impact, and remaining risks. Never upgrade planned or
-   static evidence into a runtime claim.
+   closeout in `references/system-review.md` (escalating to full review when
+   the task or observed regression crosses its trigger boundary).
+9. Report files changed, structure impact, validation, observed runtime
+   evidence, performance impact, and remaining risks; never upgrade static or
+   planned checks into runtime claims.
 
 ## Modes
 
@@ -101,29 +95,11 @@ full evidence and completion boundary.
 
 For combined production work, use one causal order: baseline and audit,
 correctness/hardening, measured optimization, visual polish, then validation.
-
-For a combined production audit that spans resilience, accessibility,
-responsive behavior, and performance, load `references/impeccable-workflow.md`,
+For combined production audits spanning resilience, accessibility, responsive
+behavior, and performance, load `references/impeccable-workflow.md`,
 `references/performance-quality.md`, and `references/validation-contract.md`
-together. Treat an unbounded static hot path as decisive architecture risk but
-keep it at P1 until target-runtime evidence proves release-blocking task
-failure.
-
-Treat every explicit output cap as a hard contract. For a cap of 200 lines or
-fewer, draft to at most 75 percent of the cap and use one ledger with no more
-than eight findings. Each finding records priority, source proof, runtime
-unknown, concrete repair, and acceptance evidence once; later requested
-sections reference those finding IDs instead of repeating their details. Before
-returning, count newline-delimited lines and cut repetition until the draft is
-inside budget.
-
-Do not omit a numerically specified defect while compressing. When no project
-authority overrides it, a Web tablet target smaller than 44 CSS pixels needs an
-explicit effective-target repair. A performance plan without an existing
-budget must propose provisional, ratification-bound numeric gates for the
-relevant hot path, such as input/filter p95, maximum long task, mounted-row
-bound, CLS, memory, and base-to-head regression, with an explicit rollback
-condition. Never claim those provisional gates were measured.
+together for severity calibration, provisional numeric gates, target-size
+floors, and strict output/ledger budgets.
 
 ## Helpers
 
@@ -163,14 +139,10 @@ Use the smallest relevant bundled helper when available:
   strict comparison closeout, source mutation audit, optional hash-bound
   Shadow/browser runtime receipts, and an explicit visual decision when a fixed
   Git snapshot or sealed manifest is the input authority.
-- Platform and host checks: `scripts/design_craft_platform_scan.py`,
-  `scripts/design_craft_codex_route_pack.py`, and
-  `scripts/design_craft_score.py`.
-- Source-repo upstream review: `scripts/upstream_absorption_report.py`.
+- Platform checks: `scripts/design_craft_platform_scan.py`.
 
 If automation is unavailable, continue with the relevant references and report
-the skipped automation, risk, and next command instead of failing the design
-task solely because a helper is missing.
+the skipped automation, risk, and next command instead of failing the task.
 
 ## Reference routing
 
@@ -277,54 +249,36 @@ implementation and cannot be inferred from repository or product evidence.
 
 ## Quality gates
 
-Do not call the work done until relevant gates pass or are explicitly reported
-as unverified:
+Do not call the work done until relevant gates pass or are reported unverified:
 
-- Visual: clear hierarchy and density, responsive composition, accessible
-  contrast, and no generic AI tells.
-- Product: preserves the user's job and information architecture, with owned
-  loading, empty, error, long-data, permission, and recovery states.
-- Design system: respects token roles, style authority, theme parity, focus,
-  component states, semantic-family exemplars, sibling same-state consistency,
-  and specific UI copy.
-- Accessibility: keyboard, focus, labels, semantics, contrast, target size, and
-  Reduced Motion match the platform and input mode.
-- Engineering: clear boundaries, justified abstractions, dependency checks,
-  explicit state ownership, observable failures, and an evidence-bound
-  primitive decision when library selection or migration is in scope.
-- Performance: measurement-first reasoning, bounded render/data work, no layout
-  thrashing, and appropriate bundle, chart, table, image, and motion choices.
-- Architecture: interfaces and data flow are explicit; migrations and
-  compatibility risks are named.
-- Structure: files follow project conventions; shared modules have real repeated
-  callers; avoid generic `utils`, `helpers`, `common`, or `misc` dumping grounds.
-- Validation: targeted type/lint/test/build plus browser or native evidence when
-  visible behavior requires it. Screenshot success requires an actual artifact
-  when route output sets `browser_screenshot_required`; the artifact does not
-  itself constitute visual review.
+- Visual & Product: clear hierarchy/density, responsive composition, accessible
+  contrast, no generic AI tells; preserves the user's job with owned loading,
+  empty, error, long-data, permission, and recovery states.
+- Design system & Accessibility: respects token roles, style authority, theme
+  parity, component states, semantic-family exemplars, and
+  sibling same-state consistency with specific UI copy; keyboard, focus,
+  labels, semantics, contrast, target size, and Reduced Motion match platform
+  and input mode.
+- Engineering, Performance & Architecture: explicit state ownership, observable
+  failures, justified abstractions, dependency and evidence-bound primitive
+  decisions; measurement-first performance, bounded render/data work, no layout
+  thrashing; explicit interfaces, migrations, and project-consistent directory
+  structure (avoid `utils`/`helpers`/`common`/`misc` dumping grounds).
+- Validation: targeted type/lint/test/build plus browser or native evidence
+  when visible behavior requires it. Screenshot success requires an actual
+  artifact when `browser_screenshot_required` is set, and is not visual review.
 
-For direct manipulation, responsive geometry, static-evidence boundaries,
-scoring, state coverage, and output budgets, follow the routed reference rather
-than duplicating its full contract here.
+Follow routed references for direct manipulation, responsive geometry,
+static-evidence boundaries, scoring, state coverage, and output budgets.
 
 ## Delivery contract
 
-For frontend implementation, report only fields that apply:
-
-- route command, `frontend_tier`/`design_tier`, platform source/confidence, and
-  product context;
-- `candidate_skills` versus actual `selected_skills`;
-- style authority and design-system contract;
-- applicable primitive decision (`keep | adopt | migrate | defer`), decisive
-  project evidence, migration boundary, and rollback status;
-- files changed and directory/architecture impact;
-- targeted validation and actual browser/native/screenshot artifacts;
-- required baseline/final visual-review stages and `pass`, `blocked`, or
-  `incomplete` consistency sign-off when visible UI is in scope;
-- performance impact, unresolved risks, and unverified hosts/devices.
-
-Respect explicit response-size limits. Use
-`references/validation-contract.md` and task-specific review references for
-finding budgets, evidence boundaries, and compact output structure. Keep the
-final response concise, decision-oriented, and honest about anything not
-verified.
+Report only fields that apply: route summary (`frontend_tier`/`design_tier`,
+platform source/confidence, product context), `candidate_skills` vs actual
+`selected_skills`, style authority/design-system contract, applicable primitive
+decision (`keep | adopt | migrate | defer`, evidence, rollback), files changed
+and structure/architecture impact, targeted validation and actual
+browser/native/screenshot artifacts, visual-review stages and
+`pass`/`blocked`/`incomplete` consistency sign-off, plus performance impact,
+unresolved risks, and unverified hosts/devices. Respect response-size limits
+and `references/validation-contract.md`.

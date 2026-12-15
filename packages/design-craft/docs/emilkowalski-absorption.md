@@ -248,3 +248,14 @@ Base UI Drawer default swap do not advance the absorbed-behavior boundary
 (`0f2e23b32bb1265e84cff8d3e75785fec953fb1b`).
 
 See the [bounded adoption review](upstream-adoption-review-2026-12-09.md).
+
+## 2026-12-15 adoption follow-up
+
+Adoption-screened range:
+`fba220cc17cf5699e925e6b7eac006c36eed0d00..8660acef2380863cd8a6f40febd208e4f396d0d2`
+(9 commits, 26 changed paths). Latest disposition: `deferred`. Dropping the
+bundled `shifts.cjs` script, prompt-audit unhobbling, Claude plugin compliance,
+and `aiforui.dev` links do not advance the absorbed-behavior boundary
+(`0f2e23b32bb1265e84cff8d3e75785fec953fb1b`).
+
+See the [bounded adoption review](upstream-adoption-review-2026-12-15.md).

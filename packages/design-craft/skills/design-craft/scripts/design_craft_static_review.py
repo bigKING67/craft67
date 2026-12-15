@@ -73,6 +73,12 @@ def build_interpretation(summary: dict[str, int], findings: list[dict[str, Any]]
         interpretation.append("Surface overdecoration risk: confirm elevation communicates hierarchy rather than decorative card soup.")
     if rules["fixed-responsive-width"]:
         interpretation.append("Responsive risk: fixed widths require viewport evidence, not static approval.")
+    if rules["clickable-non-interactive"] or rules["positive-tabindex"] or rules["icon-button-missing-label"]:
+        interpretation.append("Keyboard/accessibility risk: replace clickable non-interactive elements, positive tabindex values, and unlabeled icon buttons with native semantics.")
+    if rules["img-missing-dimensions"]:
+        interpretation.append("Layout stability risk: reserve explicit image dimensions or aspect ratios and verify CLS under cold-cache slow-network loads.")
+    if rules["implicit-boolean-state-cluster"]:
+        interpretation.append("State architecture risk: audit clustered boolean useState hooks for implicit state machines and impossible state combinations.")
     if not interpretation:
         interpretation.append("No static scanner findings were detected; visual quality still requires product-context and browser evidence.")
     return interpretation

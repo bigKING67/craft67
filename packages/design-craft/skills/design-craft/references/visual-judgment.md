@@ -71,10 +71,17 @@ them:
 - Hand-rolled sketch SVGs or generic shape-assembled illustrations as a
   fallback for real visual assets.
 - Repeated aphoristic copy cadence that substitutes slogans for product truth.
+- Gratuitous taglines, redundant helper text, and secondary labels added to
+  explain unclear screens: cut them first, and if the screen stops making sense,
+  fix the layout hierarchy instead of adding copy.
 - Motion applied uniformly to every section without content reason.
 
 Replace default scaffolds with content structure: stronger hierarchy, better
-copy grouping, real data, mixed layouts, proof, and visual rhythm.
+copy grouping, real data, mixed layouts, proof, and visual rhythm. For a
+cluttered `polish` or `redesign` reset, list the 5 biggest hierarchy and
+density problems first, constrain the rebuild to a tight spacing, type, and
+color-role scale within project authority, and verify at desktop and mobile
+widths.
 
 ## Three operating dials
 
@@ -138,34 +145,25 @@ dimension.
 
 ## Optional expressive directions
 
-Use these only when the brief or approved design evolution calls for them;
-they are internal options, not additional Skill dependencies or default styles.
+Use only when the brief or approved design evolution calls for them (internal
+options, not default styles or extra Skill dependencies):
 
-- Editorial/tactile: photography, serif/sans contrast, deliberate whitespace,
-  paper or quiet neutrals can build hierarchy. Glass, metal, diffused shadows,
-  and overlapping media are optional materials, not proof of premium quality.
-  Preserve contrast and measure expensive blur/compositing when actually used.
-- For a meaningful nested shell, relate inner and outer radii and keep
-  highlights restrained. Remove overlap or rotation on narrow screens when it
-  collides with content; use depth only when it explains grouping.
-- Motion-led promotion: choose a narrative composition and expressive type
-  from content, not simulated randomness. AIDA, pinned stories, staggered
-  reveals, accordions, and card stacks are options, never a required quota.
-  Keep the first viewport readable without prescribed line counts or heights.
-- Prefer the existing motion stack. A style choice alone does not justify a
-  new dependency. Preserve static content, keyboard/touch access, Reduced
-  Motion, interruption, and lifecycle cleanup through the motion references.
+- **Editorial/tactile:** photography, serif/sans contrast, whitespace, and
+  quiet neutrals build hierarchy; glass, metal, diffused shadows, and
+  overlapping media are optional and require contrast/compositing checks.
+  Relate nested radii, keep highlights restrained, and drop colliding overlaps
+  on narrow screens.
+- **Motion-led promotion:** derive composition and expressive type from
+  content, not fixed section quotas; keep the first viewport readable, prefer
+  the existing motion stack, and preserve static content, keyboard/touch
+  access, Reduced Motion, interruption, and cleanup.
 
-Verify font availability and rights; do not assume premium assets exist.
-Flat surfaces, ordinary cards, and centered layouts remain valid when the
-project or content supports them. Do not broaden a polish task into redesign.
+Verify font availability/rights. Flat surfaces, ordinary cards, and centered
+layouts remain valid when the content supports them; do not hide redesign
+inside polish.
 
 ## Final visual self-check
 
-Before shipping, ask:
-
-- Could a reviewer call this "AI-generated" from common visual tells?
-- Does the first screen tell the user what matters within two seconds?
-- Does every decorative element earn its place?
-- Does the density fit the job and audience?
-- Are all major states visible or intentionally handled?
+Before shipping, confirm: no generic AI tells, the primary job is clear in two
+seconds, every decorative element and helper line earns its place, density fits
+the audience, and all owned states are handled.

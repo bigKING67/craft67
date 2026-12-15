@@ -12,7 +12,15 @@ from pathlib import Path
 
 SKIP_DIRS = {".git", ".next", ".turbo", "build", "coverage", "dist", "node_modules", "out", "upstreams"}
 TEXT_SUFFIXES = {".css", ".scss", ".sass", ".less", ".js", ".jsx", ".ts", ".tsx", ".mdx"}
+MARKUP_SUFFIXES = {".js", ".jsx", ".ts", ".tsx", ".mdx", ".html"}
+SCRIPT_SUFFIXES = {".js", ".jsx", ".ts", ".tsx"}
 SEVERITY_ORDER = {"info": 1, "medium": 2, "high": 3}
+
+IMG_TAG_RE = re.compile(r"<img\b(?:[^<>{}]|\{[^{}]*\})*/?>", re.I)
+BOOLEAN_USE_STATE_RE = re.compile(
+    r"\buseState\s*(?:<\s*boolean\s*>)?\s*\(\s*(?:true|false)\s*\)"
+)
+COMMENT_LINE_RE = re.compile(r"^\s*(?://|/\*|\*)")
 
 
 def iter_files(root: Path):
@@ -54,6 +62,59 @@ def add(findings: list[dict], root: Path, path: Path, line: int, rule: str, seve
     )
 
 
+def _has_reserved_img_dimensions(tag: str) -> bool:
+    if re.search(r"\bwidth\s*=", tag, re.I) and re.search(r"\bheight\s*=", tag, re.I):
+        return True
+    if re.search(r"\baspect[-:]|\baspectRatio\b|\bfill\b", tag, re.I):
+        return True
+    if re.search(r"\bsize-(?:\d|\[)", tag):
+        return True
+    return bool(re.search(r"\bw-(?:\d|\[)", tag) and re.search(r"\bh-(?:\d|\[)", tag))
+
+
+def _scan_img_dimensions(root: Path, path: Path, text: str, lines: list[str], findings: list[dict]) -> None:
+    if path.suffix.lower() not in MARKUP_SUFFIXES:
+        return
+    for match in IMG_TAG_RE.finditer(text):
+        tag = match.group(0)
+        if _has_reserved_img_dimensions(tag):
+            continue
+        line_no = text.count("\n", 0, match.start()) + 1
+        line_text = lines[line_no - 1] if 0 < line_no <= len(lines) else tag
+        if COMMENT_LINE_RE.match(line_text):
+            continue
+        add(
+            findings,
+            root,
+            path,
+            line_no,
+            "img-missing-dimensions",
+            "medium",
+            "<img> lacks explicit width/height or aspect-ratio reservation; verify it cannot cause layout shift (CLS).",
+            line_text,
+        )
+
+
+def _scan_boolean_state_cluster(root: Path, path: Path, text: str, lines: list[str], findings: list[dict]) -> None:
+    if path.suffix.lower() not in SCRIPT_SUFFIXES:
+        return
+    matches = list(BOOLEAN_USE_STATE_RE.finditer(text))
+    if len(matches) < 4:
+        return
+    line_no = text.count("\n", 0, matches[0].start()) + 1
+    line_text = lines[line_no - 1] if 0 < line_no <= len(lines) else matches[0].group(0)
+    add(
+        findings,
+        root,
+        path,
+        line_no,
+        "implicit-boolean-state-cluster",
+        "info",
+        f"{len(matches)} boolean useState hooks detected in one file; audit for implicit state machines and impossible state combinations.",
+        line_text,
+    )
+
+
 def scan_file(root: Path, path: Path) -> list[dict]:
     findings: list[dict] = []
     text = path.read_text(encoding="utf-8", errors="ignore")
@@ -78,6 +139,9 @@ def scan_file(root: Path, path: Path) -> list[dict]:
             add(findings, root, path, index, "magic-spacing", "info", "Odd pixel value in spacing or sizing; prefer the project spacing scale unless justified.", line_text)
         if re.search(r"\bbox-shadow\s*:", lower):
             add(findings, root, path, index, "shadow-review", "info", "Box shadow detected; verify elevation carries structure rather than decoration.", line_text)
+
+    _scan_img_dimensions(root, path, text, lines, findings)
+    _scan_boolean_state_cluster(root, path, text, lines, findings)
 
     if file_hex_count >= 8:
         add(findings, root, path, 1, "hardcoded-color-cluster", "medium", f"{file_hex_count} hardcoded hex colors detected; prefer semantic tokens where available.", lines[0] if lines else "")

@@ -25,12 +25,14 @@ Do not split merely to reduce file length if cohesion is still high.
 
 ## State and data
 
-- Keep state near the owner.
-- Use URL/query state when it is navigation state.
-- Use server/cache state for fetched data; avoid duplicating it into local
-  state without a reason.
-- Do not use React state for high-frequency scroll/pointer values.
-- Validate external API data at the boundary when shape is uncertain.
+- Keep state near the owner; use URL/query state for navigation state and
+  server/cache state for fetched data instead of duplicating it locally.
+- Audit implicit state machines: when multiple loose booleans (`isLoading`,
+  `isOpen`, `hasError`, `step`) can combine into impossible states, replace
+  them with an explicit discriminated union or state machine. When previewing
+  component states, enumerate only code-reachable branches, not a cross product.
+- Do not use React state for high-frequency scroll/pointer values; validate
+  external API data at the boundary when shape is uncertain.
 
 ## Lifecycle ownership
 
@@ -77,18 +79,12 @@ Do not split merely to reduce file length if cohesion is still high.
   useful only when discoverability, semantics, and package conventions remain
   clear.
 - Handle invisible lifecycle edges: interruption, focus restoration, pointer
-  capture, Reduced Motion, hidden-document timers, unmount during async work,
-  and rapid repeated invocation.
-- For transient UI, pause remaining-time timers on `visibilitychange` so a toast
-  or undo action does not expire while the page is hidden. See
-  `motion-patterns.md` for the interaction recipe and verification checks.
-- Preserve reachable hover/pointer regions while stacked items move; do not
-  create animated gaps that unexpectedly dismiss or de-hover the component.
-- If the component is distributed to others, provide interactive examples with
-  copyable usage, states, and accessibility behavior. Documentation is part of
-  the component's adoption and quality surface.
-- Prefer one cohesive component behavior over a large matrix of individually
-  configurable timing values that can no longer be tested together.
+  capture, Reduced Motion, hidden-document timers (pause remaining-time timers
+  on `visibilitychange` per `motion-patterns.md`), unmount during async work,
+  rapid reinvocation, and stable hover/pointer regions across stacked motion.
+- For distributed components, provide interactive examples with copyable usage,
+  states, and accessibility behavior; prefer one cohesive behavior over an
+  untestable matrix of independent timing knobs.
 
 ## Review checklist
 

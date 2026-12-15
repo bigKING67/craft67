@@ -165,16 +165,13 @@ visual verdict, and the verification pass must not reopen an unrelated hunt.
 
 ## Polish pass
 
-Polish only after the UI works. Check:
-
-- Alignment and spacing.
-- Typography hierarchy and line lengths.
-- Token consistency and contrast.
-- Hover/focus/active/disabled/loading/error/success states.
-- Motion easing and reduced-motion fallback.
-- Copy voice and placeholder removal.
-
-Do not turn polish into a redesign unless the user asked for redesign.
+Polish only after the UI works. Check alignment and spacing, typography
+hierarchy and line lengths, token consistency and contrast,
+hover/focus/active/disabled/loading/error/success states, motion easing and
+reduced-motion fallback, copy voice (cutting redundant taglines/helper text),
+and cold-cache/throttled CLS across desktop and mobile widths. Capture paired
+before/after evidence for visual fixes; do not turn polish into a redesign
+unless asked.
 
 ## Harden pass
 
@@ -268,43 +265,19 @@ In normal user projects, prefer local project validation first. Treat detector
 findings as signals, not law. Project `DESIGN.md` can intentionally allow
 patterns that generic detector rules dislike; document such exceptions.
 
-The source-repo detector compatibility pin includes focused correctness fixes:
+The source-repo compatibility pin (pinned by `evals/fixtures/impeccable-detector`
+and function-level source tests) covers style carriers rather than comments,
+comment-safe broken-image scanning, local linked stylesheets through query
+strings and fragments, `rounded-none` false-positive suppression, quoted YAML
+scalar escapes in `DESIGN.md`, and Blade compound suffixes (`.blade.php`); the
+single-font rule remains retired, and `kicker-above-heading` remains a
+contextual signal rather than an automatic defect.
 
-- page-level CSS patterns scan actual style carriers rather than comments,
-  prose, or code samples;
-- comment-safe broken-image scanning does not hide later real JSX;
-- local linked stylesheets remain visible through query strings and fragments;
-- `rounded-none` does not create a false rounded-border-accent finding;
-- the single-font rule remains retired because one family can still create
-  hierarchy through size, weight, width, and optical treatment;
-- quoted YAML scalar escapes in `DESIGN.md` parse predictably;
-- Blade compound suffixes such as `.blade.php` remain scannable without
-  broadening traversal to unrelated module extensions.
-
-These selected behaviors are pinned by local fixtures under
-`evals/fixtures/impeccable-detector` and function-level source tests. Those
-tests prove the selected source functions; they do not prove that the full
-static HTML/CSS detector CLI is executable in the current host.
-
-The full source-checkout static engine additionally resolves `htmlparser2`,
-`css-select`, `css-tree`, and `domutils`. Design Craft does not install or
-vendor those packages. When they are absent, `design_craft_detect.sh` still
-runs the upstream regex scan but reports
+The full source-checkout static engine resolves `htmlparser2`, `css-select`,
+`css-tree`, and `domutils` without vendoring them. When absent,
+`design_craft_detect.sh` falls back to regex and reports
 `upstream_detector_status: available_regex_fallback`, `degraded: true`, and
-`optional static HTML/CSS parser dependencies unavailable` in human output and
-the equivalent fields in `--full-json`. The raw-compatible `--json-only` mode
-contains only upstream output and therefore cannot disclose wrapper capability;
-use default or `--full-json` output when capability provenance matters.
-An `available` status means the wrapper found an invocable detector and no
-known source-checkout parser gap. When that source static engine exists, its
-dependency probe passed; the status still does not prove that a particular HTML
-target or every static rule was exercised.
-
-The upstream `kicker-above-heading` result is still only a contextual signal
-here, not an absolute ban: semantic need, brand/editorial authority, repetition,
-and the rendered hierarchy decide whether an eyebrow or kicker is a defect.
-
-The source checkout uses its locked detector first. An installed host may fall
-back to a separately installed Impeccable detector and can therefore expose an
-older rule set; source-pin and function-level verification must not be reported
-as installed-host detector parity or full static-engine runtime parity.
+`optional static HTML/CSS parser dependencies unavailable` (omitted in raw
+`--json-only` output). An `available` status means the wrapper's dependency
+probe passed, not that every rule ran or that an installed host matches the
+locked source pin.

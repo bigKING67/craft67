@@ -12,7 +12,31 @@ from pathlib import Path
 
 SKIP_DIRS = {".git", ".next", ".turbo", "build", "coverage", "dist", "node_modules", "out", "upstreams"}
 TEXT_SUFFIXES = {".css", ".scss", ".sass", ".less", ".js", ".jsx", ".ts", ".tsx", ".mdx"}
+MARKUP_SUFFIXES = {".js", ".jsx", ".ts", ".tsx", ".mdx", ".html"}
 SEVERITY_ORDER = {"info": 1, "medium": 2, "high": 3}
+
+NON_INTERACTIVE_TAG_RE = re.compile(
+    r"<(?:div|span|li|p|section|article)\b(?:[^<>{}]|\{[^{}]*\})*>",
+    re.I,
+)
+SEMANTIC_ROLE_RE = re.compile(
+    r"""\brole\s*=\s*["'](?:button|link|menuitem|option|tab|treeitem)["']""",
+    re.I,
+)
+KEYBOARD_HANDLER_RE = re.compile(r"\bonkey(?:down|up|press)\s*=", re.I)
+POSITIVE_TABINDEX_RE = re.compile(
+    r"""\btabindex\s*=\s*(?:["']\s*[1-9]\d*\s*["']|\{\s*[1-9]\d*\s*\})""",
+    re.I,
+)
+ICON_BUTTON_RE = re.compile(
+    r"<button\b(?P<attrs>(?:[^<>{}]|\{[^{}]*\})*)>(?P<body>.*?)</button>",
+    re.I | re.S,
+)
+ACCESSIBLE_NAME_ATTR_RE = re.compile(r"\b(?:aria-label|aria-labelledby|title)\s*=", re.I)
+ICON_MARKUP_RE = re.compile(r"<(?:svg|icon|[a-z0-9]*icon)\b", re.I)
+TAG_STRIP_RE = re.compile(r"<[^>]+>")
+SR_ONLY_RE = re.compile(r"\b(?:sr-only|visually-hidden)\b", re.I)
+COMMENT_LINE_RE = re.compile(r"^\s*(?://|/\*|\*)")
 
 
 def iter_files(root: Path):
@@ -54,6 +78,90 @@ def add(findings: list[dict], root: Path, path: Path, line: int, rule: str, seve
     )
 
 
+def _scan_clickable_non_interactive(
+    root: Path, path: Path, text: str, lines: list[str], findings: list[dict]
+) -> None:
+    for match in NON_INTERACTIVE_TAG_RE.finditer(text):
+        tag = match.group(0)
+        if not re.search(r"\bonclick\s*=", tag, re.I):
+            continue
+        line_no = text.count("\n", 0, match.start()) + 1
+        line_text = lines[line_no - 1] if 0 < line_no <= len(lines) else tag
+        if COMMENT_LINE_RE.match(line_text):
+            continue
+        if SEMANTIC_ROLE_RE.search(tag) and KEYBOARD_HANDLER_RE.search(tag):
+            continue
+        add(
+            findings,
+            root,
+            path,
+            line_no,
+            "clickable-non-interactive",
+            "high",
+            "Non-interactive element uses onClick without semantic role and keyboard handler; prefer native <button> or <a>.",
+            line_text,
+        )
+
+
+def _scan_positive_tabindex(
+    root: Path, path: Path, lines: list[str], findings: list[dict]
+) -> None:
+    for index, line_text in enumerate(lines, start=1):
+        if COMMENT_LINE_RE.match(line_text):
+            continue
+        if POSITIVE_TABINDEX_RE.search(line_text):
+            add(
+                findings,
+                root,
+                path,
+                index,
+                "positive-tabindex",
+                "medium",
+                "Positive tabindex overrides natural DOM focus order; use native controls or tabindex=0/-1.",
+                line_text,
+            )
+
+
+def _scan_unlabeled_icon_buttons(
+    root: Path, path: Path, text: str, lines: list[str], findings: list[dict]
+) -> None:
+    for match in ICON_BUTTON_RE.finditer(text):
+        attrs = match.group("attrs")
+        body = match.group("body")
+        if ACCESSIBLE_NAME_ATTR_RE.search(attrs) or SR_ONLY_RE.search(body):
+            continue
+        if not ICON_MARKUP_RE.search(body):
+            continue
+        if "<title" in body.lower() or "aria-label" in body.lower():
+            continue
+        if TAG_STRIP_RE.sub("", body).strip():
+            continue
+        line_no = text.count("\n", 0, match.start()) + 1
+        line_text = lines[line_no - 1] if 0 < line_no <= len(lines) else match.group(0)
+        if COMMENT_LINE_RE.match(line_text):
+            continue
+        add(
+            findings,
+            root,
+            path,
+            line_no,
+            "icon-button-missing-label",
+            "medium",
+            "Icon-only <button> lacks aria-label, aria-labelledby, title, or visually-hidden text.",
+            line_text,
+        )
+
+
+def _scan_markup_semantics(
+    root: Path, path: Path, text: str, lines: list[str], findings: list[dict]
+) -> None:
+    if path.suffix.lower() not in MARKUP_SUFFIXES:
+        return
+    _scan_clickable_non_interactive(root, path, text, lines, findings)
+    _scan_positive_tabindex(root, path, lines, findings)
+    _scan_unlabeled_icon_buttons(root, path, text, lines, findings)
+
+
 def scan_file(root: Path, path: Path) -> list[dict]:
     findings: list[dict] = []
     text = path.read_text(encoding="utf-8", errors="ignore")
@@ -71,6 +179,8 @@ def scan_file(root: Path, path: Path) -> list[dict]:
 
         if re.search(r"\bdisabled\b", line_lower) and "opacity" in line_lower and not re.search(r"cursor|aria-disabled|not-allowed|data-disabled", line_lower):
             add(findings, root, path, index, "disabled-opacity-only", "medium", "Disabled styling appears opacity-only; verify semantics and non-color state treatment.", line_text)
+
+    _scan_markup_semantics(root, path, text, lines, findings)
 
     has_interactive = bool(
         re.search(r"<(?:button|a|input|select|textarea)\b", lower)

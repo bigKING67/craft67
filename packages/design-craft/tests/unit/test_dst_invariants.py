@@ -3,9 +3,16 @@ from __future__ import annotations
 import hashlib
 import json
 import random
+import sys
 import tempfile
 import unittest
 from pathlib import Path, PurePosixPath
+
+from tools.design_craft.repo import REPO_ROOT
+
+_LIB_DIR = REPO_ROOT / "skills/design-craft/lib"
+if str(_LIB_DIR) not in sys.path:
+    sys.path.insert(0, str(_LIB_DIR))
 
 from design_craft.authority import (
     ProjectMetadataError,

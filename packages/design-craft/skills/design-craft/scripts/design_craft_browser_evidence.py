@@ -53,6 +53,21 @@ EVIDENCE_JS = r"""return (() => {
   };
   const nodes = (selector, limit) => [...document.querySelectorAll(selector)].filter(visible).slice(0, limit).map(pick);
   const focusables = [...document.querySelectorAll("a,button,input,select,textarea,[tabindex]")].filter(visible);
+  const perfEntries = (type) => (typeof performance !== "undefined" && typeof performance.getEntriesByType === "function")
+    ? performance.getEntriesByType(type)
+    : [];
+  const shiftEntries = perfEntries("layout-shift").filter((e) => !e.hadRecentInput);
+  const clsScore = Number(shiftEntries.reduce((sum, e) => sum + (e.value || 0), 0).toFixed(4));
+  const fontResources = perfEntries("resource").filter(
+    (r) => /\.(?:woff2?|ttf|otf)(?:[?#]|$)/i.test(r.name || "") || r.initiatorType === "font"
+  );
+  const fontTransferBytes = fontResources.reduce((sum, r) => sum + (r.transferSize || r.encodedBodySize || 0), 0);
+  const unsizedImageCount = [...document.querySelectorAll("img")].filter(
+    (img) => visible(img) && !(img.hasAttribute("width") && img.hasAttribute("height"))
+  ).length;
+  const clickableDivCount = [...document.querySelectorAll("div,span")].filter(
+    (el) => visible(el) && !el.getAttribute("role") && !el.hasAttribute("tabindex") && getComputedStyle(el).cursor === "pointer"
+  ).length;
   return {
     schema: "design-craft.browser-evidence.v1",
     source: {
@@ -81,7 +96,13 @@ EVIDENCE_JS = r"""return (() => {
     metrics: {
       headingCount: document.querySelectorAll("h1,h2,h3,[role='heading']").length,
       controlCount: focusables.length,
-      surfaceCount: document.querySelectorAll("main,section,article,.card,[class*='card'],[class*='panel'],[class*='surface'],[class*='tile']").length
+      surfaceCount: document.querySelectorAll("main,section,article,.card,[class*='card'],[class*='panel'],[class*='surface'],[class*='tile']").length,
+      clsScore,
+      clsEntryCount: shiftEntries.length,
+      fontResourceCount: fontResources.length,
+      fontTransferBytes,
+      unsizedImageCount,
+      clickableDivCount
     },
     limits: {
       textMaxChars: MAX_TEXT,
@@ -292,6 +313,9 @@ def main() -> int:
             errors.append("evidence JS must include schema marker")
         if "[email]" not in EVIDENCE_JS or "[secret]" not in EVIDENCE_JS:
             errors.append("evidence JS must include redaction markers")
+        for marker in ("clsScore", "fontTransferBytes", "unsizedImageCount", "clickableDivCount"):
+            if marker not in EVIDENCE_JS:
+                errors.append(f"evidence JS must sample {marker}")
     for item in args.validate_evidence_json:
         errors.extend(validate_evidence_json(Path(item)))
     for item in args.validate_score_json:

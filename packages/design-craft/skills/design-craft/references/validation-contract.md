@@ -15,8 +15,7 @@ Use this before calling frontend work complete.
 - [Evidence boundaries](#evidence-boundaries)
 - [Output and finding budgets](#output-and-finding-budgets)
 - [Route summary fields](#route-summary-fields)
-- [Quality score](#quality-score)
-- [Cross-agent validation](#cross-agent-validation)
+- [Product UI taste score and evidence levels](#product-ui-taste-score-and-evidence-levels)
 - [Unverified work](#unverified-work)
 
 ## Minimal command ladder
@@ -67,44 +66,22 @@ following `scripts/...` paths through that root, using `bash` for `.sh` and
   when a product UI taste score or screenshot critique needs a stable review
   packet before implementation.
 - `scripts/design_craft_browser_evidence.py --print-js` to emit a redacted
-  DOM/computed-style sampler for TMWD `browser_execute_js`.
+  DOM/computed-style, CLS, font-bytes, unsized-image, and clickable-div sampler
+  for TMWD `browser_execute_js`.
 - `scripts/design_craft_browser_evidence.py --validate-score-json <path>` and
   `--validate-evidence-json <path>` to guard product UI score inflation and
   captured browser evidence schema.
 - `scripts/design_craft_css_smell_scan.py --target <path>`,
   `scripts/design_craft_focus_audit.py --target <path>`, and
   `scripts/design_craft_token_audit.py --target <path>` to collect static UI
-  smell signals. Treat these as review prompts, not automatic design verdicts.
+  smell, focus/keyboard-semantics, CLS-dimension, and boolean-state signals.
+  Treat these as review prompts, not automatic design verdicts.
 - `scripts/design_craft_static_review.py --target <path> --json` when a single
   normalized static review packet is easier to attach to an agent handoff.
 
-The following maintenance commands require the design-craft **source repository
-root** as cwd. They are not part of an installed Skill's `scripts/` directory.
-Do not try to run them from the target project or infer a sibling source checkout:
-
-- `scripts/design_craft_doctor.sh --target <path>` for local portability and
-  optional capability checks.
-- `scripts/design_craft_codex_route_pack.py --strict` to audit the local Codex
-  frontend route planner, frontend rule, preflight contract, and route tests as
-  a whitelisted migration manifest.
-- `scripts/design_craft_cross_agent_validate.py --root evals/cross-agent` for
-  benchmark task definitions, and `--observed-task <task-dir>` only after real
-  agent outputs have been recorded.
-- `scripts/design_craft_init_agent.sh --agent <codex|cursor|claude|pi|generic>
-  --target <path> --dry-run` before installing the canonical skill into another
-  host agent.
-- `scripts/design_craft_score.py --self`
-- `scripts/design_craft_maturity.py --profile development` for the repository
-  development baseline. Its route-pack gate uses an isolated portable self-check
-  and does not read operator `~/.codex` state. Run the explicit `--strict`
-  route-pack command above when auditing an installed Codex host. Release
-  maintainers use `--profile operational_95` or `--profile certified_100` with a
-  committed matching-runner `--baseline`. Those names are evidence tiers with
-  all-required gates, not composite quality scores. `design_craft_score.py`
-  measures source completeness only.
-- `scripts/upstream_absorption_report.py --remote` when checking whether pinned
-  upstreams have newer remote heads before absorption work.
-- `scripts/validate.sh`
+Repository-only governance, maturity, route-pack audit, cross-agent benchmark,
+and upstream-drift commands live outside the installed Skill in the source
+repository's `docs/maintenance.md`; do not invoke them from a user project.
 
 ## Route planner argument hygiene
 
@@ -168,8 +145,27 @@ Default flow:
    last actionable controls at the affected scroll edges. Check that they
    remain visible and their intended pointer targets receive input. Reserve
    space and scroll clearance for the overlay when it covers an action.
-5. Inspect DOM/computed style only when needed to prove a specific condition.
+5. Inspect DOM/computed style (or run `design_craft_browser_evidence.py --print-js`)
+   when needed to prove geometry, CLS, font transfer bytes, or control semantics.
 6. Finalize managed tabs unless the user asked to keep them.
+
+### Cold-cache CLS and keyboard-only checks
+
+Run these targeted runtime passes during `polish`, `harden`, `optimize`, or
+release-readiness validation when visible interaction or layout stability is in
+scope:
+
+- **Cold-cache, throttled, and post-interaction CLS:** load the route with
+  cache disabled on a throttled connection (e.g., slow 3G) at desktop and
+  mobile widths, then click through primary flows to catch shifts triggered by
+  fonts, images, async data, skeleton swaps, or changing numbers. Fix root
+  causes (reserved dimensions, matched skeleton geometry, `tabular-nums`,
+  font fallback alignment) and verify with paired before/after evidence.
+- **Keyboard-only traversal:** walk the changed screens, menus, modals, and
+  form submissions using the keyboard alone. Record every spot where focus
+  disappears, traps, skips a control, or lands off-screen; repair with native
+  `<button>`, `<label>`, and visible `:focus-visible` rather than positive
+  `tabindex` hacks or clickable `<div>` handlers.
 
 ### Chart and report checks
 
@@ -432,73 +428,38 @@ fewer unless the user explicitly requests an exhaustive report.
 
 ## Route summary fields
 
-Use `--output compact-json` for normal agent handoff/context ingestion and
-`--output json` only when the complete static delivery contract is required.
-Use `--output human` for interactive inspection. When route planner is used,
-report:
+Use `--output compact-json` for normal agent handoff, `--output json` for
+contract audits, and `--output human` for interactive inspection. When the
+route planner runs, report applicable fields:
 
-- `frontend_tier`
-- `design_tier` (must equal `frontend_tier` under `frontend-route-v2`)
-- `platform`, `platform_source`, and `platform_confidence`
-- `product_context_path`
-- `candidate_skills`
-- `selected_skills`
-- `execution_mode` and `subagent_required`
-- `style_authority_path`, source, mode, and revision policy
-- `design_system_contract`
-- `preflight_status` and `preflight_code`
-- `browser_validation_required`
-- `browser_screenshot_required`
-- `visual_review_mode`
-- `baseline_visual_review_required`
-- `final_visual_review_required`
-- `visual_review_contract`
-- `visual_review_blocks_delivery`
-- `preferred_screenshot_tool`
-- `screenshot_validation_plan`
-- `directory_governance_required`
-- `performance_review_required`
-- `runtime_validation_required`, `runtime_validation_kind`,
-  `native_validation_required`, and `preferred_runtime_tool`
-- `developer_product_seed_applicable` and reason; legacy route payloads may also
-  expose `vercel_geist_seed_applicable` as a compatibility alias
+- **Tier & platform:** `frontend_tier`, `design_tier` (equal under
+  `frontend-route-v2`), `platform`, `platform_source`, `platform_confidence`,
+  `product_context_path`, `directory_governance_required`,
+  `performance_review_required`.
+- **Skills & delegation:** `candidate_skills`, `selected_skills`,
+  `execution_mode`, `subagent_required`.
+- **Authority & preflight:** `style_authority_path` (source, mode, revision
+  policy), `design_system_contract`, `preflight_status`, `preflight_code`,
+  `developer_product_seed_applicable` (and legacy alias
+  `vercel_geist_seed_applicable` when present).
+- **Runtime & visual gates:** `browser_validation_required`,
+  `browser_screenshot_required`, `visual_review_mode`,
+  `baseline_visual_review_required`, `final_visual_review_required`,
+  `visual_review_contract`, `visual_review_blocks_delivery`,
+  `preferred_screenshot_tool`, `screenshot_validation_plan`,
+  `runtime_validation_required`, `runtime_validation_kind`,
+  `native_validation_required`, `preferred_runtime_tool`.
 
-Never say a subagent was enabled unless it actually spawned. Never say browser
-validation passed unless a browser tool verified the target.
-Never say screenshot validation passed unless `browser_screenshot_ops` or an
-equivalent browser screenshot tool produced artifact path/hash/dimensions.
-Never say visual review passed from screenshot presence alone; report the
-executed review stage, consistency sign-off, unresolved blockers, and missing
-evidence.
+Never claim subagent delegation, browser validation, screenshot validation, or
+visual review passed without actual execution, artifact path/hash/dimensions,
+and consistency sign-off.
 
-## Quality score
+## Product UI taste score and evidence levels
 
-`scripts/design_craft_score.py` reports **source completeness**. It answers
-whether the intended source contracts and references exist; it can reach 100
-without proving installation or runtime behavior.
-
-`scripts/design_craft_maturity.py` reports **operational maturity**. It gates
-runtime scripts, source/install parity, reviewed upstreams, CI, observed evals,
-degraded route/detector behavior, and native runtime evidence. A score above 90
-requires forward evals and real task evidence, not only file presence.
-
-Operational maturity is profile-specific:
-
-- `desktop` covers the daily computer-based Web/frontend workflow and can reach
-  100 without iOS/Android runtime or Cursor/Claude evidence.
-- `portable` and normal release readiness use a 95-point boundary while keeping
-  optional host/native proof visible rather than silently promoting it.
-- certified release maturity 100 requires all four current-source host runs and
-  current-source iOS Simulator, Android Emulator, and physical-device evidence.
-
-Do not use the certification profile to declare ordinary Web development
-incomplete, and do not use the desktop profile to claim native release proof.
-
-The 100-point score in `product-ui-taste-review.md` is different: it grades one
-specific UI surface. When reporting both, name them explicitly as
-`design-craft source score` versus `product UI taste score`.
-
-For product UI taste reviews, also report the evidence level:
+The 100-point `product UI taste score` in `product-ui-taste-review.md` grades
+one specific UI surface; keep it distinct from repository source completeness
+or operational maturity checks documented in `docs/maintenance.md`. Always
+report the matching evidence level:
 
 - `L0 static`: screenshot, wireframe, or prose only.
 - `L1 contextual`: screenshot plus product/user/task context.
@@ -506,33 +467,12 @@ For product UI taste reviews, also report the evidence level:
 - `L3 resilient`: responsive and important interaction states checked.
 - `L4 before/after`: before/after evidence plus validation commands and diff.
 
-Do not claim states or responsive behavior as verified when the evidence level
-does not cover them.
-
-L3/L4 product UI score cases must include `responsive_viewports` and
-`state_checks` in their `score.json`. If flat hierarchy or card soup remains the
-main visible issue, do not score above 84 just because the layout fits multiple
-viewports.
-
-The `evals/product-ui-taste/before-after/_template/` files are scaffolding only.
-They are not real L4 evidence and must not be cited as a completed improvement.
-
-## Cross-agent validation
-
-When validating adapter portability, use:
-
-- `scripts/design_craft_init_agent.sh --agent <agent> --target <temp-dir>
-  --scope project --dry-run`
-- `scripts/design_craft_doctor.sh --target . --json`
-- `scripts/design_craft_cross_agent_validate.py --observed-task <task-dir>`
-  only after real agent outputs are collected.
-
-Do not claim Cursor, Claude, Pi, Codex, or another host behaves consistently
-until that host has actually run the same benchmark prompt and its output is
-recorded.
-
-For the 0.3.0 dashboard benchmark, only Codex and Pi have recorded same-prompt
-outputs. Cursor and Claude are explicit unverified hosts for that benchmark.
+Do not claim states or responsive behavior as verified below the level that
+proves them. L3/L4 score cases must include `responsive_viewports` and
+`state_checks` in `score.json`; if flat hierarchy or card soup remains the main
+visible issue, do not score above 84 merely because viewports fit.
+`evals/product-ui-taste/before-after/_template/` is scaffolding only and never
+completed L4 evidence.
 
 ## Unverified work
 

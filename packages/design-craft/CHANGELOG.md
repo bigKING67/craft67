@@ -2,6 +2,35 @@
 
 All notable local changes to `design-craft` are recorded here.
 
+## 0.9.0 - 2026-12-15
+
+- Harden deterministic static scanners (`design_craft_focus_audit.py`,
+  `design_craft_css_smell_scan.py`, `design_craft_static_review.py`) with five
+  new code-first checks: `clickable-non-interactive`, `positive-tabindex`,
+  `icon-button-missing-label`, `img-missing-dimensions`, and
+  `implicit-boolean-state-cluster`, backed by positive and negative unit tests
+  in `tests/unit/test_static_scanners.py`.
+- Extend the redacted `design_craft_browser_evidence.py` runtime sampler
+  (backward-compatible under `design-craft.browser-evidence.v1`) to capture
+  `clsScore`, `clsEntryCount`, `fontResourceCount`, `fontTransferBytes`,
+  `unsizedImageCount`, and `clickableDivCount`.
+- Prune duplicated patch clauses and repository-only governance sections from
+  installed runtime docs (`SKILL.md`, `validation-contract.md`,
+  `impeccable-workflow.md`, `engineering-quality.md`, `visual-judgment.md`)
+  while keeping zero net new runtime files and preserving all contract gates.
+- Add five targeted, measurement-first UI workflows in place: cold-cache
+  throttled and post-interaction CLS verification, measured-UI `Skeleton`
+  sizing parity, keyboard-only end-to-end traversal, production first-load gzip
+  JS/LCP and web-font byte-subsetting loops, implicit state-machine auditing,
+  and copy-subtraction anti-slop discipline.
+- Consolidate post-0.8.1 runtime library hardening and complexity reductions
+  (`authority.py`, `comp_fidelity.py`, `reference_contract.py`,
+  `sealed_rendition.py`, `design_craft_browser_evidence.py`,
+  `design_craft_shadow_compare.py`), fix isolated `sys.path` loading in
+  `tests/unit/test_dst_invariants.py`, and record the 2026-12-15 bounded
+  upstream review (`emilkowalski/skills` through `8660ace`,
+  `jakubkrehel/skills` through `f8457b0`).
+
 ## 0.8.1 - 2026-11-29
 
 - Restore the scheduled upstream review in the craft67 workflow. Report drift
