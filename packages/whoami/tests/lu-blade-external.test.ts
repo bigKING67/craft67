@@ -95,7 +95,7 @@ test("外格：排除条件出现即 blocked，入口齐全才 entry-observed，
 
 test("evidence v3 带建禄阳刃与外格事实；v2 不含且保持冻结", () => {
   const birth = JSON.parse(readFileSync("examples/birth.json", "utf8"));
-  const v3 = contextFor(birth, [2026]);
+  const v3 = contextFor(birth, [2026], "whoami.evidence.v3");
   const v2 = contextFor(birth, [2026], "whoami.evidence.v2");
   const c = v3.candidateIds[0]!;
   assert.equal(v3.schema, "whoami.evidence.v3");

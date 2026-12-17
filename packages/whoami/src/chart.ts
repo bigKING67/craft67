@@ -67,21 +67,33 @@ export function tenGod(dayMaster: string, other: string): string {
 function solar(p: Temporal.PlainDateTime) {
   return Solar.fromYmdHms(p.year, p.month, p.day, p.hour, p.minute, p.second);
 }
-function baziAt(input: BirthInput, instant: Temporal.Instant, solarShift = 0) {
+function baziAt(
+  input: BirthInput,
+  instant: Temporal.Instant,
+  solarShift = 0,
+  cachedAbsolute?: {
+    beijing: Temporal.PlainDateTime;
+    absoluteLunar: ReturnType<ReturnType<typeof Solar.fromYmdHms>["getLunar"]>;
+    yearValue: string;
+    monthValue: string;
+  },
+) {
   const t = timeAt(input, instant, solarShift);
-  const beijing = instant
-    .toZonedDateTimeISO("Asia/Shanghai")
-    .withTimeZone("+08:00")
-    .toPlainDateTime();
-  const absoluteLunar = solar(beijing).getLunar();
+  const beijing =
+    cachedAbsolute?.beijing ??
+    instant
+      .toZonedDateTimeISO("Asia/Shanghai")
+      .withTimeZone("+08:00")
+      .toPlainDateTime();
+  const absoluteLunar = cachedAbsolute?.absoluteLunar ?? solar(beijing).getLunar();
   const local = solar(t.clock).getLunar().getEightChar();
   local.setSect(input.dayBoundary === "zi" ? 1 : 2);
   const day = local.getDay();
   const hourIndex = Math.floor((t.clock.hour + 1) / 2) % 12;
   const hourStem = STEMS[((STEMS.indexOf(day[0]!) % 5) * 2 + hourIndex) % 10]!;
   const values = [
-    absoluteLunar.getYearInGanZhiExact(),
-    absoluteLunar.getMonthInGanZhiExact(),
+    cachedAbsolute?.yearValue ?? absoluteLunar.getYearInGanZhiExact(),
+    cachedAbsolute?.monthValue ?? absoluteLunar.getMonthInGanZhiExact(),
     day,
     hourStem + BRANCHES[hourIndex],
   ];
@@ -362,11 +374,24 @@ export function buildChart(raw: unknown, years?: number[], granularity: Granular
     }
   >();
   // Nominal first, preserving the actual stated instant when all sample charts agree.
-  for (const offset of offsets)
+  for (const offset of offsets) {
+    const instant = birth.add({ milliseconds: Math.round(offset * 60_000) });
+    // 年/月柱与起运只依赖绝对出生时刻，不随太阳时筛查偏移变化；同一 offset 内复用，输出逐字节一致。
+    const beijing = instant
+      .toZonedDateTimeISO("Asia/Shanghai")
+      .withTimeZone("+08:00")
+      .toPlainDateTime();
+    const absoluteLunar = solar(beijing).getLunar();
+    const cachedAbsolute = {
+      beijing,
+      absoluteLunar,
+      yearValue: absoluteLunar.getYearInGanZhiExact(),
+      monthValue: absoluteLunar.getMonthInGanZhiExact(),
+    };
+    let cachedCycle: ReturnType<typeof cycles> | undefined;
     for (const shift of shifts) {
-      const instant = birth.add({ milliseconds: Math.round(offset * 60_000) });
-      const data = baziAt(input, instant, shift);
-      const cycle = cycles(input, data, resolvedYears);
+      const data = baziAt(input, instant, shift, cachedAbsolute);
+      const cycle = cachedCycle ?? (cachedCycle = cycles(input, data, resolvedYears));
       const ziDate = data.clock.toPlainDate().toString();
       const key = JSON.stringify([
         data.pillars.map((p) => p.value),
@@ -380,6 +405,7 @@ export function buildChart(raw: unknown, years?: number[], granularity: Granular
         group.cycleSamples.push(cycle);
       } else groups.set(key, { data, samples: [sample], cycleSamples: [cycle] });
     }
+  }
   const cycleUncertainty = (
     samples: { birthOffsetMinutes: number; solarShiftMinutes: number }[],
     cycleSamples: ReturnType<typeof cycles>[],

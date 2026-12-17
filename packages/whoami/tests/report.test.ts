@@ -2239,11 +2239,19 @@ test("完整报告自动显示同星跨层四化，并加入未主动引用的�
  const r=valid(evidence);const md=renderReport(r,evidence);
  assert(md.indexOf('## 建议')<md.indexOf('## 四化分层核对（自动生成）'));
  assert(md.indexOf('## 四化分层核对（自动生成）')<md.indexOf('## 八字判断的依据与分歧'));
- assert(md.includes('天同：生年化禄（本命夫妻）；大限2018—2027化忌（本命夫妻）；流年2026化禄（本命夫妻；流年宫职迁移）'));
+ assert(md.includes('天同：生年化禄（本命夫妻）；大限2018—2027化忌（本命夫妻；大限宫职命宫）；流年2026化禄（本命夫妻；流年宫职迁移）'));
  const f=evidence.facts.find(f=>f.id.endsWith('.ziwei.transformations'))!;
+ const d=evidence.facts.find(f=>f.id.endsWith('.ziwei.decadalScopes'))!;
  const n=evidence.facts.indexOf(f)+1;
+ const dn=evidence.facts.indexOf(d)+1;
  assert(md.includes(`](#fact-${n})`));assert(md.includes(`<a id="fact-${n}">`));
+ assert(md.includes(`](#fact-${dn})`));assert(md.includes(`<a id="fact-${dn}">`));
  assert(md.includes(`${evidence.candidateIds[0]}.R-ziwei-transformations`));
+ // 历史 v3 证据包保持原有不补猜大限宫职的渲染口径。
+ const ev3=contextFor({...input,date:'1996-07-19',time:'09:40'},[2026,2027,2028],'whoami.evidence.v3');
+ const md3=renderReport(valid(ev3),ev3);
+ assert(md3.includes('天同：生年化禄（本命夫妻）；大限2018—2027化忌（本命夫妻）；流年2026化禄（本命夫妻；流年宫职迁移）'));
+ assert(md3.includes('大限宫职未计算，不由本命宫名补猜'));
 });
 test("纯八字报告不引入紫微自动复核，纯紫微仍保留四化复核",()=>{
  const b=valid();b.mode='bazi';b.crossSystem=[];b.ziweiReasoning=[];

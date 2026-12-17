@@ -1,9 +1,15 @@
 import { buildChart, digest, element, type Chart, type Granularity } from "./chart.js";
 import { ziweiTransforms } from "./ziwei-transforms.js";
 import { ziweiFlyingTransforms } from "./ziwei-flying.js";
+import { ziweiDecadalScopes, ziweiPalaceAnalysis } from "./ziwei-supplement.js";
 import { wealthReview } from "./wealth-review.js";
 import { patternReview } from "./pattern-review.js";
 import { externalPatternCandidates } from "./external-patterns.js";
+import {
+  baziCycleTenGods,
+  baziNatalSupplement,
+  enrichMonthlyCycles,
+} from "./bazi-supplement.js";
 import { InputError } from "./input.js";
 import {
   BRANCH_GROUPS,
@@ -32,24 +38,34 @@ export type Rule = {
   source: string;
 };
 /**
- * v1、v2 是已发布冻结口径，仅用于重算既有报告与验收样例；新 context 默认 v3。
+ * v1、v2、v3 是已发布冻结口径，仅用于重算既有报告与验收样例；新 context 默认 v4。
  * v2 相对 v1：新增 cycleRelations、patternReview、flyingTransforms 事实与 R-bazi-pattern-review 规则，
  * 本命 relations 扩展半合、拱合、破、两两相刑与三会（只增不删），R-bazi-timing 与 R-ziwei-transformations
  * 的 factRefs、guidance 随之扩展；其余事实与规则逐字节一致。
  * v3 相对 v2：patternReview 增加 extendedPatterns（建禄月劫、阳刃），新增 externalPatterns 外格候选事实，
  * R-bazi-pattern-review 的 factRefs 与 guidance 随之扩展。
+ * v4 相对 v3：新增 bazi.natalSupplement（纳音、十二长生、旬空、月令五行状态与十干透藏）、
+ * bazi.cycleTenGods（大运与流年干支十神/藏干/长生/空亡，月度粒度同步丰富 monthlyCycles）、
+ * ziwei.decadalScopes（大限十二宫职、大限四化双宫职与大限流曜）及 ziwei.palaceAnalysis（空宫借星、向心自化与逐年主题三方四正），
+ * 并修正命宫标签“命宫宫”为“命宫”与外格无气解释措辞；v1/v2/v3 保持冻结。
  */
-export const EVIDENCE_SCHEMAS = ["whoami.evidence.v1", "whoami.evidence.v2", "whoami.evidence.v3"] as const;
+export const EVIDENCE_SCHEMAS = [
+  "whoami.evidence.v1",
+  "whoami.evidence.v2",
+  "whoami.evidence.v3",
+  "whoami.evidence.v4",
+] as const;
 export type EvidenceSchema = (typeof EVIDENCE_SCHEMAS)[number];
-export const CURRENT_EVIDENCE_SCHEMA: EvidenceSchema = "whoami.evidence.v3";
+export const CURRENT_EVIDENCE_SCHEMA: EvidenceSchema = "whoami.evidence.v4";
 export const isEvidenceSchema = (value: unknown): value is EvidenceSchema =>
   EVIDENCE_SCHEMAS.includes(value as EvidenceSchema);
 
 export function buildEvidence(chart: Chart, schema: EvidenceSchema = CURRENT_EVIDENCE_SCHEMA) {
-  // 版本逐级只增不删：v2 ⊇ v1，v3 ⊇ v2。v1、v2 已发布冻结，见 tests/evidence-freeze.test.ts。
+  // 版本逐级只增不删：v2 ⊇ v1，v3 ⊇ v2，v4 ⊇ v3。v1、v2、v3 已发布冻结，见 tests/evidence-freeze.test.ts。
   const level = EVIDENCE_SCHEMAS.indexOf(schema) + 1;
   const v2 = level >= 2;
   const v3 = level >= 3;
+  const v4 = level >= 4;
   // 流月事实只在 v2 且显式请求月度粒度时加入；v1 为冻结口径，不接受月度粒度。
   const monthly = "granularity" in chart && chart.granularity === "month";
   if (monthly && !v2)
@@ -163,8 +179,18 @@ export function buildEvidence(chart: Chart, schema: EvidenceSchema = CURRENT_EVI
     const externalRef = v3
       ? add(
           id, "bazi", "externalPatterns", "外格候选的入口与排除条件（非成格裁定）",
-          externalPatternCandidates(c.bazi),
+          externalPatternCandidates(c.bazi, { v4 }),
           "whoami 干支前提检测；条件与引文取《子平真诠》论外格用舍、论杂格（东篱书斋转录本），无阈值处注明解释",
+        )
+      : null;
+    const natalSupplementRef = v4
+      ? add(
+          id,
+          "bazi",
+          "natalSupplement",
+          "本命纳音、十二长生、旬空、月令季节状态与十干透藏总表",
+          baziNatalSupplement(c.bazi),
+          "whoami 传统干支派生表（纳音与十二长生同 lunar-typescript，不计旺衰总分或自动调候裁定）",
         )
       : null;
     const roots = c.bazi.pillars
@@ -255,9 +281,21 @@ export function buildEvidence(chart: Chart, schema: EvidenceSchema = CURRENT_EVI
       id: `${id}.R-bazi-structure`,
       candidate: id,
       label: "旺衰、格局与用神分开论证",
-      factRefs: [dm, pillarRefs[1]!, monthExposureRef, rootRef, rootDetailRef, countRef, ...pillarRefs],
+      factRefs: [
+        dm,
+        pillarRefs[1]!,
+        monthExposureRef,
+        rootRef,
+        rootDetailRef,
+        countRef,
+        ...(natalSupplementRef ? [natalSupplementRef] : []),
+        ...pillarRefs,
+      ],
       guidance:
-        "先结合月令、透干与藏干通根说明支持/反对理由。五行计数只是描述，不能据数量判旺衰或缺什么补什么。格局、调候与扶抑分列依据，存在冲突时说明适用条件；证据不足则不确定，不自动给唯一用神。",
+        "先结合月令、透干与藏干通根说明支持/反对理由。五行计数只是描述，不能据数量判旺衰或缺什么补什么。格局、调候与扶抑分列依据，存在冲突时说明适用条件；证据不足则不确定，不自动给唯一用神。" +
+        (natalSupplementRef
+          ? "natalSupplement 的纳音、十二长生、旬空与月令五行状态只作背景线索，不作强弱加权或空亡定凶；十干透藏总表供核对调候与取用字面是否存在，除已核验条目外不冒充古籍调候结论。"
+          : ""),
       source: "references/analysis.md#八字",
     });
     rules.push({
@@ -308,14 +346,27 @@ export function buildEvidence(chart: Chart, schema: EvidenceSchema = CURRENT_EVI
           "传统干合干冲、合冲刑害、伏吟反吟关系表；流年按 lunar-typescript 立春时刻，大运按起运范围对齐",
         )
       : null;
+    const cycleTenGodsRef = v4
+      ? add(
+          id,
+          "bazi",
+          "cycleTenGods",
+          "大运与流年的干支十神、藏干十神、纳音、十二长生与日柱空亡",
+          baziCycleTenGods(c.bazi),
+          "whoami 基于日主与大运/流年干支复算；只提供结构标签，不判吉凶",
+        )
+      : null;
+    const rawMonthly = monthly ? monthlyCycles(c.bazi) : null;
     const monthlyRef = monthly
       ? add(
           id,
           "bazi",
           "monthlyCycles",
           "八字流月（按节切分）及其与本命、流年、大运的干支关系",
-          monthlyCycles(c.bazi),
-          "lunar-typescript 节气时刻与月柱；关系表同 cycleRelations，不判化合成败或事件",
+          v4 ? enrichMonthlyCycles(c.bazi, rawMonthly!) : rawMonthly!,
+          v4
+            ? "lunar-typescript 节气时刻与月柱 + whoami 十神/藏干/十二长生/空亡标注；关系表同 cycleRelations，不判化合成败或事件"
+            : "lunar-typescript 节气时刻与月柱；关系表同 cycleRelations，不判化合成败或事件",
         )
       : null;
     const timingGuidance =
@@ -327,6 +378,7 @@ export function buildEvidence(chart: Chart, schema: EvidenceSchema = CURRENT_EVI
       factRefs: [
         cycleRef,
         ...(cycleRelationRef ? [cycleRelationRef] : []),
+        ...(cycleTenGodsRef ? [cycleTenGodsRef] : []),
         ...(monthlyRef ? [monthlyRef] : []),
         ...relationRefs,
         ...pillarRefs,
@@ -334,6 +386,9 @@ export function buildEvidence(chart: Chart, schema: EvidenceSchema = CURRENT_EVI
       guidance: v2
         ? timingGuidance +
           "cycleRelations 只列组合是否出现：合是否化、冲是否成立、年内换运前后的差异及起运不确定时的分支仍须宿主论证。" +
+          (cycleTenGodsRef
+            ? "cycleTenGods 直接给出大运与流年的天干十神、地支藏干十神、日主十二长生与日柱空亡，引用时直接核对此事实，不自行心算。"
+            : "") +
           (monthlyRef
             ? "monthlyCycles 的流月只能叠加在本命、大运与流年判断之上，按节气起止表达，不能改写为公历月或单独断事。"
             : "")
@@ -356,7 +411,14 @@ export function buildEvidence(chart: Chart, schema: EvidenceSchema = CURRENT_EVI
       "iztro@2.6.1",
     );
     const palaceRefs = c.ziwei.palaces.map((p) =>
-      add(id, "ziwei", `palace-${p.index}`, `${p.name}宫`, p, "iztro@2.6.1"),
+      add(
+        id,
+        "ziwei",
+        `palace-${p.index}`,
+        v4 ? (p.name.endsWith("宫") ? p.name : `${p.name}宫`) : `${p.name}宫`,
+        p,
+        "iztro@2.6.1",
+      ),
     );
     const dynamic = add(
       id,
@@ -370,10 +432,31 @@ export function buildEvidence(chart: Chart, schema: EvidenceSchema = CURRENT_EVI
       id, "ziwei", "transformations", "生年、大限、流年四化落宫（分层）",
       ziweiTransforms(c.ziwei), "iztro@2.6.1 运限输出 + whoami 星名/本命宫位联结",
     );
+    const flyingValue = v2 ? ziweiFlyingTransforms(c.ziwei) : null;
     const flyingRef = v2
       ? add(
           id, "ziwei", "flyingTransforms", "本命十二宫宫干飞化与自化落点（不判吉凶）",
-          ziweiFlyingTransforms(c.ziwei), "iztro@2.6.1 十干四化表 + whoami 星名/本命宫位联结",
+          flyingValue!, "iztro@2.6.1 十干四化表 + whoami 星名/本命宫位联结",
+        )
+      : null;
+    const decadalScopesRef = v4
+      ? add(
+          id,
+          "ziwei",
+          "decadalScopes",
+          "大限十二宫职、主题三方四正、大限四化双宫职与大限流曜",
+          ziweiDecadalScopes(c.representativeTime.chartClock, chart.input, c.ziwei),
+          "iztro@2.6.1 decadalList + whoami 星名/双宫职联结",
+        )
+      : null;
+    const palaceAnalysisRef = v4
+      ? add(
+          id,
+          "ziwei",
+          "palaceAnalysis",
+          "空宫借对宫主星、向心自化汇总与逐年主题宫三方四正锚点",
+          ziweiPalaceAnalysis(c.ziwei, flyingValue!),
+          "whoami 基于 iztro 本命宫位、流年宫职与宫干飞化派生的结构对照（不判吉凶）",
         )
       : null;
     const ziweiMonthlyRef = monthly && c.ziwei.monthly
@@ -390,12 +473,17 @@ export function buildEvidence(chart: Chart, schema: EvidenceSchema = CURRENT_EVI
         base,
         dynamic,
         ...(flyingRef ? [flyingRef] : []),
+        ...(decadalScopesRef ? [decadalScopesRef] : []),
+        ...(palaceAnalysisRef ? [palaceAnalysisRef] : []),
         ...(ziweiMonthlyRef ? [ziweiMonthlyRef] : []),
         ...palaceRefs,
       ],
       guidance: "逐项核对四化来自生年、大限还是流年，以及星曜、本命落宫和已提供的流年宫职。大限年龄与年份均沿用虚岁/农历年口径，不当作生日或公历元旦切换。不能将大限命宫误作所有四化落宫；缺星、重名和未提供宫职保持未知，不用化忌直接断灾或化禄直接断财。" +
         (flyingRef
           ? "宫干飞化与自化是本命宫之间的结构线索，须说明从哪宫化出、落入哪宫及所用十干四化口径；不能把飞化落点直接当作运限事件，也不能与生年、运限四化混为一层。"
+          : "") +
+        (decadalScopesRef
+          ? "v4 的 decadalScopes 已提供大限十二宫职、大限四化双宫职（本命落宫与大限宫职）及大限流曜，大限主题联读应按当期大限宫职定位，不与本命或流年宫职混称。"
           : "") +
         (ziweiMonthlyRef
           ? "流月四化只叠加在生年、大限与流年层之上，按农历月表达；闰月两段须说明所用口径并保留另一派分支。"
@@ -414,7 +502,14 @@ export function buildEvidence(chart: Chart, schema: EvidenceSchema = CURRENT_EVI
         id: `${id}.R-ziwei-${topic}`,
         candidate: id,
         label: `紫微${topic}联宫`,
-        factRefs: [base, dynamic, transformRef, ...[...indices].map((i) => palaceRefs[i]!)],
+        factRefs: [
+          base,
+          dynamic,
+          transformRef,
+          ...(decadalScopesRef ? [decadalScopesRef] : []),
+          ...(palaceAnalysisRef ? [palaceAnalysisRef] : []),
+          ...[...indices].map((i) => palaceRefs[i]!),
+        ],
         guidance:
           "从主题宫主辅星、四化、三方四正和命身宫形成条件性解释，再对照大限流年；不可仅凭单星下结论，空宫不能自行填入对宫星而不标明借星。",
         source: "https://iztro.com/learn/palace",

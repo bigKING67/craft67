@@ -14,15 +14,20 @@ const TRIGGERS: Record<Exclude<Kind, "fact">, RegExp> = {
   ),
   // 只认具体格名与术语，避免“性格、价格、资格、风格”误触发。
   pattern:
-    /(?:正官|七杀|偏官|正印|偏印|食神|伤官|正财|偏财|财|官|杀|印|建禄|月刃|羊刃|从|化)格|格局|成格|破格|败格|用神|喜用|忌神|身强|身弱|身旺|身衰|偏强|偏弱|旺衰/u,
+    /(?:正官|七杀|偏官|正印|偏印|食神|伤官|正财|偏财|财|官|杀|煞|印|建禄(?:月劫)?|月劫|月刃|羊刃|阳刃|外|正|从|化)格|格局|成格|破格|败格|用神|喜用|忌神|调候|身强|身弱|身旺|身衰|偏强|偏弱|旺衰/u,
   timing: /(?:19|20)\d{2}|今年|明年|后年|去年|流年|流月|大运|大限|起运|交运/u,
   palace: /(?:流年|流月|大限)[^。！？；\n]{0,12}(?:命宫|兄弟|夫妻|子女|财帛|疾厄|迁移|仆役|官禄|田宅|福德|父母)/u,
 };
 // 各 kind 至少须引用的事实（按 id 后缀）。日主等每盘都有的事实不能单独支撑格局判断。
 const REQUIRED_FACTS: Record<Exclude<Kind, "event" | "fact">, RegExp> = {
-  pattern: /\.bazi\.(?:patternReview|externalPatterns|wealthReview|monthExposure|rootDetails)$/u,
-  timing: /\.(?:bazi\.(?:cycles|cycleRelations|monthlyCycles)|ziwei\.(?:cycles|transformations|monthly))$/u,
-  palace: /\.ziwei\.(?:palace-\d+|cycles|monthly|transformations)$/u,
+  pattern: /\.bazi\.(?:patternReview|externalPatterns|wealthReview|monthExposure|rootDetails|natalSupplement)$/u,
+  timing: /\.(?:bazi\.(?:cycles|cycleRelations|cycleTenGods|monthlyCycles)|ziwei\.(?:cycles|transformations|decadalScopes|monthly))$/u,
+  palace: /\.ziwei\.(?:palace-\d+|cycles|decadalScopes|palaceAnalysis|monthly|transformations)$/u,
+};
+const REQUIRED_FACT_HINTS: Record<Exclude<Kind, "event" | "fact">, string> = {
+  pattern: ".bazi.patternReview / wealthReview / externalPatterns / monthExposure / rootDetails / natalSupplement",
+  timing: ".bazi.cycles / cycleRelations / cycleTenGods / monthlyCycles 或 .ziwei.cycles / transformations / decadalScopes / monthly",
+  palace: ".ziwei.palace-* / cycles / decadalScopes / palaceAnalysis / monthly / transformations",
 };
 
 const normalize = (s: string) => s.replace(/\r\n?/gu, "\n").trim();
@@ -99,7 +104,10 @@ export function checkAnswerAudit(answer: string, raw: unknown, evidence: Evidenc
     for (const kind of kinds as Kind[]) {
       if (kind === "event" || kind === "fact") continue;
       if (!(refs as string[]).some((r) => REQUIRED_FACTS[kind].test(r)))
-        throw new InputError("AUDIT_KIND_MISMATCH", `${label} 声明为 ${kind}，但未引用对应的命盘事实`);
+        throw new InputError(
+          "AUDIT_KIND_MISMATCH",
+          `${label} 声明为 ${kind}，但未引用对应的命盘事实（需含 ${REQUIRED_FACT_HINTS[kind]}）`,
+        );
     }
     return { text: claimText, kinds: kinds as Kind[] };
   };

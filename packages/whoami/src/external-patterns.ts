@@ -30,7 +30,7 @@ type Check = { condition: string; observed: boolean; quote?: string; source?: st
  * 原书对外格明确存疑（“若月令自有用神，豈可別尋外格”），因此最多给出 entry-observed，不判成格；
  * “身無氣”“支中字多”等原文未给阈值的说法，按下方 interpretation 注明的 whoami 解释复算。
  */
-export function externalPatternCandidates(bazi: Bazi) {
+export function externalPatternCandidates(bazi: Bazi, options: { v4?: boolean } = {}) {
   const day = bazi.dayMaster;
   const dayElement = element(day);
   const byPos = Object.fromEntries(bazi.pillars.map((p) => [p.position, p]));
@@ -73,6 +73,10 @@ export function externalPatternCandidates(bazi: Bazi) {
     .find((x) => x.el);
   const transformEl = dayCombine?.el;
 
+  const noStrengthNote = options.v4
+    ? "地支无同五行藏干且显干无比劫；透印单列为排除条件"
+    : "地支无同五行藏干，且显干无比劫与印";
+
   const candidates = [
     candidate("one-element", "一方秀气", [
       { condition: `地支全${dayElement}之三合或三会`, observed: Boolean(frameComplete(dayElement)), quote: "取甲乙全亥卯未、寅卯辰，又生春月之類", source: SRC.misc },
@@ -105,14 +109,14 @@ export function externalPatternCandidates(bazi: Bazi) {
     ], "藏干官星是否算“有官”原文未言，须宿主论证"),
     candidate("follow-wealth", "弃命从财", [
       { condition: "年/月/时干见财", observed: hasVisible(WEALTH), source: SRC.misc },
-      { condition: "日主身无气", observed: noStrength, source: SRC.misc, interpretation: "地支无同五行藏干，且显干无比劫与印" },
+      { condition: "日主身无气", observed: noStrength, source: SRC.misc, interpretation: noStrengthNote },
     ], [
       { condition: "年/月/时干透印", observed: hasVisible(SEAL), quote: "若透印則身賴印生而不從", source: SRC.misc },
       { condition: "年/月/时干透正官或七杀", observed: hasVisible(OFFICER_KILLER), quote: "有官煞則…其格不成", source: SRC.misc },
     ], "“四柱皆財”无阈值，财势是否足以弃命须宿主论证"),
     candidate("follow-killer", "弃命从煞", [
       { condition: "年/月/时干见七杀", observed: hasVisible(["七杀"]), quote: "四柱皆煞，而日主無根", source: SRC.misc },
-      { condition: "日主无根", observed: noStrength, source: SRC.misc, interpretation: "地支无同五行藏干，且显干无比劫与印" },
+      { condition: "日主无根", observed: noStrength, source: SRC.misc, interpretation: noStrengthNote },
     ], [
       { condition: "年/月/时干透食神或伤官", observed: hasVisible(FOOD_HURT), quote: "若有傷食則煞受制而不從", source: SRC.misc },
       { condition: "年/月/时干透印", observed: hasVisible(SEAL), quote: "有印則…不從", source: SRC.misc },

@@ -1,17 +1,20 @@
 # whoami
 
-八字与紫微斗数的本地计算核心和 Codex Skill。核心负责可复算的命盘、时间口径与证据，宿主模型负责有条件、有依据的传统解读。它不承诺现实事件预测准确，也不会用模型自行补造时辰、四柱或星曜。
+八字与紫微斗数的本地计算核心和跨宿主 Agent Skill。核心负责可复算的命盘、时间口径、预联结简报与结构化证据，宿主模型负责有条件、有依据的传统解读。它不承诺现实事件预测准确，也不会用模型自行补造时辰、四柱或星曜。
 
 ## 快速使用
 
 ```sh
 npm ci --ignore-scripts
 npm run build
+node dist/cli.js brief --input examples/birth.json --years 2024,2025,2026,2027,2028
 node dist/cli.js chart --input examples/birth.json --years 2024,2025,2026,2027,2028
 node dist/cli.js context --input examples/birth.json --years 2024,2025,2026,2027,2028
 ```
 
-在支持 Skill 的宿主里可以直接说：**“使用 `whoami`，为我做八字＋紫微综合长文分析。”** 宿主会先核对出生资料，再调用本地核心，不需要另配模型密钥。本仓库是 `whoami` Skill 的唯一维护源；安装动作必须显式执行，开发机可将 `~/.codex/skills/whoami` 链接到本目录。旧的 `bazi-ziwei` 不应与它同时留在 Skill 发现目录，避免两个入口给出冲突的资料要求和分析合同。安装或更新后需要新开 Codex 会话，已有会话不会自动刷新 Skill 列表。
+`brief`（v0.3.0 新增）输出与 `context` 绑定同一 `chartId`/`evidenceId` 的预联结分析简报（支持 `--mode combined|bazi|ziwei`、`--granularity year|month`、`--format md|json`），体量较原始 `context` JSON 缩减约 90%，直接汇总四柱十神/藏干/纳音/十二长生/空亡、月令季节状态、大运流年十神与岁运关系、紫微十二宫与空宫借星、大限双宫职四化与流曜、流年三方四正以及可直接引用的 Fact/Rule ID 速查表。
+
+在支持 Skill 的宿主（Codex、Antigravity、Claude Code 等）里可以直接说：**“使用 `whoami`，为我做八字＋紫微综合长文分析。”** 宿主会先核对出生资料，再调用本地核心，不需要另配模型密钥。本仓库是 `whoami` Skill 的唯一维护源；安装动作必须显式执行，开发机可将 `~/.agents/skills/whoami` 或 `~/.codex/skills/whoami` 链接到本目录。旧的 `bazi-ziwei` 不应与它同时留在 Skill 发现目录，避免两个入口给出冲突的资料要求和分析合同。安装或更新后需要新开宿主会话，已有会话不会自动刷新 Skill 列表。
 
 日常流程只需按[输入与 CLI](references/input-and-cli.md)准备资料，按[分析契约](references/analysis.md)形成判断，再按[报告契约](references/report.md)校验和渲染；涉及年份、日期、时区、区间或日程时同时遵守[时间表达与 evidence 粒度契约](references/time.md)。报告模板不是自动断语；宿主必须依据实际命盘填写正文，并核对旺衰、格局、调候、扶抑、用神取舍和紫微四化的适用条件。
 
@@ -60,6 +63,25 @@ GitHub Actions 的 [统一 CI 工作流](../../.github/workflows/check.yml) 在 
 
 2026-09-26 的时间文本修复、完整报告生成与定向整改，见[本轮质量与验收记录](docs/quality/2026-09-26-time-text-and-live-eval.md#审阅结论)。该记录分别列出工程检查、初轮问题、修正版内容复核及未取得可信宿主回执的限制；原始模型产物保存在本地 gitignored `private/`，不随仓库提交。
 
+## 版本变更说明
+
+### v0.3.0
+
+- **证据口径升级至 `whoami.evidence.v4`**（严格只增不删，v1/v2/v3 及历史验收 cohort 保持冻结可复算；`whoami.chart.v1` 核心计算标识保持 `0.2.0` 不破坏既有绑定）：
+  - 新增 `.bazi.natalSupplement`：四柱纳音、日主与自坐十二长生（与 `lunar-typescript` 60/60 交叉校验）、日柱与年柱旬空落位、12 月令季节气候与五行旺相休囚死背景、十干透藏总表及丙火申月核验路由。
+  - 新增 `.bazi.cycleTenGods`：大运与流年干支十神、藏干十神、纳音、日主十二长生与日柱空亡（月度粒度下同步丰富 `.bazi.monthlyCycles`），消除宿主心算岁运十神误差。
+  - 新增 `.ziwei.decadalScopes`：大限十二宫职、大限命/官/财/夫三方四正、大限四化双宫职（本命落宫 + 大限宫职）与大限流曜，补齐原仅流年/流月有双宫职的缺口。
+  - 新增 `.ziwei.palaceAnalysis`：空宫借对宫主星对照（不覆写原宫空星事实）、向心自化汇总与逐年主题宫三方四正预联结。
+  - 修正 v4 命宫标签“命宫宫”为“命宫”及外格“身无气”解释措辞；大运采样同 offset 内复用绝对时刻节气与起运计算，加速不确定出生区间排盘。
+- **工作流与诊断提效**：
+  - 新增 `brief` 命令（`--format md|json`、`--mode`、`--granularity`），体量压缩约 90%，一页覆盖双体系核心事实与 Fact/Rule ID 速查。
+  - 新增 `report-template --prefill`（预填各主题结构化事实与规则锚点 ID，保留空白叙事与 unresolved 状态）与 `report-check --all-errors`（一次输出全部校验问题，减少多轮来回修稿）。
+- **门禁与边界硬化**：
+  - 修复 `report-time` 对“流月中”“申月中”“闰月中”“寅月初春”“归上月/归下月”等传统与口径短语的误伤，并通过 100-seed 属性测试保证真实细分时间预测零绕过。
+  - 补齐 `report-safety` 与 `answer-audit` 对阳刃格、建禄月劫格、化格、弃命从煞/从财格、外格与调候的拦截与覆盖检查。
+  - 扩展 `ziwei-palace-scope` 核对流年命宫、紫微流月命宫及大限（命/官/财/夫）落宫与三方四正。
+  - 扩充单元/属性测试至 277 项，L3 变异门禁增至 26/26 全部击杀。
+
 ## 明确限制
 
 出生年份支持 1901—2098，流年支持 1901—2099。真太阳时采用 NOAA 近似均时差；边界筛查和分钟采样不代表秒级精度或连续区间完备证明。项目不自动地理编码，不猜经度和历史时区，来源元数据也不会自动证明来源真实。
@@ -73,6 +95,7 @@ GitHub Actions 的 [统一 CI 工作流](../../.github/workflows/check.yml) 在 
 开发机使用符号链接，让 Skill 入口始终跟随当前仓库：
 
 ```sh
+ln -s /absolute/path/to/whoami ~/.agents/skills/whoami
 ln -s /absolute/path/to/whoami ~/.codex/skills/whoami
 ```
 

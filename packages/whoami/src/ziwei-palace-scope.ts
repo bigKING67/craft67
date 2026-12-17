@@ -1,12 +1,19 @@
 import { InputError } from "./input.js";
 import type { ziweiAt } from "./chart.js";
 import type { Evidence } from "./evidence.js";
+import type { ziweiDecadalScopes } from "./ziwei-supplement.js";
 
 type Ziwei = ReturnType<typeof ziweiAt>;
 type Palace = Ziwei["palaces"][number];
 type Yearly = Ziwei["yearly"];
 type Monthly = NonNullable<Ziwei["monthly"]>;
-export type ZiweiScope = { palaces: Palace[]; yearly: Yearly; monthly?: Monthly };
+type DecadalScope = ReturnType<typeof ziweiDecadalScopes>["decadals"][number];
+export type ZiweiScope = {
+  palaces: Palace[];
+  yearly: Yearly;
+  monthly?: Monthly;
+  decadalScopes?: DecadalScope[];
+};
 
 export const isZiweiPalaceFactId = (id: string) => /\.ziwei\.palace-\d+$/u.test(id);
 
@@ -32,12 +39,16 @@ export function ziweiScopes(evidence: Evidence) {
     const monthly = evidence.facts.find((f) => f.id === `${candidate}.ziwei.monthly`)?.value as
       | Monthly
       | undefined;
+    const decadal = evidence.facts.find((f) => f.id === `${candidate}.ziwei.decadalScopes`)?.value as
+      | { decadals: DecadalScope[] }
+      | undefined;
     scopes.set(candidate, {
       palaces: evidence.facts
         .filter((f) => f.candidate === candidate && isZiweiPalaceFactId(f.id))
         .map((f) => f.value as Palace),
       yearly: cycles?.yearly ?? [],
       ...(monthly ? { monthly } : {}),
+      ...(decadal ? { decadalScopes: decadal.decadals } : {}),
     });
   }
   return scopes;
@@ -47,14 +58,19 @@ const PALACE_NAMES = [
   "命宫", "兄弟", "夫妻", "子女", "财帛", "疾厄",
   "迁移", "仆役", "官禄", "田宅", "福德", "父母",
 ];
-// 容许“2026 年的流年官禄宫落在本命命宫（午）”等常见变体。
+// 容许“2026 年的流年官禄宫落在本命命宫（午）”等常见变体（覆盖命宫/官禄/财帛/夫妻）。
 const HEADER = new RegExp(
-  `(\\d{4})\\s*年?(?:的)?流年(官禄|财帛|夫妻)宫?落(?:在|于)?本命(${PALACE_NAMES.join("|")})宫?[（(]?([子丑寅卯辰巳午未申酉戌亥])?`,
+  `(\\d{4})\\s*年?(?:的)?流年(命宫|官禄|财帛|夫妻)宫?落(?:在|于)?本命(${PALACE_NAMES.join("|")})宫?[（(]?([子丑寅卯辰巳午未申酉戌亥])?`,
+  "gu",
+);
+// 大限段首：“2022—2031大限官禄落本命福德（申）”或“2026年大限财帛落本命命宫（午）”。
+const DECADAL_HEADER = new RegExp(
+  `(\\d{4})(?:\\s*[—–\\-~～至]\\s*(\\d{4}))?\\s*年?(?:的)?大限(命宫|官禄|财帛|夫妻)宫?落(?:在|于)?本命(${PALACE_NAMES.join("|")})宫?[（(]?([子丑寅卯辰巳午未申酉戌亥])?`,
   "gu",
 );
 // 流月段首：“2026年紫微流月丁酉（农历八月）的官禄落本命仆役（亥）”。
 const MONTH_HEADER = new RegExp(
-  `(\\d{4})\\s*年?(?:的)?\\s*紫微\\s*流月([甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥])(?:\\s*[（(][^）)]*[）)])?(?:的)?(官禄|财帛|夫妻)宫?落(?:在|于)?本命(${PALACE_NAMES.join("|")})宫?[（(]?([子丑寅卯辰巳午未申酉戌亥])?`,
+  `(\\d{4})\\s*年?(?:的)?\\s*紫微\\s*流月([甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥])(?:\\s*[（(][^）)]*[）)])?(?:的)?(命宫|官禄|财帛|夫妻)宫?落(?:在|于)?本命(${PALACE_NAMES.join("|")})宫?[（(]?([子丑寅卯辰巳午未申酉戌亥])?`,
   "gu",
 );
 // 同一分句内显式声明另引集合外背景时放行，见 references/report.md 前提一致性一节。
@@ -79,13 +95,32 @@ function palaceReference(p: Palace) {
  */
 export function assertZiweiPalaceScope(raw: string, scope: ZiweiScope, label: string) {
   const text = raw.replace(/\r\n?/gu, "\n"); // CRLF 文本同样以空行分段
-  const { palaces, yearly, monthly } = scope;
+  const { palaces, yearly, monthly, decadalScopes } = scope;
   type Header = { index: number; whole: string; period: string; role: string; name: string; branch?: string; roles?: string[] };
   const headers: Header[] = [
     ...[...text.matchAll(HEADER)].map((m) => ({
       index: m.index!, whole: m[0], period: `${m[1]} 年流年`, role: m[2]!, name: m[3]!, branch: m[4],
       roles: yearly.find((y) => y.year === Number(m[1]))?.palaceNames,
     })),
+    ...[...text.matchAll(DECADAL_HEADER)].map((m) => {
+      const y1 = Number(m[1]);
+      const y2 = m[2] ? Number(m[2]) : null;
+      const matched = (decadalScopes ?? []).filter((d) =>
+        y2 !== null
+          ? d.yearRangeInclusive[0] === y1 && d.yearRangeInclusive[1] === y2
+          : y1 >= d.yearRangeInclusive[0]! && y1 <= d.yearRangeInclusive[1]!,
+      );
+      const unique = matched.length === 1;
+      return {
+        index: m.index!,
+        whole: m[0],
+        period: y2 !== null ? `${y1}—${y2} 大限` : `${y1} 年大限`,
+        role: m[3]!,
+        name: m[4]!,
+        branch: m[5],
+        roles: unique ? matched[0]!.palaceNames : undefined,
+      };
+    }),
     ...[...text.matchAll(MONTH_HEADER)].map((m) => {
       // 同一年同干支的流月（如闰月两段）宫职不一致时无法唯一定位，不核对。
       const entries = (monthly ?? []).filter((x) => x.year === Number(m[1]) && x.stem + x.branch === m[2]);

@@ -11,7 +11,7 @@ description: 八字、紫微斗数排盘与有依据的解读。用于提供出�
 
 1. 从用户话里提取资料，已给的不再问；按[输入与 CLI](references/input-and-cli.md)构建 JSON。缺历法、出生日期/时间、排盘性别、地点/经度或历史 IANA 时区时，一轮内汇总补问，不逐项透传 CLI 错误。查地点只检索地名，不把出生资料发给外部服务；经度与时区须有可核对来源，写入 provenance，缺失标为未核验。
 2. 默认 `timeBasis=true-solar`、`dayBoundary=zi`，保留原始时间。农历须确认闰月；未知时辰传 null，禁止填 12:00；时间区间用 uncertaintyMinutes，不把中心当确认时间。
-3. 运行 `context --input <文件> --years <年份>`（完整档可先跑 `chart`）。`needs-input` 先补问；`ambiguous` 逐候选比较并说明采样与均时差精度，不替用户选盘；`bazi.cycles.uncertainty` 为 range 时以最早—最晚表达起运。
+3. 优先运行 `brief --input <文件> --years <年份>` 获取与 `context` 同 `evidenceId` 的预联结简报（体量小一个数量级，已含精确 Fact/Rule ID、岁运十神藏干、大限双宫职与流年三方四正），需要原始全量 JSON 或做产物绑定时再跑 `context`（完整档可先跑 `chart`）。`needs-input` 先补问；`ambiguous` 逐候选比较并说明采样与均时差精度，不替用户选盘；`bazi.cycles.uncertainty` 为 range 时以最早—最晚表达起运。
 4. `--years` 覆盖答复讨论的全部年份：快速档只取问题涉及的年份，缺年先补算，不从其他年份外推；只问本命时取报告时区的当前年一年，答复不引用该年。问具体月份、上/下半年或“哪几个月”时加 `--granularity month`。下文 `patternReview` 等指 context `facts[]` 中 id 以 `.bazi.patternReview` 等结尾的事实。
 
 ## 分档
@@ -25,8 +25,8 @@ description: 八字、紫微斗数排盘与有依据的解读。用于提供出�
 读[分析契约](references/analysis.md)。先独立形成八字与紫微判断再对照；不重排四柱、不补星曜、不生成无依据的用神。核心给的是命盘与规则线索，不是人生断语。
 
 - 下旺衰、扶抑或喜忌判断时，按[普通格分析链](references/strength-balance.md)审查支持、负荷与反证，给出有取法依据的条件性结论。
-- 涉及大运、流年或流月时，完整读取[八字岁运联读](references/bazi-timing.md)；岁运关系直接取 `cycleRelations`/`monthlyCycles`，不自行重算。
-- 紫微流年、流月主题须按当期宫职定位到本命物理宫再联读三方四正，不能用本命联宫或其他时段、其他主题的宫位代替。
+- 涉及大运、流年或流月时，完整读取[八字岁运联读](references/bazi-timing.md)；岁运关系直接取 `cycleRelations`/`monthlyCycles`，大运与流年十神、藏干、十二长生及空亡直接取 `cycleTenGods`/`natalSupplement`，不自行心算或重算。
+- 紫微大限、流年、流月主题须按当期宫职（大限取 `decadalScopes`，流年取 `palaceAnalysis`/年表，流月取 `monthly`）定位到本命物理宫再联读三方四正，不能用本命联宫或其他时段、其他主题的宫位代替；空宫借星取 `palaceAnalysis.emptyPalaces` 并写明来自哪个对宫。
 - 问格局、用神或成格与否时，按分析契约的财格、五格、建禄阳刃与外格复核引用 `wealthReview`、`patternReview`、`externalPatterns`（外格须先论证正格不成立）：只能确认候选入口，成格、败格与救应须论证，不得写成已成立；`rule-review` 是同一内容的 Markdown 视图。
 - 引用紫微宫干飞化、自化（`flyingTransforms`）时写明化出宫、落入宫与十干四化口径；自化象意各派不一，须标为流派说法。
 - 含相对时间、月份、半年、日期、钟点、时区、区间或重复日程时，读[时间契约](references/time.md)。默认 evidence 只到年度；月度只能写成“YYYY年八字流月<干支>（起节至止节）”“YYYY年紫微流月<干支>（农历X月）”，先给年、运判断再叠加流月；周、日判断须停下。
@@ -40,7 +40,7 @@ description: 八字、紫微斗数排盘与有依据的解读。用于提供出�
 
 ## 完整档交付
 
-完整遵守[报告契约](references/report.md)与[时间契约](references/time.md)，按 `report-template` → 写作与前提核对 → `report-check` → `render` 交付，全程同一 context、实际引用 ID 与相同 `--years`/`--granularity`；模板不是报告，资料或证据变化须重新分析，不能只改标识。当前报告 v6。
+完整遵守[报告契约](references/report.md)与[时间契约](references/time.md)，按 `report-template --prefill`（预填结构化事实与规则锚点 ID）→ 写作与前提核对 → `report-check --all-errors`（一次暴露全部校验问题）→ `render` 交付，全程同一 context/brief、实际引用 ID 与相同 `--years`/`--granularity`；模板不是报告，资料或证据变化须重新分析，不能只改标识。当前报告 v6。
 
 - 八字/综合逐候选完成旺衰、格局、调候、扶抑、取舍、运年六类论证；紫微/综合逐候选完成本命结构、事业、财运、关系联宫、限运四化五类论证；各类分别回应主题并绑定事实锚点，不整段复用。
 - 正文涉及的年份与流月须由同候选 `bazi-timing`/`ziwei-timing` 覆盖；现实资料未提供时运年论证保持 unresolved；crossSystem 强关系只用于单候选、全部 conditional 且两体系时间链闭合的范围。
