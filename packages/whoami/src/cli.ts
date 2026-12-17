@@ -15,6 +15,7 @@ import { prepareBenchmark, scoreBenchmark } from "./benchmark.js";
 import { renderRuleReview } from "./rule-review.js";
 import { compareBirths } from "./compare.js";
 import { pairBirths, renderPairMarkdown } from "./pair.js";
+import { checkPairAnswer } from "./pair-check.js";
 import { renderPairHtml } from "./render-pair-html.js";
 import { parseZiweiSchool } from "./ziwei-schools.js";
 import { checkAcceptanceManifest } from "./acceptance.js";
@@ -35,6 +36,7 @@ const HELP = `whoami（本地核心，不调用模型 API）
   rule-review --input <birth.json> [--years ...]  （财格、五格、建禄阳刃与外格规则复核 Markdown）
   compare --before <birth.json> --after <birth.json> [--years ...] [--before-candidate <ID>] [--after-candidate <ID>]
   pair --a <birthA.json> --b <birthB.json> [--years ...] [--a-candidate <ID>] [--b-candidate <ID>] [--label-a 甲方] [--label-b 乙方] [--ziwei-school iztro|zhongzhou|beipai|quanshu] [--format md|json|html]  （双人合盘与关系结构对照，零打分纯结构线索）
+  pair-check --a <birthA.json> --b <birthB.json> --text <answer.md|-> [--years ...] [--a-candidate <ID>] [--b-candidate <ID>] [--label-a 甲方] [--label-b 乙方] [--ziwei-school ...] [--as-of YYYY-MM-DD]  （双人合盘纯文本答复安全与时间门禁）
   report-template --input <birth.json> [--mode combined|bazi|ziwei] [--years ...] [--granularity year|month] [--prefill]
   report-check --input <birth.json> --report <report.json> [--years ...] [--granularity year|month] [--all-errors]
   audit-inspect --input <birth.json> --text <answer.md|-> [--years ...] [--granularity year|month]  （预检快速档答复中触发审计的句子、未限定提示与合法 factRefs 清单骨架）
@@ -50,7 +52,7 @@ const HELP = `whoami（本地核心，不调用模型 API）
 --prefill 为 report-template 预填各主题必填的结构化事实与规则锚点 ID（保留空白叙事与 unresolved 状态）。
 --all-errors 让 report-check 一次汇总报告中的多项结构、时间、安全与引用问题。
 JSON 输入使用文件或 --input - 从 stdin 读取。正常结果到 stdout，错误到 stderr。
-chart/brief/rule-review/render-html/audit-inspect 返回 needs-input 时退出 2；ambiguous 返回 0 但不能按唯一盘解读。
+chart/context/brief/rule-review/compare/pair/pair-check/render-html/audit-inspect 返回 needs-input 或 needs-selection 时退出 2；ambiguous 返回 0 但不能按唯一盘解读。
 benchmark-prepare 是唯一显式写文件命令，不覆盖已有文件；attestation-finalize 只向 stdout 返回已验签回执及其精确序列化字节。
 `;
 let activeCommand: string | undefined;
@@ -72,6 +74,7 @@ function run() {
     "rule-review": ["input", "years"],
     compare: ["before", "after", "years", "before-candidate", "after-candidate"],
     pair: ["a", "b", "years", "a-candidate", "b-candidate", "label-a", "label-b", "ziwei-school", "format"],
+    "pair-check": ["a", "b", "text", "years", "a-candidate", "b-candidate", "label-a", "label-b", "ziwei-school", "as-of"],
     "report-template": ["input", "years", "mode", "granularity", "prefill"],
     "report-check": ["input", "years", "report", "granularity", "all-errors"],
     "audit-inspect": ["input", "years", "text", "granularity"],
@@ -211,6 +214,34 @@ function run() {
     if (format === "json") emit(result);
     else if (format === "html") process.stdout.write(renderPairHtml(result));
     else process.stdout.write(renderPairMarkdown(result));
+    return;
+  }
+  if (command === "pair-check") {
+    const aPath = required("a");
+    const bPath = required("b");
+    const textPath = required("text");
+    if ([aPath, bPath, textPath].filter((v) => v === "-").length > 1)
+      throw new InputError("INVALID_ARGUMENT", "a、b、text 最多一项从 stdin 读取");
+    let text: string;
+    try {
+      text = readFileSync(textPath === "-" ? 0 : textPath, "utf8");
+    } catch {
+      throw new InputError("INVALID_ARGUMENT", "text 文件不可读");
+    }
+    const ziweiSchool = parseZiweiSchool(opts["ziwei-school"]);
+    const result = pairBirths(read("a"), read("b"), opts.years?.split(",").map(Number), {
+      aCandidate: opts["a-candidate"],
+      bCandidate: opts["b-candidate"],
+      labelA: opts["label-a"],
+      labelB: opts["label-b"],
+      ziweiSchool,
+    });
+    if (result.status !== "paired") {
+      emit(result);
+      process.exitCode = 2;
+      return;
+    }
+    emit(checkPairAnswer(text, result, opts["as-of"]));
     return;
   }
   if (command === "benchmark-prepare") {

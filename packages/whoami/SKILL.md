@@ -34,7 +34,7 @@ description: 八字、紫微斗数排盘、双人结构对照与有依据的解�
 ## 快速档交付
 
 1. 基于 context 直接回答：先给结论，再给命盘依据、适用条件、反例或替代解释，以及会改变结论的条件。只展开问题所需的主题与年份；未闭合的取法用一两句说明缺什么。资料来源未核验时简短披露。不写 v6 报告。
-2. 发出前为答复写断言清单（格式见[输入与 CLI](references/input-and-cli.md#断言清单-answer-audit)），可先用 `audit-inspect --input <文件> --years <同 context> --text -` 预检触发审计的句子、未限定提示与合法 `factRefs` 候选（返回的骨架故意留空 `factRefs` 与占位 `stance`，不可直接提交），把最终答复原文放进清单的 `answer`：含事件、格局、时间或宫位判断的句子须被某条断言整句包含（可按整段登记），声明 kinds、stance 与实际依据的事实 ID；事件与格局判断只能是 conditional/unresolved，且句中要写出条件或限定。
+2. 发出前为答复写断言清单（格式见[输入与 CLI](references/input-and-cli.md#断言清单-answer-audit)），可先用 `audit-inspect --input <文件> --years <同 context> --text -` 预检前置安全/时间提示（`preflightIssues`）、触发审计的句子、未限定提示与合法 `factRefs` 候选（返回的骨架故意留空 `factRefs` 与占位 `stance`，不可直接提交；若将纯事实复述段设为 `fact-restatement`，须同时在 `kinds` 加入 `"fact"`），把最终答复原文放进清单的 `answer`：含事件、格局、时间或宫位判断的句子须被某条断言整句包含（可按整段登记），声明 kinds、stance 与实际依据的事实 ID；事件与格局判断只能是 conditional/unresolved，且句中要写出条件或限定。
 3. 把清单经 stdin 交给 `answer-check --input <文件> --years <同 context> [--granularity month] --as-of <报告时区当天日期> --audit -`，答复不落盘（为此写到临时目录的 context 用后删除）；用户未给报告时区时按出生资料时区取当天并在答复中说明。失败时一次列出全部问题，按报错改写答复或补登记，不绕过措辞，也不把判断登记成事实。
 4. `answer-check` 拦高风险措辞、未决前提与格局成立类升级、时间粒度与流月标签、流年流月宫位集合，并核对清单的覆盖、类型、依据与限定语；它只能粗筛“登记为条件性却写得绝对”的句子，宿主须如实登记并人工核对四柱、星曜、四化、年份和条件。多候选逐候选分段。
 
@@ -45,8 +45,8 @@ description: 八字、紫微斗数排盘、双人结构对照与有依据的解�
 - 八字/综合逐候选完成旺衰、格局、调候、扶抑、取舍、运年六类论证；紫微/综合逐候选完成本命结构、事业、财运、关系联宫、限运四化五类论证；各类分别回应主题并绑定事实锚点，不整段复用。
 - 正文涉及的年份与流月须由同候选 `bazi-timing`/`ziwei-timing` 覆盖；现实资料未提供时运年论证保持 unresolved；crossSystem 强关系只用于单候选、全部 conditional 且两体系时间链闭合的范围。
 - 未决前提不得写成已裁定结论；正文须是完整连贯的长文，回应反例、起运范围与四化分层，不能只交目录、摘要或证据 JSON。校验通过后仍逐项人工核对。
-- 按[交付方式](references/report.md#交付方式与过程陈述)复用同一报告产物；最终 Markdown 保留可见的解释边界，交付文件位置与关键限制。当用户希望可视化浏览命盘或报告时，可运行 `render-html --input <文件> --years <同 context> [--ziwei-school iztro|zhongzhou|beipai|quanshu] [--report <已校验报告>]` 生成零外链离线交互式单文件 HTML（支持 4×4 方盘宫干飞化 SVG 连线与四流派实时切换；带 `--report` 时先执行完整 `validateReport` 校验，保存至用户指定路径或 gitignored `private/`）。
-- 用户要求双人合盘或关系结构对照时，使用 `pair --a <甲文件> --b <乙文件> --years <年份> [--format md|json|html] [--ziwei-school <流派>]`（任一侧为多候选时先展示候选清单，禁止自动择盘，由用户确认后显式传入 `--a-candidate`/`--b-candidate`）；只呈现跨盘十神、干支合冲刑害破、互见神煞、生年/命宫干交叉飞化、六宫并列与共同流年线索，严禁输出合盘打分、匹配度百分比或吉凶裁定。
+- 按[交付方式](references/report.md#交付方式与过程陈述)复用同一报告产物；最终 Markdown 保留可见的解释边界，交付文件位置与关键限制。当用户希望可视化浏览命盘、报告或导出 PDF 时，可运行 `render-html --input <文件> --years <同 context> [--ziwei-school iztro|zhongzhou|beipai|quanshu] [--report <已校验报告>]` 生成零外链离线交互式单文件 HTML（支持十年运程结构联动时间轴、4×4 方盘宫干飞化 SVG 连线、四流派实时切换与出版级「导出 PDF」打印排印；带 `--report` 时先执行完整 `validateReport` 校验，保存至用户指定路径或 gitignored `private/`）。
+- 用户要求双人合盘或关系结构对照时，使用 `pair --a <甲文件> --b <乙文件> --years <年份> [--format md|json|html] [--ziwei-school <流派>]`（任一侧为多候选时先展示候选清单，禁止自动择盘，由用户确认后显式传入 `--a-candidate`/`--b-candidate`）；只呈现跨盘十神、干支合冲刑害破、互见神煞、生年/命宫干交叉飞化、六宫并列与共同流年线索，严禁输出合盘打分、匹配度百分比或吉凶裁定；双人纯文本解读发出前须经 `pair-check --a <甲文件> --b <乙文件> --years <同 pair> --as-of <当天日期> --text -` 校验通过。
 
 ## 表达、追问与更正
 

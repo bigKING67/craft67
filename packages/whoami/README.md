@@ -10,6 +10,7 @@ npm run build
 node dist/cli.js brief --input examples/birth.json --years 2024,2025,2026,2027,2028
 node dist/cli.js render-html --input examples/birth.json --years 2024,2025,2026,2027,2028 --ziwei-school iztro > /tmp/whoami-chart.html
 node dist/cli.js pair --a examples/birth.json --b examples/acceptance/full-1996/birth.json --years 2026,2027 --format html > /tmp/whoami-pair.html
+node dist/cli.js pair-check --a examples/birth.json --b examples/acceptance/full-1996/birth.json --years 2026,2027 --as-of 2026-12-17 --text -
 node dist/cli.js chart --input examples/birth.json --years 2024,2025,2026,2027,2028
 node dist/cli.js context --input examples/birth.json --years 2024,2025,2026,2027,2028
 ```
@@ -66,6 +67,18 @@ GitHub Actions 的 [统一 CI 工作流](../../.github/workflows/check.yml) 在 
 2026-09-26 的时间文本修复、完整报告生成与定向整改，见[本轮质量与验收记录](docs/quality/2026-09-26-time-text-and-live-eval.md#审阅结论)。该记录分别列出工程检查、初轮问题、修正版内容复核及未取得可信宿主回执的限制；原始模型产物保存在本地 gitignored `private/`，不随仓库提交。
 
 ## 版本变更说明
+
+### v0.6.0
+
+- **出版级 PDF 审美排印系统（经真机 Chrome Headless + `pdftoppm` 逐页视觉验收）**：
+  - 抽离共享基础模块 `src/render-html-shared.ts` 并拆分 `src/render-html-styles.ts` / `src/render-html-client.ts`，在单盘 `render-html` 与双盘 `render-pair-html` 中统一内置 A4 `@page` 运行页眉页脚（含页码计数器）与东亚人文典籍风 `@media print` 排印体系：双线典籍版头、朱砂 2×2 方印、宋体大字干支与矿石色系、强制亮纸黑墨（深色模式下直接打印亦保持澄澈纸感）、自动呈现完整三章档案（八字四柱与全量年份总表 → 紫微 4×4 全幅方盘且 SVG 飞化轨柔和置于中宫卡下层不压文字 → 完整已校验报告与双栏反证复核网格），并在顶部工具栏新增一键「导出 PDF」按钮。
+- **交互 2.5：十年运程联动时间轴 & 双盘实时四流派切换**：
+  - 单盘 `render-html` 新增横向 5 列对称**运程结构联动时间轴**（严格零吉凶打分，仅展示换运标记、干支十神、十二长生、岁运关系计数与紫微流年四化点），点击任意年份同步联动八字当期大运/流年详表与紫微对应流年层，同时修复年内换运标签 `switches-within-year` 汉化。
+  - 双盘 `pair` 新增 `ziweiCross.schoolSensitive`、`divergentStems` 与全四派 `bySchool` 映射；`render-pair-html` 升级支持页内 4 流派实时切换、点击互飞四化条目联动高亮十二宫落点条与六宫对照行；`pair --format md` 同步补齐流派敏感提示、流年财帛与四化落宫、完整 `evidenceId` 及未核验 `provenance` 披露。
+- **合盘硬安全门禁（`pair-check`）与真实 Agent E2E 实测问题清零**：
+  - `report-safety.ts` 新增 `synastry-score-or-verdict` 规则，硬拦截合盘打分/匹配度百分比与“天作之合/天生一对/克夫克妻/相克必分”等宿命断语（同时放行合规否定边界声明）；新增 `pair-check` 命令与 `checkPairAnswer` 接口。
+  - 修复独立 Agent E2E 压测挖出的全部真实摩擦点：`report-time.ts` 新增 `assertStandaloneYearsInScope` 拦截 `pair-check` 与 `answer-check` 中未请求的独立显式年份（`YEAR_OUT_OF_SCOPE`）并修复农历初几（`六月初四`/`正月初一`）误触 `月初`；`answer-audit.ts` 排除 `1926` 文献年份误触 `timing`、允许 `.ziwei.structuralClues` 支撑格局词、`audit-inspect` 新增 `preflightIssues` 前置安全/时间检查，并把单次报错展示上限从 8 提至 20；修正 `references/analysis.md` 与 `references/input-and-cli.md` 的四流派表、字段名与六宫清单。
+  - 离线测试扩充至 293 项，L3 变异门禁扩充至 40/40 全部击杀。
 
 ### v0.5.0
 

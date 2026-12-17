@@ -17,6 +17,7 @@ import { cycleRelations, pairBranchRelations } from "./cycle-relations.js";
 import {
   locateMutagensForSchool,
   lunarYearStem,
+  ZIWEI_MUTAGEN_SCHOOLS,
   ZIWEI_SCHOOL_META,
   type ZiweiMutagenSchool,
 } from "./ziwei-schools.js";
@@ -51,6 +52,7 @@ function summarizeSide(chart: Chart, label: string) {
     date: chart.input.date,
     time: chart.input.time,
     timeBasis: chart.input.timeBasis,
+    provenanceVerified: Boolean(chart.input.provenance),
     warnings: chart.warnings,
     candidates: chart.candidates.map((c) => ({
       id: c.id,
@@ -353,6 +355,34 @@ export function pairBirths(
     b: yearlyTopicSummary(candB.ziwei, ziweiSchool, year),
   }));
 
+  const DIVERGENT_STEMS = new Set(["戊", "庚", "壬"]);
+  const activeCrossStems = [
+    { label: `${labelA}生年(${birthStemA})`, stem: birthStemA },
+    { label: `${labelB}生年(${birthStemB})`, stem: birthStemB },
+    { label: `${labelA}命宫干(${lifePalaceA.stem})`, stem: lifePalaceA.stem },
+    { label: `${labelB}命宫干(${lifePalaceB.stem})`, stem: lifePalaceB.stem },
+  ];
+  const divergentStems = activeCrossStems.filter((x) => DIVERGENT_STEMS.has(x.stem)).map((x) => x.label);
+  const bySchool = Object.fromEntries(
+    ZIWEI_MUTAGEN_SCHOOLS.map((sid) => [
+      sid,
+      {
+        id: sid,
+        label: ZIWEI_SCHOOL_META[sid].label,
+        shortLabel:
+          sid === "iztro" ? "iztro默认" : sid === "zhongzhou" ? "中州派" : sid === "beipai" ? "北派" : "全书异文",
+        originCrossFlying: {
+          aOriginIntoB: crossFly(candA.ziwei, candB.ziwei, sid, birthStemA, `${labelA}生年(${birthStemA})`),
+          bOriginIntoA: crossFly(candB.ziwei, candA.ziwei, sid, birthStemB, `${labelB}生年(${birthStemB})`),
+        },
+        lifeStemCrossFlying: {
+          aLifeIntoB: crossFly(candA.ziwei, candB.ziwei, sid, lifePalaceA.stem, `${labelA}命宫干(${lifePalaceA.stem})`),
+          bLifeIntoA: crossFly(candB.ziwei, candA.ziwei, sid, lifePalaceB.stem, `${labelB}命宫干(${lifePalaceB.stem})`),
+        },
+      },
+    ]),
+  );
+
   return {
     ...base,
     status: "paired" as const,
@@ -390,6 +420,8 @@ export function pairBirths(
       sharedYearly: sharedBaziYearly,
     },
     ziweiCross: {
+      schoolSensitive: divergentStems.length > 0,
+      divergentStems,
       originCrossFlying: {
         aOriginIntoB: crossFly(candA.ziwei, candB.ziwei, ziweiSchool, birthStemA, `${labelA}生年(${birthStemA})`),
         bOriginIntoA: crossFly(candB.ziwei, candA.ziwei, ziweiSchool, birthStemB, `${labelB}生年(${birthStemB})`),
@@ -398,6 +430,7 @@ export function pairBirths(
         aLifeIntoB: crossFly(candA.ziwei, candB.ziwei, ziweiSchool, lifePalaceA.stem, `${labelA}命宫干(${lifePalaceA.stem})`),
         bLifeIntoA: crossFly(candB.ziwei, candA.ziwei, ziweiSchool, lifePalaceB.stem, `${labelB}命宫干(${lifePalaceB.stem})`),
       },
+      bySchool,
       palaceComparison,
       sharedYearly: sharedZiweiYearly,
     },
@@ -419,11 +452,18 @@ export function renderPairMarkdown(result: PairResult): string {
   const la = result.a.label;
   const lb = result.b.label;
   const dm = result.baziCross.dayMasterPair;
+  const unverifiedSides = [
+    !result.a.provenanceVerified ? la : null,
+    !result.b.provenanceVerified ? lb : null,
+  ].filter(Boolean);
   const lines: string[] = [
     `# whoami 双人结构对照（${la} × ${lb}）`,
     "",
-    `- **绑定**：\`${la} evidenceId=${result.evidenceBinding.aEvidenceId.slice(0, 12)}…\` | \`${lb} evidenceId=${result.evidenceBinding.bEvidenceId.slice(0, 12)}…\` | \`schema=${result.evidenceBinding.schema}\``,
+    `- **绑定**：\`${la} evidenceId=${result.evidenceBinding.aEvidenceId}\` | \`${lb} evidenceId=${result.evidenceBinding.bEvidenceId}\` | \`schema=${result.evidenceBinding.schema}\``,
     `- **范围**：years=\`${result.years.join(",")}\` | 紫微四化流派=\`${result.ziweiSchool.label}\` | 裁定状态=\`unresolved（仅结构线索，不打分）\``,
+    ...(unverifiedSides.length
+      ? [`- **来源提示**：${unverifiedSides.join("、")} 的地点/经度/时区未附核验元数据（provenance），请向用户披露资料来源未核验。`]
+      : []),
     "",
     "## 一、八字四柱与日主互映",
     "",
@@ -449,6 +489,11 @@ export function renderPairMarkdown(result: PairResult): string {
     "",
     "## 二、紫微双盘四化互飞与六宫对照",
     "",
+    ...(result.ziweiCross.schoolSensitive
+      ? [
+          `- **流派敏感提示**：${result.ziweiCross.divergentStems.join("、")} 落入十干四化分歧干（戊/庚/壬），当前按 \`${result.ziweiSchool.label}\` 输出；不同流派（iztro / 中州派 / 北派庚同相 / 全书异文）交叉飞化落宫存在差异，解读时须注明所选口径。`,
+        ]
+      : []),
     `- **${la}生年四化入${lb}盘**：${result.ziweiCross.originCrossFlying.aOriginIntoB.map((x) => `化${x.mutagen}:${x.star}→${lb}${x.toNatalPalace ?? x.status}${x.toBranch ? `(${x.toBranch})` : ""}`).join("；")}`,
     `- **${lb}生年四化入${la}盘**：${result.ziweiCross.originCrossFlying.bOriginIntoA.map((x) => `化${x.mutagen}:${x.star}→${la}${x.toNatalPalace ?? x.status}${x.toBranch ? `(${x.toBranch})` : ""}`).join("；")}`,
     `- **${la}命宫干飞入${lb}盘**：${result.ziweiCross.lifeStemCrossFlying.aLifeIntoB.map((x) => `化${x.mutagen}:${x.star}→${lb}${x.toNatalPalace ?? x.status}`).join("；")}`,
@@ -464,13 +509,19 @@ export function renderPairMarkdown(result: PairResult): string {
     "",
     "## 三、同流年双人运限同步对照",
     "",
-    `| 年份 | 干支 | ${la}八字（大运/流年十神） | ${lb}八字（大运/流年十神） | ${la}紫微（命/夫/官） | ${lb}紫微（命/夫/官） |`,
+    `| 年份 | 干支 | ${la}八字（大运/流年十神） | ${lb}八字（大运/流年十神） | ${la}紫微（命/夫/财/官 · 流年四化） | ${lb}紫微（命/夫/财/官 · 流年四化） |`,
     "|---|---|---|---|---|---|",
     ...result.baziCross.sharedYearly.map((yr, i) => {
       const zw = result.ziweiCross.sharedYearly[i];
       const fmtDec = (ds: { index: number; pillar: string }[]) => ds.map((d) => `第${d.index}运${d.pillar}`).join("/") || "—";
-      const fmtZw = (side: NonNullable<typeof zw>["a"]) =>
-        side ? `${side.topics.命宫 ?? "—"} / ${side.topics.夫妻 ?? "—"} / ${side.topics.官禄 ?? "—"}` : "—";
+      const fmtZw = (side: NonNullable<typeof zw>["a"]) => {
+        if (!side) return "—";
+        const palaces = `${side.topics.命宫 ?? "—"} / ${side.topics.夫妻 ?? "—"} / ${side.topics.财帛 ?? "—"} / ${side.topics.官禄 ?? "—"}`;
+        const muts = side.transformations
+          .map((m) => `${m.mutagen}:${m.star}→${m.natalPalace ?? "?"}`)
+          .join(" ");
+        return `${palaces}（${muts}）`;
+      };
       return `| ${yr.year} | ${yr.pillar} | ${fmtDec(yr.a.decades)} · ${yr.a.stemTenGod} | ${fmtDec(yr.b.decades)} · ${yr.b.stemTenGod} | ${fmtZw(zw?.a ?? null)} | ${fmtZw(zw?.b ?? null)} |`;
     }),
     "",

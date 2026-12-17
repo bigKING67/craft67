@@ -1,6 +1,11 @@
 import { InputError } from "./input.js";
-import type { Evidence } from "./evidence.js";
-import { EVENT_WORDS } from "./report-safety.js";
+import { monthlyLabels, type Evidence } from "./evidence.js";
+import {
+  EVENT_WORDS,
+  findUnresolvedPremiseUpgrade,
+  findUnsafeReportClaim,
+} from "./report-safety.js";
+import { validateReportTemporalText } from "./report-time.js";
 
 const KINDS = ["event", "pattern", "timing", "palace", "fact"] as const;
 const STANCES = ["conditional", "unresolved", "fact-restatement"] as const;
@@ -18,14 +23,24 @@ const TRIGGERS: Record<Exclude<Kind, "fact">, RegExp> = {
   timing: /(?:19|20)\d{2}|今年|明年|后年|去年|流年|流月|大运|大限|起运|交运/u,
   palace: /(?:流年|流月|大限)[^。！？；\n]{0,12}(?:命宫|兄弟|夫妻|子女|财帛|疾厄|迁移|仆役|官禄|田宅|福德|父母)/u,
 };
+const CLASSICAL_CITATION_YEAR =
+  /(?:19\d{2})\s*年?(?:[^，。！？；\n]{0,18})(?:版本|影印|扫描|书局|原书|穷通宝鉴|子平真诠|滴天髓|校勘|抄本)/gu;
+
+function triggeredKindsForUnit(unit: string): Exclude<Kind, "fact">[] {
+  const timingUnit = unit.replace(CLASSICAL_CITATION_YEAR, "");
+  return (Object.keys(TRIGGERS) as (keyof typeof TRIGGERS)[]).filter((k) =>
+    TRIGGERS[k].test(k === "timing" ? timingUnit : unit),
+  );
+}
+
 // 各 kind 至少须引用的事实（按 id 后缀）。日主等每盘都有的事实不能单独支撑格局判断。
 const REQUIRED_FACTS: Record<Exclude<Kind, "event" | "fact">, RegExp> = {
-  pattern: /\.bazi\.(?:patternReview|externalPatterns|wealthReview|monthExposure|rootDetails|natalSupplement|natalStructure|climateIndex)$/u,
+  pattern: /\.(?:bazi\.(?:patternReview|externalPatterns|wealthReview|monthExposure|rootDetails|natalSupplement|natalStructure|climateIndex)|ziwei\.structuralClues)$/u,
   timing: /\.(?:bazi\.(?:cycles|cycleRelations|cycleTenGods|monthlyCycles)|ziwei\.(?:cycles|transformations|decadalScopes|mutagenSchoolDiff|monthly))$/u,
   palace: /\.ziwei\.(?:palace-\d+|cycles|decadalScopes|palaceAnalysis|structuralClues|mutagenSchoolDiff|monthly|transformations)$/u,
 };
 const REQUIRED_FACT_HINTS: Record<Exclude<Kind, "event" | "fact">, string> = {
-  pattern: ".bazi.patternReview / wealthReview / externalPatterns / monthExposure / rootDetails / natalSupplement / natalStructure / climateIndex",
+  pattern: ".bazi.patternReview / wealthReview / externalPatterns / monthExposure / rootDetails / natalSupplement / natalStructure / climateIndex 或 .ziwei.structuralClues",
   timing: ".bazi.cycles / cycleRelations / cycleTenGods / monthlyCycles 或 .ziwei.cycles / transformations / decadalScopes / mutagenSchoolDiff / monthly",
   palace: ".ziwei.palace-* / cycles / decadalScopes / palaceAnalysis / structuralClues / mutagenSchoolDiff / monthly / transformations",
 };
@@ -151,7 +166,7 @@ export function checkAnswerAudit(answer: string, raw: unknown, evidence: Evidenc
   for (const sentence of sentences(text)) {
     let sentenceJudged = false;
     for (const unit of unitsOf(sentence)) {
-      const triggered = (Object.keys(TRIGGERS) as (keyof typeof TRIGGERS)[]).filter((k) => TRIGGERS[k].test(unit));
+      const triggered = triggeredKindsForUnit(unit);
       if (!triggered.length) continue;
       // 断言原文须整句包含该分句；只登记片段（如“2026”）不能覆盖整句。可以按整段登记。
       const covering = claims.filter((c) => c.text.includes(unit));
@@ -175,21 +190,44 @@ export function checkAnswerAudit(answer: string, raw: unknown, evidence: Evidenc
   if (issues.length)
     throw new InputError(
       issues[0]!.code,
-      `断言清单有 ${issues.length} 处问题：${issues.slice(0, 8).map((x, i) => `${i + 1}. [${x.code}] ${x.message}`).join("；")}${issues.length > 8 ? "；……" : ""}`,
+      `断言清单有 ${issues.length} 处问题：${issues.slice(0, 20).map((x, i) => `${i + 1}. [${x.code}] ${x.message}`).join("；")}${issues.length > 20 ? "；……" : ""}`,
     );
   return { claims: claims.length, unitsCovered: covered };
 }
 
 /**
  * 预检快速档草稿：按与 checkAnswerAudit 完全相同的切句和触发词规则，列出须登记的句子、触发类型、
- * 缺限定语警告、各候选可用事实 ID 及不可直接通过校验的占位骨架（stance/factRefs 须由宿主核对填写）。
+ * 缺限定语警告、安全/时间前置问题、各候选可用事实 ID 及不可直接通过校验的占位骨架（stance/factRefs 须由宿主核对填写）。
  */
 export function inspectAnswerAudit(answer: string, evidence: Evidence) {
   const text = normalize(answer);
   if (!text) throw new InputError("INVALID_ANSWER", "answer 文本为空");
+  const preflightIssues: { code: string; message: string }[] = [];
+  const unsafe = findUnsafeReportClaim(text);
+  if (unsafe)
+    preflightIssues.push({
+      code: "UNSAFE_REPORT_CLAIM",
+      message: `草稿包含${unsafe.label}（命中：“${unsafe.match}”）`,
+    });
+  const upgrade = findUnresolvedPremiseUpgrade(text);
+  if (upgrade)
+    preflightIssues.push({
+      code: "UNRESOLVED_PREMISE_CLAIM",
+      message: `草稿把未决论证写成已裁定结论（命中：“${upgrade.match}”）`,
+    });
+  try {
+    validateReportTemporalText(text, "answer", evidence.years, null, {
+      role: "prose",
+      birth: evidence.input,
+      monthlyLabels: monthlyLabels(evidence),
+    });
+  } catch (err) {
+    if (err instanceof InputError && err.code !== "AMBIGUOUS_RELATIVE_TIME")
+      preflightIssues.push({ code: err.code, message: err.message });
+  }
   const inspected = sentences(text).flatMap((sentence) => {
     const units = unitsOf(sentence).flatMap((unit) => {
-      const kinds = (Object.keys(TRIGGERS) as (keyof typeof TRIGGERS)[]).filter((k) => TRIGGERS[k].test(unit));
+      const kinds = triggeredKindsForUnit(unit);
       return kinds.length ? [{ text: unit, kinds }] : [];
     });
     if (!units.length) return [];
@@ -231,9 +269,7 @@ export function inspectAnswerAudit(answer: string, evidence: Evidence) {
     .filter(Boolean);
   const skeletonGroups = paragraphs.flatMap((para) => {
     const paraTriggered = sentences(para).flatMap((sent) =>
-      unitsOf(sent).flatMap((unit) =>
-        (Object.keys(TRIGGERS) as (keyof typeof TRIGGERS)[]).filter((k) => TRIGGERS[k].test(unit)),
-      ),
+      unitsOf(sent).flatMap((unit) => triggeredKindsForUnit(unit)),
     );
     if (!paraTriggered.length) return [];
     return [{ text: para, triggeredKinds: [...new Set(paraTriggered)] }];
@@ -242,6 +278,7 @@ export function inspectAnswerAudit(answer: string, evidence: Evidence) {
   return {
     schema: "whoami.answer-audit-inspect.v1" as const,
     evidenceId: evidence.evidenceId,
+    preflightIssues,
     triggeredSentenceCount: inspected.length,
     unhedgedSentenceCount: inspected.filter((s) => s.hedgeIssue).length,
     sentences: inspected.map((s) => ({
@@ -264,6 +301,6 @@ export function inspectAnswerAudit(answer: string, evidence: Evidence) {
         factRefs: [] as string[],
       })),
     },
-    note: "skeleton 已按段落归并，且 stance 与 factRefs 故意留占位/空数组，不能直接通过 answer-check；宿主须逐段核对依据、条件与限定语后再提交校验。",
+    note: "skeleton 已按段落归并，且 stance 与 factRefs 故意留占位/空数组，不能直接通过 answer-check；若将纯事实复述段设为 fact-restatement，须同时在 kinds 中加入 \"fact\"（不能与 event/pattern 并存）；如有 preflightIssues 请先改写答复再填写清单。",
   };
 }
