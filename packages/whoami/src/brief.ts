@@ -17,6 +17,8 @@ import type {
   ziweiPalaceAnalysis,
   ziweiStructuralClues,
 } from "./ziwei-supplement.js";
+import type { baziClimateIndex } from "./bazi-climate.js";
+import type { ziweiMutagenSchoolDiff } from "./ziwei-schools.js";
 import { describeLayerEntry, ziweiLayerReview } from "./ziwei-layer-review.js";
 
 export type BriefMode = "combined" | "bazi" | "ziwei";
@@ -71,6 +73,7 @@ export function buildBriefData(chart: Chart, evidence: Evidence, mode: BriefMode
     if (includeBazi) {
       const supp = factVal<ReturnType<typeof baziNatalSupplement>>(evidence, id, "bazi.natalSupplement");
       const structure = factVal<ReturnType<typeof baziNatalStructure>>(evidence, id, "bazi.natalStructure");
+      const climateIdx = factVal<ReturnType<typeof baziClimateIndex>>(evidence, id, "bazi.climateIndex");
       const cycleTG = factVal<ReturnType<typeof baziCycleTenGods>>(evidence, id, "bazi.cycleTenGods");
       const rels = factVal<{ kind: string; positions: string[]; branches: string }[]>(evidence, id, "bazi.relations") ?? [];
       const roots = factVal<{ position: string; branch: string; hiddenStem: string; tenGod: string; sameStemAsDayMaster: boolean; clashSources: { position: string; branch: string }[] }[]>(evidence, id, "bazi.rootDetails") ?? [];
@@ -118,6 +121,7 @@ export function buildBriefData(chart: Chart, evidence: Evidence, mode: BriefMode
         })),
         xunkong: supp?.xunkong,
         seasonContext: supp?.seasonContext,
+        climateIndex: climateIdx,
         stemPresence: supp?.stemPresence,
         roots,
         natalRelations: rels,
@@ -199,9 +203,9 @@ export function buildBriefData(chart: Chart, evidence: Evidence, mode: BriefMode
         refIndex: {
           strength: { facts: [`${id}.bazi.month`, `${id}.bazi.rootDetails`, `${id}.bazi.natalSupplement`, `${id}.bazi.natalStructure`, `${id}.bazi.dayMaster`], rules: [`${id}.R-bazi-structure`, `${id}.R-bazi-root-review`] },
           pattern: { facts: [`${id}.bazi.monthExposure`, `${id}.bazi.wealthReview`, `${id}.bazi.patternReview`, `${id}.bazi.externalPatterns`], rules: [`${id}.R-bazi-month-exposure`, `${id}.R-bazi-wealth-review`, `${id}.R-bazi-pattern-review`] },
-          climate: { facts: [`${id}.bazi.month`, `${id}.bazi.dayMaster`, `${id}.bazi.natalSupplement`], rules: [`${id}.R-bazi-structure`] },
+          climate: { facts: [`${id}.bazi.month`, `${id}.bazi.dayMaster`, `${id}.bazi.natalSupplement`, `${id}.bazi.climateIndex`], rules: [`${id}.R-bazi-structure`] },
           balance: { facts: [`${id}.bazi.rootDetails`, `${id}.bazi.relations`, `${id}.bazi.natalSupplement`, `${id}.bazi.natalStructure`], rules: [`${id}.R-bazi-structure`, `${id}.R-bazi-root-review`] },
-          selection: { facts: [`${id}.bazi.monthExposure`, `${id}.bazi.wealthReview`, `${id}.bazi.patternReview`, `${id}.bazi.rootDetails`, `${id}.bazi.natalSupplement`], rules: [`${id}.R-bazi-structure`, `${id}.R-bazi-pattern-review`, `${id}.R-bazi-wealth-review`] },
+          selection: { facts: [`${id}.bazi.monthExposure`, `${id}.bazi.wealthReview`, `${id}.bazi.patternReview`, `${id}.bazi.rootDetails`, `${id}.bazi.natalSupplement`, `${id}.bazi.climateIndex`], rules: [`${id}.R-bazi-structure`, `${id}.R-bazi-pattern-review`, `${id}.R-bazi-wealth-review`] },
           "bazi-timing": {
             facts: [
               `${id}.bazi.cycles`,
@@ -223,6 +227,7 @@ export function buildBriefData(chart: Chart, evidence: Evidence, mode: BriefMode
       const decadalScopes = factVal<ReturnType<typeof ziweiDecadalScopes>>(evidence, id, "ziwei.decadalScopes");
       const palaceAnalysis = factVal<ReturnType<typeof ziweiPalaceAnalysis>>(evidence, id, "ziwei.palaceAnalysis");
       const structuralClues = factVal<ReturnType<typeof ziweiStructuralClues>>(evidence, id, "ziwei.structuralClues");
+      const mutagenSchoolDiff = factVal<ReturnType<typeof ziweiMutagenSchoolDiff>>(evidence, id, "ziwei.mutagenSchoolDiff");
       const ziweiMonthly = factVal<NonNullable<Chart["candidates"][number]["ziwei"]["monthly"]>>(evidence, id, "ziwei.monthly");
       const layerReview = ziweiLayerReview(transforms, decadalScopes);
 
@@ -256,6 +261,7 @@ export function buildBriefData(chart: Chart, evidence: Evidence, mode: BriefMode
         inwardSelfTransforms: palaceAnalysis?.inwardSelfTransforms ?? [],
         flankingClues: structuralClues?.flankingClues ?? [],
         sanfangClues: structuralClues?.sanfangClues ?? [],
+        mutagenSchoolDiff: mutagenSchoolDiff ?? null,
         originTransforms: transforms.origin,
         decadalScopes: decadalScopes?.decadals ?? [],
         yearlyTopicAnchors: palaceAnalysis?.yearlyTopicAnchors ?? [],
@@ -274,6 +280,7 @@ export function buildBriefData(chart: Chart, evidence: Evidence, mode: BriefMode
               `${id}.ziwei.decadalScopes`,
               `${id}.ziwei.flyingTransforms`,
               `${id}.ziwei.palaceAnalysis`,
+              `${id}.ziwei.mutagenSchoolDiff`,
               ...(ziweiMonthly ? [`${id}.ziwei.monthly`] : []),
             ],
             rules: [`${id}.R-ziwei-transformations`],
@@ -427,6 +434,15 @@ export function renderBrief(chart: Chart, evidence: Evidence, mode: BriefMode = 
           `- **月令与气候**：${sc.monthBranch}月（${sc.season}·${sc.climateAxis}）；日主${b.dayMaster}（${sc.dayMasterElement}，月令${sc.dayMasterSeasonState}）；五行状态：${states}；调候：${climateNote}。`,
         );
       }
+      if (b.climateIndex) {
+        const ci = b.climateIndex;
+        const fmtStemList = (arr: any[]) =>
+          arr.map((x: any) => `${x.stem}(${x.tenGod}:${x.status === "visible" ? `透${x.visibleAt.map((p: string) => POS[p]).join("")}` : x.status === "hidden-only" ? `仅藏${x.hiddenAt.map((h: any) => `${POS[h.position]}${h.branch}`).join("")}` : "原局未见"})`).join("、");
+        const tierLabel = ci.scanVerified ? "1926扫描本核验" : "传统共识索引·未逐页扫描核验";
+        lines.push(
+          `- **120 组调候索引（${tierLabel}，未裁定最终用神）**：${ci.seasonalFocus} | 主候=${fmtStemList(ci.primaryCandidates)}${ci.secondaryCandidates.length ? ` | 辅候=${fmtStemList(ci.secondaryCandidates)}` : ""}${ci.counterChecks.length ? ` | 反核=${fmtStemList(ci.counterChecks)}` : ""}。`,
+        );
+      }
       if (b.stemPresence) {
         const present = Object.entries(b.stemPresence)
           .filter(([, v]: [string, any]) => v.visibleAt.length || v.hiddenAt.length)
@@ -569,6 +585,26 @@ export function renderBrief(chart: Chart, evidence: Evidence, mode: BriefMode = 
         }
         for (const sc of z.sanfangClues ?? []) {
           lines.push(`- **${sc.anchorPalace}(${sc.anchorBranch})·${sc.label}**：${sc.evidence}（待核：${sc.pending}）。`);
+        }
+      }
+      if (z.mutagenSchoolDiff) {
+        const md = z.mutagenSchoolDiff;
+        if (md.allActiveLayersIdentical) {
+          lines.push("", "- **紫微四化流派敏感度**：生年、当期大限与请求流年均未落入分歧天干（戊/庚/壬），四流派结果完全一致。");
+        } else {
+          lines.push("", "### 紫微四化流派差异（默认 iztro，以下层落入戊/庚/壬分歧干）", "");
+          for (const layer of md.divergentLayers) {
+            const slotStr = layer.divergentSlots
+              .map((sl: any) =>
+                `化${sl.mutagen}[` +
+                Object.entries(sl.bySchool)
+                  .map(([sc, v]: [string, any]) => `${sc}:${v.star}→${v.natalPalace ?? v.status}${v.scopePalace ? `/${v.scopePalace}` : ""}`)
+                  .join(" | ") +
+                "]",
+              )
+              .join("；");
+            lines.push(`- **${layer.label}**：${slotStr}`);
+          }
         }
       }
 

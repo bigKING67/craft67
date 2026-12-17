@@ -28,6 +28,9 @@ const CURRENT = [
   { input: example, years: [2026], schema: "whoami.evidence.v4", granularity: "year", id: "72c508c8935cd995ae095f3a292eab0a9889b67c4a5654b5604d5ea9e9c5ef42" },
   { input: example, years: [2025], schema: "whoami.evidence.v4", granularity: "month", id: "412611a649ef50799283641b7600d1a26a6689e90ca7b41b42e9b19accecdb6e" },
   { input: boundary, years: [2026, 2027, 2028], schema: "whoami.evidence.v4", granularity: "year", id: "bc8d9214a22ea47d2983f8a4cdf683e153fec0e8f4a024168e93f72de1765b5b" },
+  { input: example, years: [2026], schema: "whoami.evidence.v5", granularity: "year", id: "7346210eeaa1670c7b70275e15b8d05642851b73df64683b4dc53516ea975cf4" },
+  { input: example, years: [2025], schema: "whoami.evidence.v5", granularity: "month", id: "625c6cf5ab1dca2e63c825e8277e866dbf75cf8d44be80febe6e58ae67f0d71b" },
+  { input: boundary, years: [2026, 2027, 2028], schema: "whoami.evidence.v5", granularity: "year", id: "277be5bd125400966164b560b4be5159a7883f71c82aefaf4462a9686b2af414" },
 ] as const;
 
 test("历史 evidence 身份保留，当前 Node 24.22.1/tzdata 2026e 身份另行冻结", () => {

@@ -451,7 +451,7 @@ export function reportTemplate(
         rules: [`${candidate}.R-bazi-month-exposure`, `${candidate}.R-bazi-wealth-review`, `${candidate}.R-bazi-pattern-review`],
       },
       climate: {
-        facts: [`${candidate}.bazi.month`, `${candidate}.bazi.dayMaster`, `${candidate}.bazi.natalSupplement`],
+        facts: [`${candidate}.bazi.month`, `${candidate}.bazi.dayMaster`, `${candidate}.bazi.natalSupplement`, `${candidate}.bazi.climateIndex`],
         rules: [`${candidate}.R-bazi-structure`],
       },
       balance: {
@@ -459,7 +459,7 @@ export function reportTemplate(
         rules: [`${candidate}.R-bazi-structure`, `${candidate}.R-bazi-root-review`],
       },
       selection: {
-        facts: [`${candidate}.bazi.monthExposure`, `${candidate}.bazi.wealthReview`, `${candidate}.bazi.patternReview`, `${candidate}.bazi.rootDetails`, `${candidate}.bazi.natalSupplement`],
+        facts: [`${candidate}.bazi.monthExposure`, `${candidate}.bazi.wealthReview`, `${candidate}.bazi.patternReview`, `${candidate}.bazi.rootDetails`, `${candidate}.bazi.natalSupplement`, `${candidate}.bazi.climateIndex`],
         rules: [`${candidate}.R-bazi-structure`, `${candidate}.R-bazi-wealth-review`, `${candidate}.R-bazi-pattern-review`],
       },
       "bazi-timing": {
@@ -509,6 +509,7 @@ export function reportTemplate(
           `${candidate}.ziwei.decadalScopes`,
           `${candidate}.ziwei.flyingTransforms`,
           `${candidate}.ziwei.palaceAnalysis`,
+          `${candidate}.ziwei.mutagenSchoolDiff`,
           ...(monthly ? [`${candidate}.ziwei.monthly`] : []),
           life,
           career,

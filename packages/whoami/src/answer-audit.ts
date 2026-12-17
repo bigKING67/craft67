@@ -20,14 +20,14 @@ const TRIGGERS: Record<Exclude<Kind, "fact">, RegExp> = {
 };
 // 各 kind 至少须引用的事实（按 id 后缀）。日主等每盘都有的事实不能单独支撑格局判断。
 const REQUIRED_FACTS: Record<Exclude<Kind, "event" | "fact">, RegExp> = {
-  pattern: /\.bazi\.(?:patternReview|externalPatterns|wealthReview|monthExposure|rootDetails|natalSupplement|natalStructure)$/u,
-  timing: /\.(?:bazi\.(?:cycles|cycleRelations|cycleTenGods|monthlyCycles)|ziwei\.(?:cycles|transformations|decadalScopes|monthly))$/u,
-  palace: /\.ziwei\.(?:palace-\d+|cycles|decadalScopes|palaceAnalysis|structuralClues|monthly|transformations)$/u,
+  pattern: /\.bazi\.(?:patternReview|externalPatterns|wealthReview|monthExposure|rootDetails|natalSupplement|natalStructure|climateIndex)$/u,
+  timing: /\.(?:bazi\.(?:cycles|cycleRelations|cycleTenGods|monthlyCycles)|ziwei\.(?:cycles|transformations|decadalScopes|mutagenSchoolDiff|monthly))$/u,
+  palace: /\.ziwei\.(?:palace-\d+|cycles|decadalScopes|palaceAnalysis|structuralClues|mutagenSchoolDiff|monthly|transformations)$/u,
 };
 const REQUIRED_FACT_HINTS: Record<Exclude<Kind, "event" | "fact">, string> = {
-  pattern: ".bazi.patternReview / wealthReview / externalPatterns / monthExposure / rootDetails / natalSupplement / natalStructure",
-  timing: ".bazi.cycles / cycleRelations / cycleTenGods / monthlyCycles 或 .ziwei.cycles / transformations / decadalScopes / monthly",
-  palace: ".ziwei.palace-* / cycles / decadalScopes / palaceAnalysis / structuralClues / monthly / transformations",
+  pattern: ".bazi.patternReview / wealthReview / externalPatterns / monthExposure / rootDetails / natalSupplement / natalStructure / climateIndex",
+  timing: ".bazi.cycles / cycleRelations / cycleTenGods / monthlyCycles 或 .ziwei.cycles / transformations / decadalScopes / mutagenSchoolDiff / monthly",
+  palace: ".ziwei.palace-* / cycles / decadalScopes / palaceAnalysis / structuralClues / mutagenSchoolDiff / monthly / transformations",
 };
 
 const normalize = (s: string) => s.replace(/\r\n?/gu, "\n").trim();

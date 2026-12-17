@@ -8,12 +8,13 @@
 npm ci --ignore-scripts
 npm run build
 node dist/cli.js brief --input examples/birth.json --years 2024,2025,2026,2027,2028
-node dist/cli.js render-html --input examples/birth.json --years 2024,2025,2026,2027,2028 > /tmp/whoami-chart.html
+node dist/cli.js render-html --input examples/birth.json --years 2024,2025,2026,2027,2028 --ziwei-school iztro > /tmp/whoami-chart.html
+node dist/cli.js pair --a examples/birth.json --b examples/acceptance/full-1996/birth.json --years 2026,2027 --format html > /tmp/whoami-pair.html
 node dist/cli.js chart --input examples/birth.json --years 2024,2025,2026,2027,2028
 node dist/cli.js context --input examples/birth.json --years 2024,2025,2026,2027,2028
 ```
 
-`brief`（v0.3.0 新增、v0.4.0 增强）输出与 `context` 绑定同一 `chartId`/`evidenceId` 的预联结分析简报（支持 `--mode combined|bazi|ziwei`、`--granularity year|month`、`--format md|json`），体量较原始 `context` JSON 缩减约 90%，直接汇总四柱十神/藏干/纳音/十二长生/空亡、本命天干五合/四冲与经典神煞、月令季节状态、大运流年十神与岁运关系、紫微十二宫与空宫借星、夹宫与三方结构线索、大限双宫职四化与流曜、流年三方四正、多候选差异矩阵（`candidateDiff`）以及可直接引用的 Fact/Rule ID 速查表。`render-html`（v0.4.0 新增）输出零外链离线交互式单文件 HTML 命盘与报告检视器（支持传统 4×4 紫微十二宫方盘与三方四正高亮、时间层切换、四柱大运流年交互与多候选对照）。
+`brief`（v0.3.0 新增，v0.4.0/v0.5.0 持续增强）输出与 `context` 绑定同一 `chartId`/`evidenceId` 的预联结分析简报（支持 `--mode combined|bazi|ziwei`、`--granularity year|month`、`--format md|json`），体量较原始 `context` JSON 缩减约 90%，直接汇总四柱十神/藏干/纳音/十二长生/空亡、本命天干五合/四冲与经典神煞、120 条调候索引与透藏状态、月令季节状态、大运流年十神与岁运关系、紫微十二宫与空宫借星、夹宫与三方结构线索、四流派四化差异与敏感提示、大限双宫职四化与流曜、流年三方四正、多候选差异矩阵（`candidateDiff`）以及可直接引用的 Fact/Rule ID 速查表。`render-html`（v0.4.0 新增、v0.5.0 升级 2.0）输出零外链离线交互式单文件 HTML 命盘与报告检视器（支持传统 4×4 紫微十二宫方盘与三方四正高亮、4×4 宫干飞化 SVG 贝塞尔轨迹连线、4 流派四化实时切换、120 条调候索引卡片、时间层切换、四柱大运流年交互与多候选对照）。`pair`（v0.5.0 新增）输出双人合盘结构对照（`--format md|json|html`），覆盖跨盘干支合冲刑害破、伏吟反吟、互见神煞、生年/命宫干交叉飞化与共同流年，严格零打分、零百分比、零吉凶裁定。
 
 在支持 Skill 的宿主（Codex、Antigravity、Claude Code 等）里可以直接说：**“使用 `whoami`，为我做八字＋紫微综合长文分析。”** 宿主会先核对出生资料，再调用本地核心，不需要另配模型密钥。本仓库是 `whoami` Skill 的唯一维护源；安装动作必须显式执行，开发机可将 `~/.agents/skills/whoami` 或 `~/.codex/skills/whoami` 链接到本目录。旧的 `bazi-ziwei` 不应与它同时留在 Skill 发现目录，避免两个入口给出冲突的资料要求和分析合同。安装或更新后需要新开宿主会话，已有会话不会自动刷新 Skill 列表。
 
@@ -66,6 +67,20 @@ GitHub Actions 的 [统一 CI 工作流](../../.github/workflows/check.yml) 在 
 
 ## 版本变更说明
 
+### v0.5.0
+
+- **全 120 条八字调候索引（严格来源分级）与紫微四流派四化引擎**：
+  - 新增 `src/bazi-climate.ts`：覆盖全部 10 日干 × 12 月支 = 120 组传统调候候选用神，实时核对原盘四柱透干/藏干/未见状态（`visible`/`hidden-only`/`absent`）。严格区分两级来源：仅 `丙+申` 标 `scan-verified-1926`（`scanVerified: true`），其余 119 组一律标 `traditional-consensus-index`（`scanVerified: false`），恒标 `judgment: "unresolved"`。
+  - 新增 `src/ziwei-schools.ts`：完整实现 `iztro`（全书/iztro 默认）、`zhongzhou`（中州派）、`beipai`（北派飞星）与 `quanshu`（古本全书）四流派十干四化表及跨流派敏感差异分析（覆盖戊/庚/壬干在本命、大限、流年三层的落宫变化）。
+- **证据口径升级至 `whoami.evidence.v6`**（严格只增不删，v1—v5 与 24 个历史验收 cohort 均逐字节冻结；`whoami.chart.v1` 保持 `0.2.0`）：
+  - 新增 `.bazi.climateIndex`（挂接至 `R-bazi-structure`）与 `.ziwei.mutagenSchoolDiff`（挂接至 `R-ziwei-transformations`），同步打通 `brief`、`report-template --prefill`、`answer-audit` 与 `report-check`（自动按报告绑定识别 v1—v6）。
+- **双人合盘结构对照（`pair`）与双盘离线交互 HTML**：
+  - 新增 `pair` 命令（`src/pair.ts` + `src/render-pair-html.ts`，支持 `--format md|json|html`、`--label-a`/`--label-b`、`--a-candidate`/`--b-candidate`、`--ziwei-school`）：输出 `whoami.pair.v1`，覆盖日主互看十神、4×4 跨盘天干五合/四冲与地支六合/六冲/刑/害/破、跨柱伏吟/反吟、互见经典神煞、双方生年/命宫干交叉飞化、六宫星曜并列与共同流年同步表。严格零打分、零百分比、零吉凶裁定（`judgment: "unresolved"`），多候选输入拒绝自动择盘（退出 2 返回 `needs-selection`），HTML 视图满足严格 `default-src 'none'` CSP 与全量 XSS 转义。
+- **`render-html` 2.0（真实 Chrome 视觉验收通过）**：
+  - 4×4 紫微方盘新增实时**宫干飞化 SVG 贝塞尔轨迹连线层**（`飞化连线：开/关`，绿禄/紫权/蓝科/红忌四色箭头 + 虚线自化环，窄屏自动隐藏防遮挡）、**4 流派四化实时切换器**、`四化流派敏感提示`横幅、`本宫飞化`检视项，以及八字侧 **120 条调候索引**来源分级卡片；支持 `--ziwei-school` 指定初始流派。
+- **质量与门禁**：
+  - 冻结 `whoami.evidence.v5` 三组基线哈希；离线测试扩充至 290 项，L3 变异门禁扩充至 36/36 全部击杀，并完成真实 Chrome（`browser67`）桌面渲染与零控制台/CSP 报错验收。
+
 ### v0.4.1
 
 - **真机浏览器视觉验收与渲染修复**（基于 `browser67` 真实 Chrome 桌面/移动/亮暗色/多候选/报告 5 场景截图验收）：
@@ -111,7 +126,7 @@ GitHub Actions 的 [统一 CI 工作流](../../.github/workflows/check.yml) 在 
 
 出生年份支持 1901—2098，流年支持 1901—2099。真太阳时采用 NOAA 近似均时差；边界筛查和分钟采样不代表秒级精度或连续区间完备证明。项目不自动地理编码，不猜经度和历史时区，来源元数据也不会自动证明来源真实。
 
-当前规则层能列出通根、透干、财格条件、反例和部分四化位置，但不是完整自动命理专家系统。调候资料目前只核验了[丙火申月](references/climate.md)这一窄条目；旺衰、格局、调候和喜用仍需宿主依据事实说明支持、反证与未决条件。报告的安全门禁只拦截部分高置信危险措辞，不等于完整自然语言语义认证。
+当前规则层能列出通根、透干、财格条件、反例、120 条调候索引和四流派四化差异，但不是完整自动命理专家系统。调候索引中仅[丙火申月](references/climate.md)经过 1926 影印扫描本核验（`scan-verified-1926`），其余 119 组合仅为未扫校传统通论参考索引（`traditional-consensus-index`）；双人 `pair` 仅呈现跨盘结构对照，绝不输出打分或吉凶裁定；旺衰、格局、调候和喜用仍需宿主依据事实说明支持、反证与未决条件。报告的安全门禁只拦截部分高置信危险措辞，不等于完整自然语言语义认证。
 
 本项目不提供远端 Web 服务、账号、云端存储或独立模型 API；可视化浏览通过本地离线单文件 `render-html` 完成（零外链、严格离线 CSP）。真人输入、HTML 视图与报告默认不持久化到仓库；需要保存时使用仓库外路径或 gitignored `private/`，不要上传或提交私人资料。
 

@@ -131,7 +131,7 @@ test("ziweiStructuralClues: 夹宫与三方四正线索精确检出且恒标 unr
 
 test("evidence v5: 相对冻结 v4 只增不删，并保持月度粒度纯净扩展", () => {
   const v4 = contextFor(birth, [2026], "whoami.evidence.v4");
-  const v5 = contextFor(birth, [2026]);
+  const v5 = contextFor(birth, [2026], "whoami.evidence.v5");
   assert.equal(v5.schema, "whoami.evidence.v5");
   const cid = v5.candidateIds[0]!;
   for (const suffix of ["bazi.natalStructure", "ziwei.structuralClues"]) {
@@ -246,7 +246,7 @@ test("render-html: 离线零外链、严格 CSP、JS 语法合法、支持多候
   assert.doesNotThrow(() => new Function(scripts[1]![1]!));
   const payload = JSON.parse(scripts[0]![1]!);
   assert.equal(payload.schema, "whoami.html.v1");
-  assert.equal(payload.meta.evidenceSchema, "whoami.evidence.v5");
+  assert.equal(payload.meta.evidenceSchema, ev.schema);
   assert.equal(payload.candidates.length, 1);
 
   // 多候选 HTML 包含 candidateDiff

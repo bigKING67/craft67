@@ -14,6 +14,9 @@ import { buildBriefData, renderBrief, type BriefMode } from "./brief.js";
 import { prepareBenchmark, scoreBenchmark } from "./benchmark.js";
 import { renderRuleReview } from "./rule-review.js";
 import { compareBirths } from "./compare.js";
+import { pairBirths, renderPairMarkdown } from "./pair.js";
+import { renderPairHtml } from "./render-pair-html.js";
+import { parseZiweiSchool } from "./ziwei-schools.js";
 import { checkAcceptanceManifest } from "./acceptance.js";
 import { contextErrorOutcome } from "./outcome.js";
 import { checkAnswer } from "./answer-check.js";
@@ -31,12 +34,13 @@ const HELP = `whoami（本地核心，不调用模型 API）
   brief --input <birth.json> [--years ...] [--granularity year|month] [--mode combined|bazi|ziwei] [--format md|json]  （预联结精简分析简报，显著降低读取上下文开销）
   rule-review --input <birth.json> [--years ...]  （财格、五格、建禄阳刃与外格规则复核 Markdown）
   compare --before <birth.json> --after <birth.json> [--years ...] [--before-candidate <ID>] [--after-candidate <ID>]
+  pair --a <birthA.json> --b <birthB.json> [--years ...] [--a-candidate <ID>] [--b-candidate <ID>] [--label-a 甲方] [--label-b 乙方] [--ziwei-school iztro|zhongzhou|beipai|quanshu] [--format md|json|html]  （双人合盘与关系结构对照，零打分纯结构线索）
   report-template --input <birth.json> [--mode combined|bazi|ziwei] [--years ...] [--granularity year|month] [--prefill]
   report-check --input <birth.json> --report <report.json> [--years ...] [--granularity year|month] [--all-errors]
   audit-inspect --input <birth.json> --text <answer.md|-> [--years ...] [--granularity year|month]  （预检快速档答复中触发审计的句子、未限定提示与合法 factRefs 清单骨架）
   answer-check --input <birth.json> (--text <answer.md> | --audit <含 answer 的清单>) [--years ...] [--as-of YYYY-MM-DD] [--granularity year|month] [--audit <audit.json>]  （快速档纯文本答复门禁）
   render --input <birth.json> --report <report.json> [--years ...] [--granularity year|month]
-  render-html --input <birth.json> [--years ...] [--granularity year|month] [--mode combined|bazi|ziwei] [--report <report.json>]  （生成零外链离线交互式 HTML 命盘与报告检视器）
+  render-html --input <birth.json> [--years ...] [--granularity year|month] [--mode combined|bazi|ziwei] [--ziwei-school iztro|zhongzhou|beipai|quanshu] [--report <report.json>]  （生成零外链离线交互式 HTML 命盘与报告检视器，含紫微宫干飞化 SVG 轨迹与四化流派切换）
   benchmark-prepare --dataset <data.json> --output-dir <private-dir> [--seed whoami-v1] [--astro <fortune_api_results.json>]
   benchmark-score --key <answers.json> --predictions <predictions.json>
   attestation-prepare --manifest <draft-manifest.json> --run <runtime-run.json>
@@ -67,12 +71,13 @@ function run() {
     brief: ["input", "years", "granularity", "mode", "format"],
     "rule-review": ["input", "years"],
     compare: ["before", "after", "years", "before-candidate", "after-candidate"],
+    pair: ["a", "b", "years", "a-candidate", "b-candidate", "label-a", "label-b", "ziwei-school", "format"],
     "report-template": ["input", "years", "mode", "granularity", "prefill"],
     "report-check": ["input", "years", "report", "granularity", "all-errors"],
     "audit-inspect": ["input", "years", "text", "granularity"],
     "answer-check": ["input", "years", "text", "as-of", "granularity", "audit"],
     render: ["input", "years", "report", "granularity"],
-    "render-html": ["input", "years", "granularity", "mode", "report"],
+    "render-html": ["input", "years", "granularity", "mode", "ziwei-school", "report"],
     "benchmark-prepare": ["dataset", "output-dir", "seed", "astro"],
     "benchmark-score": ["key", "predictions"],
     "attestation-prepare": ["manifest", "run"],
@@ -182,6 +187,30 @@ function run() {
     });
     emit(result);
     if (result.status !== "compared") process.exitCode = 2;
+    return;
+  }
+  if (command === "pair") {
+    if (required("a") === "-" && required("b") === "-")
+      throw new InputError("INVALID_ARGUMENT", "a 和 b 不能同时从 stdin 读取；请至少为一侧提供文件");
+    const format = opts.format ?? "md";
+    if (!["md", "json", "html"].includes(format))
+      throw new InputError("INVALID_ARGUMENT", "format 只能是 md、json 或 html");
+    const ziweiSchool = parseZiweiSchool(opts["ziwei-school"]);
+    const result = pairBirths(read("a"), read("b"), opts.years?.split(",").map(Number), {
+      aCandidate: opts["a-candidate"],
+      bCandidate: opts["b-candidate"],
+      labelA: opts["label-a"],
+      labelB: opts["label-b"],
+      ziweiSchool,
+    });
+    if (result.status !== "paired") {
+      emit(result);
+      process.exitCode = 2;
+      return;
+    }
+    if (format === "json") emit(result);
+    else if (format === "html") process.stdout.write(renderPairHtml(result));
+    else process.stdout.write(renderPairMarkdown(result));
     return;
   }
   if (command === "benchmark-prepare") {
@@ -302,9 +331,10 @@ function run() {
     const mode = opts.mode;
     if (mode !== undefined && !["bazi", "ziwei", "combined"].includes(mode))
       throw new InputError("INVALID_ARGUMENT", "mode 无效");
+    const ziweiSchool = parseZiweiSchool(opts["ziwei-school"]);
     if (!opts.report) {
       process.stdout.write(
-        renderHtml(chart, context, { mode: (mode ?? "combined") as BriefMode }),
+        renderHtml(chart, context, { mode: (mode ?? "combined") as BriefMode, ziweiSchool }),
       );
       return;
     }
@@ -328,6 +358,7 @@ function run() {
       renderHtml(chart, bound, {
         mode: mode as BriefMode | undefined,
         report,
+        ziweiSchool,
       }),
     );
     return;

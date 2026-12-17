@@ -245,7 +245,7 @@ export function enrichMonthlyCycles(
 }
 
 const STEM_CLASH_PAIRS = ["甲庚", "乙辛", "丙壬", "丁癸"] as const;
-const isStemClash = (a: string, b: string) =>
+export const isStemClash = (a: string, b: string) =>
   a !== b && STEM_CLASH_PAIRS.some((pair) => pair.includes(a) && pair.includes(b));
 
 // 传统常见神煞查表（全部为干支确定性映射，不含打分或吉凶断言）。

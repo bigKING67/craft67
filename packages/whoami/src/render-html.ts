@@ -23,6 +23,16 @@ import type {
   ziweiPalaceAnalysis,
   ziweiStructuralClues,
 } from "./ziwei-supplement.js";
+import type { baziClimateIndex } from "./bazi-climate.js";
+import {
+  lunarYearStem,
+  mutagensForSchool,
+  ZIWEI_MUTAGEN_SCHOOLS,
+  ZIWEI_SCHOOL_META,
+  type ziweiMutagenSchoolDiff,
+  type ZiweiMutagenSchool,
+} from "./ziwei-schools.js";
+import { STEMS } from "./chart.js";
 
 type MonthlyBaziEntry = ReturnType<typeof import("./bazi-supplement.js").enrichMonthlyCycles>[number];
 
@@ -63,6 +73,7 @@ function buildHtmlPayload(
   evidence: Evidence,
   mode: BriefMode,
   validatedReport?: Report,
+  defaultZiweiSchool: ZiweiMutagenSchool = "iztro",
 ) {
   if (chart.status === "needs-input")
     throw new InputError("MISSING_TIME", chart.questions[0]!);
@@ -80,6 +91,7 @@ function buildHtmlPayload(
     if (includeBazi) {
       const supp = factVal<ReturnType<typeof baziNatalSupplement>>(evidence, id, "bazi.natalSupplement");
       const structure = factVal<ReturnType<typeof baziNatalStructure>>(evidence, id, "bazi.natalStructure");
+      const climateIndex = factVal<ReturnType<typeof baziClimateIndex>>(evidence, id, "bazi.climateIndex");
       const cycleTG = factVal<ReturnType<typeof baziCycleTenGods>>(evidence, id, "bazi.cycleTenGods");
       const cycleRels = factVal<ReturnType<typeof cycleRelations>>(evidence, id, "bazi.cycleRelations") ?? [];
       const monthly = factVal<MonthlyBaziEntry[]>(evidence, id, "bazi.monthlyCycles");
@@ -124,6 +136,7 @@ function buildHtmlPayload(
         pillars: briefBazi.pillars ?? [],
         xunkong: supp?.xunkong ?? null,
         seasonContext: supp?.seasonContext ?? null,
+        climateIndex: climateIndex ?? null,
         roots: briefBazi.roots ?? [],
         natalRelations: briefBazi.natalRelations ?? [],
         stemRelations: structure?.stemRelations ?? [],
@@ -150,12 +163,14 @@ function buildHtmlPayload(
       const decadalScopes = factVal<ReturnType<typeof ziweiDecadalScopes>>(evidence, id, "ziwei.decadalScopes");
       const palaceAnalysis = factVal<ReturnType<typeof ziweiPalaceAnalysis>>(evidence, id, "ziwei.palaceAnalysis");
       const structuralClues = factVal<ReturnType<typeof ziweiStructuralClues>>(evidence, id, "ziwei.structuralClues");
+      const mutagenSchoolDiff = factVal<ReturnType<typeof ziweiMutagenSchoolDiff>>(evidence, id, "ziwei.mutagenSchoolDiff");
       const monthly = factVal<NonNullable<Chart["candidates"][number]["ziwei"]["monthly"]>>(evidence, id, "ziwei.monthly");
 
       ziwei = {
         base: {
           lunarDate: c.ziwei.lunarDate,
           birthLunarYear: c.ziwei.settings.birthLunarYear,
+          birthStem: lunarYearStem(c.ziwei.settings.birthLunarYear),
           soulPalace: c.ziwei.soulPalace,
           bodyPalace: c.ziwei.bodyPalace,
           soul: c.ziwei.soul,
@@ -185,6 +200,7 @@ function buildHtmlPayload(
         inwardSelfTransforms: palaceAnalysis?.inwardSelfTransforms ?? [],
         flankingClues: structuralClues?.flankingClues ?? [],
         sanfangClues: structuralClues?.sanfangClues ?? [],
+        mutagenSchoolDiff: mutagenSchoolDiff ?? null,
         monthly: monthly ?? [],
       };
     }
@@ -264,6 +280,13 @@ function buildHtmlPayload(
       civilRange: chart.civilComparison,
       warnings: chart.warnings,
       limitations: evidence.limits,
+      defaultZiweiSchool,
+      ziweiSchools: ZIWEI_MUTAGEN_SCHOOLS.map((id) => ({
+        id,
+        label: ZIWEI_SCHOOL_META[id].label,
+        shortLabel: id === "iztro" ? "iztro默认" : id === "zhongzhou" ? "中州派" : id === "beipai" ? "北派" : "全书异文",
+        table: Object.fromEntries(STEMS.map((stem) => [stem, mutagensForSchool(id, stem)])),
+      })),
     },
     candidateDiff: brief.candidateDiff ?? null,
     candidates,
@@ -650,6 +673,24 @@ html, body {
   box-shadow: inset 0 1px 0 var(--top-highlight);
 }
 .zw-side { display: flex; flex-direction: column; gap: 12px; }
+.zw-grid-wrap { position: relative; }
+.zw-fly-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 4;
+  overflow: visible;
+}
+.zw-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.zw-toolbar-right { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .mut-jump {
   border: 0.5px solid var(--hairline);
   background: var(--card-strong);
@@ -738,6 +779,7 @@ pre.json-box {
   .viewport { padding: 10px 8px 24px; }
   .titlebar { padding: 11px 13px; }
   .traffic-lights { display: none; }
+  .zw-fly-svg { display: none; }
   .zw-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; }
   .zw-center { grid-column: 1 / -1; grid-row: auto; order: -1; }
   .bento-4 { grid-template-columns: 1fr; }
@@ -816,8 +858,40 @@ const CLIENT_JS = `
     baziYearIdx: 0,
     baziDecadeIdx: defaultDecadeIndexFor((DATA.candidates || [])[0]),
     ziweiLayer: "origin",
+    ziweiSchool: (DATA.meta && DATA.meta.defaultZiweiSchool) || "iztro",
+    showFlyLines: true,
     selectedPalaceIdx: null
   };
+
+  var SVG_NS = ["http", "://www.w3.org/2000/svg"].join("");
+  var MUT_COLOR = { "禄": "var(--mut-lu)", "权": "var(--mut-quan)", "科": "var(--mut-ke)", "忌": "var(--mut-ji)" };
+  function svgEl(tag, attrs) {
+    var node = document.createElementNS(SVG_NS, tag);
+    if (attrs) {
+      for (var k in attrs) {
+        if (Object.prototype.hasOwnProperty.call(attrs, k) && attrs[k] !== undefined && attrs[k] !== null) {
+          node.setAttribute(k, String(attrs[k]));
+        }
+      }
+    }
+    return node;
+  }
+  function schoolObj(id) {
+    var list = (DATA.meta && DATA.meta.ziweiSchools) || [];
+    return list.find(function (s) { return s.id === id; }) || list[0] || null;
+  }
+  function schoolMutagens(schoolId, stem) {
+    var s = schoolObj(schoolId);
+    return (s && s.table && s.table[stem]) || null;
+  }
+  function locateStarInZiwei(z, starName) {
+    for (var i = 0; i < z.palaces.length; i++) {
+      var p = z.palaces[i];
+      var all = (p.majorStars || []).concat(p.minorStars || [], p.adjectiveStars || []);
+      if (all.some(function (st) { return st.name === starName; })) return p;
+    }
+    return null;
+  }
 
   function applyTheme() {
     document.documentElement.setAttribute("data-theme", state.theme);
@@ -969,7 +1043,21 @@ const CLIENT_JS = `
           ? (b.activeExternalPatterns.candidates && b.activeExternalPatterns.candidates.length
               ? b.activeExternalPatterns.candidates.map(function (k) { return k.label + "（" + (EXT_STATUS_LABEL[k.status] || k.status) + (k.blockers && k.blockers.length ? "；阻断：" + k.blockers.join("/") : "") + "）"; }).join("；")
               : "未观察到外格候选")
-          : "未提供")
+          : "未提供"),
+        b.climateIndex ? el("div", { class: "kv-k" }, "调候索引") : null,
+        b.climateIndex ? el("div", { class: "kv-v" }, [
+          el("div", { style: { marginBottom: "5px" } }, [
+            tag(b.climateIndex.scanVerified ? "1926扫描本核验" : "传统共识·未逐页核验", b.climateIndex.scanVerified ? "tag-accent" : ""),
+            el("span", { style: { marginLeft: "6px" } }, b.climateIndex.seasonalFocus)
+          ]),
+          el("div", { class: "chip-row" }, (b.climateIndex.primaryCandidates || []).map(function (c) {
+            var st = c.status === "visible" ? "透干" : c.status === "hidden-only" ? "仅藏" : "未见";
+            return tag("主候 " + c.stem + "·" + c.tenGod + "(" + st + ")", c.status === "visible" ? "bg-" + c.element : "");
+          }).concat((b.climateIndex.counterChecks || []).map(function (c) {
+            var st = c.status === "visible" ? "透干" : c.status === "hidden-only" ? "仅藏" : "未见";
+            return tag("反核 " + c.stem + "(" + st + ")", "tag-warn");
+          })))
+        ]) : null
       ])
     ]);
     frag.appendChild(el("div", { class: "bento-2" }, [leftCard, rightCard]));
@@ -1096,14 +1184,31 @@ const CLIENT_JS = `
     });
     if (!layerItems.some(function (it) { return it.value === state.ziweiLayer; })) state.ziweiLayer = "origin";
 
+    var activeSchoolMeta = schoolObj(state.ziweiSchool);
     var activeScopeNames = null;
     var activeScopeLabel = "本命";
     var activeLayerMutagens = {};
     var originByStar = {};
-    var originRows = Array.isArray(z.originTransforms) ? z.originTransforms : [];
-    originRows.forEach(function (it) {
-      (it.stars || []).forEach(function (sn) { originByStar[sn] = it.mutagen; });
-    });
+    var birthStem = z.base && z.base.birthStem;
+    var originSchoolStars = birthStem ? schoolMutagens(state.ziweiSchool, birthStem) : null;
+    var originRows = originSchoolStars
+      ? MUTAGENS.map(function (mut, i) {
+          var st = originSchoolStars[i];
+          var hit = locateStarInZiwei(z, st);
+          originByStar[st] = mut;
+          return {
+            mutagen: mut,
+            stars: [st],
+            targets: hit ? [{ star: st, palaceIndex: hit.index, natalPalace: hit.name, branch: hit.branch }] : [],
+            status: hit ? "located" : "missing-star"
+          };
+        })
+      : (Array.isArray(z.originTransforms) ? z.originTransforms : []);
+    if (!originSchoolStars) {
+      originRows.forEach(function (it) {
+        (it.stars || []).forEach(function (sn) { originByStar[sn] = it.mutagen; });
+      });
+    }
     var activeLayerRows = originRows.map(function (it) {
       var hit = it.targets && it.targets[0];
       return {
@@ -1121,33 +1226,24 @@ const CLIENT_JS = `
       if (ds) {
         activeScopeNames = ds.palaceNames;
         activeScopeLabel = "大限(" + ds.stem + ds.branch + " " + ds.ageRange[0] + "–" + ds.ageRange[1] + "岁)";
-        var dTrans = ds.transformations || [];
-        dTrans.forEach(function (t) {
-          if (t.star) activeLayerMutagens[t.star] = t.mutagen;
-        });
-        activeLayerRows = dTrans.map(function (t) {
-          var hit = t.targets && t.targets[0];
-          return {
-            mutagen: t.mutagen,
-            star: t.star || "缺",
-            natalPalace: hit ? hit.natalPalace : t.status,
-            palaceIndex: hit ? hit.palaceIndex : null,
-            scopePalace: hit ? hit.scopePalace : null
-          };
-        });
-      }
-    } else if (state.ziweiLayer.indexOf("year:") === 0) {
-      var yi = Number(state.ziweiLayer.split(":")[1]);
-      var yr = z.yearly[yi];
-      var yt = (z.yearlyTransforms || []).find(function (x) { return yr && x.year === yr.year; });
-      if (yr) {
-        activeScopeNames = yr.palaceNames;
-        activeScopeLabel = yr.year + "流年(" + yr.stem + yr.branch + "·农历年界)";
-        (yr.mutagen || []).forEach(function (starName, mi) {
-          if (starName && MUTAGENS[mi]) activeLayerMutagens[starName] = MUTAGENS[mi];
-        });
-        if (yt && yt.transformations) {
-          activeLayerRows = yt.transformations.map(function (t) {
+        var dSchoolStars = schoolMutagens(state.ziweiSchool, ds.stem);
+        if (dSchoolStars) {
+          activeLayerRows = MUTAGENS.map(function (mut, i) {
+            var st = dSchoolStars[i];
+            activeLayerMutagens[st] = mut;
+            var hit = locateStarInZiwei(z, st);
+            return {
+              mutagen: mut,
+              star: st,
+              natalPalace: hit ? hit.name : "missing-star",
+              palaceIndex: hit ? hit.index : null,
+              scopePalace: hit && ds.palaceNames ? ds.palaceNames[hit.index] : null
+            };
+          });
+        } else {
+          var dTrans = ds.transformations || [];
+          dTrans.forEach(function (t) { if (t.star) activeLayerMutagens[t.star] = t.mutagen; });
+          activeLayerRows = dTrans.map(function (t) {
             var hit = t.targets && t.targets[0];
             return {
               mutagen: t.mutagen,
@@ -1155,6 +1251,28 @@ const CLIENT_JS = `
               natalPalace: hit ? hit.natalPalace : t.status,
               palaceIndex: hit ? hit.palaceIndex : null,
               scopePalace: hit ? hit.scopePalace : null
+            };
+          });
+        }
+      }
+    } else if (state.ziweiLayer.indexOf("year:") === 0) {
+      var yi = Number(state.ziweiLayer.split(":")[1]);
+      var yr = z.yearly[yi];
+      if (yr) {
+        activeScopeNames = yr.palaceNames;
+        activeScopeLabel = yr.year + "流年(" + yr.stem + yr.branch + "·农历年界)";
+        var ySchoolStars = schoolMutagens(state.ziweiSchool, yr.stem);
+        if (ySchoolStars) {
+          activeLayerRows = MUTAGENS.map(function (mut, i) {
+            var st = ySchoolStars[i];
+            activeLayerMutagens[st] = mut;
+            var hit = locateStarInZiwei(z, st);
+            return {
+              mutagen: mut,
+              star: st,
+              natalPalace: hit ? hit.name : "missing-star",
+              palaceIndex: hit ? hit.index : null,
+              scopePalace: hit && yr.palaceNames ? yr.palaceNames[hit.index] : null
             };
           });
         }
@@ -1183,7 +1301,7 @@ const CLIENT_JS = `
       var majorNodes = p.majorStars.length
         ? p.majorStars.map(function (s) {
             var line = el("div", { class: "star-major" }, s.name + (s.brightness ? " " + s.brightness : ""));
-            var om = s.mutagen || originByStar[s.name];
+            var om = originByStar[s.name] || (!originSchoolStars ? s.mutagen : "");
             if (om) line.appendChild(el("span", { class: "mut-badge mut-" + om, title: "生年" + om }, om));
             var lm = activeLayerMutagens[s.name];
             if (lm) line.appendChild(el("span", { class: "mut-badge mut-" + lm, title: activeScopeLabel + lm }, "层" + lm));
@@ -1192,7 +1310,7 @@ const CLIENT_JS = `
         : [el("div", { class: "star-empty" }, "空宫（点击看借星）")];
 
       var minorText = p.minorStars.map(function (s) {
-        var om = s.mutagen || originByStar[s.name];
+        var om = originByStar[s.name] || (!originSchoolStars ? s.mutagen : "");
         var lm = activeLayerMutagens[s.name];
         return s.name + (om ? "[" + om + "]" : "") + (lm ? "[层" + lm + "]" : "");
       }).join(" ");
@@ -1256,6 +1374,84 @@ const CLIENT_JS = `
     ]);
     grid.appendChild(centerBox);
 
+    // 4×4 方盘宫干飞化 SVG 矢量轨迹连线（基于选中宫干 + 当前所选流派）
+    var selectedFlyStars = schoolMutagens(state.ziweiSchool, selectedPalace.stem) || [];
+    var selectedFlights = MUTAGENS.map(function (mut, i) {
+      var st = selectedFlyStars[i] || "";
+      var targetPalace = st ? locateStarInZiwei(z, st) : null;
+      return { mutagen: mut, star: st, target: targetPalace };
+    });
+
+    var gridWrap = el("div", { class: "zw-grid-wrap" }, [grid]);
+    if (state.showFlyLines && typeof document.createElementNS === "function") {
+      var svg = svgEl("svg", { class: "zw-fly-svg", viewBox: "0 0 400 400", preserveAspectRatio: "none", "aria-hidden": "true" });
+      var defs = svgEl("defs");
+      MUTAGENS.forEach(function (mut, mi) {
+        var marker = svgEl("marker", {
+          id: "arr-" + mi,
+          viewBox: "0 0 10 10",
+          refX: "8",
+          refY: "5",
+          markerWidth: "5",
+          markerHeight: "5",
+          orient: "auto-start-reverse"
+        });
+        marker.appendChild(svgEl("path", { d: "M 0 1.5 L 10 5 L 0 8.5 z", fill: MUT_COLOR[mut] }));
+        defs.appendChild(marker);
+      });
+      svg.appendChild(defs);
+      var sPos = BRANCH_GRID[selectedPalace.branch] || [1, 1];
+      var sx = (sPos[0] - 0.5) * 100;
+      var sy = (sPos[1] - 0.5) * 100;
+      var pairCount = {};
+      selectedFlights.forEach(function (fl, mi) {
+        if (!fl.target) return;
+        var tPos = BRANCH_GRID[fl.target.branch] || [1, 1];
+        var tx = (tPos[0] - 0.5) * 100;
+        var ty = (tPos[1] - 0.5) * 100;
+        var color = MUT_COLOR[fl.mutagen];
+        if (fl.target.index === selectedPalace.index) {
+          // 离心自化：外沿小回环
+          var rOff = 14 + mi * 4;
+          var loop = svgEl("circle", {
+            cx: sx + (sPos[0] <= 2 ? -24 : 24),
+            cy: sy + (sPos[1] <= 2 ? -20 : 20),
+            r: rOff * 0.45,
+            fill: "none",
+            stroke: color,
+            "stroke-width": "1.6",
+            "stroke-dasharray": "3 2",
+            opacity: "0.9"
+          });
+          svg.appendChild(loop);
+          return;
+        }
+        var key = fl.target.index;
+        var seq = pairCount[key] || 0;
+        pairCount[key] = seq + 1;
+        var dx = tx - sx, dy = ty - sy;
+        var dist = Math.sqrt(dx * dx + dy * dy) || 1;
+        // 缩短起终点以免压文字
+        var pad = 26;
+        var x1 = sx + (dx / dist) * pad, y1 = sy + (dy / dist) * pad;
+        var x2 = tx - (dx / dist) * pad, y2 = ty - (dy / dist) * pad;
+        // 法向量弯曲，避免两条线重叠，并尽量绕过中宫文字
+        var bend = (seq % 2 === 0 ? 1 : -1) * (18 + Math.floor(seq / 2) * 14 + (mi - 1.5) * 5);
+        var cx = (x1 + x2) / 2 - (dy / dist) * bend;
+        var cy = (y1 + y2) / 2 + (dx / dist) * bend;
+        svg.appendChild(svgEl("path", {
+          d: "M " + x1.toFixed(1) + " " + y1.toFixed(1) + " Q " + cx.toFixed(1) + " " + cy.toFixed(1) + " " + x2.toFixed(1) + " " + y2.toFixed(1),
+          fill: "none",
+          stroke: color,
+          "stroke-width": "1.65",
+          "stroke-linecap": "round",
+          opacity: "0.78",
+          "marker-end": "url(#arr-" + mi + ")"
+        }));
+      });
+      gridWrap.appendChild(svg);
+    }
+
     // 右侧宫位详情检视器
     var emptyInfo = (z.emptyPalaces || []).find(function (ep) { return ep.palaceIndex === selectedPalace.index; });
     var outSelf = (z.selfTransforms || []).filter(function (sf) { return sf.palaceIndex === selectedPalace.index; });
@@ -1287,6 +1483,11 @@ const CLIENT_JS = `
         el("div", { class: "kv-v" }, selectedPalace.adjectiveStars.length ? selectedPalace.adjectiveStars.map(function (s) { return s.name; }).join("、") : "无"),
         el("div", { class: "kv-k" }, "三方四正"),
         el("div", { class: "kv-v" }, surroundedNames.join(" · ")),
+        el("div", { class: "kv-k" }, "本宫飞化"),
+        el("div", { class: "kv-v" }, selectedFlights.map(function (fl) {
+          var mark = fl.target && fl.target.index === selectedPalace.index ? "（自化）" : fl.target && fl.target.index === oppIdx ? "（向心）" : "";
+          return "化" + fl.mutagen + ":" + fl.star + "→" + (fl.target ? fl.target.name + mark : "未定位");
+        }).join("；")),
         el("div", { class: "kv-k" }, "自化线索"),
         el("div", { class: "kv-v" }, (outSelf.length || inSelf.length)
           ? outSelf.map(function (x) { return "离心自化" + x.mutagen + "(" + x.star + ")"; })
@@ -1341,12 +1542,26 @@ const CLIENT_JS = `
 
     var sideCol = el("div", { class: "zw-side" }, [inspector, mutagenJumpCard]);
 
+    var schoolItems = ((DATA.meta && DATA.meta.ziweiSchools) || []).map(function (s) {
+      return { value: s.id, label: s.shortLabel };
+    });
+    var schoolDiffBanner = (z.mutagenSchoolDiff && !z.mutagenSchoolDiff.allActiveLayersIdentical)
+      ? el("div", { class: "banner-warn", style: { fontSize: "12px", padding: "8px 11px" } }, [
+          el("strong", {}, "四化流派敏感提示（当前：" + (activeSchoolMeta ? activeSchoolMeta.label : state.ziweiSchool) + "）："),
+          "本盘在 " + z.mutagenSchoolDiff.divergentLayers.map(function (l) { return l.label; }).join("、") + " 落入分歧天干（戊/庚/壬），切换右侧流派可实时对照落宫与飞化差异。"
+        ])
+      : null;
+
     return el("div", { style: { display: "flex", flexDirection: "column", gap: "14px" } }, [
-      el("div", { style: { display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "10px" } }, [
+      el("div", { class: "zw-toolbar" }, [
         segmented(layerItems, state.ziweiLayer, function (v) { state.ziweiLayer = v; renderApp(); }, "紫微时间层切换"),
-        el("span", { class: "subtle" }, "点击任意宫位高亮三方四正并查看借星/自化/夹宫详情")
+        el("div", { class: "zw-toolbar-right" }, [
+          schoolItems.length ? segmented(schoolItems, state.ziweiSchool, function (s) { state.ziweiSchool = s; renderApp(); }, "紫微四化流派切换") : null,
+          segmented([{ value: true, label: "飞化连线：开" }, { value: false, label: "关" }], state.showFlyLines, function (v) { state.showFlyLines = v; renderApp(); }, "宫干飞化连线开关")
+        ])
       ]),
-      el("div", { class: "zw-layout" }, [grid, sideCol]),
+      schoolDiffBanner,
+      el("div", { class: "zw-layout" }, [gridWrap, sideCol]),
       ((z.flankingClues && z.flankingClues.length) || (z.sanfangClues && z.sanfangClues.length)) ? allCluesCard : null
     ]);
   }
@@ -1529,7 +1744,7 @@ const CLIENT_JS = `
 export function renderHtml(
   chart: Chart,
   evidence: Evidence,
-  options?: { mode?: BriefMode; report?: unknown },
+  options?: { mode?: BriefMode; report?: unknown; ziweiSchool?: ZiweiMutagenSchool },
 ): string {
   if (chart.status === "needs-input")
     throw new InputError("MISSING_TIME", chart.questions[0]!);
@@ -1538,7 +1753,13 @@ export function renderHtml(
       ? validateReport(options.report, evidence)
       : undefined;
   const mode: BriefMode = options?.mode ?? validatedReport?.mode ?? "combined";
-  const payload = buildHtmlPayload(chart, evidence, mode, validatedReport);
+  const payload = buildHtmlPayload(
+    chart,
+    evidence,
+    mode,
+    validatedReport,
+    options?.ziweiSchool ?? "iztro",
+  );
   const pageTitle = validatedReport
     ? validatedReport.title
     : `whoami 命盘检视器${chart.input.place ? ` · ${chart.input.place}` : ""}`;

@@ -15,6 +15,8 @@ import {
   baziNatalSupplement,
   enrichMonthlyCycles,
 } from "./bazi-supplement.js";
+import { baziClimateIndex } from "./bazi-climate.js";
+import { ziweiMutagenSchoolDiff } from "./ziwei-schools.js";
 import { InputError } from "./input.js";
 import {
   BRANCH_GROUPS,
@@ -55,6 +57,8 @@ export type Rule = {
  * 并修正命宫标签“命宫宫”为“命宫”与外格无气解释措辞；v1/v2/v3 保持冻结。
  * v5 相对 v4：新增 bazi.natalStructure（本命天干五合/四冲与常见经典神煞落位）与
  * ziwei.structuralClues（十二宫夹宫与命/官/财/夫三方四正结构组合线索）；v1—v4 保持冻结。
+ * v6 相对 v5：新增 bazi.climateIndex（十天干×十二月令 120 组调候索引与原局透藏核对，严格区分扫描本核验与传统共识层级）与
+ * ziwei.mutagenSchoolDiff（生年/当期大限/流年的紫微十干四化流派差异对照：iztro / 中州派 / 北派庚同相 / 全书异文）；v1—v5 保持冻结。
  */
 export const EVIDENCE_SCHEMAS = [
   "whoami.evidence.v1",
@@ -62,19 +66,21 @@ export const EVIDENCE_SCHEMAS = [
   "whoami.evidence.v3",
   "whoami.evidence.v4",
   "whoami.evidence.v5",
+  "whoami.evidence.v6",
 ] as const;
 export type EvidenceSchema = (typeof EVIDENCE_SCHEMAS)[number];
-export const CURRENT_EVIDENCE_SCHEMA: EvidenceSchema = "whoami.evidence.v5";
+export const CURRENT_EVIDENCE_SCHEMA: EvidenceSchema = "whoami.evidence.v6";
 export const isEvidenceSchema = (value: unknown): value is EvidenceSchema =>
   EVIDENCE_SCHEMAS.includes(value as EvidenceSchema);
 
 export function buildEvidence(chart: Chart, schema: EvidenceSchema = CURRENT_EVIDENCE_SCHEMA) {
-  // 版本逐级只增不删：v2 ⊇ v1，v3 ⊇ v2，v4 ⊇ v3，v5 ⊇ v4。v1—v4 已发布冻结，见 tests/evidence-freeze.test.ts。
+  // 版本逐级只增不删：v2 ⊇ v1，v3 ⊇ v2，v4 ⊇ v3，v5 ⊇ v4，v6 ⊇ v5。v1—v5 已发布冻结，见 tests/evidence-freeze.test.ts。
   const level = EVIDENCE_SCHEMAS.indexOf(schema) + 1;
   const v2 = level >= 2;
   const v3 = level >= 3;
   const v4 = level >= 4;
   const v5 = level >= 5;
+  const v6 = level >= 6;
   // 流月事实只在 v2 且显式请求月度粒度时加入；v1 为冻结口径，不接受月度粒度。
   const monthly = "granularity" in chart && chart.granularity === "month";
   if (monthly && !v2)
@@ -212,6 +218,16 @@ export function buildEvidence(chart: Chart, schema: EvidenceSchema = CURRENT_EVI
           "whoami 传统天干关系与神煞映射表（不判化合成败或神煞吉凶）",
         )
       : null;
+    const climateIndexRef = v6
+      ? add(
+          id,
+          "bazi",
+          "climateIndex",
+          "120 组八字调候索引与原局透藏核对（区分扫描核验与传统共识）",
+          baziClimateIndex(c.bazi),
+          "whoami 十干十二月令调候索引（丙日申月为 1926 扫描本核验，其余 119 组为传统共识线索，不判最终用神）",
+        )
+      : null;
     const roots = c.bazi.pillars
       .filter((p) =>
         p.hiddenStems.some((s) => s.element === element(c.bazi.dayMaster)),
@@ -309,6 +325,7 @@ export function buildEvidence(chart: Chart, schema: EvidenceSchema = CURRENT_EVI
         countRef,
         ...(natalSupplementRef ? [natalSupplementRef] : []),
         ...(natalStructureRef ? [natalStructureRef] : []),
+        ...(climateIndexRef ? [climateIndexRef] : []),
         ...pillarRefs,
       ],
       guidance:
@@ -318,6 +335,9 @@ export function buildEvidence(chart: Chart, schema: EvidenceSchema = CURRENT_EVI
           : "") +
         (natalStructureRef
           ? "natalStructure 的本命天干五合/四冲与常见神煞仅作辅助结构线索，合是否化、冲是否成立与神煞是否发挥须结合全局论证，不得由单一神煞断吉凶。"
+          : "") +
+        (climateIndexRef
+          ? "climateIndex 提供十天干×十二月令（120 组）调候候选与原局透藏核对；须严格区分 scan-verified-1926（仅丙日申月）与 traditional-consensus-index（其余 119 组），不得把未逐页校勘条目冒充为已核验古籍条目或最终用神。"
           : ""),
       source: "references/analysis.md#八字",
     });
@@ -492,6 +512,16 @@ export function buildEvidence(chart: Chart, schema: EvidenceSchema = CURRENT_EVI
           "whoami 基于 iztro 本命星曜与生年四化派生的夹宫/三方组合观察（judgment 恒为 unresolved）",
         )
       : null;
+    const mutagenSchoolDiffRef = v6
+      ? add(
+          id,
+          "ziwei",
+          "mutagenSchoolDiff",
+          "紫微十干四化多流派敏感度对照（iztro / 中州派 / 北派 / 全书异文）",
+          ziweiMutagenSchoolDiff(c.ziwei),
+          "whoami 基于同一本命十二宫与四流派十干四化表派生的落宫对照（不裁定哪派更准）",
+        )
+      : null;
     const ziweiMonthlyRef = monthly && c.ziwei.monthly
       ? add(
           id, "ziwei", "monthly", "紫微流月（农历月）宫职、四化与流月星",
@@ -508,6 +538,7 @@ export function buildEvidence(chart: Chart, schema: EvidenceSchema = CURRENT_EVI
         ...(flyingRef ? [flyingRef] : []),
         ...(decadalScopesRef ? [decadalScopesRef] : []),
         ...(palaceAnalysisRef ? [palaceAnalysisRef] : []),
+        ...(mutagenSchoolDiffRef ? [mutagenSchoolDiffRef] : []),
         ...(ziweiMonthlyRef ? [ziweiMonthlyRef] : []),
         ...palaceRefs,
       ],
@@ -517,6 +548,9 @@ export function buildEvidence(chart: Chart, schema: EvidenceSchema = CURRENT_EVI
           : "") +
         (decadalScopesRef
           ? "v4 的 decadalScopes 已提供大限十二宫职、大限四化双宫职（本命落宫与大限宫职）及大限流曜，大限主题联读应按当期大限宫职定位，不与本命或流年宫职混称。"
+          : "") +
+        (mutagenSchoolDiffRef
+          ? "v6 的 mutagenSchoolDiff 核对生年、当期大限与请求流年是否落入流派分歧天干（戊/庚/壬）；采用非 iztro 口径时须明确标注流派名称与落宫差异。"
           : "") +
         (ziweiMonthlyRef
           ? "流月四化只叠加在生年、大限与流年层之上，按农历月表达；闰月两段须说明所用口径并保留另一派分支。"
