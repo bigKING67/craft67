@@ -18,7 +18,7 @@
 | [Commerce Growth OS](packages/commerce-growth-os/README.md) | 商业策略、营销、平台运营与经营分析 | 4 个商业 Skill、4 个营销 Skill |
 | [3D Craft](packages/3d-craft/README.md) | Blender 产品道具、GLB 与 Web3D 查看器的制作和验证 | 3d-craft |
 | [Reverse Craft](packages/reverse-craft/README.md) | 授权范围内的逆向、CTF、DFIR、协议与威胁证据分析 | reverse-craft |
-| [Write Craft](packages/write-craft/README.md) | 将复杂方案、进展与工程说明整理为读者可判断、可行动的文档，并审查改写项目 README | write-craft |
+| [Write Craft](packages/write-craft/README.md) | 双轨中文/双语写作与提质：覆盖决策方案、项目 README、产品与工程文档、技术博客及深度长文，附零依赖文本与文风节奏检查 | write-craft |
 | [Workflow Craft](packages/workflow-craft/README.md) | 个人或团队的任务契约、工作区检查、验证证据和接续 | workflow-craft |
 | [Agent Context Craft](packages/agent-context-craft/README.md) | 审计仓库 Agent 指令文本，将可机械检查规则固化为代码/测试并通过双向盲化消融实验裁剪冗余上下文 | agent-context-craft |
 

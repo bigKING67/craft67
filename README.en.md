@@ -18,7 +18,7 @@ The source repository for Craft projects and Agent Skills. Design, creative work
 | [Commerce Growth OS](packages/commerce-growth-os/README.md) | Business strategy, marketing, platform operations, and business analytics | 4 commerce Skills, 4 marketing Skills |
 | [3D Craft](packages/3d-craft/README.md) | Building and verifying Blender product props, GLB files, and Web3D viewers | 3d-craft |
 | [Reverse Craft](packages/reverse-craft/README.md) | Authorized reverse engineering, CTF, DFIR, protocol, and threat-evidence analysis | reverse-craft |
-| [Write Craft](packages/write-craft/README.md) | Turns complex plans, progress, and engineering explanations into documents readers can evaluate and act on, and reviews and rewrites project READMEs | write-craft |
+| [Write Craft](packages/write-craft/README.md) | Dual-track Chinese/bilingual writing and editing for decision docs, project READMEs, product and engineering docs, tech blogs, and deep long-form essays, with zero-dependency copy and style checks | write-craft |
 | [Workflow Craft](packages/workflow-craft/README.md) | Task contracts, workspace checks, verification evidence, and continuity for solo or team development | workflow-craft |
 | [Agent Context Craft](packages/agent-context-craft/README.md) | Audits repository agent-facing text, converts mechanically enforceable rules into code/checks, and prunes remaining prose via bidirectionally blinded ablation evals | agent-context-craft |
 
