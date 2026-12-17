@@ -252,3 +252,26 @@ Write Craft 的定位扩展为多场景写作，README 作为决策文档之外�
 - **零运行时依赖边界**：Write Craft 运行时完全由本包 `skills/write-craft/` 内自有固定产物提供；未新增 submodule，未修改 `upstreams.lock.json`，未复制或 vendor 上游原文或脚本代码；上游仅作设计参考，不构成安装或运行依赖。
 - **验收状态声明**：已登记长期参考不等同于已完成发布验收。2026-12-13 在 Pi `1.10.0` 下以 `deepseek/deepseek-flash` 完成开发实测：旧版 `0.3.2` vs 新版三篇首稿 A/B 对照显示短稿 Token 降 53%、长方案防御否定密度从 4.5/1k 降至 1.9/1k 且重复清零；全量 35 条初跑 24/35 PASS（新增 4 条场景用例 4/4 PASS），针对 11 条失败做净增 8 行定向修补后，11/11 定向复测全部 PASS（含 `readme-translation-keeps-parity`）。当前仍属开发期跨快照实测，尚未完成冻结快照单次全量回归、评审校准与独立真人验收，因此保持 `0.3.2` 开发态，未宣称达到 `0.4.0` 发布门槛。
 
+## 长期设计参考：DeepSeek `deepseek-harness` 写作三件套（非 vendored）
+
+- **审阅日期**：2026-12-17
+- **固定审阅快照**：`d87fa15ef2c744cab21b4684eb7bd3d882c36a39`（提交时间 2026-12-16）
+- **许可证与兼容性**：MIT License；与本包 MIT 兼容，按非 vendored 来源处理，未修改 `upstreams.lock.json`，未复制原文
+- **三类直链**：
+  - 上游仓库：https://github.com/deepseek-ai/deepseek-harness
+  - 固定提交快照：https://github.com/deepseek-ai/deepseek-harness/tree/d87fa15ef2c744cab21b4684eb7bd3d882c36a39
+  - 固定提交许可：[LICENSE](https://github.com/deepseek-ai/deepseek-harness/blob/d87fa15ef2c744cab21b4684eb7bd3d882c36a39/LICENSE)
+
+### 选择性吸收矩阵
+
+| 借鉴方法 | 固定快照对应路径 | 本地落点与调整 |
+| --- | --- | --- |
+| 完整命题五要素守恒（非单向删字）与三档标尺（Over-trimmed / Balanced / Over-detailed） | [dsh-prose-standard/SKILL.md](https://github.com/deepseek-ai/deepseek-harness/blob/d87fa15ef2c744cab21b4684eb7bd3d882c36a39/.agents/skills/dsh-prose-standard/SKILL.md)、[examples.md](https://github.com/deepseek-ai/deepseek-harness/blob/d87fa15ef2c744cab21b4684eb7bd3d882c36a39/.agents/skills/dsh-prose-standard/references/examples.md) | 独立重述进 `source-integrity.md`（命题五要素）与 `clear-chinese.md`（中文三档标尺、抽象词核对而非禁词、真正 Borderline 才给无陪跑选项） |
+| 会话视角泄漏（CoT Leakage）与单句检验法（The One Test） | [dsh-trim-cot-leakage/SKILL.md](https://github.com/deepseek-ai/deepseek-harness/blob/d87fa15ef2c744cab21b4684eb7bd3d882c36a39/.agents/skills/dsh-trim-cot-leakage/SKILL.md) | 升级 `source-integrity.md` 与 `clear-chinese.md`，并在 `scripts/doc_check.py --check-style` 新增确定性 `session_leakage` 探针 |
+| 反「身份旁白」（What It Does）与命令实跑核验（Test, Do Not Assume） | [dsh-doc-writing/SKILL.md](https://github.com/deepseek-ai/deepseek-harness/blob/d87fa15ef2c744cab21b4684eb7bd3d882c36a39/.agents/skills/dsh-doc-writing/SKILL.md) | 融入 `readme.md`（首屏读者能力、仓库内实跑命令）与 `technical-docs.md`（概览反身份旁白、现状文档写当下行为与反事实警示） |
+
+### 明确不采用
+
+- 不吸收代码注释（JSDoc / 内部注释 / 测试注释）、UI 字符串 i18n、报错诊断文案、`vendor/` 排除及仓库 CI 文档预算门禁（在 `craft67` 中分属代码仓库与 `agent-context-craft` 边界）。
+- 不吸收缺显式 `scope` 即停摆，以及强制 `Summary + TOC + Dev Note` 的固定模板。
+

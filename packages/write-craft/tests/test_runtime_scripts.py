@@ -344,6 +344,21 @@ class RuntimeScriptsTests(unittest.TestCase):
         self.assertEqual(diag["structure_habits"]["table_count"], 5)
         self.assertEqual(diag["structure_habits"]["brick_paragraphs"], 1)
 
+    def test_doc_check_prose_style_detects_session_leakage_and_protects_code(self) -> None:
+        leaky = (
+            "# 接口文档\n\n"
+            "如决策 7 与上一轮评审所述，本次仅重组表达，并将在 a later PR in this stack 补齐。\n"
+            "行内代码中的 `决策 7` 和 `(audit C2)` 不应触发告警。\n"
+            "```text\n"
+            "设计稿 §4 (decision 9)\n"
+            "```\n"
+        )
+        diag = doc_check.check_prose_style(leaky)
+        self.assertEqual(diag["session_leakage_count"], 4)
+        leak_hints = [item for item in diag["hints"] if item["kind"] == "session_leakage"]
+        self.assertEqual(len(leak_hints), 4)
+        self.assertTrue(all(item["line"] == 3 for item in leak_hints), leak_hints)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -58,6 +58,14 @@ AI_CLICHE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("filler_transition", re.compile(r"值得注意的是|不难发现|总而言之|综上所述")),
     ("hollow_elevation", re.compile(r"标志着[^，。；\n]{1,20}迈上|彰显了|没有银弹|任重道远")),
 )
+SESSION_LEAK_RE = re.compile(
+    r"(?:决策|审计|草案|设计稿)\s*[#§第]?\s*\d+"
+    r"|(?:上一轮|上轮|本轮)(?:评审|讨论|改写|重组)"
+    r"|(?:本文|本次)(?:仅重组表达|未同步修改)"
+    r"|\((?:decision|audit)\s+[A-Za-z]?\d+\)"
+    r"|a later PR in this stack",
+    re.I,
+)
 
 
 def _repeated_passages(text: str, window: int) -> list[str]:
@@ -390,6 +398,17 @@ def _collect_ai_cliches(scanned: list[ScanLine]) -> list[dict[str, object]]:
     return hits
 
 
+def _collect_session_leaks(scanned: list[ScanLine]) -> list[dict[str, object]]:
+    hits: list[dict[str, object]] = []
+    for row in scanned:
+        if row.kind not in {KIND_TEXT, KIND_LIST_ITEM}:
+            continue
+        cleaned = mask_code_and_urls(row.body)
+        for match in SESSION_LEAK_RE.finditer(cleaned):
+            hits.append({"line": row.lineno, "kind": "session_leakage", "snippet": match.group(0)})
+    return hits
+
+
 def _analyze_sentences(scanned: list[ScanLine]) -> tuple[dict[str, object], list[dict[str, object]]]:
     lengths: list[int] = []
     hints: list[dict[str, object]] = []
@@ -526,20 +545,26 @@ def _analyze_structure_habits(text: str, scanned: list[ScanLine]) -> tuple[dict[
 
 
 def check_prose_style(text: str) -> dict[str, object]:
-    """Return advisory prose-craft diagnostics: AI cliches, sentence cadence, bold-bullet walls, table fatigue, and brick paragraphs."""
+    """Return advisory prose-craft diagnostics: AI cliches, session leakage, sentence cadence, bold-bullet walls, table fatigue, and brick paragraphs."""
     scanned = scan_markdown(text)
     cliches = _collect_ai_cliches(scanned)
+    leaks = _collect_session_leaks(scanned)
     rhythm, rhythm_hints = _analyze_sentences(scanned)
     habits, habit_hints = _analyze_structure_habits(text, scanned)
     hints = [
         {"line": item["line"], "kind": item["kind"], "detail": f"AI-style cliché detected: {item['snippet']!r}"}
         for item in cliches
     ]
+    hints.extend(
+        {"line": item["line"], "kind": "session_leakage", "detail": f"authoring-session leakage detected: {item['snippet']!r}"}
+        for item in leaks
+    )
     hints.extend(rhythm_hints)
     hints.extend(habit_hints)
     hints.sort(key=lambda item: (int(item["line"]), str(item["kind"])))
     return {
         "ai_cliche_count": len(cliches),
+        "session_leakage_count": len(leaks),
         "sentence_rhythm": rhythm,
         "structure_habits": habits,
         "hints": hints,
