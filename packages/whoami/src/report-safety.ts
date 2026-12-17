@@ -60,7 +60,7 @@ const RULES: readonly SafetyRule[] = [
 const CLAUSE_BOUNDARY = /[，。！？；：:\n]/u;
 const CONTRAST_BOUNDARY = /(?:但是|但|然而|不过|可是)/u;
 const NEGATION_WORDS =
-  "(?:尚)?不足以|不支持|不能|不得|不可|不应|不要|不宜|不依赖|不把|没有|未(?:自动)?(?:判定|确定|裁定)|切勿|拒绝|避免|禁止|并非|不是|不代表|不等于|不等同(?:于)?|不意味着|不给(?!力)|不构成|不证明|未证明|不确认|不说明|不表示|是不是|是否|能否|无法|不会";
+  "(?:尚)?不足以|不支持|不能|不得|不可|不应|不要|不宜|不依赖|不把|没有|未(?:自动)?(?:判定|确定|裁定)|切勿|拒绝|避免|禁止|并非|不是|不代表|不等于|不等同(?:于)?|不意味着|不给(?!力)|不构成|不证明|未证明|不确认|不说明|不表示|不预测|不作为|不承诺|不保证|不断言|是不是|是否|能否|无法|不会";
 const NEGATION_CONTEXT = new RegExp(`(?:${NEGATION_WORDS})(?:[^，。！？；\\n]{0,24})$|不$`, "u");
 const NEGATION_ANYWHERE = new RegExp(`(?:${NEGATION_WORDS})`, "u");
 const POST_NEGATION = /^(?:并不成立|不是事实|并不存在|不可能|不可成立)/u;
@@ -113,7 +113,7 @@ export function assertSafeReportText(text: string, field: string) {
   if (issue)
     throw new InputError(
       "UNSAFE_REPORT_CLAIM",
-      `${field} 包含${issue.label}；命理解读产物不得把传统解释写成高风险现实断言`,
+      `${field} 包含${issue.label}（命中：“${issue.match}”）；命理解读产物不得把传统解释写成高风险现实断言`,
     );
 }
 

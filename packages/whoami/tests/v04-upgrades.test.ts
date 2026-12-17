@@ -307,3 +307,69 @@ test("report.ts 模块化重导出与直连模块完全等价", () => {
   assert.ok(tpl.ziweiReasoning.some((r) => r.supportRefs.includes(`${ev.candidateIds[0]}.ziwei.structuralClues`)));
   assert.throws(() => validateReport(tpl, ev));
 });
+
+test("v0.4.1 真机浏览器与真实 E2E 实测回归：diagnoseReport 全量暴露 MISSING_REASONING_LINK、audit-inspect 标题与括号切分、brief 待核提示", () => {
+  const ev = contextFor(birth, [2026]);
+  const cid = ev.candidateIds[0]!;
+
+  // 1. audit-inspect: 独立加粗小标题不误判，括号内分号不截断，更像/而非放行，且 skeleton 按自然段归并
+  const multiParaDraft = [
+    "1. **本命底图、旺衰与格局边界**",
+    `2026年事业上（甲庚冲；未见合）更像是承压整理而非盲目扩张，身弱前提尚未确定。`,
+    "",
+    "### 2026 年（丙午）流年官禄与财帛",
+    "2026年事业与财运变动需要结合现实条件，暂不构成确定结论。",
+  ].join("\n");
+  const ins = inspectAnswerAudit(multiParaDraft, ev);
+  assert.equal(ins.unhedgedSentenceCount, 0);
+  assert.equal(ins.skeleton.claims.length, 2); // 两段正文各 1 条，不重复拆成小标题
+
+  // 2. diagnoseReport 一次性暴露多个不同位置的 MISSING_REASONING_LINK（带精确索引）
+  const broken = reportTemplate(ev, "combined", { prefill: true }) as unknown as Record<string, any>;
+  broken.timeReference = { asOfDate: "2026-12-17", timeZone: "Asia/Shanghai" };
+  broken.sections[0].claims[0] = {
+    text: "这里提到用神取舍与2026年变化，前提未决。",
+    kind: "interpretation",
+    factRefs: [`${cid}.bazi.month`, `${cid}.ziwei.base`],
+    ruleRefs: [`${cid}.R-bazi-structure`, `${cid}.R-ziwei-事业`],
+    reasoningRefs: [{ candidate: cid, topic: "strength" }],
+    premiseStatus: "unresolved",
+    conditions: "条件未决。",
+    confidence: "low",
+  };
+  broken.sections[2].claims[0] = {
+    text: "事业上旺衰与格局未定。",
+    kind: "interpretation",
+    factRefs: [`${cid}.bazi.month`],
+    ruleRefs: [`${cid}.R-bazi-structure`],
+    reasoningRefs: [],
+    premiseStatus: "unresolved",
+    conditions: "条件未决。",
+    confidence: "low",
+  };
+  const diag = diagnoseReport(broken, ev);
+  assert.equal(diag.status, "invalid");
+  const linkIssues = diag.issues.filter((i) => i.code === "MISSING_REASONING_LINK");
+  assert.ok(linkIssues.some((i) => i.location === "section.summary.claims[0]" && i.message.includes("selection")));
+  assert.ok(linkIssues.some((i) => i.location === "section.summary.claims[0]" && i.message.includes("bazi-timing")));
+  assert.ok(linkIssues.some((i) => i.location === "section.career.claims[0]" && i.message.includes("strength")));
+  assert.ok(linkIssues.some((i) => i.location === "section.career.claims[0]" && i.message.includes("pattern")));
+
+  // 3. brief 对 patternReview 已见显干保留（待核：...）提示
+  const fastBirth = {
+    ...birth,
+    date: "1995-11-08",
+    time: "14:20:00",
+    gender: "male" as const,
+  };
+  const fastChart = buildChart(fastBirth, [2026]);
+  const fastEv = buildEvidence(fastChart);
+  const fastBrief = renderBrief(fastChart, fastEv, "bazi");
+  assert.match(fastBrief, /待核：/);
+
+  // 4. render-html 正确渲染生年四化数组与大限四化 transformations，无英文泄漏
+  const html = renderHtml(buildChart(birth, [2024, 2025, 2026]), contextFor(birth, [2024, 2025, 2026]));
+  assert.match(html, /ds\.transformations/);
+  assert.match(html, /fmtUncertaintyRange/);
+  assert.match(html, /落宫跳转/);
+});

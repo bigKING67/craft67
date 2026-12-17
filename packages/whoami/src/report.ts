@@ -114,7 +114,7 @@ const ZIWEI_TOPIC_PALACE: Partial<
   "ziwei-wealth": "财帛",
   "ziwei-relationships": "夫妻",
 };
-const ZIWEI_SECTION_TOPIC: Partial<
+export const ZIWEI_SECTION_TOPIC: Partial<
   Record<(typeof SECTION_IDS)[number], (typeof ZIWEI_TOPICS)[number]>
 > = {
   summary: "ziwei-structure",
@@ -295,7 +295,7 @@ function array(v: unknown, label: string): unknown[] {
     throw new InputError("INVALID_REPORT", `${label} 需要数组`);
   return v;
 }
-function referencedEvidenceYears(text: string, evidenceYears: number[]) {
+export function referencedEvidenceYears(text: string, evidenceYears: number[]) {
   const years = new Set<number>();
   for (const match of text.matchAll(
     /((?:19|20)\d{2})\s*(?:-|–|—|~|～|至)\s*((?:19|20)\d{2})/gu,

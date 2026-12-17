@@ -456,7 +456,7 @@ export function renderBrief(chart: Chart, evidence: Evidence, mode: BriefMode = 
         const w = b.wealthReview;
         lines.push(
           `- **财格**：入口=\`${w.status}\` | 财印位置=\`${w.sealPlacement.status}\` | 财官分支=\`${w.officerBranch.status}\`${w.officerBranch.blockers.length ? `（阻断：${w.officerBranch.blockers.join("、")}）` : ""}` +
-            (w.observedChecks.length ? ` | 已见显干：${w.observedChecks.map((x: any) => x.label).join("、")}` : ""),
+            (w.observedChecks.length ? ` | 已见显干：${w.observedChecks.map((x: any) => `${x.label}${x.pending ? `（待核：${x.pending}）` : ""}`).join("、")}` : ""),
         );
       }
       for (const p of b.activePatterns) {
@@ -468,7 +468,7 @@ export function renderBrief(chart: Chart, evidence: Evidence, mode: BriefMode = 
           )
           .join("、");
         const obs = p.observedChecks
-          .map((x: any) => `${CAT[x.category]}·${x.label}`)
+          .map((x: any) => `${CAT[x.category]}·${x.label}${x.pending ? `（待核：${x.pending}）` : ""}`)
           .join("、");
         lines.push(`- **${p.label}**：入口=${entryDesc}${p.competingExposed?.length ? ` | 竞争透干=${p.competingExposed.map((x: any) => `${x.stem}(${x.tenGod})`).join("、")}` : ""}${obs ? ` | 已见=${obs}` : " | 已见显干=无"}`);
       }

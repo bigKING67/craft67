@@ -31,19 +31,46 @@ const REQUIRED_FACT_HINTS: Record<Exclude<Kind, "event" | "fact">, string> = {
 };
 
 const normalize = (s: string) => s.replace(/\r\n?/gu, "\n").trim();
-// 小标题（“一、身强还是身弱”“## 2027 年财运”）只是导航，不作判断。
+// 小标题（“一、身强还是身弱”“## 2027 年财运”“**本命底图与格局边界**”）只是导航，不作判断。
 const HEADING = /^(?:#{1,6}\s|[一二三四五六七八九十]+、|\d+[.、)]|[（(][一二三四五六七八九十\d]+[)）])/u;
+const BOLD_HEADING = /^(?:\d+[.、)]\s*)?\*\*[^*\n]{1,36}\*\*$/u;
 // 登记为条件性或未决的事件、格局判断，所在句须带条件或限定语；否则多半是把确定判断登记成了条件性。
 const HEDGE =
-  /如果|若|假如|除非|一旦|取决|视乎|视情况|而定|条件|可能|或许|也许|倾向|未必|不一定|不确定|尚未|未定|未决|待|须|需要|要看|还要看|是否|能否|会改变|范围|入口|候选|分支|不宜|不能|不等于|并非|不是|不代表|只能|仅|参考|线索|保留|较难|偏向/u;
+  /如果|若|假如|除非|一旦|取决|视乎|视情况|而定|条件|可能|或许|也许|倾向|更像|而非|未必|不一定|不确定|尚未|未定|未决|待|须|需要|要看|还要看|是否|能否|会改变|范围|入口|候选|分支|不宜|不能|不等于|并非|不是|不代表|只能|仅|参考|线索|保留|较难|偏向/u;
 const TRAILING = /[。！？；!?;，,.\s]+$/u;
 
-/** 按句末标点、分号与换行切句，再按逗号切成分句；整句覆盖规则下，切得越细越不容易被半句断言蒙混。 */
-const sentences = (text: string) =>
-  text
-    .split(/(?<=[。！？；!?;\n])|(?<=\.)(?=\s|$)/u)
-    .map((s) => s.trim())
-    .filter((s) => s && !(HEADING.test(s) && s.length <= 24 && !/[。！？；!?;，,]/u.test(s)));
+/** 按句末标点、括号外分号与换行切句，再按逗号切成分句；整句覆盖规则下，切得越细越不容易被半句断言蒙混。 */
+function splitRawSentences(text: string): string[] {
+  const result: string[] = [];
+  let buf = "";
+  let depth = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i]!;
+    if (ch === "（" || ch === "(") depth += 1;
+    else if ((ch === "）" || ch === ")") && depth > 0) depth -= 1;
+    buf += ch;
+    const next = text[i + 1] ?? "";
+    const isNumberedListDot = ch === "." && /^\s*\d+\.$/.test(buf.trim());
+    const breakAt =
+      ch === "\n" ||
+      "。！？!?".includes(ch) ||
+      ((ch === "；" || ch === ";") && depth === 0) ||
+      (ch === "." && !isNumberedListDot && (!next || /\s/u.test(next)));
+    if (breakAt) {
+      if (buf.trim()) result.push(buf.trim());
+      buf = "";
+      if (ch === "\n") depth = 0;
+    }
+  }
+  if (buf.trim()) result.push(buf.trim());
+  return result;
+}
+
+const isHeadingLine = (s: string) =>
+  ((HEADING.test(s) && s.length <= (s.startsWith("#") ? 40 : 24)) || BOLD_HEADING.test(s)) &&
+  !/[。！？；!?;，,]/u.test(s);
+
+const sentences = (text: string) => splitRawSentences(text).filter((s) => s && !isHeadingLine(s));
 const unitsOf = (sentence: string) =>
   sentence
     .split(/(?<=[，,])/u)
@@ -197,24 +224,46 @@ export function inspectAnswerAudit(answer: string, evidence: Evidence) {
       ];
     }),
   );
+  // 按自然段归并骨架条目（与文档“可按整段登记一次覆盖多句”一致），大幅压缩返回体量。
+  const paragraphs = text
+    .split(/\n+/u)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const skeletonGroups = paragraphs.flatMap((para) => {
+    const paraTriggered = sentences(para).flatMap((sent) =>
+      unitsOf(sent).flatMap((unit) =>
+        (Object.keys(TRIGGERS) as (keyof typeof TRIGGERS)[]).filter((k) => TRIGGERS[k].test(unit)),
+      ),
+    );
+    if (!paraTriggered.length) return [];
+    return [{ text: para, triggeredKinds: [...new Set(paraTriggered)] }];
+  });
+
   return {
     schema: "whoami.answer-audit-inspect.v1" as const,
     evidenceId: evidence.evidenceId,
     triggeredSentenceCount: inspected.length,
     unhedgedSentenceCount: inspected.filter((s) => s.hedgeIssue).length,
-    sentences: inspected,
+    sentences: inspected.map((s) => ({
+      text: s.text,
+      triggeredKinds: s.triggeredKinds,
+      needsHedge: s.needsHedge,
+      hasHedge: s.hasHedge,
+      hedgeIssue: s.hedgeIssue,
+      ...(s.units.length > 1 ? { units: s.units } : {}),
+    })),
     availableFactRefsByCandidate,
     skeleton: {
       schema: "whoami.answer-audit.v1" as const,
       evidenceId: evidence.evidenceId,
       answer: text,
-      claims: inspected.map((s) => ({
+      claims: skeletonGroups.map((s) => ({
         text: s.text,
         kinds: s.triggeredKinds,
         stance: "TODO: conditional | unresolved | fact-restatement",
         factRefs: [] as string[],
       })),
     },
-    note: "skeleton 的 stance 与 factRefs 故意留占位/空数组，不能直接通过 answer-check；宿主须逐句核对依据、条件与限定语后再提交校验。",
+    note: "skeleton 已按段落归并，且 stance 与 factRefs 故意留占位/空数组，不能直接通过 answer-check；宿主须逐段核对依据、条件与限定语后再提交校验。",
   };
 }

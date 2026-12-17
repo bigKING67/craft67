@@ -476,9 +476,10 @@ html, body {
   font-weight: 650;
   letter-spacing: -0.01em;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px 10px;
 }
 .subtle { font-size: 12px; font-weight: 500; color: var(--text-muted); }
 .bento-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
@@ -645,9 +646,41 @@ html, body {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
   box-shadow: inset 0 1px 0 var(--top-highlight);
 }
+.zw-side { display: flex; flex-direction: column; gap: 12px; }
+.mut-jump {
+  border: 0.5px solid var(--hairline);
+  background: var(--card-strong);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 6px 9px;
+  font-size: 12px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  transition: border-color 160ms ease, background 160ms ease, transform 120ms ease;
+}
+.mut-jump:hover { border-color: var(--accent); background: var(--accent-soft); }
+.mut-jump:active { transform: scale(0.98); }
+.mut-jump:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-ring); }
+.claim-boundary {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 0.5px solid var(--hairline);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.pill-btn.is-active-range { border-color: var(--accent-ring); }
 .zw-center h3 { margin: 0; font-size: 14px; font-weight: 650; }
 .legend-row { display: flex; flex-wrap: wrap; gap: 8px; font-size: 11px; color: var(--text-muted); }
 .legend-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 4px; }
@@ -702,6 +735,9 @@ pre.json-box {
   .bento-2 { grid-template-columns: 1fr; }
 }
 @media (max-width: 680px) {
+  .viewport { padding: 10px 8px 24px; }
+  .titlebar { padding: 11px 13px; }
+  .traffic-lights { display: none; }
   .zw-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; }
   .zw-center { grid-column: 1 / -1; grid-row: auto; order: -1; }
   .bento-4 { grid-template-columns: 1fr; }
@@ -731,13 +767,54 @@ const CLIENT_JS = `
   var STATUS_LABEL = { conditional: "条件性判断", unresolved: "未决", "not-applicable": "常规说明" };
   var CONF_LABEL = { low: "较低", medium: "中等", high: "较高" };
   var REL_LABEL = { supports: "同向支持", complements: "互补", conflicts: "存在分歧", insufficient: "证据不足" };
+  var DIR_LABEL = { forward: "顺行", backward: "逆行" };
+  var TIME_MODE_LABEL = { "true-solar": "真太阳时", civil: "法定时间" };
+  var DECADE_STATUS_LABEL = {
+    single: "单一大运",
+    "pre-start": "起运前",
+    transition: "年内换运",
+    "post-last": "末步大运之后",
+    "uncertain-transition": "起运范围跨年界（多分支）",
+    "uncertain-pre-or-first": "起运边界不确定",
+    "uncertain-boundary": "大运边界不确定"
+  };
+  var WEALTH_STATUS_LABEL = { "candidate-only": "仅满足候选入口（未定成格）", "outside-scope": "本模块入口未满足" };
+  var EXT_STATUS_LABEL = { "entry-observed": "已见入口（未定成格）", blocked: "已见排除阻断", "not-observed": "未观察到" };
+
+  function fmtPosToken(tok) {
+    if (POS_LABEL[tok]) return POS_LABEL[tok];
+    if (tok === "yearly") return "流年";
+    if (tok.indexOf("decade-") === 0) return "第" + tok.slice(7) + "运";
+    return tok;
+  }
+
+  function fmtUncertaintyRange(earliest, latest) {
+    var e = String(earliest || "");
+    var l = String(latest || "");
+    if (e.slice(0, 10) && e.slice(0, 10) === l.slice(0, 10)) {
+      return e.slice(0, 16).replace("T", " ") + " 至 " + l.slice(0, 16).replace("T", " ");
+    }
+    return e.slice(0, 10) + " 至 " + l.slice(0, 10);
+  }
+
+  function defaultDecadeIndexFor(cand) {
+    if (!cand || !cand.bazi || !cand.bazi.cycles) return 0;
+    var decades = cand.bazi.cycles.decades || [];
+    var years = cand.bazi.cycles.yearly || [];
+    if (years.length && years[0].decades && years[0].decades.length) {
+      var targetIdx = years[0].decades[0].index;
+      var found = decades.findIndex(function (d) { return d.index === targetIdx; });
+      if (found >= 0) return found;
+    }
+    return 0;
+  }
 
   var state = {
     theme: window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
     candidateIdx: 0,
     view: DATA.report ? "report" : (DATA.meta.mode === "bazi" ? "bazi" : DATA.meta.mode === "ziwei" ? "ziwei" : "overview"),
     baziYearIdx: 0,
-    baziDecadeIdx: 0,
+    baziDecadeIdx: defaultDecadeIndexFor((DATA.candidates || [])[0]),
     ziweiLayer: "origin",
     selectedPalaceIdx: null
   };
@@ -882,7 +959,7 @@ const CLIENT_JS = `
       ]),
       el("div", { class: "kv-list" }, [
         el("div", { class: "kv-k" }, "论财入口"),
-        el("div", { class: "kv-v" }, b.wealthReview ? (b.wealthReview.status + (b.wealthReview.sealPlacement ? " · " + b.wealthReview.sealPlacement.conclusion : "")) : "未提供"),
+        el("div", { class: "kv-v" }, b.wealthReview ? ((WEALTH_STATUS_LABEL[b.wealthReview.status] || b.wealthReview.status) + (b.wealthReview.sealPlacement ? " · " + b.wealthReview.sealPlacement.conclusion : "")) : "未提供"),
         el("div", { class: "kv-k" }, "正格候选"),
         el("div", { class: "kv-v" }, (b.activePatterns && b.activePatterns.length)
           ? b.activePatterns.map(function (p) { return p.label + "（待审：" + (p.observedChecks ? p.observedChecks.length : 0) + "项）"; }).join("；")
@@ -890,7 +967,7 @@ const CLIENT_JS = `
         el("div", { class: "kv-k" }, "外格前置"),
         el("div", { class: "kv-v" }, b.activeExternalPatterns
           ? (b.activeExternalPatterns.candidates && b.activeExternalPatterns.candidates.length
-              ? b.activeExternalPatterns.candidates.map(function (k) { return k.label + "（" + k.status + (k.blockers && k.blockers.length ? "；阻断：" + k.blockers.join("/") : "") + "）"; }).join("；")
+              ? b.activeExternalPatterns.candidates.map(function (k) { return k.label + "（" + (EXT_STATUS_LABEL[k.status] || k.status) + (k.blockers && k.blockers.length ? "；阻断：" + k.blockers.join("/") : "") + "）"; }).join("；")
               : "未观察到外格候选")
           : "未提供")
       ])
@@ -900,33 +977,38 @@ const CLIENT_JS = `
     // 大运与流年交互区
     var decades = b.cycles.decades || [];
     var years = b.cycles.yearly || [];
-    if (state.baziDecadeIdx >= decades.length) state.baziDecadeIdx = 0;
+    if (state.baziDecadeIdx >= decades.length) state.baziDecadeIdx = defaultDecadeIndexFor(cand);
     if (state.baziYearIdx >= years.length) state.baziYearIdx = 0;
     var activeDecade = decades[state.baziDecadeIdx];
     var activeYear = years[state.baziYearIdx];
+    var requestedDecadeSet = new Set();
+    years.forEach(function (y) {
+      (y.decades || []).forEach(function (d) { requestedDecadeSet.add(d.index); });
+    });
 
     var cycleCard = el("div", { class: "card" }, [
       el("div", { class: "card-title" }, [
         el("span", {}, "大运与流年交互盘"),
-        el("span", { class: "subtle" }, "顺逆：" + b.cycles.direction + " · 起运：" + (b.cycles.startCivil || "").slice(0, 10) + "（立春年界）")
+        el("span", { class: "subtle" }, "大运" + (DIR_LABEL[b.cycles.direction] || b.cycles.direction) + " · 起运：" + (b.cycles.startCivil || "").slice(0, 10) + "（立春年界）")
       ]),
       (b.cycles.uncertainty && b.cycles.uncertainty.status === "range" && b.cycles.uncertainty.startCivil)
         ? el("div", { class: "banner-warn", style: { marginBottom: "10px", fontSize: "12px", padding: "8px 10px" } },
             "起运时间范围提示：考虑出生时间与真太阳时不确定度后，首运起点落在 " +
-            String(b.cycles.uncertainty.startCivil.earliest || "").slice(0, 10) + " 至 " +
-            String(b.cycles.uncertainty.startCivil.latest || "").slice(0, 10) + " 之间，不可将起运写成单一精确日。"
+            fmtUncertaintyRange(b.cycles.uncertainty.startCivil.earliest, b.cycles.uncertainty.startCivil.latest) +
+            " 之间，不可将起运写成单一精确日。"
           )
         : null,
-      el("div", { style: { fontSize: "12px", color: "var(--text-muted)", marginBottom: "6px" } }, "点击大运查看干支十神、藏干与长生："),
+      el("div", { style: { fontSize: "12px", color: "var(--text-muted)", marginBottom: "6px" } }, "点击大运查看干支十神、藏干与长生（蓝框标记含所请求流年的当期大运）："),
       el("div", { class: "timeline-strip" }, decades.map(function (d, i) {
+        var inReq = requestedDecadeSet.has(d.index);
         return el("button", {
           type: "button",
-          class: "pill-btn",
+          class: "pill-btn" + (inReq ? " is-active-range" : ""),
           "aria-selected": String(i === state.baziDecadeIdx),
           onClick: function () { state.baziDecadeIdx = i; renderApp(); }
         }, [
           el("span", { style: { fontWeight: "650" } }, "第" + d.index + "运 " + d.pillar + (d.stemTenGod ? "·" + d.stemTenGod : "")),
-          el("span", { class: "pill-sub" }, (d.startCivil || "").slice(0, 4) + "–" + (d.endExclusiveCivil || "").slice(0, 4))
+          el("span", { class: "pill-sub" }, (d.startCivil || "").slice(0, 4) + "–" + (d.endExclusiveCivil || "").slice(0, 4) + (inReq ? " · 当期" : ""))
         ]);
       })),
       activeDecade ? el("div", { class: "claim-item", style: { marginBottom: "12px" } }, [
@@ -956,7 +1038,7 @@ const CLIENT_JS = `
         })),
         activeYear ? el("div", { class: "claim-item" }, [
           el("div", { style: { fontWeight: "650", marginBottom: "6px" } },
-            activeYear.year + "年（" + activeYear.pillar + "，立春年界） · 大运状态：" + (activeYear.decadeStatus || "正常") +
+            activeYear.year + "年（" + activeYear.pillar + "，立春年界） · " + (DECADE_STATUS_LABEL[activeYear.decadeStatus] || activeYear.decadeStatus || "正常") +
             (activeYear.decades && activeYear.decades.length ? "（" + activeYear.decades.map(function (d) { return "第" + d.index + "运" + d.pillar; }).join(" / ") + "）" : "")
           ),
           el("div", { class: "chip-row", style: { marginBottom: "8px" } }, [
@@ -969,7 +1051,7 @@ const CLIENT_JS = `
           el("div", { style: { fontSize: "12.5px", color: "var(--text-secondary)" } },
             (activeYear.relations && activeYear.relations.length)
               ? activeYear.relations.map(function (r) {
-                  return r.layer + " " + r.kind + "（" + r.value + " @ " + r.positions.join("-") + "）";
+                  return r.layer + " " + r.kind + "（" + r.value + " · " + r.positions.map(fmtPosToken).join("—") + "）";
                 }).join("；")
               : "本年无显式岁运合冲刑害伏反。"
           )
@@ -1018,30 +1100,64 @@ const CLIENT_JS = `
     var activeScopeLabel = "本命";
     var activeLayerMutagens = {};
     var originByStar = {};
-    if (z.originTransforms && z.originTransforms.items) {
-      z.originTransforms.items.forEach(function (it) {
-        if (it.star) originByStar[it.star] = it.mutagen;
-      });
-    }
+    var originRows = Array.isArray(z.originTransforms) ? z.originTransforms : [];
+    originRows.forEach(function (it) {
+      (it.stars || []).forEach(function (sn) { originByStar[sn] = it.mutagen; });
+    });
+    var activeLayerRows = originRows.map(function (it) {
+      var hit = it.targets && it.targets[0];
+      return {
+        mutagen: it.mutagen,
+        star: (it.stars && it.stars[0]) || "缺",
+        natalPalace: hit ? hit.natalPalace : it.status,
+        palaceIndex: hit ? hit.palaceIndex : null,
+        scopePalace: null
+      };
+    });
+
     if (state.ziweiLayer.indexOf("decadal:") === 0) {
       var di = Number(state.ziweiLayer.split(":")[1]);
       var ds = z.decadalScopes[di];
       if (ds) {
         activeScopeNames = ds.palaceNames;
         activeScopeLabel = "大限(" + ds.stem + ds.branch + " " + ds.ageRange[0] + "–" + ds.ageRange[1] + "岁)";
-        (ds.transforms || []).forEach(function (t) {
+        var dTrans = ds.transformations || [];
+        dTrans.forEach(function (t) {
           if (t.star) activeLayerMutagens[t.star] = t.mutagen;
+        });
+        activeLayerRows = dTrans.map(function (t) {
+          var hit = t.targets && t.targets[0];
+          return {
+            mutagen: t.mutagen,
+            star: t.star || "缺",
+            natalPalace: hit ? hit.natalPalace : t.status,
+            palaceIndex: hit ? hit.palaceIndex : null,
+            scopePalace: hit ? hit.scopePalace : null
+          };
         });
       }
     } else if (state.ziweiLayer.indexOf("year:") === 0) {
       var yi = Number(state.ziweiLayer.split(":")[1]);
       var yr = z.yearly[yi];
+      var yt = (z.yearlyTransforms || []).find(function (x) { return yr && x.year === yr.year; });
       if (yr) {
         activeScopeNames = yr.palaceNames;
         activeScopeLabel = yr.year + "流年(" + yr.stem + yr.branch + "·农历年界)";
         (yr.mutagen || []).forEach(function (starName, mi) {
           if (starName && MUTAGENS[mi]) activeLayerMutagens[starName] = MUTAGENS[mi];
         });
+        if (yt && yt.transformations) {
+          activeLayerRows = yt.transformations.map(function (t) {
+            var hit = t.targets && t.targets[0];
+            return {
+              mutagen: t.mutagen,
+              star: t.star || "缺",
+              natalPalace: hit ? hit.natalPalace : t.status,
+              palaceIndex: hit ? hit.palaceIndex : null,
+              scopePalace: hit ? hit.scopePalace : null
+            };
+          });
+        }
       }
     }
 
@@ -1104,6 +1220,19 @@ const CLIENT_JS = `
     });
 
     // 中宫 2x2
+    var originSummary = originRows.length
+      ? originRows.map(function (t) {
+          var hit = t.targets && t.targets[0] ? t.targets[0].natalPalace : t.status;
+          var sn = (t.stars && t.stars[0]) || "缺";
+          return t.mutagen + ":" + sn + "→" + hit;
+        }).join("；")
+      : "未提供";
+    var layerSummary = state.ziweiLayer !== "origin" && activeLayerRows.length
+      ? activeLayerRows.map(function (t) {
+          return t.mutagen + ":" + t.star + "→" + t.natalPalace + (t.scopePalace ? "/" + t.scopePalace : "");
+        }).join("；")
+      : null;
+
     var centerBox = el("div", { class: "zw-center" }, [
       el("div", {}, [
         el("h3", {}, "紫微斗数十二宫方盘 · " + z.base.fiveElementsClass),
@@ -1115,12 +1244,9 @@ const CLIENT_JS = `
         el("div", { class: "kv-k" }, "当前时间层"),
         el("div", { class: "kv-v" }, activeScopeLabel),
         el("div", { class: "kv-k" }, "生年四化"),
-        el("div", { class: "kv-v" }, (z.originTransforms && z.originTransforms.items)
-          ? z.originTransforms.items.map(function (t) {
-              var hit = t.targets && t.targets[0] ? t.targets[0].natalPalace : t.status;
-              return t.mutagen + ":" + (t.star || "缺") + "→" + hit;
-            }).join("；")
-          : "未提供")
+        el("div", { class: "kv-v" }, originSummary),
+        layerSummary ? el("div", { class: "kv-k" }, "当层四化") : null,
+        layerSummary ? el("div", { class: "kv-v" }, layerSummary) : null
       ]),
       el("div", { class: "legend-row" }, [
         el("span", {}, [el("span", { class: "legend-dot", style: { background: "var(--accent)" } }), "当前选中"]),
@@ -1185,12 +1311,42 @@ const CLIENT_JS = `
       )
     ]);
 
+    var mutagenJumpCard = el("div", { class: "card" }, [
+      el("div", { class: "card-title" }, [
+        el("span", {}, (state.ziweiLayer === "origin" ? "生年四化" : "当层四化") + "落宫跳转"),
+        el("span", { class: "subtle" }, "点击定位至对应宫位")
+      ]),
+      el("div", { style: { display: "flex", flexDirection: "column", gap: "6px" } }, activeLayerRows.map(function (row) {
+        return el("button", {
+          type: "button",
+          class: "mut-jump",
+          disabled: row.palaceIndex === null,
+          onClick: function () {
+            if (row.palaceIndex !== null) {
+              state.selectedPalaceIdx = row.palaceIndex;
+              renderApp();
+            }
+          }
+        }, [
+          el("span", {}, [
+            el("span", { class: "mut-badge mut-" + row.mutagen, style: { marginLeft: "0", marginRight: "6px" } }, "化" + row.mutagen),
+            el("strong", {}, row.star)
+          ]),
+          el("span", { class: "subtle" },
+            "本命" + row.natalPalace + (row.scopePalace ? " · 当层" + row.scopePalace : "")
+          )
+        ]);
+      }))
+    ]);
+
+    var sideCol = el("div", { class: "zw-side" }, [inspector, mutagenJumpCard]);
+
     return el("div", { style: { display: "flex", flexDirection: "column", gap: "14px" } }, [
       el("div", { style: { display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "10px" } }, [
         segmented(layerItems, state.ziweiLayer, function (v) { state.ziweiLayer = v; renderApp(); }, "紫微时间层切换"),
         el("span", { class: "subtle" }, "点击任意宫位高亮三方四正并查看借星/自化/夹宫详情")
       ]),
-      el("div", { class: "zw-layout" }, [grid, inspector]),
+      el("div", { class: "zw-layout" }, [grid, sideCol]),
       ((z.flankingClues && z.flankingClues.length) || (z.sanfangClues && z.sanfangClues.length)) ? allCluesCard : null
     ]);
   }
@@ -1215,11 +1371,14 @@ const CLIENT_JS = `
         el("div", { style: { display: "flex", flexDirection: "column", gap: "8px" } }, sec.claims.map(function (c) {
           return el("div", { class: "claim-item" }, [
             el("div", {}, c.text),
-            el("div", { class: "claim-meta" }, [
+            el("div", { class: "claim-boundary" }, [
               tag(STATUS_LABEL[c.premiseStatus] || c.premiseStatus, c.premiseStatus === "unresolved" ? "tag-warn" : "tag-accent"),
               tag("把握度：" + (CONF_LABEL[c.confidence] || c.confidence)),
-              tag("条件：" + c.conditions)
-            ].concat((c.factLabels || []).map(function (fl) { return tag("依据：" + fl); })))
+              el("span", {}, "成立条件：" + c.conditions)
+            ]),
+            (c.factLabels && c.factLabels.length) ? el("div", { class: "claim-meta" }, c.factLabels.map(function (fl) {
+              return tag("依据：" + fl);
+            })) : null
           ]);
         }))
       ]));
@@ -1301,9 +1460,11 @@ const CLIENT_JS = `
         ]),
         el("div", { class: "title-meta" }, [
           el("h1", {}, DATA.report ? DATA.report.title : ("whoami 命盘检视器" + (DATA.meta.place ? " · " + DATA.meta.place : ""))),
-          el("div", { class: "title-sub" },
-            "schema " + DATA.meta.evidenceSchema + " · " + DATA.meta.timeMode + " · 年份 " + (DATA.meta.years || []).join(",") + " · 候选 " + DATA.candidates.length + " 个"
-          )
+          el("div", { class: "title-sub" }, [
+            "口径 " + (TIME_MODE_LABEL[DATA.meta.timeMode] || DATA.meta.timeMode) + " · 年份 " + (DATA.meta.years || []).join(",") + " · ",
+            el("span", { style: { whiteSpace: "nowrap" } }, "候选 " + DATA.candidates.length + " 个"),
+            " · " + DATA.meta.evidenceSchema
+          ])
         ])
       ]),
       el("div", { class: "titlebar-controls" }, [
@@ -1311,6 +1472,7 @@ const CLIENT_JS = `
           return { value: i, label: c.label };
         }), state.candidateIdx, function (i) {
           state.candidateIdx = i;
+          state.baziDecadeIdx = defaultDecadeIndexFor(DATA.candidates[i]);
           state.selectedPalaceIdx = null;
           renderApp();
         }, "候选命盘切换") : null,

@@ -4,19 +4,28 @@ import { monthlyLabels, type Evidence } from "./evidence.js";
 import {
   assertNoUnresolvedPremiseUpgrade,
   assertSafeReportText,
+  requiredReasoningTopics,
 } from "./report-safety.js";
-import { validIsoDate, validateReportTemporalText } from "./report-time.js";
+import {
+  referencedRelativeYears,
+  validIsoDate,
+  validateReportTemporalText,
+} from "./report-time.js";
 import {
   assertZiweiPalaceScope,
   scopeForText,
   ziweiScopes,
 } from "./ziwei-palace-scope.js";
 import {
+  BAZI_TITLES,
   BAZI_TOPICS,
   BAZI_TOPIC_RULE_SUFFIXES,
   REASONING_NARRATIVE_FIELDS,
+  referencedEvidenceYears,
   SECTION_IDS,
   validateReport,
+  ZIWEI_SECTION_TOPIC,
+  ZIWEI_TITLES,
   ZIWEI_TOPICS,
   ZIWEI_TOPIC_RULE_SUFFIXES,
   type BaziReasoning,
@@ -260,6 +269,57 @@ export function diagnoseReport(
       });
     }
 
+    const diagnoseReasoningLinks = (
+      loc: string,
+      combinedText: string,
+      fr: string[],
+      links: ReasoningRef[],
+      requiredZiweiTopic?: (typeof ZIWEI_TOPICS)[number],
+    ) => {
+      const baziCands = new Set(
+        fr.map((id) => factMap.get(id)).filter((f) => f?.system === "bazi").map((f) => f!.candidate),
+      );
+      const ziweiCands = new Set(
+        fr.map((id) => factMap.get(id)).filter((f) => f?.system === "ziwei").map((f) => f!.candidate),
+      );
+      for (const candidate of baziCands) {
+        if (!links.some((l) => l && l.candidate === candidate && BAZI_TOPICS.includes(l.topic as BaziReasoning["topic"])))
+          push(loc, new InputError("MISSING_REASONING_LINK", `${loc} 引用了八字事实，但未绑定候选 ${candidate} 的八字论证`));
+        for (const topic of requiredReasoningTopics(combinedText))
+          if (!links.some((l) => l && l.candidate === candidate && l.topic === topic))
+            push(loc, new InputError("MISSING_REASONING_LINK", `${loc} 提到${BAZI_TITLES[topic]}，但未绑定候选 ${candidate} 的 ${topic} 论证`));
+        if (r.schema === "whoami.report.v6") {
+          const citesCycles = fr.some((id) => {
+            const f = factMap.get(id);
+            return f?.candidate === candidate && /\.bazi\.(?:cycles|cycleRelations|cycleTenGods|monthlyCycles)$/u.test(id);
+          });
+          if (citesCycles && !links.some((l) => l && l.candidate === candidate && l.topic === "bazi-timing"))
+            push(loc, new InputError("MISSING_REASONING_LINK", `${loc} 引用了八字运年事实，但未绑定候选 ${candidate} 的 bazi-timing 论证`));
+        }
+      }
+      for (const candidate of ziweiCands) {
+        if (!links.some((l) => l && l.candidate === candidate && ZIWEI_TOPICS.includes(l.topic as ZiweiReasoning["topic"])))
+          push(loc, new InputError("MISSING_REASONING_LINK", `${loc} 引用了紫微事实，但未绑定候选 ${candidate} 的紫微论证`));
+        if (requiredZiweiTopic && !links.some((l) => l && l.candidate === candidate && l.topic === requiredZiweiTopic))
+          push(loc, new InputError("MISSING_REASONING_LINK", `${loc} 属于${ZIWEI_TITLES[requiredZiweiTopic]}主题，但未绑定候选 ${candidate} 的 ${requiredZiweiTopic} 论证`));
+        if (fr.includes(`${candidate}.ziwei.monthly`) && !links.some((l) => l && l.candidate === candidate && l.topic === "ziwei-timing"))
+          push(loc, new InputError("MISSING_REASONING_LINK", `${loc} 引用了紫微流月事实，但未绑定候选 ${candidate} 的 ziwei-timing 论证`));
+      }
+      const mentionedYears = [...new Set([
+        ...referencedEvidenceYears(combinedText, evidence.years),
+        ...referencedRelativeYears(combinedText, referenceYear),
+      ])];
+      if (mentionedYears.length) {
+        if (r.schema === "whoami.report.v6")
+          for (const candidate of baziCands)
+            if (!links.some((l) => l && l.candidate === candidate && l.topic === "bazi-timing"))
+              push(loc, new InputError("MISSING_REASONING_LINK", `${loc} 提到证据年份(${mentionedYears.join(",")})，但未绑定候选 ${candidate} 的 bazi-timing 论证`));
+        for (const candidate of ziweiCands)
+          if (!links.some((l) => l && l.candidate === candidate && l.topic === "ziwei-timing"))
+            push(loc, new InputError("MISSING_REASONING_LINK", `${loc} 提到证据年份(${mentionedYears.join(",")})，但未绑定候选 ${candidate} 的 ziwei-timing 论证`));
+      }
+    };
+
     // 4. 逐节逐条检查 sections & claims
     if (Array.isArray(r.sections)) {
       const seenSec = new Set<string>();
@@ -289,8 +349,16 @@ export function diagnoseReport(
           if (!fr.length || !rr.length)
             push(loc, new InputError("UNSUPPORTED_CLAIM", "每项解读/建议必须引用事实和规则"));
           const links = Array.isArray(c.reasoningRefs) ? (c.reasoningRefs as ReasoningRef[]) : [];
+          const combinedText = `${typeof c.text === "string" ? c.text : ""}\n${typeof c.conditions === "string" ? c.conditions : ""}`;
+          diagnoseReasoningLinks(
+            loc,
+            combinedText,
+            fr,
+            links,
+            ZIWEI_SECTION_TOPIC[sid as (typeof SECTION_IDS)[number]],
+          );
           if (c.premiseStatus === "unresolved" && typeof c.text === "string")
-            capture(loc, () => assertNoUnresolvedPremiseUpgrade(`${c.text}\n${typeof c.conditions === "string" ? c.conditions : ""}`, loc));
+            capture(loc, () => assertNoUnresolvedPremiseUpgrade(combinedText, loc));
           const hints = [
             ...fr.map((id) => factMap.get(id)).filter((f) => f?.system === "ziwei").map((f) => f!.candidate),
             ...links.filter((l) => l && typeof l.candidate === "string" && ZIWEI_TOPICS.includes(l.topic as ZiweiReasoning["topic"])).map((l) => l.candidate),
@@ -319,7 +387,10 @@ export function diagnoseReport(
         }
         const x = x0 as Record<string, unknown>;
         checkText(`${loc}.text`, x.text);
-        checkRefList(`${loc}.factRefs`, x.factRefs, factMap, "crossSystem.factRefs");
+        const fr = checkRefList(`${loc}.factRefs`, x.factRefs, factMap, "crossSystem.factRefs");
+        const links = Array.isArray(x.reasoningRefs) ? (x.reasoningRefs as ReasoningRef[]) : [];
+        if (typeof x.text === "string")
+          diagnoseReasoningLinks(loc, x.text, fr, links);
         if (x.premiseStatus === "unresolved" && typeof x.text === "string")
           capture(loc, () => assertNoUnresolvedPremiseUpgrade(x.text as string, loc));
       });
@@ -420,15 +491,15 @@ export function reportTemplate(
         rules: [`${candidate}.R-ziwei-事业`],
       },
       "ziwei-career": {
-        facts: [career, `${candidate}.ziwei.palaceAnalysis`, `${candidate}.ziwei.decadalScopes`, `${candidate}.ziwei.structuralClues`],
+        facts: [career, `${candidate}.ziwei.palaceAnalysis`, `${candidate}.ziwei.structuralClues`],
         rules: [`${candidate}.R-ziwei-事业`],
       },
       "ziwei-wealth": {
-        facts: [wealth, `${candidate}.ziwei.palaceAnalysis`, `${candidate}.ziwei.decadalScopes`, `${candidate}.ziwei.structuralClues`],
+        facts: [wealth, `${candidate}.ziwei.palaceAnalysis`, `${candidate}.ziwei.structuralClues`],
         rules: [`${candidate}.R-ziwei-财运`],
       },
       "ziwei-relationships": {
-        facts: [rel, `${candidate}.ziwei.palaceAnalysis`, `${candidate}.ziwei.decadalScopes`, `${candidate}.ziwei.structuralClues`],
+        facts: [rel, `${candidate}.ziwei.palaceAnalysis`, `${candidate}.ziwei.structuralClues`],
         rules: [`${candidate}.R-ziwei-关系`],
       },
       "ziwei-timing": {

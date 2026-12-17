@@ -66,6 +66,16 @@ GitHub Actions 的 [统一 CI 工作流](../../.github/workflows/check.yml) 在 
 
 ## 版本变更说明
 
+### v0.4.1
+
+- **真机浏览器视觉验收与渲染修复**（基于 `browser67` 真实 Chrome 桌面/移动/亮暗色/多候选/报告 5 场景截图验收）：
+  - 修复 `render-html` 中紫微中宫 `生年四化` 数组读取与大限层 `ds.transformations` 徽标缺失；新增右侧可点击「当层四化落宫跳转」卡片，点击任一四化直接定位至 4×4 方盘对应宫位并高亮三方四正。
+  - 全部汉化界面残留的内部英文状态词（`backward/forward`、`single/transition`、`candidate-only`、`yearly-year`、`decade-3-month`），默认选中覆盖所请求流年的当期大运，并修复同日起运范围显示（补齐 `HH:mm`）；优化移动端 `<680px` 标题栏与报告解释边界分层。
+- **真实 Agent 端到端实测摩擦点收敛**：
+  - `report-check --all-errors`（`report-diagnose.ts`）补齐跨 `sections` 与 `crossSystem` 的全量 `MISSING_REASONING_LINK` 精确索引收集，不再逐轮单条报错；`UNSAFE_REPORT_CLAIM` 报错附带命中片段，并放行“不预测必然婚变”“不作为选岗或必然升职依据”等规范免责声明；`report-template --prefill` 移除非运限紫微主题中的 `decadalScopes` 误导预填。
+  - `answer-audit` / `audit-inspect` 正确跳过独立 Markdown 加粗小标题与长 `#` 标题，保留括号内分号不截断，纳入“更像/而非”限定语，并将 `skeleton.claims` 按自然段归并，显著压缩输出体量。
+  - `brief` 在格局与财格已见显干项后同步附带 `（待核：...）` 提示，避免未核干合前提被误读为已成立。
+
 ### v0.4.0
 
 - **高风险安全门禁补漏与快速档审计预检**：
