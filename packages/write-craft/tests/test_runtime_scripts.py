@@ -274,6 +274,76 @@ class RuntimeScriptsTests(unittest.TestCase):
         kinds = [row.kind for row in scanned]
         self.assertEqual(kinds, [md_structure.KIND_LIST_ITEM, md_structure.KIND_VERBATIM, md_structure.KIND_VERBATIM, md_structure.KIND_VERBATIM, md_structure.KIND_TEXT])
 
+    def test_doc_check_prose_style_detects_cliches_monotony_bullets_and_fragmentation(self) -> None:
+        ai_slop = (
+            "# 一份平庸的文档\n\n"
+            "在当今技术快速发展的时代，我们完成了这一轮系统升级任务，效果值得期待。\n"
+            "这不仅是一次技术迭代，更是团队工程能力迈上新台阶的鲜明标志与体现。\n"
+            "值得注意的是，本轮改造在多个业务模块上都保持了平稳的推进节奏状态。\n"
+            "不难发现，现有流程在日常协作中已经展现出较为明显的稳定性提升趋势。\n"
+            "与此同时，团队在日常研发实践里也积累了不少可供后续参考的宝贵经验。\n"
+            "总而言之，技术架构演进从来没有银弹，我们依然需要持续探索和稳步推进。\n\n"
+            "## 维度一\n\n"
+            "- **性能提升**：接口响应时间进一步优化。\n"
+            "- **架构清晰**：模块之间职责更加分明。\n"
+            "- **体验改善**：页面交互变得更为流畅。\n"
+            "- **安全增强**：权限校验逻辑全面覆盖。\n\n"
+            "## 维度二\n\n短句。\n\n"
+            "## 维度三\n\n短句。\n\n"
+            "## 维度四\n\n短句。\n"
+        )
+        diag = doc_check.check_prose_style(ai_slop)
+        self.assertGreaterEqual(int(diag["ai_cliche_count"]), 5)
+        hint_kinds = {item["kind"] for item in diag["hints"]}
+        self.assertTrue(
+            {"ai_warmup", "hollow_antithesis", "filler_transition", "hollow_elevation", "monotonous_cadence", "bold_bullet_wall", "fragmented_headings"}
+            <= hint_kinds,
+            hint_kinds,
+        )
+
+        # Crisp varied prose with short punchy turns should trigger zero style hints and return exit 0.
+        crisp = (
+            "# 慢 SQL 全在 20 ms 内，P99 却冲到了 3 秒\n\n"
+            "上周线上订单接口间歇抖动，P99 一头撞上 3 秒。我先翻慢日志，全在 20 ms 以内。网络也正常。\n\n"
+            "真正捅破窗户纸的是抖动时抓到的线程栈：大量请求根本没在跑 SQL，全卡在连接池门口排队。\n\n"
+            "把默认上限从 10 调到 50 后，灰度观察两天，P99 回落到 180 ms。代价很直白：数据库 CPU 峰值从 25% 升到了 38%。\n"
+        )
+        crisp_diag = doc_check.check_prose_style(crisp)
+        self.assertEqual(crisp_diag["ai_cliche_count"], 0)
+        self.assertEqual(crisp_diag["hints"], [])
+
+        with tempfile.TemporaryDirectory(prefix="wc-style-") as raw:
+            slop_file = Path(raw) / "slop.md"
+            slop_file.write_text(ai_slop, encoding="utf-8")
+            # --check-style is advisory and must return exit code 0 when no hard failure occurs.
+            res = _run_skill_script("doc_check.py", "--check-style", "--json", str(slop_file))
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            payload = json.loads(res.stdout)
+            self.assertGreaterEqual(payload[str(slop_file)]["style_diagnostics"]["ai_cliche_count"], 5)
+
+    def test_doc_check_prose_style_detects_table_fatigue_and_brick_paragraph(self) -> None:
+        table_block = "| 项 | 说明 |\n| --- | --- |\n| 甲 | 乙 |\n\n"
+        brick_text = "这是一段把五个理由全挤成一整块不给读者喘气空间的超长砖头段落，里面连续堆砌了大量术语、条件和数字说明。" * 5
+        clump_text = (
+            "**第一，只拿历史稀疏数据，根本训不出任何有效模型。** "
+            + "近四十七天产出的成片中绝大多数消耗不足百元，真正跑过五百元的样本寥寥无几，强行微调大模型只会立刻过拟合，必须引入外部高质量专家样本联合建模，同时建立独立时间后置评测集验证泛化能力与稳定性。" * 2
+        )
+        dense_rfc = (
+            "# 工程方案\n\n"
+            + (table_block + "两句总述。\n\n") * 5
+            + brick_text
+            + "\n\n"
+            + clump_text
+            + "\n"
+        )
+        diag = doc_check.check_prose_style(dense_rfc)
+        kinds = {item["kind"] for item in diag["hints"]}
+        self.assertIn("table_fatigue", kinds)
+        self.assertIn("brick_paragraph", kinds)
+        self.assertIn("bold_leadin_clump", kinds)
+        self.assertEqual(diag["structure_habits"]["table_count"], 5)
+        self.assertEqual(diag["structure_habits"]["brick_paragraphs"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

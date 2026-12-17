@@ -1,26 +1,27 @@
 # Write Craft
 
-Write Craft 是面向中文工程与业务场景的分层写作 Skill：把复杂技术方案、项目提案、工程说明、项目 README 与操作/排查文档重组为目标读者能看懂、能判断、能直接使用的清晰文档，并附带零依赖 Python 运行时脚本处理错词、排版、硬换行、汉字预算与本地链接检查。
+Write Craft 是兼具**事实保真底线**与**高级写作品味**的中文/双语分层写作 Skill：基于**严谨保真轨（Source-Bound）**与**洞察创作轨（Craft-Driven）**双轨架构，把复杂技术方案、项目提案、工程说明、项目 README、技术博客与深度观点长文写成判断锋利、结构清澈、有活人节奏的高水准作品，并附带零依赖 Python 运行时脚本处理错词、排版、硬换行、汉字预算、本地链接与文风节奏体检。
 
 ## 当前版本状态
 
 - **已归档发布基线（`0.3.2`）**：冻结 Skill 在 Sonnet 5.5 生成、火山方舟 DeepSeek Flash 评审下，21 条回归用例全部通过；10 条探索用例 9 条通过；评审校准 35/35；3 份真实文档完成作者自检验收。细节见 `evals/baselines/pi-v0.3.2.json`。
-- **当前源码（`0.4.0` 候选开发中，版本号暂保持 `0.3.2` 直至完成真机评测）**：
-  - 将 `SKILL.md` 及核心参考全部重构为简明中文、去除跨文件重复与过度防御腔，常规决策改写必读路径从约 1,030 行英文（~58 KB）压缩至约 255 行中文；
-  - 新增 **校对（Proofread）** 模式、**目标项目覆盖模板** 与 **工程说明与操作文档** 场景（吸收受控中文去歧义原则，见 `docs/upstream-absorption.md`）；
-  - 在 `skills/write-craft/scripts/` 新增 4 个零依赖运行时脚本（`md_structure.py`、`lint_copy.py`、`unwrap_paragraphs.py`、`doc_check.py`），并新增 4 条探索用例；
-  - 源码校验、离线单测/性质测试/变异测试、打包边界与 L2 静态守卫已验证；
-  - `deepseek/deepseek-flash` 开发实测：旧版 `0.3.2` vs 新版首稿 A/B 对照中，短稿 Token 降 53%（编辑检查 0 问题）、长方案防御否定密度降 58%（4.5/1k → 1.9/1k）且重复清零；全量 35 条初跑 24/35 通过，针对 11 条失败做净增 8 行定向补位后，11/11 定向复测全部通过（含此前 `0.3.2` 基线失败的 `readme-translation-keeps-parity` 与新增 4 条场景用例）。上述结果为开发期跨快照实测，**尚未跑同一冻结快照的单次全量 35/35、评审校准、跨模型验证与独立真人验收**，因此不宣称已达到 `0.4.0` 发布门槛。
+- **当前源码（Craft 2.0 重构候选开发中，版本号暂保持 `0.3.2` 直至完成真机全量评测）**：
+  - 引入**双轨事实契约**（严谨保真轨 vs 洞察创作轨），解除「把闭卷审计禁令硬套在所有写作上」导致的平庸僵化；
+  - 将 `SKILL.md` 重构为 80 行高品味总编入口，升级 `references/clear-chinese.md` 为涵盖开篇四式、反 AI 八股、长短句音乐性、信息重心后置、六类 AI 味病症手术与四档声音校准的写作工艺内核；
+  - 新增第五场景 **深度思考与观点长文**（`references/essays-and-longform.md`），并全面升级技术博客四原型（`references/tech-blog.md`）与高管叙事版决策示范（`references/decision-examples.md`）；
+  - 在 `skills/write-craft/scripts/doc_check.py` 新增 `--check-style` 确定性文风体检（AI 腔套话、句长节奏变异系数、粗体清单墙与碎标题密度），并在 `evals/cases.json` 新增 3 条写作品味探索用例（总计 41 条）；
+  - **验收边界**：当前重构已完成源码校验、离线单测/性质测试/变异测试、打包边界与静态护栏检查；**尚未在新重构快照上运行全量 41 条真机行为评测、评审校准与真人盲测验收**，因此不宣称已达到发布门槛。
 
 ## 能力边界
 
-- **四类任务模式**：撰写（Draft）、改写（Rewrite）、校对（Proofread，不改结构与语气）、审阅/诊断（Diagnose，不擅自重写全文）。
-- **四类按需场景**：
-  - **决策与项目沟通（默认）**：老板版改写、立项审批、阶段进展、选项比较、不同读者版本与技术转业务说明（`references/decision-documents.md`）；
-  - **项目 README**：审查、改写、翻译与多语言结构对齐，迁出维护者内容并对照代码重核（`references/readme.md`）；
-  - **产品与工程文档**：产品介绍与功能说明、概念说明、任务指南（How-to）、FAQ、工程方案（RFC）、操作部署、故障排查与更新日志（`references/technical-docs.md`）；
-  - **技术博客与工程笔记**：偏实战复盘与工程笔记风格的踩坑排查实录、架构演进与技术选型思考（`references/tech-blog.md`）。
-- **底线与确定性工具**：区分 `preserve` 与 `propose` 编辑权限、默认交付 clean 纯成稿、双向核对来源且双口径冲突不代算；错词、专名大小写、数量逻辑、中西文/单位留白、硬换行、汉字预算与本地链接校验交由 `skills/write-craft/scripts/` 辅助检查。
+- **双轨契约与四类模式**：严谨保真轨（Source-Bound）与洞察创作轨（Craft-Driven）并行；覆盖撰写（Draft）、改写与提质（Rewrite）、校对（Proofread，不改结构与语气）、审阅诊断（Diagnose，不擅自重写全文）。
+- **五类按需场景**：
+  - **决策与项目沟通（默认）**：高管简报式老板版改写、立项审批、阶段进展、选项比较、不同读者版本与技术转业务说明（`references/decision-documents.md`）；
+  - **项目 README**：审查、改写、翻译与多语言结构对齐，首屏精准定位、迁出维护者内容并对照代码重核（`references/readme.md`）；
+  - **产品与工程文档**：产品概览、认知模型概念说明、任务指南（How-to）、FAQ、工程方案（RFC）、操作部署、故障排查与更新日志（`references/technical-docs.md`）；
+  - **技术博客与工程笔记**：故障侦探录、架构权衡志、原理穿透篇与工程随笔（`references/tech-blog.md`）；
+  - **深度思考与观点长文**：产品/技术方法论、深度复盘、架构哲学与高质量专栏长文（`references/essays-and-longform.md`）。
+- **底线与确定性工具**：区分 `preserve` 与 `propose` 编辑权限、默认交付 clean 纯成稿、双向核对来源且双口径冲突不代算；错词、专名大小写、数量逻辑、中西文/单位留白、硬换行、汉字预算、本地链接与文风节奏体检交由 `skills/write-craft/scripts/` 辅助检查。
 
 当前不负责广告创意、营销软文、产品 UI 微文案、完整的 API 参考手册、飞书或 Word 平台写入操作，也不承担纯视觉排版美化。需要文件或平台操作时，将 Write Craft 作为内容层与对应平台能力组合。
 
@@ -36,9 +37,9 @@ python3 -B skills/write-craft/scripts/lint_copy.py --fix --diff --keep '示例Ap
 # 检查或展开中文 Markdown 段落硬换行（保持一段一行）
 python3 -B skills/write-craft/scripts/unwrap_paragraphs.py --check docs/guide.md
 
-# 精确汉字预算、防御否定密度、重复片段、结构与发布载体格式/链接检查
-python3 -B skills/write-craft/scripts/doc_check.py --max-han 500 --check-links --check-structure --target github README.md
-python3 -B skills/write-craft/scripts/doc_check.py --target wechat posts/article.md
+# 精确汉字预算、防御否定密度、重复片段、结构、文风节奏与发布载体格式/链接检查
+python3 -B skills/write-craft/scripts/doc_check.py --max-han 500 --check-links --check-structure --check-style --target github README.md
+python3 -B skills/write-craft/scripts/doc_check.py --check-style --target wechat posts/article.md
 ```
 
 ## 安装与加载

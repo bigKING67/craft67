@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 from collections import Counter
@@ -19,6 +20,7 @@ from md_structure import (
     ScanLine,
     collect_markdown_files,
     front_matter_end,
+    mask_code_and_urls,
     scan_markdown,
 )
 
@@ -27,6 +29,7 @@ __all__ = [
     "TARGETS",
     "check_document_links",
     "check_markdown_structure",
+    "check_prose_style",
     "check_target_format",
     "document_metrics",
     "extract_heading_slugs",
@@ -46,6 +49,15 @@ ATX_LEVEL_RE = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+|$)")
 FENCE_OPEN_RE = re.compile(r"^([ \t]*)(?:(?:[-+*]|\d{1,9}[.)])[ \t]+)?(`{3,}|~{3,})(.*)$")
 TABLE_SEP_CELL_RE = re.compile(r"^:?-{1,}:?$")
 EXTERNAL_URL_RE = re.compile(r"https?://[^\s<>()]+", re.I)
+BOLD_BULLET_RE = re.compile(r"^\*\*[^*\n]{1,24}\*\*[：:]")
+BOLD_LEADIN_PARA_RE = re.compile(r"^\*\*[^*\n]{8,60}[。！？!?：:]\*\*[ \t]*\S")
+SENTENCE_SPLIT_RE = re.compile(r"[。！？!?]+")
+AI_CLICHE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("ai_warmup", re.compile(r"在当今[^，。；\n]{0,16}(?:时代|背景下)|随着[^，。；\n]{0,16}(?:快速发展|不断深化|持续演进)")),
+    ("hollow_antithesis", re.compile(r"(?:不仅(?:仅)?是|不只是)[^，。；\n]{1,24}[，,]?更是|与其说[^，。；\n]{1,20}[，,]?不如说")),
+    ("filler_transition", re.compile(r"值得注意的是|不难发现|总而言之|综上所述")),
+    ("hollow_elevation", re.compile(r"标志着[^，。；\n]{1,20}迈上|彰显了|没有银弹|任重道远")),
+)
 
 
 def _repeated_passages(text: str, window: int) -> list[str]:
@@ -366,13 +378,182 @@ def check_target_format(text: str, target: str) -> list[dict[str, object]]:
     return []
 
 
+def _collect_ai_cliches(scanned: list[ScanLine]) -> list[dict[str, object]]:
+    hits: list[dict[str, object]] = []
+    for row in scanned:
+        if row.kind not in {KIND_TEXT, KIND_LIST_ITEM}:
+            continue
+        cleaned = mask_code_and_urls(row.body)
+        for kind, pattern in AI_CLICHE_PATTERNS:
+            for match in pattern.finditer(cleaned):
+                hits.append({"line": row.lineno, "kind": kind, "snippet": match.group(0)})
+    return hits
+
+
+def _analyze_sentences(scanned: list[ScanLine]) -> tuple[dict[str, object], list[dict[str, object]]]:
+    lengths: list[int] = []
+    hints: list[dict[str, object]] = []
+    for row in scanned:
+        if row.kind != KIND_TEXT:
+            continue
+        cleaned = mask_code_and_urls(row.body)
+        for segment in SENTENCE_SPLIT_RE.split(cleaned):
+            han_len = len(HAN_RE.findall(segment))
+            if han_len < 4:
+                continue
+            lengths.append(han_len)
+            if han_len > 65:
+                hints.append(
+                    {
+                        "line": row.lineno,
+                        "kind": "overlong_sentence",
+                        "detail": f"sentence has {han_len} Han chars (>65); consider splitting for sharper cadence",
+                    }
+                )
+    if not lengths:
+        return {"sentence_count": 0, "mean_han": 0.0, "std_han": 0.0, "cv": 0.0}, hints
+    mean = sum(lengths) / len(lengths)
+    variance = sum((val - mean) ** 2 for val in lengths) / len(lengths)
+    std = math.sqrt(variance)
+    cv = std / mean if mean else 0.0
+    if len(lengths) >= 6 and mean >= 18.0 and cv < 0.22:
+        hints.append(
+            {
+                "line": 1,
+                "kind": "monotonous_cadence",
+                "detail": f"sentence lengths are overly uniform (mean={mean:.1f}, cv={cv:.2f}); mix short punchy sentences with longer ones",
+            }
+        )
+    summary = {
+        "sentence_count": len(lengths),
+        "mean_han": round(mean, 1),
+        "std_han": round(std, 1),
+        "cv": round(cv, 2),
+    }
+    return summary, hints
+
+
+def _scan_structure_counts(
+    scanned: list[ScanLine],
+) -> tuple[int, int, list[int], int, int, list[dict[str, object]]]:
+    total_bullets = 0
+    bold_bullets = 0
+    section_counts: list[int] = []
+    prose_han = 0
+    brick_paragraphs = 0
+    hints: list[dict[str, object]] = []
+    in_subsection = False
+    for row in scanned:
+        if row.kind == KIND_HEADING:
+            match = ATX_LEVEL_RE.match(row.raw)
+            in_subsection = bool(match and len(match.group(1)) >= 2)
+            if in_subsection:
+                section_counts.append(0)
+            continue
+        if row.kind == KIND_LIST_ITEM:
+            total_bullets += 1
+            if BOLD_BULLET_RE.match(row.body.strip()):
+                bold_bullets += 1
+        elif row.kind == KIND_TEXT:
+            para_han = len(HAN_RE.findall(mask_code_and_urls(row.body)))
+            prose_han += para_han
+            if para_han > 200:
+                brick_paragraphs += 1
+                hints.append(
+                    {
+                        "line": row.lineno,
+                        "kind": "brick_paragraph",
+                        "detail": f"paragraph has {para_han} Han chars (>200); split at evidence/turn boundaries for screen breathing room",
+                    }
+                )
+            elif para_han > 130 and BOLD_LEADIN_PARA_RE.match(row.body.strip()):
+                hints.append(
+                    {
+                        "line": row.lineno,
+                        "kind": "bold_leadin_clump",
+                        "detail": f"bold lead-in thesis is glued to a {para_han}-Han body; break into heading/standalone line + new paragraph",
+                    }
+                )
+        if row.kind in {KIND_TEXT, KIND_LIST_ITEM} and in_subsection:
+            section_counts[-1] += len(HAN_RE.findall(row.body))
+    return total_bullets, bold_bullets, section_counts, prose_han, brick_paragraphs, hints
+
+
+def _analyze_structure_habits(text: str, scanned: list[ScanLine]) -> tuple[dict[str, object], list[dict[str, object]]]:
+    total_bullets, bold_bullets, section_counts, prose_han, brick_paragraphs, hints = _scan_structure_counts(scanned)
+    tables = _extract_table_blocks(text)
+    table_count = len(tables)
+    if table_count >= 5 and prose_han > 0 and table_count / (prose_han / 1000) >= 1.4:
+        hints.append(
+            {
+                "line": tables[0][0][0],
+                "kind": "table_fatigue",
+                "detail": f"{table_count} tables across {prose_han} prose Han chars; replace low-value summary tables with flowing narrative",
+            }
+        )
+
+    ratio = round(bold_bullets / total_bullets, 2) if total_bullets else 0.0
+    if bold_bullets >= 4 and ratio >= 0.7:
+        hints.append(
+            {
+                "line": 1,
+                "kind": "bold_bullet_wall",
+                "detail": f"{bold_bullets}/{total_bullets} list items use '**label**:' card style; consider flowing prose for arguments",
+            }
+        )
+    subheadings = len(section_counts)
+    section_total = sum(section_counts)
+    avg_han = round(section_total / subheadings, 1) if subheadings else 0.0
+    thin_sections = sum(1 for count in section_counts if count < 35)
+    if subheadings >= 4 and ((section_total >= 40 and avg_han < 45.0) or thin_sections >= 3):
+        hints.append(
+            {
+                "line": 1,
+                "kind": "fragmented_headings",
+                "detail": f"{subheadings} subheadings ({thin_sections} under 35 Han chars, avg {avg_han}); merge thin sections",
+            }
+        )
+    metrics = {
+        "total_bullets": total_bullets,
+        "bold_bullets": bold_bullets,
+        "bold_bullet_ratio": ratio,
+        "subheadings": subheadings,
+        "avg_han_per_subheading": avg_han,
+        "table_count": table_count,
+        "brick_paragraphs": brick_paragraphs,
+    }
+    return metrics, hints
+
+
+def check_prose_style(text: str) -> dict[str, object]:
+    """Return advisory prose-craft diagnostics: AI cliches, sentence cadence, bold-bullet walls, table fatigue, and brick paragraphs."""
+    scanned = scan_markdown(text)
+    cliches = _collect_ai_cliches(scanned)
+    rhythm, rhythm_hints = _analyze_sentences(scanned)
+    habits, habit_hints = _analyze_structure_habits(text, scanned)
+    hints = [
+        {"line": item["line"], "kind": item["kind"], "detail": f"AI-style cliché detected: {item['snippet']!r}"}
+        for item in cliches
+    ]
+    hints.extend(rhythm_hints)
+    hints.extend(habit_hints)
+    hints.sort(key=lambda item: (int(item["line"]), str(item["kind"])))
+    return {
+        "ai_cliche_count": len(cliches),
+        "sentence_rhythm": rhythm,
+        "structure_habits": habits,
+        "hints": hints,
+    }
+
+
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Check Han budget, metrics, links, structure, and target format.")
+    parser = argparse.ArgumentParser(description="Check Han budget, metrics, links, structure, style, and target format.")
     parser.add_argument("targets", nargs="+", help="Markdown files or directories.")
     parser.add_argument("--max-han", type=int, default=None, help="Fail if Han character count exceeds N.")
     parser.add_argument("--window", type=int, default=DEFAULT_WINDOW, help="Minimum repeated Han passage length.")
     parser.add_argument("--check-links", action="store_true", help="Verify local relative links, images, and anchors.")
     parser.add_argument("--check-structure", action="store_true", help="Check heading jumps, code fence languages, and tables.")
+    parser.add_argument("--check-style", action="store_true", help="Emit advisory prose cadence, AI-cliche, and layout-habit diagnostics.")
     parser.add_argument("--target", choices=TARGETS, default=None, help="Check formatting hints for a publishing carrier.")
     parser.add_argument("--json", action="store_true", help="Emit JSON report.")
     return parser.parse_args(argv)
@@ -395,6 +576,8 @@ def _evaluate_file(path: Path, args: argparse.Namespace) -> tuple[dict[str, obje
         structure = check_markdown_structure(text)
         entry["structure_issues"] = structure
         failed = failed or bool(structure)
+    if args.check_style:
+        entry["style_diagnostics"] = check_prose_style(text)
     if args.target is not None:
         entry["target"] = args.target
         entry["target_hints"] = check_target_format(text, args.target)
@@ -418,6 +601,15 @@ def _print_human_report(report: dict[str, dict[str, object]]) -> None:
             print(f"  BROKEN line {broken_item['line']}: {broken_item['target']} ({broken_item['reason']})")
         for struct_item in entry.get("structure_issues", []):  # type: ignore[union-attr]
             print(f"  STRUCTURE line {struct_item['line']}: [{struct_item['kind']}] {struct_item['detail']}")
+        style_diag = entry.get("style_diagnostics")
+        if isinstance(style_diag, dict):
+            rhythm = style_diag["sentence_rhythm"]
+            print(
+                f"  STYLE cliches={style_diag['ai_cliche_count']} "
+                f"sentences={rhythm['sentence_count']} mean_han={rhythm['mean_han']} cv={rhythm['cv']}"
+            )
+            for hint_item in style_diag.get("hints", []):
+                print(f"  STYLE_HINT line {hint_item['line']}: [{hint_item['kind']}] {hint_item['detail']}")
         for hint_item in entry.get("target_hints", []):  # type: ignore[union-attr]
             print(f"  HINT({entry.get('target')}) line {hint_item['line']}: [{hint_item['kind']}] {hint_item['detail']}")
 

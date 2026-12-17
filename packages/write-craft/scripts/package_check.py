@@ -32,6 +32,7 @@ REQUIRED_PATHS = {
     "skills/write-craft/references/decision-examples.md",
     "skills/write-craft/references/diagnosis.md",
     "skills/write-craft/references/document-presentation.md",
+    "skills/write-craft/references/essays-and-longform.md",
     "skills/write-craft/references/project-overrides-template.md",
     "skills/write-craft/references/reader-testing.md",
     "skills/write-craft/references/readme.md",
