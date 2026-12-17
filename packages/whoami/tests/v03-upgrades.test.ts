@@ -130,7 +130,7 @@ test("ziwei-supplement: 大限十二宫职、大限四化双宫职、空宫借�
 
 test("evidence v4: 相对 v3 只增不删、修正命宫标签与外格无气解释，月度同步附加十神", () => {
   const v3 = contextFor(birth, [2026], "whoami.evidence.v3");
-  const v4 = contextFor(birth, [2026]);
+  const v4 = contextFor(birth, [2026], "whoami.evidence.v4");
   assert.equal(v4.schema, "whoami.evidence.v4");
   const cid = v4.candidateIds[0]!;
   assert.equal(v3.facts.find((f) => f.id === `${cid}.ziwei.palace-4`)!.label, "命宫宫");

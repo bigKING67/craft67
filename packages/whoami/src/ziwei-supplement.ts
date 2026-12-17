@@ -226,3 +226,256 @@ export function ziweiPalaceAnalysis(ziwei: Ziwei, flying: Flying) {
     ],
   };
 }
+
+const FLANKING_PAIRS: readonly {
+  id: string;
+  label: string;
+  starA: string;
+  starB: string;
+}[] = [
+  { id: "yang-tuo", label: "羊陀夹", starA: "擎羊", starB: "陀罗" },
+  { id: "huo-ling", label: "火铃夹", starA: "火星", starB: "铃星" },
+  { id: "kong-jie", label: "空劫夹", starA: "地空", starB: "地劫" },
+  { id: "zuo-you", label: "左右夹", starA: "左辅", starB: "右弼" },
+  { id: "chang-qu", label: "昌曲夹", starA: "文昌", starB: "文曲" },
+  { id: "kui-yue", label: "魁钺夹", starA: "天魁", starB: "天钺" },
+];
+
+const BRIGHT_LEVELS = new Set(["庙", "旺"]);
+
+/**
+ * 紫微本命夹宫与三方四正结构线索（evidence v5）。
+ * 只检测可由星名、邻宫与三方四正确定性复算的传统组合，恒标 judgment="unresolved"，不判富贵吉凶。
+ */
+export function ziweiStructuralClues(ziwei: Ziwei) {
+  const byIndex = new Map(ziwei.palaces.map((p) => [p.index, p]));
+  const allStarsOf = (p: Ziwei["palaces"][number]) => [
+    ...p.majorStars,
+    ...p.minorStars,
+    ...p.adjectiveStars,
+  ];
+  const hasStar = (p: Ziwei["palaces"][number], name: string) =>
+    allStarsOf(p).some((s) => s.name === name);
+  const hasOriginMutagen = (p: Ziwei["palaces"][number], mutagen: string) =>
+    allStarsOf(p).some((s) => s.mutagen === mutagen);
+
+  const flankingClues: {
+    palaceIndex: number;
+    palace: string;
+    branch: string;
+    kind: string;
+    label: string;
+    left: { palace: string; branch: string; star: string };
+    right: { palace: string; branch: string; star: string };
+  }[] = [];
+
+  for (const p of ziwei.palaces) {
+    const prev = byIndex.get((p.index + 11) % 12)!;
+    const next = byIndex.get((p.index + 1) % 12)!;
+    for (const pair of FLANKING_PAIRS) {
+      if (hasStar(prev, pair.starA) && hasStar(next, pair.starB)) {
+        flankingClues.push({
+          palaceIndex: p.index,
+          palace: p.name,
+          branch: p.branch,
+          kind: pair.id,
+          label: pair.label,
+          left: { palace: prev.name, branch: prev.branch, star: pair.starA },
+          right: { palace: next.name, branch: next.branch, star: pair.starB },
+        });
+      } else if (hasStar(prev, pair.starB) && hasStar(next, pair.starA)) {
+        flankingClues.push({
+          palaceIndex: p.index,
+          palace: p.name,
+          branch: p.branch,
+          kind: pair.id,
+          label: pair.label,
+          left: { palace: prev.name, branch: prev.branch, star: pair.starB },
+          right: { palace: next.name, branch: next.branch, star: pair.starA },
+        });
+      }
+    }
+    // 双禄夹：一邻宫见禄存、另一邻宫见生年化禄星。
+    const prevLuStar = allStarsOf(prev).find((s) => s.mutagen === "禄");
+    const nextLuStar = allStarsOf(next).find((s) => s.mutagen === "禄");
+    if (hasStar(prev, "禄存") && nextLuStar) {
+      flankingClues.push({
+        palaceIndex: p.index,
+        palace: p.name,
+        branch: p.branch,
+        kind: "double-lu",
+        label: "双禄夹（禄存＋生年化禄）",
+        left: { palace: prev.name, branch: prev.branch, star: "禄存" },
+        right: { palace: next.name, branch: next.branch, star: `${nextLuStar.name}(生年禄)` },
+      });
+    } else if (hasStar(next, "禄存") && prevLuStar) {
+      flankingClues.push({
+        palaceIndex: p.index,
+        palace: p.name,
+        branch: p.branch,
+        kind: "double-lu",
+        label: "双禄夹（禄存＋生年化禄）",
+        left: { palace: prev.name, branch: prev.branch, star: `${prevLuStar.name}(生年禄)` },
+        right: { palace: next.name, branch: next.branch, star: "禄存" },
+      });
+    }
+  }
+
+  const sanfangClues: {
+    anchorPalace: string;
+    anchorBranch: string;
+    id: string;
+    label: string;
+    status: "observed";
+    evidence: string;
+    pending: string;
+  }[] = [];
+
+  for (const role of TOPIC_ROLES) {
+    const anchor = ziwei.palaces.find((p) => p.name === role);
+    if (!anchor) continue;
+    const group = anchor.surroundedIndices.map((idx) => byIndex.get(idx)!);
+    const groupStars = group.flatMap((gp) =>
+      allStarsOf(gp).map((s) => ({ ...s, palace: gp.name, branch: gp.branch })),
+    );
+
+    const originLu = groupStars.filter((s) => s.mutagen === "禄");
+    const originQuan = groupStars.filter((s) => s.mutagen === "权");
+    const originKe = groupStars.filter((s) => s.mutagen === "科");
+    const originJi = groupStars.filter((s) => s.mutagen === "忌");
+    const lucun = groupStars.filter((s) => s.name === "禄存");
+    const kongJie = groupStars.filter((s) => s.name === "地空" || s.name === "地劫");
+
+    if (originLu.length && originQuan.length && originKe.length) {
+      sanfangClues.push({
+        anchorPalace: anchor.name,
+        anchorBranch: anchor.branch,
+        id: "san-qi-jia-hui",
+        label: "三奇嘉会线索（生年禄权科同会三方四正）",
+        status: "observed",
+        evidence: [originLu[0]!, originQuan[0]!, originKe[0]!]
+          .map((s) => `${s.name}(生年${s.mutagen})@${s.palace}${s.branch}`)
+          .join("、"),
+        pending: "须结合主星亮度、是否见煞忌及大限流年论证，不直接断富贵",
+      });
+    }
+    if (lucun.length && originLu.length) {
+      sanfangClues.push({
+        anchorPalace: anchor.name,
+        anchorBranch: anchor.branch,
+        id: "double-lu-meet",
+        label: "双禄交流线索（禄存与生年化禄同会三方四正）",
+        status: "observed",
+        evidence: `禄存@${lucun[0]!.palace}${lucun[0]!.branch}、${originLu[0]!.name}(生年禄)@${originLu[0]!.palace}${originLu[0]!.branch}`,
+        pending: "是否受化忌、空劫或羊陀干扰须结合同宫与邻宫复核",
+      });
+    }
+    if ((lucun.length || originLu.length) && (originJi.length || kongJie.length)) {
+      const luDesc = [
+        ...lucun.map((s) => `禄存@${s.palace}${s.branch}`),
+        ...originLu.map((s) => `${s.name}(生年禄)@${s.palace}${s.branch}`),
+      ].join("、");
+      const breakDesc = [
+        ...originJi.map((s) => `${s.name}(生年忌)@${s.palace}${s.branch}`),
+        ...kongJie.map((s) => `${s.name}@${s.palace}${s.branch}`),
+      ].join("、");
+      sanfangClues.push({
+        anchorPalace: anchor.name,
+        anchorBranch: anchor.branch,
+        id: "lu-meets-disruptor",
+        label: "禄逢煞忌/空劫同会线索",
+        status: "observed",
+        evidence: `${luDesc} 同会 ${breakDesc}`,
+        pending: "仅说明生年禄/禄存与化忌或空劫同在三方四正，是否“禄逢冲破”须看同宫、对冲与制化条件",
+      });
+    }
+
+    // 以下主星体系线索仅按本命命宫三方四正登记，避免在官/财/夫重复计数。
+    if (role === "命宫") {
+      const majorNames = new Set(group.flatMap((gp) => gp.majorStars.map((s) => s.name)));
+      const triPalaces = anchor.surroundedIndices.slice(0, 3).map((idx) => byIndex.get(idx)!);
+      const triMajors = new Set(triPalaces.flatMap((gp) => gp.majorStars.map((s) => s.name)));
+
+      if (["七杀", "破军", "贪狼"].every((s) => triMajors.has(s))) {
+        sanfangClues.push({
+          anchorPalace: anchor.name,
+          anchorBranch: anchor.branch,
+          id: "sha-po-lang",
+          label: "杀破狼三合结构",
+          status: "observed",
+          evidence: triPalaces
+            .map((gp) => `${gp.name}${gp.branch}(${gp.majorStars.map((s) => s.name).join("/") || "空"})`)
+            .join("、"),
+          pending: "仅标记命/财/官三合为杀破狼体系，须结合主星亮度、四化与辅煞论证",
+        });
+      }
+      if (["天机", "太阴", "天同", "天梁"].every((s) => majorNames.has(s))) {
+        sanfangClues.push({
+          anchorPalace: anchor.name,
+          anchorBranch: anchor.branch,
+          id: "ji-yue-tong-liang",
+          label: "机月同梁会照结构",
+          status: "observed",
+          evidence: group
+            .map((gp) => `${gp.name}${gp.branch}(${gp.majorStars.map((s) => s.name).join("/") || "空"})`)
+            .join("、"),
+          pending: "仅标记四星同在命宫三方四正，是否成格及取向须看亮度与四化煞星",
+        });
+      }
+      if (majorNames.has("紫微") && majorNames.has("天府")) {
+        const samePalace = group.some(
+          (gp) => gp.majorStars.some((s) => s.name === "紫微") && gp.majorStars.some((s) => s.name === "天府"),
+        );
+        sanfangClues.push({
+          anchorPalace: anchor.name,
+          anchorBranch: anchor.branch,
+          id: samePalace ? "zi-fu-same-palace" : "zi-fu-sanfang",
+          label: samePalace ? "紫府同宫结构" : "紫府三方会照结构",
+          status: "observed",
+          evidence: group
+            .filter((gp) => gp.majorStars.some((s) => s.name === "紫微" || s.name === "天府"))
+            .map((gp) => `${gp.name}${gp.branch}(${gp.majorStars.map((s) => s.name).join("/")})`)
+            .join("、"),
+          pending: "仅标记紫微与天府位置关系，须结合辅弼、煞忌与运限论证",
+        });
+      }
+      const sun = groupStars.find((s) => s.name === "太阳");
+      const moon = groupStars.find((s) => s.name === "太阴");
+      if (sun && moon && BRIGHT_LEVELS.has(sun.brightness) && BRIGHT_LEVELS.has(moon.brightness)) {
+        sanfangClues.push({
+          anchorPalace: anchor.name,
+          anchorBranch: anchor.branch,
+          id: "sun-moon-bright",
+          label: "日月同会且均居庙旺线索",
+          status: "observed",
+          evidence: `太阳(${sun.brightness})@${sun.palace}${sun.branch}、太阴(${moon.brightness})@${moon.palace}${moon.branch}`,
+          pending: "亮度取 iztro 口径；是否合“日月并明”等传统条件仍须宿主按宫位与煞忌复核",
+        });
+      }
+    }
+  }
+
+  // 确认生年四化所在宫位是否有自化叠加（纯结构提醒）。
+  const originMutagenPalaces = ziwei.palaces
+    .filter((p) => ["禄", "权", "科", "忌"].some((m) => hasOriginMutagen(p, m)))
+    .map((p) => ({
+      palaceIndex: p.index,
+      palace: p.name,
+      branch: p.branch,
+      mutagens: allStarsOf(p)
+        .filter((s) => Boolean(s.mutagen))
+        .map((s) => `${s.name}(生年${s.mutagen})`),
+    }));
+
+  return {
+    scope: "本命十二宫夹宫线索（羊陀/火铃/空劫/左右/昌曲/魁钺/双禄夹）与命/官/财/夫三方四正结构组合",
+    flankingClues,
+    sanfangClues,
+    originMutagenPalaces,
+    judgment: "unresolved" as const,
+    limits: [
+      "所列夹宫与结构组合仅是盘面确定性观察，不等于成格、富贵或凶灾裁定。",
+      "未列出的组合不代表不存在其他流派格局；亮度与四化星均沿用 iztro@2.6.1 口径。",
+    ],
+  };
+}

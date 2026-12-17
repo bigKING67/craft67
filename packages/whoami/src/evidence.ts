@@ -1,12 +1,17 @@
 import { buildChart, digest, element, type Chart, type Granularity } from "./chart.js";
 import { ziweiTransforms } from "./ziwei-transforms.js";
 import { ziweiFlyingTransforms } from "./ziwei-flying.js";
-import { ziweiDecadalScopes, ziweiPalaceAnalysis } from "./ziwei-supplement.js";
+import {
+  ziweiDecadalScopes,
+  ziweiPalaceAnalysis,
+  ziweiStructuralClues,
+} from "./ziwei-supplement.js";
 import { wealthReview } from "./wealth-review.js";
 import { patternReview } from "./pattern-review.js";
 import { externalPatternCandidates } from "./external-patterns.js";
 import {
   baziCycleTenGods,
+  baziNatalStructure,
   baziNatalSupplement,
   enrichMonthlyCycles,
 } from "./bazi-supplement.js";
@@ -48,24 +53,28 @@ export type Rule = {
  * bazi.cycleTenGods（大运与流年干支十神/藏干/长生/空亡，月度粒度同步丰富 monthlyCycles）、
  * ziwei.decadalScopes（大限十二宫职、大限四化双宫职与大限流曜）及 ziwei.palaceAnalysis（空宫借星、向心自化与逐年主题三方四正），
  * 并修正命宫标签“命宫宫”为“命宫”与外格无气解释措辞；v1/v2/v3 保持冻结。
+ * v5 相对 v4：新增 bazi.natalStructure（本命天干五合/四冲与常见经典神煞落位）与
+ * ziwei.structuralClues（十二宫夹宫与命/官/财/夫三方四正结构组合线索）；v1—v4 保持冻结。
  */
 export const EVIDENCE_SCHEMAS = [
   "whoami.evidence.v1",
   "whoami.evidence.v2",
   "whoami.evidence.v3",
   "whoami.evidence.v4",
+  "whoami.evidence.v5",
 ] as const;
 export type EvidenceSchema = (typeof EVIDENCE_SCHEMAS)[number];
-export const CURRENT_EVIDENCE_SCHEMA: EvidenceSchema = "whoami.evidence.v4";
+export const CURRENT_EVIDENCE_SCHEMA: EvidenceSchema = "whoami.evidence.v5";
 export const isEvidenceSchema = (value: unknown): value is EvidenceSchema =>
   EVIDENCE_SCHEMAS.includes(value as EvidenceSchema);
 
 export function buildEvidence(chart: Chart, schema: EvidenceSchema = CURRENT_EVIDENCE_SCHEMA) {
-  // 版本逐级只增不删：v2 ⊇ v1，v3 ⊇ v2，v4 ⊇ v3。v1、v2、v3 已发布冻结，见 tests/evidence-freeze.test.ts。
+  // 版本逐级只增不删：v2 ⊇ v1，v3 ⊇ v2，v4 ⊇ v3，v5 ⊇ v4。v1—v4 已发布冻结，见 tests/evidence-freeze.test.ts。
   const level = EVIDENCE_SCHEMAS.indexOf(schema) + 1;
   const v2 = level >= 2;
   const v3 = level >= 3;
   const v4 = level >= 4;
+  const v5 = level >= 5;
   // 流月事实只在 v2 且显式请求月度粒度时加入；v1 为冻结口径，不接受月度粒度。
   const monthly = "granularity" in chart && chart.granularity === "month";
   if (monthly && !v2)
@@ -193,6 +202,16 @@ export function buildEvidence(chart: Chart, schema: EvidenceSchema = CURRENT_EVI
           "whoami 传统干支派生表（纳音与十二长生同 lunar-typescript，不计旺衰总分或自动调候裁定）",
         )
       : null;
+    const natalStructureRef = v5
+      ? add(
+          id,
+          "bazi",
+          "natalStructure",
+          "本命天干关系（五合/四冲）与经典神煞落位（仅辅助线索）",
+          baziNatalStructure(c.bazi),
+          "whoami 传统天干关系与神煞映射表（不判化合成败或神煞吉凶）",
+        )
+      : null;
     const roots = c.bazi.pillars
       .filter((p) =>
         p.hiddenStems.some((s) => s.element === element(c.bazi.dayMaster)),
@@ -289,12 +308,16 @@ export function buildEvidence(chart: Chart, schema: EvidenceSchema = CURRENT_EVI
         rootDetailRef,
         countRef,
         ...(natalSupplementRef ? [natalSupplementRef] : []),
+        ...(natalStructureRef ? [natalStructureRef] : []),
         ...pillarRefs,
       ],
       guidance:
         "先结合月令、透干与藏干通根说明支持/反对理由。五行计数只是描述，不能据数量判旺衰或缺什么补什么。格局、调候与扶抑分列依据，存在冲突时说明适用条件；证据不足则不确定，不自动给唯一用神。" +
         (natalSupplementRef
           ? "natalSupplement 的纳音、十二长生、旬空与月令五行状态只作背景线索，不作强弱加权或空亡定凶；十干透藏总表供核对调候与取用字面是否存在，除已核验条目外不冒充古籍调候结论。"
+          : "") +
+        (natalStructureRef
+          ? "natalStructure 的本命天干五合/四冲与常见神煞仅作辅助结构线索，合是否化、冲是否成立与神煞是否发挥须结合全局论证，不得由单一神煞断吉凶。"
           : ""),
       source: "references/analysis.md#八字",
     });
@@ -459,6 +482,16 @@ export function buildEvidence(chart: Chart, schema: EvidenceSchema = CURRENT_EVI
           "whoami 基于 iztro 本命宫位、流年宫职与宫干飞化派生的结构对照（不判吉凶）",
         )
       : null;
+    const structuralCluesRef = v5
+      ? add(
+          id,
+          "ziwei",
+          "structuralClues",
+          "十二宫夹宫与三方四正结构组合线索（不判富贵吉凶）",
+          ziweiStructuralClues(c.ziwei),
+          "whoami 基于 iztro 本命星曜与生年四化派生的夹宫/三方组合观察（judgment 恒为 unresolved）",
+        )
+      : null;
     const ziweiMonthlyRef = monthly && c.ziwei.monthly
       ? add(
           id, "ziwei", "monthly", "紫微流月（农历月）宫职、四化与流月星",
@@ -508,6 +541,7 @@ export function buildEvidence(chart: Chart, schema: EvidenceSchema = CURRENT_EVI
           transformRef,
           ...(decadalScopesRef ? [decadalScopesRef] : []),
           ...(palaceAnalysisRef ? [palaceAnalysisRef] : []),
+          ...(structuralCluesRef ? [structuralCluesRef] : []),
           ...[...indices].map((i) => palaceRefs[i]!),
         ],
         guidance:

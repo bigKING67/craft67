@@ -2,6 +2,7 @@ import {
   BRANCHES,
   element,
   hiddenStemsOf,
+  stemCombineElement,
   STEMS,
   tenGod,
   type Chart,
@@ -241,4 +242,123 @@ export function enrichMonthlyCycles(
       ...annotateCyclePillar(bazi.dayMaster, dayXunKong, m.pillar),
     })),
   }));
+}
+
+const STEM_CLASH_PAIRS = ["甲庚", "乙辛", "丙壬", "丁癸"] as const;
+const isStemClash = (a: string, b: string) =>
+  a !== b && STEM_CLASH_PAIRS.some((pair) => pair.includes(a) && pair.includes(b));
+
+// 传统常见神煞查表（全部为干支确定性映射，不含打分或吉凶断言）。
+const TIANYI_GUI: Record<string, string[]> = {
+  甲: ["丑", "未"], 戊: ["丑", "未"], 庚: ["丑", "未"],
+  乙: ["子", "申"], 己: ["子", "申"],
+  丙: ["亥", "酉"], 丁: ["亥", "酉"],
+  壬: ["卯", "巳"], 癸: ["卯", "巳"],
+  辛: ["午", "寅"],
+};
+const LU_BRANCH: Record<string, string> = {
+  甲: "寅", 乙: "卯", 丙: "巳", 丁: "午", 戊: "巳",
+  己: "午", 庚: "申", 辛: "酉", 壬: "亥", 癸: "子",
+};
+const BLADE_BRANCH: Record<string, string> = {
+  甲: "卯", 丙: "午", 戊: "午", 庚: "酉", 壬: "子",
+};
+const WENCHANG_BRANCH: Record<string, string> = {
+  甲: "巳", 乙: "午", 丙: "申", 丁: "酉", 戊: "申",
+  己: "酉", 庚: "亥", 辛: "子", 壬: "寅", 癸: "卯",
+};
+const TRINE_KEY = (branch: string): "water" | "wood" | "fire" | "metal" => {
+  if ("申子辰".includes(branch)) return "water";
+  if ("亥卯未".includes(branch)) return "wood";
+  if ("寅午戌".includes(branch)) return "fire";
+  return "metal";
+};
+const YIMA_BY_TRINE = { water: "寅", wood: "巳", fire: "申", metal: "亥" } as const;
+const TAOHUA_BY_TRINE = { water: "酉", wood: "子", fire: "卯", metal: "午" } as const;
+const HUAGAI_BY_TRINE = { water: "辰", wood: "未", fire: "戌", metal: "丑" } as const;
+
+/**
+ * 本命天干关系（五合、四冲）与常见经典神煞落位（evidence v5）。
+ * 仅提供确定性干支线索：合是否化、冲是否成立与神煞是否发挥作用仍须宿主结合全局论证。
+ */
+export function baziNatalStructure(bazi: Bazi) {
+  const pillars = bazi.pillars;
+  const stemRelations: {
+    kind: "五合" | "冲";
+    positions: [string, string];
+    stems: string;
+    adjacent: boolean;
+    involvesDayMaster: boolean;
+    transformElement?: string;
+  }[] = [];
+
+  for (let i = 0; i < pillars.length; i += 1) {
+    for (let j = i + 1; j < pillars.length; j += 1) {
+      const a = pillars[i]!;
+      const b = pillars[j]!;
+      const adjacent = j - i === 1;
+      const involvesDayMaster = a.position === "day" || b.position === "day";
+      const comb = stemCombineElement(a.stem, b.stem);
+      if (comb) {
+        stemRelations.push({
+          kind: "五合",
+          positions: [a.position, b.position],
+          stems: a.stem + b.stem,
+          adjacent,
+          involvesDayMaster,
+          transformElement: comb,
+        });
+      }
+      if (isStemClash(a.stem, b.stem)) {
+        stemRelations.push({
+          kind: "冲",
+          positions: [a.position, b.position],
+          stems: a.stem + b.stem,
+          adjacent,
+          involvesDayMaster,
+        });
+      }
+    }
+  }
+
+  const day = pillars.find((p) => p.position === "day")!;
+  const year = pillars.find((p) => p.position === "year")!;
+  const hits = (targets: string[]) =>
+    pillars
+      .filter((p) => targets.includes(p.branch))
+      .map((p) => ({ position: p.position, branch: p.branch }));
+
+  const star = (name: string, basis: string, targets: string[]) => ({
+    name,
+    basis,
+    targetBranches: targets,
+    hitPositions: hits(targets),
+  });
+
+  const dayTrine = TRINE_KEY(day.branch);
+  const yearTrine = TRINE_KEY(year.branch);
+  const classicalStars = [
+    star("天乙贵人", `日干${day.stem}`, TIANYI_GUI[day.stem]!),
+    star("天乙贵人", `年干${year.stem}`, TIANYI_GUI[year.stem]!),
+    star("禄神", `日干${day.stem}`, [LU_BRANCH[day.stem]!]),
+    ...(BLADE_BRANCH[day.stem] ? [star("阳刃", `日干${day.stem}（五阳干口径）`, [BLADE_BRANCH[day.stem]!])] : []),
+    star("文昌", `日干${day.stem}`, [WENCHANG_BRANCH[day.stem]!]),
+    star("驿马", `日支${day.branch}`, [YIMA_BY_TRINE[dayTrine]]),
+    star("驿马", `年支${year.branch}`, [YIMA_BY_TRINE[yearTrine]]),
+    star("桃花（咸池）", `日支${day.branch}`, [TAOHUA_BY_TRINE[dayTrine]]),
+    star("桃花（咸池）", `年支${year.branch}`, [TAOHUA_BY_TRINE[yearTrine]]),
+    star("华盖", `日支${day.branch}`, [HUAGAI_BY_TRINE[dayTrine]]),
+    star("华盖", `年支${year.branch}`, [HUAGAI_BY_TRINE[yearTrine]]),
+  ];
+
+  return {
+    scope: "本命四柱天干五合/四冲与常见经典神煞落位（不判化合成败或神煞吉凶）",
+    stemRelations,
+    classicalStars,
+    conventions: {
+      stemRelations: "天干五合标注是否相邻及是否涉及日主（《子平真诠》称合日干不为合去）；天干四冲取甲庚、乙辛、丙壬、丁癸，戊己居中不论冲。",
+      tianyi: "采用甲戊庚牛羊、乙己鼠猴乡、丙丁猪鸡位、壬癸兔蛇藏、六辛逢马虎口径；他派若采用甲戊兼牛羊/庚辛逢马虎变体须另注明。",
+      classicalStars: "神煞仅作传统辅助背景线索，不替代月令、格局、旺衰与岁运联读，不得由单一神煞直接断言吉凶或事件。",
+    },
+  };
 }

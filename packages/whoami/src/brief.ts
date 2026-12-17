@@ -1,14 +1,22 @@
 import type { Chart } from "./chart.js";
 import type { Evidence } from "./evidence.js";
 import { InputError } from "./input.js";
-import type { baziCycleTenGods, baziNatalSupplement } from "./bazi-supplement.js";
+import type {
+  baziCycleTenGods,
+  baziNatalStructure,
+  baziNatalSupplement,
+} from "./bazi-supplement.js";
 import type { cycleRelations } from "./cycle-relations.js";
 import type { wealthReview } from "./wealth-review.js";
 import type { patternReview } from "./pattern-review.js";
 import type { externalPatternCandidates } from "./external-patterns.js";
 import type { ziweiTransforms } from "./ziwei-transforms.js";
 import type { ziweiFlyingTransforms } from "./ziwei-flying.js";
-import type { ziweiDecadalScopes, ziweiPalaceAnalysis } from "./ziwei-supplement.js";
+import type {
+  ziweiDecadalScopes,
+  ziweiPalaceAnalysis,
+  ziweiStructuralClues,
+} from "./ziwei-supplement.js";
 import { describeLayerEntry, ziweiLayerReview } from "./ziwei-layer-review.js";
 
 export type BriefMode = "combined" | "bazi" | "ziwei";
@@ -62,6 +70,7 @@ export function buildBriefData(chart: Chart, evidence: Evidence, mode: BriefMode
     let baziSection: Record<string, unknown> | undefined;
     if (includeBazi) {
       const supp = factVal<ReturnType<typeof baziNatalSupplement>>(evidence, id, "bazi.natalSupplement");
+      const structure = factVal<ReturnType<typeof baziNatalStructure>>(evidence, id, "bazi.natalStructure");
       const cycleTG = factVal<ReturnType<typeof baziCycleTenGods>>(evidence, id, "bazi.cycleTenGods");
       const rels = factVal<{ kind: string; positions: string[]; branches: string }[]>(evidence, id, "bazi.relations") ?? [];
       const roots = factVal<{ position: string; branch: string; hiddenStem: string; tenGod: string; sameStemAsDayMaster: boolean; clashSources: { position: string; branch: string }[] }[]>(evidence, id, "bazi.rootDetails") ?? [];
@@ -112,6 +121,8 @@ export function buildBriefData(chart: Chart, evidence: Evidence, mode: BriefMode
         stemPresence: supp?.stemPresence,
         roots,
         natalRelations: rels,
+        stemRelations: structure?.stemRelations ?? [],
+        classicalStars: (structure?.classicalStars ?? []).filter((s) => s.hitPositions.length > 0),
         wealthReview: wealth
           ? {
               status: wealth.status,
@@ -186,10 +197,10 @@ export function buildBriefData(chart: Chart, evidence: Evidence, mode: BriefMode
           ...(monthly ? { monthly } : {}),
         },
         refIndex: {
-          strength: { facts: [`${id}.bazi.month`, `${id}.bazi.rootDetails`, `${id}.bazi.natalSupplement`, `${id}.bazi.dayMaster`], rules: [`${id}.R-bazi-structure`, `${id}.R-bazi-root-review`] },
+          strength: { facts: [`${id}.bazi.month`, `${id}.bazi.rootDetails`, `${id}.bazi.natalSupplement`, `${id}.bazi.natalStructure`, `${id}.bazi.dayMaster`], rules: [`${id}.R-bazi-structure`, `${id}.R-bazi-root-review`] },
           pattern: { facts: [`${id}.bazi.monthExposure`, `${id}.bazi.wealthReview`, `${id}.bazi.patternReview`, `${id}.bazi.externalPatterns`], rules: [`${id}.R-bazi-month-exposure`, `${id}.R-bazi-wealth-review`, `${id}.R-bazi-pattern-review`] },
           climate: { facts: [`${id}.bazi.month`, `${id}.bazi.dayMaster`, `${id}.bazi.natalSupplement`], rules: [`${id}.R-bazi-structure`] },
-          balance: { facts: [`${id}.bazi.rootDetails`, `${id}.bazi.relations`, `${id}.bazi.natalSupplement`], rules: [`${id}.R-bazi-structure`, `${id}.R-bazi-root-review`] },
+          balance: { facts: [`${id}.bazi.rootDetails`, `${id}.bazi.relations`, `${id}.bazi.natalSupplement`, `${id}.bazi.natalStructure`], rules: [`${id}.R-bazi-structure`, `${id}.R-bazi-root-review`] },
           selection: { facts: [`${id}.bazi.monthExposure`, `${id}.bazi.wealthReview`, `${id}.bazi.patternReview`, `${id}.bazi.rootDetails`, `${id}.bazi.natalSupplement`], rules: [`${id}.R-bazi-structure`, `${id}.R-bazi-pattern-review`, `${id}.R-bazi-wealth-review`] },
           "bazi-timing": {
             facts: [
@@ -211,6 +222,7 @@ export function buildBriefData(chart: Chart, evidence: Evidence, mode: BriefMode
       const flying = factVal<ReturnType<typeof ziweiFlyingTransforms>>(evidence, id, "ziwei.flyingTransforms");
       const decadalScopes = factVal<ReturnType<typeof ziweiDecadalScopes>>(evidence, id, "ziwei.decadalScopes");
       const palaceAnalysis = factVal<ReturnType<typeof ziweiPalaceAnalysis>>(evidence, id, "ziwei.palaceAnalysis");
+      const structuralClues = factVal<ReturnType<typeof ziweiStructuralClues>>(evidence, id, "ziwei.structuralClues");
       const ziweiMonthly = factVal<NonNullable<Chart["candidates"][number]["ziwei"]["monthly"]>>(evidence, id, "ziwei.monthly");
       const layerReview = ziweiLayerReview(transforms, decadalScopes);
 
@@ -242,6 +254,8 @@ export function buildBriefData(chart: Chart, evidence: Evidence, mode: BriefMode
         emptyPalaces: palaceAnalysis?.emptyPalaces ?? [],
         selfTransforms: flying?.selfTransforms ?? [],
         inwardSelfTransforms: palaceAnalysis?.inwardSelfTransforms ?? [],
+        flankingClues: structuralClues?.flankingClues ?? [],
+        sanfangClues: structuralClues?.sanfangClues ?? [],
         originTransforms: transforms.origin,
         decadalScopes: decadalScopes?.decadals ?? [],
         yearlyTopicAnchors: palaceAnalysis?.yearlyTopicAnchors ?? [],
@@ -249,10 +263,10 @@ export function buildBriefData(chart: Chart, evidence: Evidence, mode: BriefMode
         layerReview,
         ...(ziweiMonthly ? { monthly: ziweiMonthly } : {}),
         refIndex: {
-          "ziwei-structure": { facts: [`${id}.ziwei.base`, palaceIdByName("命宫"), `${id}.ziwei.palaceAnalysis`].filter(Boolean), rules: [`${id}.R-ziwei-事业`] },
-          "ziwei-career": { facts: [palaceIdByName("官禄"), `${id}.ziwei.palaceAnalysis`, `${id}.ziwei.decadalScopes`].filter(Boolean), rules: [`${id}.R-ziwei-事业`] },
-          "ziwei-wealth": { facts: [palaceIdByName("财帛"), `${id}.ziwei.palaceAnalysis`, `${id}.ziwei.decadalScopes`].filter(Boolean), rules: [`${id}.R-ziwei-财运`] },
-          "ziwei-relationships": { facts: [palaceIdByName("夫妻"), `${id}.ziwei.palaceAnalysis`, `${id}.ziwei.decadalScopes`].filter(Boolean), rules: [`${id}.R-ziwei-关系`] },
+          "ziwei-structure": { facts: [`${id}.ziwei.base`, palaceIdByName("命宫"), `${id}.ziwei.palaceAnalysis`, `${id}.ziwei.structuralClues`].filter(Boolean), rules: [`${id}.R-ziwei-事业`] },
+          "ziwei-career": { facts: [palaceIdByName("官禄"), `${id}.ziwei.palaceAnalysis`, `${id}.ziwei.decadalScopes`, `${id}.ziwei.structuralClues`].filter(Boolean), rules: [`${id}.R-ziwei-事业`] },
+          "ziwei-wealth": { facts: [palaceIdByName("财帛"), `${id}.ziwei.palaceAnalysis`, `${id}.ziwei.decadalScopes`, `${id}.ziwei.structuralClues`].filter(Boolean), rules: [`${id}.R-ziwei-财运`] },
+          "ziwei-relationships": { facts: [palaceIdByName("夫妻"), `${id}.ziwei.palaceAnalysis`, `${id}.ziwei.decadalScopes`, `${id}.ziwei.structuralClues`].filter(Boolean), rules: [`${id}.R-ziwei-关系`] },
           "ziwei-timing": {
             facts: [
               `${id}.ziwei.cycles`,
@@ -277,6 +291,55 @@ export function buildBriefData(chart: Chart, evidence: Evidence, mode: BriefMode
     };
   });
 
+  const candidateDiff =
+    candidates.length > 1
+      ? (() => {
+          const allBazi = candidates.every((c) => Boolean(c.bazi));
+          const allZiwei = candidates.every((c) => Boolean(c.ziwei));
+          const baziDiff = allBazi
+            ? (() => {
+                const posList = ["year", "month", "day", "hour"] as const;
+                const sharedPillars: string[] = [];
+                const differingPillars: { position: string; values: string[] }[] = [];
+                for (let i = 0; i < posList.length; i += 1) {
+                  const vals = candidates.map((c) => (c.bazi as any).pillars[i].value as string);
+                  if (new Set(vals).size === 1) sharedPillars.push(`${POS[posList[i]!]}柱${vals[0]}`);
+                  else differingPillars.push({ position: posList[i]!, values: vals });
+                }
+                const dayMasters = candidates.map((c) => (c.bazi as any).dayMaster as string);
+                const wealthStatuses = candidates.map((c) => (c.bazi as any).wealthReview?.status as string);
+                return {
+                  sharedPillars,
+                  differingPillars,
+                  dayMasterSame: new Set(dayMasters).size === 1,
+                  wealthEntryDiffers: new Set(wealthStatuses).size > 1,
+                };
+              })()
+            : undefined;
+          const ziweiDiff = allZiwei
+            ? (() => {
+                const souls = candidates.map((c) => (c.ziwei as any).base.soulPalace as string);
+                const bodies = candidates.map((c) => (c.ziwei as any).base.bodyPalace as string);
+                const classes = candidates.map((c) => (c.ziwei as any).base.fiveElementsClass as string);
+                const lifeMajors = candidates.map((c) => {
+                  const lp = (c.ziwei as any).palaces.find((p: any) => p.name === "命宫");
+                  return lp ? `${lp.branch}:${lp.majorStars.map((s: any) => s.name).join("/") || "空"}` : "";
+                });
+                return {
+                  soulPalaceSame: new Set(souls).size === 1,
+                  soulPalaces: souls,
+                  bodyPalaceSame: new Set(bodies).size === 1,
+                  bodyPalaces: bodies,
+                  fiveElementsClassSame: new Set(classes).size === 1,
+                  fiveElementsClasses: classes,
+                  lifePalaceSummaries: lifeMajors,
+                };
+              })()
+            : undefined;
+          return { ...(baziDiff ? { bazi: baziDiff } : {}), ...(ziweiDiff ? { ziwei: ziweiDiff } : {}) };
+        })()
+      : undefined;
+
   return {
     schema: "whoami.brief.v1" as const,
     evidenceSchema: evidence.schema,
@@ -290,6 +353,7 @@ export function buildBriefData(chart: Chart, evidence: Evidence, mode: BriefMode
     time: chart.time,
     civilComparison: chart.civilComparison,
     warnings: chart.warnings,
+    ...(candidateDiff ? { candidateDiff } : {}),
     candidates,
     limits: evidence.limits,
   };
@@ -310,6 +374,25 @@ export function renderBrief(chart: Chart, evidence: Evidence, mode: BriefMode = 
     `- **来源**：地点=${chart.input.provenance?.placeSource ?? "未核验"}；经度=${chart.input.provenance?.longitudeSource ?? "未核验"}；时区=${chart.input.provenance?.timeZoneSource ?? "未核验"}`,
   ];
   for (const w of chart.warnings) lines.push(`> 注意：${w}`);
+
+  if (data.candidateDiff) {
+    lines.push("", "## 多候选共同点与差异速览（不替用户选盘）", "");
+    const bd = data.candidateDiff.bazi;
+    if (bd) {
+      lines.push(
+        `- **八字共同柱**：${bd.sharedPillars.join("、") || "无"}`,
+        `- **八字分歧柱**：${bd.differingPillars.length ? bd.differingPillars.map((d) => `${POS[d.position]}柱(${d.values.map((v, i) => `候选${i + 1}:${v}`).join(" / ")})`).join("；") : "四柱相同（仅起运或紫微边界差异）"}`,
+        `- **日主一致**：${bd.dayMasterSame ? "是" : "否（跨日界，十神体系不同）"}；**财格入口分叉**：${bd.wealthEntryDiffers ? "是" : "否"}`,
+      );
+    }
+    const zd = data.candidateDiff.ziwei;
+    if (zd) {
+      lines.push(
+        `- **紫微命宫**：${zd.soulPalaceSame ? `一致（${zd.soulPalaces[0]}）` : zd.lifePalaceSummaries.map((s, i) => `候选${i + 1}:${s}`).join(" / ")}`,
+        `- **紫微身宫**：${zd.bodyPalaceSame ? `一致（${zd.bodyPalaces[0]}）` : zd.bodyPalaces.map((s, i) => `候选${i + 1}:${s}`).join(" / ")}；**五行局**：${zd.fiveElementsClassSame ? zd.fiveElementsClasses[0] : zd.fiveElementsClasses.map((s, i) => `候选${i + 1}:${s}`).join(" / ")}`,
+      );
+    }
+  }
 
   for (const cand of data.candidates) {
     lines.push("", `## ${cand.label}（\`${cand.id}\`）`);
@@ -361,7 +444,11 @@ export function renderBrief(chart: Chart, evidence: Evidence, mode: BriefMode = 
       }
       lines.push(
         `- **日主通根**：${b.roots.length ? b.roots.map((r: any) => `${POS[r.position]}支${r.branch}藏${r.hiddenStem}(${r.tenGod}${r.sameStemAsDayMaster ? ",同干" : ""}${r.clashSources.length ? `,受${r.clashSources.map((x: any) => `${POS[x.position]}${x.branch}`).join("/")}冲` : ",无直接六冲"})`).join("；") : "地支无同五行藏干"}。`,
+        `- **本命天干关系**：${b.stemRelations?.length ? b.stemRelations.map((r: any) => `${r.kind}(${r.stems}@${r.positions.map((p: string) => POS[p]).join("-")}${r.adjacent ? ",相邻" : ",隔柱"}${r.transformElement ? `,合化${r.transformElement}` : ""})`).join("；") : "无"}。`,
         `- **本命地支关系**：${b.natalRelations.length ? b.natalRelations.map((r: any) => `${r.kind}(${r.branches}@${r.positions.map((p: string) => POS[p]).join("-")})`).join("；") : "无"}。`,
+        ...(b.classicalStars?.length
+          ? [`- **经典神煞落位（仅辅助参考）**：${b.classicalStars.map((s: any) => `${s.name}[${s.basis}]→${s.hitPositions.map((h: any) => `${POS[h.position]}支${h.branch}`).join("/")}`).join("；")}。`]
+          : []),
       );
 
       lines.push("", "### 八字格局与外格活跃线索（均未裁定成败）", "");
@@ -472,6 +559,18 @@ export function renderBrief(chart: Chart, evidence: Evidence, mode: BriefMode = 
           return `| ${p.index} | **${p.name}**${p.isBodyPalace ? "[身]" : ""}（${p.stem}${p.branch}） | ${major} | ${minor} | ${borrow} | ${sf} |`;
         }),
       );
+
+      if (z.flankingClues?.length || z.sanfangClues?.length) {
+        lines.push("", "### 紫微夹宫与结构组合线索（均未裁定吉凶）", "");
+        if (z.flankingClues?.length) {
+          lines.push(
+            `- **夹宫线索**：${z.flankingClues.map((c: any) => `${c.palace}(${c.branch})见${c.label}[${c.left.palace}${c.left.star}/${c.right.palace}${c.right.star}]`).join("；")}。`,
+          );
+        }
+        for (const sc of z.sanfangClues ?? []) {
+          lines.push(`- **${sc.anchorPalace}(${sc.anchorBranch})·${sc.label}**：${sc.evidence}（待核：${sc.pending}）。`);
+        }
+      }
 
       if (z.decadalScopes.length) {
         lines.push("", "### 紫微当期大限（含双宫职与大限流曜）", "");

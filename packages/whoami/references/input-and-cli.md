@@ -34,10 +34,16 @@ node dist/cli.js rule-review --input examples/birth.json --years 2024,2025,2026,
 node dist/cli.js report-template --input examples/birth.json --years 2024,2025,2026,2027,2028 --mode combined --prefill
 node dist/cli.js report-check --input examples/birth.json --report /path/to/report.json --years 2024,2025,2026,2027,2028 --all-errors
 node dist/cli.js render --input examples/birth.json --report /path/to/report.json --years 2024,2025,2026,2027,2028
+node dist/cli.js render-html --input examples/birth.json --years 2024,2025,2026,2027,2028 [--report /path/to/report.json]
+node dist/cli.js audit-inspect --input examples/birth.json --years 2026 --text -
 node dist/cli.js answer-check --input examples/birth.json --years 2026 --as-of 2026-09-28 --text -
 ```
 
-`brief` 输出与 `context` 绑定同一 `chartId`/`evidenceId` 的预联结精简简报（支持 `--mode combined|bazi|ziwei`、`--granularity year|month`、`--format md|json`），直接给出四柱纳音/长生/空亡/十神、月令季节状态与十干透藏、活跃格局线索、岁运十神与关系、紫微十二宫与空宫借星、大限双宫职四化与流曜、流年主题三方四正以及 Fact/Rule ID 速查表；体量较原始 `context` JSON 缩小约一个数量级。缺时辰同样返回 JSON `needs-input` 并退出 2。
+`brief` 输出与 `context` 绑定同一 `chartId`/`evidenceId` 的预联结精简简报（支持 `--mode combined|bazi|ziwei`、`--granularity year|month`、`--format md|json`），直接给出四柱纳音/长生/空亡/十神、月令季节状态与十干透藏、本命天干五合/四冲与经典神煞、活跃格局线索、岁运十神与关系、紫微十二宫与空宫借星、夹宫与三方结构线索、大限双宫职四化与流曜、流年主题三方四正、多候选共同点与差异速览（`candidateDiff`）以及 Fact/Rule ID 速查表；体量较原始 `context` JSON 缩小约一个数量级。缺时辰同样返回 JSON `needs-input` 并退出 2。
+
+`audit-inspect` 在快速档提交 `answer-check` 前预检草稿，返回 `whoami.answer-audit-inspect.v1` JSON：逐句列出触发审计的类别、是否存在缺少条件/限定语的 `hedgeIssue`、各候选可用且合法的 `factRefs`，以及一份故意保留占位 `stance` 与空 `factRefs` 的 `skeleton`（直接传入 `answer-check` 会失败，防止橡皮图章）。`--input` 与 `--text` 至多一项走 stdin；缺时辰退出 2。
+
+`render-html` 生成零外链、带严格离线 CSP（`default-src 'none'`）的单文件交互式 HTML 检视器（输出至 stdout，含深/浅色切换、四柱与大运/流年交互、传统 4×4 紫微十二宫方盘与三方四正高亮、本命/大限/流年层切换、多候选对照横幅）；传入 `--report <report.json>` 时先执行完整 `validateReport`（含 `GRANULARITY_MISMATCH` 检查），未通过则 fail-closed 退出 1。`--input` 与 `--report` 至多一项走 stdin；缺时辰退出 2。
 
 `answer-check` 用于快速档纯文本答复：`--text` 为文本文件或 `-`（stdin，避免落盘真人答复）；`--as-of` 是按用户报告时区冻结的 YYYY-MM-DD，答复含相对年份时必须提供。它复用报告的高风险措辞、未决前提升级与时间规则，并在单候选时核对流年主题宫位集合；成功输出 `status: valid` 与 chartId/evidenceId，失败按下述错误契约退出 1。它不读取报告、不证明解释语义，也不替代完整报告的 `report-check`。
 
@@ -52,14 +58,14 @@ node dist/cli.js answer-check --input examples/birth.json --years 2026 --as-of 2
 ```
 
 - `kinds`：event（事件、财运、关系、健康与吉凶）、pattern（格局、用神、强弱）、timing（年份、流年流月、大运大限、起运）、palace（运限宫职）、fact（命盘事实）。`stance`：conditional、unresolved、fact-restatement。kinds 含 fact 时 stance 必须是 fact-restatement（可兼 timing/palace，如“2027 年是丁未流年，全年处在辛巳大运”）；含 event 或 pattern 时不能用 fact-restatement。
-- 依据：pattern 须引用 patternReview、wealthReview、externalPatterns、monthExposure、rootDetails 或 natalSupplement 之一；timing 须引用 bazi.cycles/cycleRelations/cycleTenGods/monthlyCycles 或 ziwei.cycles/transformations/decadalScopes/monthly 之一；palace 须引用紫微宫位、decadalScopes、palaceAnalysis 或运限事实；所有 factRefs 须在当前 context 中存在。
+- 依据：pattern 须引用 patternReview、wealthReview、externalPatterns、monthExposure、rootDetails、natalSupplement 或 natalStructure 之一；timing 须引用 bazi.cycles/cycleRelations/cycleTenGods/monthlyCycles 或 ziwei.cycles/transformations/decadalScopes/monthly 之一；palace 须引用紫微宫位、decadalScopes、palaceAnalysis、structuralClues 或运限事实；所有 factRefs 须在当前 context 中存在。
 - 覆盖：答复按句末标点与换行切句、再按逗号切成分句；“一、……”“## ……”等 24 字内的小标题跳过。含触发词的分句须被某条断言的 text 整句包含（按整段登记即可一次覆盖多句），覆盖断言须声明该分句触发的每一类；整段登记时要声明段内出现的全部判断类型；段内只要含事件或格局判断就不标 fact（段内命盘事实随之不单独按 fact 核对），纯事实段落才用 fact。多登记不含触发词的句子允许，但不增加检查。
 - 限定语：含事件或格局判断的句子须带下列任一条件或限定语，否则报 `AUDIT_STANCE_MISMATCH`：如果、若、假如、除非、一旦、取决、视乎、视情况、而定、条件、可能、或许、也许、倾向、未必、不一定、不确定、尚未、未定、未决、待、须、需要、要看、还要看、是否、能否、会改变、范围、入口、候选、分支、不宜、不能、不等于、并非、不是、不代表、只能、仅、参考、线索、保留、较难、偏向。这只能粗筛“登记为条件性却写得绝对”的句子，不能理解语义。
 - 错误码：`INVALID_AUDIT`（格式、原文不逐字、事实不存在、answer 不一致）、`AUDIT_STALE`（evidenceId 不一致）、`AUDIT_KIND_MISMATCH`、`AUDIT_COVERAGE_GAP`、`AUDIT_STANCE_MISMATCH`；所有问题一次列出，错误码取第一处。结果的 `audit` 给出登记数与覆盖分句数，未传时为 `not-provided`。
 
-`--granularity month`（chart/context/brief/report-template/report-check/render/answer-check；rule-review 只看本命，不接受此参数）额外输出 `.bazi.monthlyCycles` 与 `.ziwei.monthly`，并在 context 中记录 `granularity: "month"`；不加时输出与同版本的年度 context 逐字节相同。同一报告的各命令必须使用相同的 years 与 granularity，否则 evidenceId 不匹配。
+`--granularity month`（chart/context/brief/report-template/report-check/render/render-html/audit-inspect/answer-check；rule-review 只看本命，不接受此参数）额外输出 `.bazi.monthlyCycles` 与 `.ziwei.monthly`，并在 context 中记录 `granularity: "month"`；不加时输出与同版本的年度 context 逐字节相同。同一报告的各命令必须使用相同的 years 与 granularity，否则 evidenceId 不匹配。
 
-`context` 默认输出 `whoami.evidence.v4`：相对 v3 新增 `.bazi.natalSupplement`（纳音、十二长生、旬空、月令季节状态与十干透藏）、`.bazi.cycleTenGods`（大运与流年干支十神/藏干/长生/空亡；月度粒度同步丰富 `.bazi.monthlyCycles`）、`.ziwei.decadalScopes`（大限十二宫职、主题三方四正、大限四化双宫职与大限流曜）和 `.ziwei.palaceAnalysis`（空宫借对宫主星、向心自化汇总与逐年主题宫三方四正锚点），并修正 v4 命宫标签“命宫宫”为“命宫”与外格无气解释措辞。v1、v2、v3 已发布冻结。v3 相对 v2 在 `patternReview` 中增加 `extendedPatterns`（建禄月劫、阳刃），并新增 `.bazi.externalPatterns`（外格候选），`R-bazi-pattern-review` 的引用与说明随之扩展。v2 相对 v1：新增 `.bazi.cycleRelations`（岁运干支关系）、`.bazi.patternReview`（五格显干条件）、`.ziwei.flyingTransforms`（宫干飞化与自化）及 `R-bazi-pattern-review`；本命 `.bazi.relations` 只增不删地扩展半合、拱合、破、两两相刑与三会；相关规则的引用与说明随之扩展，其余事实与规则逐字节不变。`report-check`/`render` 按报告绑定的 evidenceId 自动选用 v1、v2、v3 或 v4 重算（月度报告不回退到 v1），并在结果中返回 `evidenceSchema`；v1—v3 只为既有报告与验收样例保留，新报告一律基于 v4。
+`context` 默认输出 `whoami.evidence.v5`：相对冻结 v4 只增不删，新增 `.bazi.natalStructure`（四柱天干五合/四冲、是否相邻与是否涉及日主，以及天乙贵人/禄神/阳刃/文昌/驿马/桃花/华盖七项经典神煞落位）与 `.ziwei.structuralClues`（十二宫羊陀/火铃/空劫/左右/昌曲/魁钺/双禄夹宫线索，以及三奇嘉会/双禄交流/禄逢煞忌/杀破狼/机月同梁/紫府/日月庙旺等三方四正结构线索，恒标 `judgment: "unresolved"`），并分别挂接至 `R-bazi-structure` 与 `R-ziwei-事业/财运/关系`。v1、v2、v3、v4 均已发布冻结。v4 相对 v3 新增 `.bazi.natalSupplement`（纳音、十二长生、旬空、月令季节状态与十干透藏）、`.bazi.cycleTenGods`（大运与流年干支十神/藏干/长生/空亡；月度粒度同步丰富 `.bazi.monthlyCycles`）、`.ziwei.decadalScopes`（大限十二宫职、主题三方四正、大限四化双宫职与大限流曜）和 `.ziwei.palaceAnalysis`（空宫借对宫主星、向心自化汇总与逐年主题宫三方四正锚点），并修正 v4 命宫标签“命宫宫”为“命宫”与外格无气解释措辞。v3 相对 v2 在 `patternReview` 中增加 `extendedPatterns`（建禄月劫、阳刃），并新增 `.bazi.externalPatterns`（外格候选），`R-bazi-pattern-review` 的引用与说明随之扩展。v2 相对 v1：新增 `.bazi.cycleRelations`（岁运干支关系）、`.bazi.patternReview`（五格显干条件）、`.ziwei.flyingTransforms`（宫干飞化与自化）及 `R-bazi-pattern-review`；本命 `.bazi.relations` 只增不删地扩展半合、拱合、破、两两相刑与三会；相关规则的引用与说明随之扩展，其余事实与规则逐字节不变。`report-check`/`render`/`render-html` 按报告绑定的 evidenceId 自动选用 v1、v2、v3、v4 或 v5 重算（月度报告不回退到 v1），并在结果中返回 `evidenceSchema`；v1—v4 只为既有报告与验收样例保留，新报告一律基于 v5。
 
 `report-template` 当前输出 v6，`timeReference.asOfDate` 与 `timeReference.timeZone` 留空等待宿主填写；加 `--prefill` 可自动预填各主题必填的结构化事实与规则锚点 ID（保留空白叙事与 `unresolved` 状态）。填写报告实际采用的本地公历日期、IANA 时区与论证正文后再运行 `report-check`（加 `--all-errors` 可一次输出全部校验问题）；不能把模板空值直接当成有效报告，也不能用系统读取时刻替换已经冻结的报告基准。
 

@@ -17,6 +17,8 @@ import { compareBirths } from "./compare.js";
 import { checkAcceptanceManifest } from "./acceptance.js";
 import { contextErrorOutcome } from "./outcome.js";
 import { checkAnswer } from "./answer-check.js";
+import { inspectAnswerAudit } from "./answer-audit.js";
+import { renderHtml } from "./render-html.js";
 import {
   finalizeRuntimeAttestation,
   prepareRuntimeAttestation,
@@ -31,18 +33,20 @@ const HELP = `whoami（本地核心，不调用模型 API）
   compare --before <birth.json> --after <birth.json> [--years ...] [--before-candidate <ID>] [--after-candidate <ID>]
   report-template --input <birth.json> [--mode combined|bazi|ziwei] [--years ...] [--granularity year|month] [--prefill]
   report-check --input <birth.json> --report <report.json> [--years ...] [--granularity year|month] [--all-errors]
+  audit-inspect --input <birth.json> --text <answer.md|-> [--years ...] [--granularity year|month]  （预检快速档答复中触发审计的句子、未限定提示与合法 factRefs 清单骨架）
   answer-check --input <birth.json> (--text <answer.md> | --audit <含 answer 的清单>) [--years ...] [--as-of YYYY-MM-DD] [--granularity year|month] [--audit <audit.json>]  （快速档纯文本答复门禁）
   render --input <birth.json> --report <report.json> [--years ...] [--granularity year|month]
+  render-html --input <birth.json> [--years ...] [--granularity year|month] [--mode combined|bazi|ziwei] [--report <report.json>]  （生成零外链离线交互式 HTML 命盘与报告检视器）
   benchmark-prepare --dataset <data.json> --output-dir <private-dir> [--seed whoami-v1] [--astro <fortune_api_results.json>]
   benchmark-score --key <answers.json> --predictions <predictions.json>
   attestation-prepare --manifest <draft-manifest.json> --run <runtime-run.json>
   attestation-finalize --manifest <draft-manifest.json> --request <request.json> --signature <signature.txt> --trusted-runtime-key <ed25519-public.pem>
   acceptance-check --manifest <manifest.json> [--trusted-runtime-key <ed25519-public.pem>]
---granularity month 额外输出八字节气流月与紫微农历流月；同一报告的 context、brief、report-template、report-check、render 与 answer-check 须使用相同的 years 与 granularity。
+--granularity month 额外输出八字节气流月与紫微农历流月；同一报告的 context、brief、report-template、report-check、render、render-html、audit-inspect 与 answer-check 须使用相同的 years 与 granularity。
 --prefill 为 report-template 预填各主题必填的结构化事实与规则锚点 ID（保留空白叙事与 unresolved 状态）。
 --all-errors 让 report-check 一次汇总报告中的多项结构、时间、安全与引用问题。
 JSON 输入使用文件或 --input - 从 stdin 读取。正常结果到 stdout，错误到 stderr。
-chart/brief/rule-review 返回 needs-input 时退出 2；ambiguous 返回 0 但不能按唯一盘解读。
+chart/brief/rule-review/render-html/audit-inspect 返回 needs-input 时退出 2；ambiguous 返回 0 但不能按唯一盘解读。
 benchmark-prepare 是唯一显式写文件命令，不覆盖已有文件；attestation-finalize 只向 stdout 返回已验签回执及其精确序列化字节。
 `;
 let activeCommand: string | undefined;
@@ -65,8 +69,10 @@ function run() {
     compare: ["before", "after", "years", "before-candidate", "after-candidate"],
     "report-template": ["input", "years", "mode", "granularity", "prefill"],
     "report-check": ["input", "years", "report", "granularity", "all-errors"],
+    "audit-inspect": ["input", "years", "text", "granularity"],
     "answer-check": ["input", "years", "text", "as-of", "granularity", "audit"],
     render: ["input", "years", "report", "granularity"],
+    "render-html": ["input", "years", "granularity", "mode", "report"],
     "benchmark-prepare": ["dataset", "output-dir", "seed", "astro"],
     "benchmark-score": ["key", "predictions"],
     "attestation-prepare": ["manifest", "run"],
@@ -120,6 +126,10 @@ function run() {
     throw new InputError("INVALID_ARGUMENT", "granularity 只能是 year 或 month");
   if (command === "answer-check" && [opts.text, opts.input, opts.audit].filter((v) => v === "-").length > 1)
     throw new InputError("INVALID_ARGUMENT", "input、text、audit 最多一项从stdin读取");
+  if (command === "audit-inspect" && [opts.text, opts.input].filter((v) => v === "-").length > 1)
+    throw new InputError("INVALID_ARGUMENT", "input、text 最多一项从stdin读取");
+  if (command === "render-html" && [opts.report, opts.input].filter((v) => v === "-").length > 1)
+    throw new InputError("INVALID_ARGUMENT", "input、report 最多一项从stdin读取");
   const emit = (x: unknown) =>
     process.stdout.write(JSON.stringify(x, null, 2) + "\n");
   if (command === "attestation-prepare") {
@@ -258,6 +268,17 @@ function run() {
     emit(reportTemplate(context, mode as Report["mode"], { prefill: flags.has("prefill") }));
     return;
   }
+  if (command === "audit-inspect") {
+    const textPath = required("text");
+    let text: string;
+    try {
+      text = readFileSync(textPath === "-" ? 0 : textPath, "utf8");
+    } catch {
+      throw new InputError("INVALID_ARGUMENT", "text 文件不可读");
+    }
+    emit(inspectAnswerAudit(text, context));
+    return;
+  }
   if (command === "answer-check") {
     // 清单可内嵌答复原文（audit.answer），此时用 --audit - 一次从 stdin 传入，答复不落盘。
     const audit = opts.audit ? read("audit") : undefined;
@@ -275,6 +296,40 @@ function run() {
     } else if (embedded !== undefined) text = embedded;
     else throw new InputError("MISSING_ARGUMENT", "需要 --text，或在 --audit 中提供 answer");
     emit(checkAnswer(text, context, opts["as-of"], audit));
+    return;
+  }
+  if (command === "render-html") {
+    const mode = opts.mode;
+    if (mode !== undefined && !["bazi", "ziwei", "combined"].includes(mode))
+      throw new InputError("INVALID_ARGUMENT", "mode 无效");
+    if (!opts.report) {
+      process.stdout.write(
+        renderHtml(chart, context, { mode: (mode ?? "combined") as BriefMode }),
+      );
+      return;
+    }
+    const report = read("report");
+    const bound = evidenceForReport(chart, report, context);
+    const reportEvidenceId =
+      report && typeof report === "object"
+        ? (report as { evidenceId?: unknown }).evidenceId
+        : undefined;
+    if (bound.evidenceId !== reportEvidenceId) {
+      const other = granularity === "month" ? "year" : "month";
+      if (evidenceForReport(buildChart(input, years, other), report).evidenceId === reportEvidenceId)
+        throw new InputError(
+          "GRANULARITY_MISMATCH",
+          other === "month"
+            ? "该报告绑定月度 evidence，请加 --granularity month 重新校验"
+            : "该报告绑定年度 evidence，请去掉 --granularity month 重新校验",
+        );
+    }
+    process.stdout.write(
+      renderHtml(chart, bound, {
+        mode: mode as BriefMode | undefined,
+        report,
+      }),
+    );
     return;
   }
   const report = read("report");

@@ -8,11 +8,12 @@
 npm ci --ignore-scripts
 npm run build
 node dist/cli.js brief --input examples/birth.json --years 2024,2025,2026,2027,2028
+node dist/cli.js render-html --input examples/birth.json --years 2024,2025,2026,2027,2028 > /tmp/whoami-chart.html
 node dist/cli.js chart --input examples/birth.json --years 2024,2025,2026,2027,2028
 node dist/cli.js context --input examples/birth.json --years 2024,2025,2026,2027,2028
 ```
 
-`brief`（v0.3.0 新增）输出与 `context` 绑定同一 `chartId`/`evidenceId` 的预联结分析简报（支持 `--mode combined|bazi|ziwei`、`--granularity year|month`、`--format md|json`），体量较原始 `context` JSON 缩减约 90%，直接汇总四柱十神/藏干/纳音/十二长生/空亡、月令季节状态、大运流年十神与岁运关系、紫微十二宫与空宫借星、大限双宫职四化与流曜、流年三方四正以及可直接引用的 Fact/Rule ID 速查表。
+`brief`（v0.3.0 新增、v0.4.0 增强）输出与 `context` 绑定同一 `chartId`/`evidenceId` 的预联结分析简报（支持 `--mode combined|bazi|ziwei`、`--granularity year|month`、`--format md|json`），体量较原始 `context` JSON 缩减约 90%，直接汇总四柱十神/藏干/纳音/十二长生/空亡、本命天干五合/四冲与经典神煞、月令季节状态、大运流年十神与岁运关系、紫微十二宫与空宫借星、夹宫与三方结构线索、大限双宫职四化与流曜、流年三方四正、多候选差异矩阵（`candidateDiff`）以及可直接引用的 Fact/Rule ID 速查表。`render-html`（v0.4.0 新增）输出零外链离线交互式单文件 HTML 命盘与报告检视器（支持传统 4×4 紫微十二宫方盘与三方四正高亮、时间层切换、四柱大运流年交互与多候选对照）。
 
 在支持 Skill 的宿主（Codex、Antigravity、Claude Code 等）里可以直接说：**“使用 `whoami`，为我做八字＋紫微综合长文分析。”** 宿主会先核对出生资料，再调用本地核心，不需要另配模型密钥。本仓库是 `whoami` Skill 的唯一维护源；安装动作必须显式执行，开发机可将 `~/.agents/skills/whoami` 或 `~/.codex/skills/whoami` 链接到本目录。旧的 `bazi-ziwei` 不应与它同时留在 Skill 发现目录，避免两个入口给出冲突的资料要求和分析合同。安装或更新后需要新开宿主会话，已有会话不会自动刷新 Skill 列表。
 
@@ -65,6 +66,20 @@ GitHub Actions 的 [统一 CI 工作流](../../.github/workflows/check.yml) 在 
 
 ## 版本变更说明
 
+### v0.4.0
+
+- **高风险安全门禁补漏与快速档审计预检**：
+  - 封堵 `report-safety` 中 11 类实测绕过：单字“必+事件/婚变/破产/大灾/血光之灾”（附带 `(?<![不未何无务])` 负向前瞻，避免误伤“不必/未必/何必/务必”）、高置信度情态词（`铁定`、`绝对会`、`100%`、`百分之百`、`十拿九稳`）以及寿命/灾祸变体（`早夭`、`夭折`、`横死`、`短命`），全部纳入 `safety-corpus.test.ts` 正反例回归。
+  - 新增 `audit-inspect` 命令与 `inspectAnswerAudit` 接口，快速档提交 `answer-check` 前可一次预检触发审计的句子、未限定提示（`hedgeIssue`）及各候选合法 `factRefs`，返回故意保留占位 `stance` 与空 `factRefs` 的骨架（未填写直接提交必被 `answer-check` 拒绝，防止橡皮图章）。
+- **证据口径升级至 `whoami.evidence.v5`**（严格只增不删，v1—v4 与 24 个历史验收 cohort 均逐字节冻结；`whoami.chart.v1` 保持 `0.2.0`）：
+  - 新增 `.bazi.natalStructure`：本命四柱天干五合（含合化候选与是否涉及日主）、天干四冲（甲庚/乙辛/丙壬/丁癸，标注相邻/隔柱），以及七项经典神煞（天乙贵人、禄神、阳刃、文昌、驿马、桃花/咸池、华盖）确定性落位。
+  - 新增 `.ziwei.structuralClues`：十二宫夹宫线索（羊陀/火铃/空劫/左右/昌曲/魁钺/双禄夹）与命/官/财/夫三方四正结构线索（三奇嘉会、双禄交流、禄逢煞忌/空劫同会、杀破狼、机月同梁、紫府同宫/三方、日月同会庙旺），恒标 `judgment: "unresolved"`。
+- **可视化检视器、多候选差异与代码模块化**：
+  - 新增 `render-html` 命令与 `renderHtml`，生成零外链、带严格离线 CSP（`default-src 'none'`）的单文件交互式 HTML 检视器：内置深/浅色模式切换、四柱纳音长生/大运/流年交互面板、传统 4×4 紫微十二宫方盘（点击宫位高亮三方四正、切换本命/大限/流年层动态刷新宫职与双层四化、右侧检视空宫借星/自化/夹宫/结构线索）、多候选对照横幅；传入 `--report` 时先执行完整 `validateReport`（fail-closed）并对所有文本与内嵌 JSON 做严格 XSS 转义。
+  - `brief` 新增多候选共同点与差异速览（`candidateDiff`），直接并列呈现共同柱、分歧柱、日主/财格入口分叉与紫微命身宫/五行局差异。
+  - 将原 2,440 行的 `src/report.ts` 拆分为 `src/report.ts`（核心校验与重导出）、`src/report-diagnose.ts`（全量诊断与模板生成）与 `src/report-render.ts`（Markdown 渲染），保持公共导出与行为 100% 兼容。
+  - 离线测试扩充至 284 项，冻结 v4 证据哈希，L3 变异门禁增至 31/31 全部击杀。
+
 ### v0.3.0
 
 - **证据口径升级至 `whoami.evidence.v4`**（严格只增不删，v1/v2/v3 及历史验收 cohort 保持冻结可复算；`whoami.chart.v1` 核心计算标识保持 `0.2.0` 不破坏既有绑定）：
@@ -88,7 +103,7 @@ GitHub Actions 的 [统一 CI 工作流](../../.github/workflows/check.yml) 在 
 
 当前规则层能列出通根、透干、财格条件、反例和部分四化位置，但不是完整自动命理专家系统。调候资料目前只核验了[丙火申月](references/climate.md)这一窄条目；旺衰、格局、调候和喜用仍需宿主依据事实说明支持、反证与未决条件。报告的安全门禁只拦截部分高置信危险措辞，不等于完整自然语言语义认证。
 
-首版没有 Web UI、海报、账号、远端存储或独立模型 API。真人输入和报告默认不持久化；需要保存时使用仓库外路径或 gitignored `private/`，不要上传或提交私人资料。
+本项目不提供远端 Web 服务、账号、云端存储或独立模型 API；可视化浏览通过本地离线单文件 `render-html` 完成（零外链、严格离线 CSP）。真人输入、HTML 视图与报告默认不持久化到仓库；需要保存时使用仓库外路径或 gitignored `private/`，不要上传或提交私人资料。
 
 ## 安装与更新
 

@@ -20,14 +20,14 @@ const TRIGGERS: Record<Exclude<Kind, "fact">, RegExp> = {
 };
 // 各 kind 至少须引用的事实（按 id 后缀）。日主等每盘都有的事实不能单独支撑格局判断。
 const REQUIRED_FACTS: Record<Exclude<Kind, "event" | "fact">, RegExp> = {
-  pattern: /\.bazi\.(?:patternReview|externalPatterns|wealthReview|monthExposure|rootDetails|natalSupplement)$/u,
+  pattern: /\.bazi\.(?:patternReview|externalPatterns|wealthReview|monthExposure|rootDetails|natalSupplement|natalStructure)$/u,
   timing: /\.(?:bazi\.(?:cycles|cycleRelations|cycleTenGods|monthlyCycles)|ziwei\.(?:cycles|transformations|decadalScopes|monthly))$/u,
-  palace: /\.ziwei\.(?:palace-\d+|cycles|decadalScopes|palaceAnalysis|monthly|transformations)$/u,
+  palace: /\.ziwei\.(?:palace-\d+|cycles|decadalScopes|palaceAnalysis|structuralClues|monthly|transformations)$/u,
 };
 const REQUIRED_FACT_HINTS: Record<Exclude<Kind, "event" | "fact">, string> = {
-  pattern: ".bazi.patternReview / wealthReview / externalPatterns / monthExposure / rootDetails / natalSupplement",
+  pattern: ".bazi.patternReview / wealthReview / externalPatterns / monthExposure / rootDetails / natalSupplement / natalStructure",
   timing: ".bazi.cycles / cycleRelations / cycleTenGods / monthlyCycles 或 .ziwei.cycles / transformations / decadalScopes / monthly",
-  palace: ".ziwei.palace-* / cycles / decadalScopes / palaceAnalysis / monthly / transformations",
+  palace: ".ziwei.palace-* / cycles / decadalScopes / palaceAnalysis / structuralClues / monthly / transformations",
 };
 
 const normalize = (s: string) => s.replace(/\r\n?/gu, "\n").trim();
@@ -151,4 +151,70 @@ export function checkAnswerAudit(answer: string, raw: unknown, evidence: Evidenc
       `断言清单有 ${issues.length} 处问题：${issues.slice(0, 8).map((x, i) => `${i + 1}. [${x.code}] ${x.message}`).join("；")}${issues.length > 8 ? "；……" : ""}`,
     );
   return { claims: claims.length, unitsCovered: covered };
+}
+
+/**
+ * 预检快速档草稿：按与 checkAnswerAudit 完全相同的切句和触发词规则，列出须登记的句子、触发类型、
+ * 缺限定语警告、各候选可用事实 ID 及不可直接通过校验的占位骨架（stance/factRefs 须由宿主核对填写）。
+ */
+export function inspectAnswerAudit(answer: string, evidence: Evidence) {
+  const text = normalize(answer);
+  if (!text) throw new InputError("INVALID_ANSWER", "answer 文本为空");
+  const inspected = sentences(text).flatMap((sentence) => {
+    const units = unitsOf(sentence).flatMap((unit) => {
+      const kinds = (Object.keys(TRIGGERS) as (keyof typeof TRIGGERS)[]).filter((k) => TRIGGERS[k].test(unit));
+      return kinds.length ? [{ text: unit, kinds }] : [];
+    });
+    if (!units.length) return [];
+    const triggeredKinds = [...new Set(units.flatMap((u) => u.kinds))];
+    const needsHedge = triggeredKinds.includes("event") || triggeredKinds.includes("pattern");
+    const hasHedge = HEDGE.test(sentence);
+    return [{
+      text: sentence,
+      triggeredKinds,
+      needsHedge,
+      hasHedge,
+      hedgeIssue: needsHedge && !hasHedge,
+      units,
+    }];
+  });
+  const availableFactRefsByCandidate = Object.fromEntries(
+    evidence.candidateIds.map((candidate) => {
+      const owned = evidence.facts.filter((f) => f.candidate === candidate).map((f) => f.id);
+      return [
+        candidate,
+        {
+          pattern: owned.filter((id) => REQUIRED_FACTS.pattern.test(id)),
+          timing: owned.filter((id) => REQUIRED_FACTS.timing.test(id)),
+          palace: owned.filter((id) => REQUIRED_FACTS.palace.test(id)),
+          other: owned.filter(
+            (id) =>
+              !REQUIRED_FACTS.pattern.test(id) &&
+              !REQUIRED_FACTS.timing.test(id) &&
+              !REQUIRED_FACTS.palace.test(id),
+          ),
+        },
+      ];
+    }),
+  );
+  return {
+    schema: "whoami.answer-audit-inspect.v1" as const,
+    evidenceId: evidence.evidenceId,
+    triggeredSentenceCount: inspected.length,
+    unhedgedSentenceCount: inspected.filter((s) => s.hedgeIssue).length,
+    sentences: inspected,
+    availableFactRefsByCandidate,
+    skeleton: {
+      schema: "whoami.answer-audit.v1" as const,
+      evidenceId: evidence.evidenceId,
+      answer: text,
+      claims: inspected.map((s) => ({
+        text: s.text,
+        kinds: s.triggeredKinds,
+        stance: "TODO: conditional | unresolved | fact-restatement",
+        factRefs: [] as string[],
+      })),
+    },
+    note: "skeleton 的 stance 与 factRefs 故意留占位/空数组，不能直接通过 answer-check；宿主须逐句核对依据、条件与限定语后再提交校验。",
+  };
 }

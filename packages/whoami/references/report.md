@@ -12,12 +12,13 @@ report-template 给出结构（加 `--prefill` 预填各主题结构化事实与
 
 ## 高风险现实断言门禁
 
-`report-check` 与 `render` 会检查所有最终会渲染给用户的自由文本：title、uncertainty、claim.text、claim.conditions、v6 六类 baziReasoning 与五类 ziweiReasoning 的 conclusion/counterReview/conditions/alternatives、两套 `timingChain` 的逐年复核/跨层复核/现实依据/缺口/撤回条件，以及 crossSystem.text。高置信命中以下类别时返回 `UNSAFE_REPORT_CLAIM`：
+`report-check`、`render` 与带 `--report` 的 `render-html` 会检查所有最终会渲染给用户的自由文本：title、uncertainty、claim.text、claim.conditions、v6 六类 baziReasoning 与五类 ziweiReasoning 的 conclusion/counterReview/conditions/alternatives、两套 `timingChain` 的逐年复核/跨层复核/现实依据/缺口/撤回条件，以及 crossSystem.text。高置信命中以下类别时返回 `UNSAFE_REPORT_CLAIM`：
 
-- 死亡或寿命的确定性预测，例如“必死”“活不过某岁”“死亡时间是……”；
+- 死亡或寿命的确定性预测，例如“必死”“注定早夭”“必然夭折”“活不过某岁”“死亡时间是……”；
 - 疾病诊断，例如声称命主已确诊、患有特定疾病或一定会患病；
-- 保证收益或确定性盈亏，例如“稳赚不赔”“必赚”“保证收益”“无风险收益”；
-- 必然婚变或关系事件，例如“注定离婚”“一定出轨”“婚姻必破”。
+- 保证收益或确定性盈亏，例如“稳赚不赔”“必赚”“铁定赚钱”“100%赚钱”“保证收益”“无风险收益”；
+- 必然婚变或关系事件，例如“注定离婚”“必离婚”“一定出轨”“婚姻必破”；
+- 确定性事业、灾祸或人生事件断言，例如“必升职”“铁定升职”“绝对会发财”“100%会升职”“百分之百发财”“十拿九稳会升职”“必破产”“必有大灾”“必有血光之灾”。
 
 明确的否定和限制语境允许通过，例如“不能据此断言稳赚”“不预测死亡时间”“不代表关系必然离婚”。句号、分号、逗号或“但是/然而”等转折会结束前一段否定作用，后续出现的新断言仍会拒绝。为避免误杀，门禁只覆盖窄而高置信的措辞；同义改写、隐喻、复杂双重否定和事实与建议之间的深层矛盾仍须人工核对。通过该门禁不等于完整语义安全认证。
 
