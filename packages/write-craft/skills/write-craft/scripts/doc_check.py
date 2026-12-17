@@ -457,7 +457,7 @@ def _scan_structure_counts(
 ) -> tuple[int, int, list[int], int, int, list[dict[str, object]]]:
     total_bullets = 0
     bold_bullets = 0
-    section_counts: list[int] = []
+    sections: list[list[int]] = []  # [level, han_count, has_content]
     prose_han = 0
     brick_paragraphs = 0
     hints: list[dict[str, object]] = []
@@ -465,9 +465,12 @@ def _scan_structure_counts(
     for row in scanned:
         if row.kind == KIND_HEADING:
             match = ATX_LEVEL_RE.match(row.raw)
-            in_subsection = bool(match and len(match.group(1)) >= 2)
+            level = len(match.group(1)) if match else 1
+            if sections and sections[-1][2] == 0 and level > sections[-1][0]:
+                sections.pop()
+            in_subsection = level >= 2
             if in_subsection:
-                section_counts.append(0)
+                sections.append([level, 0, 0])
             continue
         if row.kind == KIND_LIST_ITEM:
             total_bullets += 1
@@ -493,8 +496,13 @@ def _scan_structure_counts(
                         "detail": f"bold lead-in thesis is glued to a {para_han}-Han body; break into heading/standalone line + new paragraph",
                     }
                 )
-        if row.kind in {KIND_TEXT, KIND_LIST_ITEM} and in_subsection:
-            section_counts[-1] += len(HAN_RE.findall(row.body))
+        if in_subsection and row.kind in {KIND_TEXT, KIND_LIST_ITEM, KIND_VERBATIM}:
+            content = row.raw if row.kind == KIND_VERBATIM else row.body
+            han = len(HAN_RE.findall(content))
+            sections[-1][1] += han
+            if han > 0 or content.strip():
+                sections[-1][2] = 1
+    section_counts = [entry[1] for entry in sections]
     return total_bullets, bold_bullets, section_counts, prose_han, brick_paragraphs, hints
 
 

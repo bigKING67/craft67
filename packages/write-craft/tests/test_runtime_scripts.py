@@ -359,6 +359,31 @@ class RuntimeScriptsTests(unittest.TestCase):
         self.assertEqual(len(leak_hints), 4)
         self.assertTrue(all(item["line"] == 3 for item in leak_hints), leak_hints)
 
+    def test_doc_check_parent_headings_and_table_sections_avoid_fragmented_false_positive(self) -> None:
+        structured = (
+            "# 工程入职指南\n\n"
+            "## 1. 架构与分工\n\n"
+            "### 1.1 核心主线\n\n"
+            "系统将视频采集、镜头抽取、规则拆解与批量混剪连成流水线，日常排查先看任务回执与接口日志，再比对规则命中结果。\n\n"
+            "### 1.2 节点协同\n\n"
+            "四台节点通过内网隧道互联，大文件直连对象存储，既避免挤占线上主站带宽，也让按量算力节点在空闲时保持关机状态。\n\n"
+            "## 2. 命令与速查\n\n"
+            "### 2.1 高频命令表\n\n"
+            "| 命令 | 用途 |\n"
+            "| --- | --- |\n"
+            "| `npm run dev` | 启动前端开发服务并监听本地三千端口以便页面实时联调 |\n"
+            "| `npm run verify:ci` | 运行完整静态质量门禁并核对前后端测试与构建产物 |\n\n"
+            "### 2.2 排障步骤\n\n"
+            "线上节点已配置免密只读排障白名单，排查接口异常时直接拉取主服务日志。\n\n"
+            "```bash\n"
+            "# 查看线上主服务最近一百行日志并持续跟踪输出异常与超时状态\n"
+            "sudo docker logs --tail 100 aios-production-api-1\n"
+            "```\n"
+        )
+        diag = doc_check.check_prose_style(structured)
+        kinds = {item["kind"] for item in diag["hints"]}
+        self.assertNotIn("fragmented_headings", kinds, diag["hints"])
+
 
 if __name__ == "__main__":
     unittest.main()
