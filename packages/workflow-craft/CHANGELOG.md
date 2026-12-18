@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.10.0 — 2026-12-18 (Unreleased)
+## 0.10.1 — 2026-12-18
+
+- **Complexity debt elimination & instruction hygiene**: decompose all 7 remaining `contracts/guardrails.json` complexity debt functions (`twc.py:run`, `twc_lib/evidence.py:execute`, `twc_lib/modes.py:_change`, `twc_lib/policy.py:validate_config`, `twc_lib/records.py:validate`, `twc_lib/tasks.py:resume`, `twc_lib/tasks.py:check`) into single-responsibility helpers with cyclomatic complexity `<= 20`, clearing `workflow-craft`'s `debtExceptions` to `[]`, and prune duplicated/outdated prose in `packages/workflow-craft/AGENTS.md` while preserving protocol 3, schema v2, all 320 tests, and 22/22 L3 security mutants.
+
+## 0.10.0 — 2026-12-18
 
 - **验收与门禁防篡改锁定（Step 1a）**：任务契约与 `contract init --locked-path` 支持可选 `locked_paths`，在 `prepare` 时对先行提交的验收测试文件或目录（自动跳过 Git 忽略缓存）记录哈希快照并纳入 `contract_sha256`；后续编辑、删除、替换软链或在锁定目录内新增未忽略文件均在 `resume`、`handoff`、`task complete` 与 `check --gate` 触发 `locked_acceptance_modified`。`.workflow/config.toml` 的 `[integration]` 支持可选 `protected_paths`，拦截任务分支（含 `git mv` 重命名及未提交改动）擅改项目门禁文件。
 - **PR/CI 交付硬门禁 `twc check --gate`（Step 1b）**：在保持原有 `twc check` 结构校验完全向后兼容的基础上，新增 `--gate`（及严格校验 `--require-task`、`--allow-protected`、`--disallow-scope-overlap`），确定性核验工作区干净、基线已合入、契约/锁定验收未漂移、全部配置检查对当前代码树新鲜通过、交接记录匹配当前代码且非 `not_ready`、分支提交改动未越出任务 `scope` 以及受保护门禁路径未被擅改；未加 `--gate` 误传专属参数时直接拒绝，防止 CI 静默漏检。

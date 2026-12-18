@@ -137,6 +137,58 @@ def _group_alive(process, job=None):
         return True
 
 
+def _build_check_env(check, token_env, identity_token_env):
+    env = dict(os.environ)
+    stripped = {token_env, identity_token_env, 'TWC_CNB_TOKEN', 'TWC_GITEA_TOKEN',
+                'TWC_CNB_IDENTITY_TOKEN', 'TWC_GITHUB_TOKEN'}
+    for name_to_remove in stripped:
+        env.pop(name_to_remove, None)  # Platform credentials are not needed by project tests.
+    for env_key, env_val in (check.get('env') or {}).items():
+        if env_key not in stripped:
+            env[env_key] = env_val
+    return env
+
+
+def _spawn_check_process(argv, cwd, env):
+    if os.name == 'nt':
+        from .windows_job import WindowsJob
+        job = WindowsJob()
+        return job.start(argv, cwd=cwd, env=env), job
+    process = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               start_new_session=os.name == 'posix')
+    return process, None
+
+
+def _await_process_tree(process, job, reader, timeout_seconds, result):
+    try:
+        result['exit_code'] = process.wait(timeout=timeout_seconds)
+        result['status'] = 'passed' if result['exit_code'] == 0 else 'failed'
+        if job is not None:
+            result.update(job.outcome())
+    except subprocess.TimeoutExpired:
+        result.update(status='incomplete', reason='timeout')
+        _stop(process, job)
+        result['exit_code'] = process.returncode
+    except KeyboardInterrupt:
+        result.update(status='incomplete', reason='cancelled')
+        _stop(process, job)
+        result['exit_code'] = process.returncode
+    alive = _group_alive(process, job)
+    if alive is True:
+        if result['status'] == 'passed':
+            result.update(status='incomplete', reason='child_process_still_running')
+        _stop(process, job)
+    elif alive is None and result['status'] == 'passed':
+        result.update(status='incomplete', reason='process_tree_completion_unverified')
+    reader.join(timeout=2)
+    if reader.is_alive():
+        # A descendant retained stdout after the parent exited. Do not certify completion.
+        result.update(status='incomplete', reason='child_process_output_still_open')
+        _stop(process, job)
+        reader.join(timeout=2)
+
+
 def execute(root, name, check, token_env, identity_token_env=None):
     started = now()
     start = time.monotonic()
@@ -161,55 +213,14 @@ def execute(root, name, check, token_env, identity_token_env=None):
     for meta_key in ('layer', 'tier', 'hermetic'):
         if meta_key in check:
             result[meta_key] = check[meta_key]
-    env = dict(os.environ)
-    stripped = {token_env, identity_token_env, 'TWC_CNB_TOKEN', 'TWC_GITEA_TOKEN',
-                'TWC_CNB_IDENTITY_TOKEN', 'TWC_GITHUB_TOKEN'}
-    for name_to_remove in stripped:
-        env.pop(name_to_remove, None)  # Platform credentials are not needed by project tests.
-    for env_key, env_val in (check.get('env') or {}).items():
-        if env_key not in stripped:
-            env[env_key] = env_val
-    process = None
-    reader = None
-    job = None
+    env = _build_check_env(check, token_env, identity_token_env)
+    process, reader, job = None, None, None
     try:
         cwd = relative_path(root, result['cwd'], must_exist=True)
-        if os.name == 'nt':
-            from .windows_job import WindowsJob
-            job = WindowsJob()
-            process = job.start(check['argv'], cwd=cwd, env=env)
-        else:
-            process = subprocess.Popen(check['argv'], cwd=cwd, env=env, stdin=subprocess.DEVNULL,
-                                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                       start_new_session=os.name == 'posix')
+        process, job = _spawn_check_process(check['argv'], cwd, env)
         reader = threading.Thread(target=drain, args=(process.stdout,), daemon=True)
         reader.start()
-        try:
-            result['exit_code'] = process.wait(timeout=check.get('timeout_seconds', 300))
-            result['status'] = 'passed' if result['exit_code'] == 0 else 'failed'
-            if job is not None:
-                result.update(job.outcome())
-        except subprocess.TimeoutExpired:
-            result.update(status='incomplete', reason='timeout')
-            _stop(process, job)
-            result['exit_code'] = process.returncode
-        except KeyboardInterrupt:
-            result.update(status='incomplete', reason='cancelled')
-            _stop(process, job)
-            result['exit_code'] = process.returncode
-        alive = _group_alive(process, job)
-        if alive is True:
-            if result['status'] == 'passed':
-                result.update(status='incomplete', reason='child_process_still_running')
-            _stop(process, job)
-        elif alive is None and result['status'] == 'passed':
-            result.update(status='incomplete', reason='process_tree_completion_unverified')
-        reader.join(timeout=2)
-        if reader.is_alive():
-            # A descendant retained stdout after the parent exited. Do not certify completion.
-            result.update(status='incomplete', reason='child_process_output_still_open')
-            _stop(process, job)
-            reader.join(timeout=2)
+        _await_process_tree(process, job, reader, check.get('timeout_seconds', 300), result)
         if reader_failed:
             result.update(status='incomplete', reason='output_read_failed')
     except FileNotFoundError:

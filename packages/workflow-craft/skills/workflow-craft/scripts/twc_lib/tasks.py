@@ -362,45 +362,30 @@ def commit_hint(root, ref):
     return f'git add -- {folder} && git commit -m "twc: update {key(ref)}" -- {folder}'
 
 
-def resume(root, config, policy_hash, runtime, bound, explicit=None, session=None):
-    """Read-only start-of-session view of where the task stands."""
-    member = actors.member_name(root)
-    member_actions = []
-    if member['status'] != 'available':
-        member['message'] = actors.MEMBER_NAME_PROMPT
-        member_actions.append('configure_member_name')
-    ref, resolved_by, candidates = current(root, config, explicit, bound, session=session)
-    if not ref:
-        if sessions.selected(session):
-            return dict(status='no_task', resolved_by=resolved_by, candidates=[], member=member,
-                        session=sessions.selected(session),
-                        next_actions=member_actions + ['task list', 'resume --task <existing-task>',
-                                                       'task start --task <reviewed-task> when resumption is authorized'],
-                        next_actions_note=NEXT_ACTIONS_NOTE)
-        return dict(status='no_task', resolved_by=resolved_by, candidates=candidates, member=member,
-                    next_actions=member_actions + ['prepare --task local:<slug>|issue:<N>|pr:<N> [--contract <path>]' if not candidates
-                                                   else 'resume --task <one of the candidates>'],
+def _resume_no_task(resolved_by, candidates, member, member_actions, session):
+    if sessions.selected(session):
+        return dict(status='no_task', resolved_by=resolved_by, candidates=[], member=member,
+                    session=sessions.selected(session),
+                    next_actions=member_actions + ['task list', 'resume --task <existing-task>',
+                                                   'task start --task <reviewed-task> when resumption is authorized'],
                     next_actions_note=NEXT_ACTIONS_NOTE)
-    task = load(root, ref)
-    if not task:
-        return dict(status='no_task_record', task_ref=ref, resolved_by=resolved_by, member=member,
-                    next_actions=member_actions + [f'prepare --task {task_label(ref)} --contract <path>'],
-                    next_actions_note=NEXT_ACTIONS_NOTE)
-    scope = (task.get('contract') or {}).get('scope', ())
-    code = inspect(root, config['integration']['base_ref'], scope)
-    states = check_states(config, ref, task, evidence(root, ref), code, policy_hash, runtime)
-    criteria = acceptance_states(task, states)
-    handoff = latest_handoff(root, ref)
-    since = []
-    start = (handoff or {}).get('code', {}).get('head') if isinstance((handoff or {}).get('code'), dict) else None
+    hint = ('prepare --task local:<slug>|issue:<N>|pr:<N> [--contract <path>]'
+            if not candidates else 'resume --task <one of the candidates>')
+    return dict(status='no_task', resolved_by=resolved_by, candidates=candidates, member=member,
+                next_actions=member_actions + [hint], next_actions_note=NEXT_ACTIONS_NOTE)
+
+
+def _commits_since_handoff(root, handoff):
+    code_obj = (handoff or {}).get('code')
+    start = code_obj.get('head') if isinstance(code_obj, dict) else None
     if isinstance(start, str) and re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', start):
         if succeeds(root, 'merge-base', '--is-ancestor', '--end-of-options', start, 'HEAD'):
-            since = git(root, 'log', '--format=%h %an: %s', '-n', '20', f'{start}..HEAD').decode(
+            return git(root, 'log', '--format=%h %an: %s', '-n', '20', f'{start}..HEAD').decode(
                 'utf-8', errors='replace').splitlines()
-    stale = stale_sources(root, task)
-    gate_view, gate_actions = gates.resume_gate_projection(
-        root, config, task, code, scope, bound=bound, session=session,
-    )
+    return []
+
+
+def _collect_resume_actions(root, ref, code, stale, gate_actions, states, criteria):
     actions = []
     if not code['base_is_ancestor']:
         actions.append('integrate_latest_base')
@@ -419,6 +404,35 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
         actions.append('commit_task_metadata: ' + commit_hint(root, ref))
     if not actions:
         actions.append('handoff --draft --done ... --next ...')
+    return actions
+
+
+def resume(root, config, policy_hash, runtime, bound, explicit=None, session=None):
+    """Read-only start-of-session view of where the task stands."""
+    member = actors.member_name(root)
+    member_actions = []
+    if member['status'] != 'available':
+        member['message'] = actors.MEMBER_NAME_PROMPT
+        member_actions.append('configure_member_name')
+    ref, resolved_by, candidates = current(root, config, explicit, bound, session=session)
+    if not ref:
+        return _resume_no_task(resolved_by, candidates, member, member_actions, session)
+    task = load(root, ref)
+    if not task:
+        return dict(status='no_task_record', task_ref=ref, resolved_by=resolved_by, member=member,
+                    next_actions=member_actions + [f'prepare --task {task_label(ref)} --contract <path>'],
+                    next_actions_note=NEXT_ACTIONS_NOTE)
+    scope = (task.get('contract') or {}).get('scope', ())
+    code = inspect(root, config['integration']['base_ref'], scope)
+    states = check_states(config, ref, task, evidence(root, ref), code, policy_hash, runtime)
+    criteria = acceptance_states(task, states)
+    handoff = latest_handoff(root, ref)
+    since = _commits_since_handoff(root, handoff)
+    stale = stale_sources(root, task)
+    gate_view, gate_actions = gates.resume_gate_projection(
+        root, config, task, code, scope, bound=bound, session=session,
+    )
+    actions = _collect_resume_actions(root, ref, code, stale, gate_actions, states, criteria)
     from . import lifecycle
     execution = lifecycle.view(root, config, policy_hash, runtime, task, code)
     return dict(status='ok', task_ref=ref, resolved_by=resolved_by, revision=task['revision'], execution=execution,
@@ -443,6 +457,33 @@ def _validate_record(path, value, ref, kind):
     return []
 
 
+def _check_single_task_dir(root, config, name):
+    match = re.fullmatch(r'(issue|pr)-([1-9][0-9]*)|(local)-([a-z0-9][a-z0-9_-]{0,63})', name)
+    if not match:
+        return dict(task=name, problems=['directory name is not local-<slug>, issue-<N> or pr-<N>'])
+    rows = []
+    ref = task_ref(config, name.replace('-', ':', 1))
+    try:
+        task = load(root, ref)
+        if not task:
+            rows.append('task.json missing; keep unregistered drafts outside .workflow/tasks/ and register with task create or prepare')
+        else:
+            unknown = sorted({c for item in task['acceptance'] for c in item['checks']} - set(config.get('checks', {})))
+            if unknown:
+                rows.append('acceptance references unconfigured checks: ' + ', '.join(unknown))
+        for path, value in evidence(root, ref):
+            rows += _validate_record(path, value, ref, 'VerificationRecord')
+        handoff = latest_handoff(root, ref)
+        if handoff:
+            rows += _validate_record(f'{name}/handoff.json', handoff, ref, 'Handoff')
+            if any(placeholder(item) for field in ('done', 'next_steps') for item in handoff.get(field, [])
+                   if isinstance(item, str)):
+                rows.append('handoff contains placeholder text')
+    except WorkflowError as exc:
+        rows.append(str(exc))
+    return dict(task=name, problems=rows)
+
+
 def check(root, config, explicit=None, *, gate=False, require_task=False, allow_protected=False,
           disallow_scope_overlap=False, policy_hash=None):
     """Deterministic structure lint of committed task metadata; safe to run in CI."""
@@ -455,33 +496,7 @@ def check(root, config, explicit=None, *, gate=False, require_task=False, allow_
         return dict(status='attention_required', tasks=[], problems=['task directory is a symlink'])
     names = [key(task_ref(config, explicit))] if explicit else sorted(
         path.name for path in base.iterdir() if path.is_dir()) if base.is_dir() else []
-    reports = []
-    for name in names:
-        rows = []
-        match = re.fullmatch(r'(issue|pr)-([1-9][0-9]*)|(local)-([a-z0-9][a-z0-9_-]{0,63})', name)
-        if not match:
-            reports.append(dict(task=name, problems=['directory name is not local-<slug>, issue-<N> or pr-<N>']))
-            continue
-        ref = task_ref(config, name.replace('-', ':', 1))
-        try:
-            task = load(root, ref)
-            if not task:
-                rows.append('task.json missing; keep unregistered drafts outside .workflow/tasks/ and register with task create or prepare')
-            else:
-                unknown = sorted({c for item in task['acceptance'] for c in item['checks']} - set(config.get('checks', {})))
-                if unknown:
-                    rows.append('acceptance references unconfigured checks: ' + ', '.join(unknown))
-            for path, value in evidence(root, ref):
-                rows += _validate_record(path, value, ref, 'VerificationRecord')
-            handoff = latest_handoff(root, ref)
-            if handoff:
-                rows += _validate_record(f'{name}/handoff.json', handoff, ref, 'Handoff')
-                if any(placeholder(item) for field in ('done', 'next_steps') for item in handoff.get(field, [])
-                       if isinstance(item, str)):
-                    rows.append('handoff contains placeholder text')
-        except WorkflowError as exc:
-            rows.append(str(exc))
-        reports.append(dict(task=name, problems=rows))
+    reports = [_check_single_task_dir(root, config, name) for name in names]
     try:
         from . import lifecycle
         lifecycle.graph(root, config)

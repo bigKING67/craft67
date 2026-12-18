@@ -88,6 +88,56 @@ def _valid_schema_version(value):
     return type(value) is int and value in (1, 2)
 
 
+def _validate_integration_and_permissions(config):
+    integration = config.get('integration', {})
+    strict_keys(integration, ('mode', 'require_fresh_base', 'base_ref', 'protected_paths'), 'integration')
+    gates.validate_protected_paths_config(integration)
+    if integration.get('mode') != 'human-serialized' or integration.get('require_fresh_base') is not True:
+        raise WorkflowError('This local checker supports only human-serialized with require_fresh_base=true; '
+                            'this does not set the project merge strategy or certify merge queues')
+    if not isinstance(integration.get('base_ref'), str) or not integration['base_ref'] or integration['base_ref'].startswith('-'):
+        raise WorkflowError('integration.base_ref is required')
+    permissions = config.get('permissions', {})
+    strict_keys(permissions, ('auto_commit', 'auto_push', 'auto_publish_handoff', 'auto_merge'), 'permissions')
+    if any(permissions.get(key) is not False for key in ('auto_commit', 'auto_push', 'auto_publish_handoff', 'auto_merge')):
+        raise WorkflowError('Automatic external/Git write permissions must remain false')
+
+
+def _validate_check_env(env):
+    if not isinstance(env, dict):
+        raise WorkflowError('Check env must be a TOML table of string values')
+    for env_key, env_val in env.items():
+        if not isinstance(env_key, str) or not _ENV_NAME_RE.fullmatch(env_key):
+            raise WorkflowError('Invalid environment variable name in check env')
+        if _SECRET_ENV_RE.search(env_key):
+            raise WorkflowError('Check env must not carry credentials or secret-named variables')
+        if not isinstance(env_val, str) or any(ch in env_val for ch in ('\0', '\r', '\n')):
+            raise WorkflowError('Check env values must be single-line strings')
+
+
+def _validate_single_check(name, check):
+    if not re.fullmatch(r'[A-Za-z0-9_-]+', name):
+        raise WorkflowError('Invalid check name')
+    strict_keys(check, ('argv', 'cwd', 'timeout_seconds', 'layer', 'tier', 'hermetic', 'env'), 'check')
+    argv = check.get('argv')
+    if not isinstance(argv, list) or not argv or any(not isinstance(x, str) or not x or '\0' in x for x in argv):
+        raise WorkflowError('Each check requires a nonempty argv string array')
+    cwd = check.get('cwd', '.')
+    if not isinstance(cwd, str) or Path(cwd).is_absolute() or '..' in Path(cwd).parts or '\\' in cwd:
+        raise WorkflowError('Check cwd must be a repository-relative directory')
+    timeout = check.get('timeout_seconds', 300)
+    if type(timeout) is not int or not 1 <= timeout <= 3600:
+        raise WorkflowError('timeout_seconds must be an integer from 1 to 3600')
+    if 'layer' in check and check['layer'] not in CHECK_LAYERS:
+        raise WorkflowError('Check layer must be one of: ' + ', '.join(CHECK_LAYERS))
+    if 'tier' in check and check['tier'] not in CHECK_TIERS:
+        raise WorkflowError('Check tier must be fast or full')
+    if 'hermetic' in check and type(check['hermetic']) is not bool:
+        raise WorkflowError('Check hermetic must be a boolean')
+    if 'env' in check:
+        _validate_check_env(check['env'])
+
+
 def validate_config(config):
     strict_keys(config, ('schema_version', 'development_mode', 'project_id', 'workflow_owner',
                          'coordination', 'integration', 'permissions', 'checks'), 'config')
@@ -105,51 +155,12 @@ def validate_config(config):
         validate_coordination(source)
     elif config['schema_version'] == 1:
         raise WorkflowError('Legacy team configuration requires coordination')
-    integration = config.get('integration', {})
-    strict_keys(integration, ('mode', 'require_fresh_base', 'base_ref', 'protected_paths'), 'integration')
-    gates.validate_protected_paths_config(integration)
-    if integration.get('mode') != 'human-serialized' or integration.get('require_fresh_base') is not True:
-        raise WorkflowError('This local checker supports only human-serialized with require_fresh_base=true; '
-                            'this does not set the project merge strategy or certify merge queues')
-    if not isinstance(integration.get('base_ref'), str) or not integration['base_ref'] or integration['base_ref'].startswith('-'):
-        raise WorkflowError('integration.base_ref is required')
-    permissions = config.get('permissions', {})
-    strict_keys(permissions, ('auto_commit', 'auto_push', 'auto_publish_handoff', 'auto_merge'), 'permissions')
-    if any(permissions.get(key) is not False for key in ('auto_commit', 'auto_push', 'auto_publish_handoff', 'auto_merge')):
-        raise WorkflowError('Automatic external/Git write permissions must remain false')
+    _validate_integration_and_permissions(config)
     checks = config.get('checks', {})
     if not isinstance(checks, dict):
         raise WorkflowError('checks must be a TOML table')
     for name, check in checks.items():
-        if not re.fullmatch(r'[A-Za-z0-9_-]+', name):
-            raise WorkflowError('Invalid check name')
-        strict_keys(check, ('argv', 'cwd', 'timeout_seconds', 'layer', 'tier', 'hermetic', 'env'), 'check')
-        argv = check.get('argv')
-        if not isinstance(argv, list) or not argv or any(not isinstance(x, str) or not x or '\0' in x for x in argv):
-            raise WorkflowError('Each check requires a nonempty argv string array')
-        cwd = check.get('cwd', '.')
-        if not isinstance(cwd, str) or Path(cwd).is_absolute() or '..' in Path(cwd).parts or '\\' in cwd:
-            raise WorkflowError('Check cwd must be a repository-relative directory')
-        timeout = check.get('timeout_seconds', 300)
-        if type(timeout) is not int or not 1 <= timeout <= 3600:
-            raise WorkflowError('timeout_seconds must be an integer from 1 to 3600')
-        if 'layer' in check and check['layer'] not in CHECK_LAYERS:
-            raise WorkflowError('Check layer must be one of: ' + ', '.join(CHECK_LAYERS))
-        if 'tier' in check and check['tier'] not in CHECK_TIERS:
-            raise WorkflowError('Check tier must be fast or full')
-        if 'hermetic' in check and type(check['hermetic']) is not bool:
-            raise WorkflowError('Check hermetic must be a boolean')
-        if 'env' in check:
-            env = check['env']
-            if not isinstance(env, dict):
-                raise WorkflowError('Check env must be a TOML table of string values')
-            for env_key, env_val in env.items():
-                if not isinstance(env_key, str) or not _ENV_NAME_RE.fullmatch(env_key):
-                    raise WorkflowError('Invalid environment variable name in check env')
-                if _SECRET_ENV_RE.search(env_key):
-                    raise WorkflowError('Check env must not carry credentials or secret-named variables')
-                if not isinstance(env_val, str) or any(ch in env_val for ch in ('\0', '\r', '\n')):
-                    raise WorkflowError('Check env values must be single-line strings')
+        _validate_single_check(name, check)
     return config
 
 

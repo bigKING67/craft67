@@ -286,6 +286,55 @@ def doctor(root, config, policy_hash, online, session=None):
     return report
 
 
+def _dispatch_task_command(root, config, policy_hash, args, session):
+    if args.task_command == 'list':
+        return lifecycle.listing(root, config, policy_hash)
+    if args.task_command == 'create':
+        return lifecycle.create(root, config, policy_hash, args.task, args.contract, args.parent, session, args.offline)
+    return lifecycle.transition(root, config, policy_hash, args.task_command, getattr(args, 'task', None),
+                                session, getattr(args, 'reviewed', ()), getattr(args, 'review_evidence', ()))
+
+
+def _dispatch_workspace_command(root, config, args, session):
+    if args.workspace_command == 'inspect':
+        return dict(**workspace.inspect(root, config['integration']['base_ref'], args.scope),
+                    binding=context.binding(root, session))
+    if args.workspace_command == 'audit':
+        return workspace.audit(root, args.base_ref or config['integration']['base_ref'])
+    return workspace.create(root, args.path, args.branch, config['integration']['base_ref'], args.apply)
+
+
+def _run_configured(root, config, policy_hash, args, session):
+    if args.command == 'doctor':
+        return doctor(root, config, policy_hash, args.online, session)
+    if args.command == 'task':
+        return _dispatch_task_command(root, config, policy_hash, args, session)
+    if args.command == 'workspace':
+        return _dispatch_workspace_command(root, config, args, session)
+    if args.command == 'contract':
+        return context.init_contract(
+            root, config, args.output, args.goal, args.scope, args.non_goals,
+            args.checked_acceptance, args.acceptance, args.contract_refs, args.dependencies,
+            args.integrator, args.complexity, args.risk, locked_paths=args.locked_paths, apply=args.apply,
+        )
+    if args.command == 'prepare':
+        return context.prepare(root, config, policy_hash, args.task, args.contract, args.offline, args.rebind,
+                               args.update_contract, session)
+    if args.command == 'resume':
+        return dict(tasks.resume(root, config, policy_hash, policy.runtime_identity(),
+                                 context.binding(root, session), args.task, session),
+                    development_mode=modes.describe(config))
+    if args.command == 'check':
+        return tasks.check(root, config, args.task, gate=args.gate, require_task=args.require_task,
+                           allow_protected=args.allow_protected,
+                           disallow_scope_overlap=args.disallow_scope_overlap, policy_hash=policy_hash)
+    if args.command == 'verify':
+        return evidence.verify(root, config, policy_hash, args.check, args.execute, args.approved_policy, args.online,
+                               args.task, session, tier=args.tier, layers=args.layers)
+    return handoff.draft(root, config, policy_hash, args.task, args.done, args.remaining, args.next_steps, args.online,
+                         session, guardrails=args.guardrails, proof_files=args.proof_files)
+
+
 def run(args):
     if args.command == 'handoff' and args.publish:
         raise WorkflowError('Publishing is unsupported; share reviewed drafts through the configured platform manually')
@@ -315,42 +364,7 @@ def run(args):
         return modes.change(root, args.selected_mode, apply=args.apply, approved_policy=args.approved_policy,
                             provider=args.provider, base_url=args.base_url, repository=args.repository)
     config, policy_hash = policy.load(root)
-    if args.command == 'doctor':
-        return doctor(root, config, policy_hash, args.online, session)
-    if args.command == 'task':
-        if args.task_command == 'list':
-            return lifecycle.listing(root, config, policy_hash)
-        if args.task_command == 'create':
-            return lifecycle.create(root, config, policy_hash, args.task, args.contract, args.parent, session, args.offline)
-        return lifecycle.transition(root, config, policy_hash, args.task_command, getattr(args, 'task', None),
-                                    session, getattr(args, 'reviewed', ()), getattr(args, 'review_evidence', ()))
-    if args.command == 'workspace':
-        if args.workspace_command == 'inspect':
-            return dict(**workspace.inspect(root, config['integration']['base_ref'], args.scope), binding=context.binding(root, session))
-        if args.workspace_command == 'audit':
-            return workspace.audit(root, args.base_ref or config['integration']['base_ref'])
-        return workspace.create(root, args.path, args.branch, config['integration']['base_ref'], args.apply)
-    if args.command == 'contract':
-        return context.init_contract(
-            root, config, args.output, args.goal, args.scope, args.non_goals,
-            args.checked_acceptance, args.acceptance, args.contract_refs, args.dependencies,
-            args.integrator, args.complexity, args.risk, locked_paths=args.locked_paths, apply=args.apply,
-        )
-    if args.command == 'prepare':
-        return context.prepare(root, config, policy_hash, args.task, args.contract, args.offline, args.rebind,
-                               args.update_contract, session)
-    if args.command == 'resume':
-        return dict(tasks.resume(root, config, policy_hash, policy.runtime_identity(), context.binding(root, session), args.task, session),
-                    development_mode=modes.describe(config))
-    if args.command == 'check':
-        return tasks.check(root, config, args.task, gate=args.gate, require_task=args.require_task,
-                           allow_protected=args.allow_protected,
-                           disallow_scope_overlap=args.disallow_scope_overlap, policy_hash=policy_hash)
-    if args.command == 'verify':
-        return evidence.verify(root, config, policy_hash, args.check, args.execute, args.approved_policy, args.online,
-                               args.task, session, tier=args.tier, layers=args.layers)
-    return handoff.draft(root, config, policy_hash, args.task, args.done, args.remaining, args.next_steps, args.online,
-                         session, guardrails=args.guardrails, proof_files=args.proof_files)
+    return _run_configured(root, config, policy_hash, args, session)
 
 
 def main():

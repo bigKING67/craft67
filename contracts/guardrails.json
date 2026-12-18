@@ -288,50 +288,7 @@
             "reason": "Read-only statusline adapter stays minimal."
           }
         ],
-        "debtExceptions": [
-          {
-            "path": "skills/workflow-craft/scripts/twc.py",
-            "function": "run",
-            "observed": 24,
-            "reason": "Top-level CLI command router; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
-            "function": "execute",
-            "observed": 23,
-            "reason": "Cross-platform process-tree runner; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/workflow-craft/scripts/twc_lib/modes.py",
-            "function": "_change",
-            "observed": 23,
-            "reason": "Development mode transition handler; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/workflow-craft/scripts/twc_lib/policy.py",
-            "function": "validate_config",
-            "observed": 29,
-            "reason": "Strict config.toml schema validator; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/workflow-craft/scripts/twc_lib/records.py",
-            "function": "validate",
-            "observed": 21,
-            "reason": "Persisted record read-boundary validator; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
-            "function": "check",
-            "observed": 23,
-            "reason": "CI deterministic metadata linter; ratchet ceiling prevents growth."
-          },
-          {
-            "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
-            "function": "resume",
-            "observed": 23,
-            "reason": "Read-only session resumption projection; ratchet ceiling prevents growth."
-          }
-        ]
+        "debtExceptions": []
       }
     },
     {
