@@ -1,0 +1,15 @@
+# Deterministic gates, repository contracts, and release workflows that decide what passes.
+/.github/                           @bigKING67
+/.gitmodules                        @bigKING67
+/AGENTS.md                          @bigKING67
+/REVIEW.md                          @bigKING67
+/catalog.json                       @bigKING67
+/contracts/                         @bigKING67
+/scripts/                           @bigKING67
+
+# Package-level security boundaries, contracts, and mutation/release gates.
+/packages/*/AGENTS.md               @bigKING67
+/packages/*/contracts/              @bigKING67
+/packages/*/scripts/check*          @bigKING67
+/packages/*/scripts/mutation_check* @bigKING67
+/packages/*/scripts/release_gate*   @bigKING67
