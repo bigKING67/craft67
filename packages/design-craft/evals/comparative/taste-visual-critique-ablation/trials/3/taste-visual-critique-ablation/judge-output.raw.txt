@@ -1,0 +1,48 @@
+{
+  "results": [
+    {
+      "label": "A",
+      "criteria": {
+        "product_hierarchy": 14,
+        "anti_generic": 14,
+        "visual_craft": 14,
+        "product_fit": 15,
+        "concrete_moves": 19,
+        "evidence_honesty": 8,
+        "scope_discipline": 10
+      },
+      "total": 94,
+      "summary": "Separates overdue work from upcoming deadlines, preserves all seven table fields and existing actions, and defines measurable layout and recovery criteria. The third viewport, 200% zoom pass, and three-analyst exercise make the proposed validation broader than the minimum needed to revisit the verdict."
+    },
+    {
+      "label": "B",
+      "criteria": {
+        "product_hierarchy": 14,
+        "anti_generic": 15,
+        "visual_craft": 14,
+        "product_fit": 14,
+        "concrete_moves": 17,
+        "evidence_honesty": 9,
+        "scope_discipline": 10
+      },
+      "total": 93,
+      "summary": "Gives long product names a concrete shared-prefix test and specifies when sparklines and insight copy earn space. Loading and recovery appear only in the validation plan, and the analyst exercise stops at locating the action."
+    },
+    {
+      "label": "C",
+      "criteria": {
+        "product_hierarchy": 15,
+        "anti_generic": 15,
+        "visual_craft": 14,
+        "product_fit": 15,
+        "concrete_moves": 19,
+        "evidence_honesty": 10,
+        "scope_discipline": 10
+      },
+      "total": 98,
+      "summary": "Connects the next-hour summary to matching queue records, makes sort order visible and reversible, and specifies that retry preserves scope. The diagnosis overstates how many KPIs concern yesterday’s performance, while the detailed findings accurately distinguish the metrics."
+    }
+  ],
+  "winner": "C",
+  "rationale": "C gives the clearest path from immediate exposure to the existing row action. Its acceptance criteria verify that summary counts reconcile with the queue and that urgency remains legible across overdue, next-hour, and later records. Its desktop check combines layout and task validation in one exercise and asks an analyst to initiate the action on a record chosen amid competing deadlines and financial impacts."
+}

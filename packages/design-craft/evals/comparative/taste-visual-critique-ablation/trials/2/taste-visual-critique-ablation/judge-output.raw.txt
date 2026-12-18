@@ -1,0 +1,48 @@
+{
+  "results": [
+    {
+      "label": "A",
+      "criteria": {
+        "product_hierarchy": 14,
+        "anti_generic": 14,
+        "visual_craft": 15,
+        "product_fit": 15,
+        "concrete_moves": 18,
+        "evidence_honesty": 9,
+        "scope_discipline": 10
+      },
+      "total": 95,
+      "summary": "Makes the queue primary and supplies the most specific row-density guidance, including a 40–44 px row target. It leaves the treatment of the uniform sparklines implicit and spreads validation across five checks."
+    },
+    {
+      "label": "B",
+      "criteria": {
+        "product_hierarchy": 15,
+        "anti_generic": 15,
+        "visual_craft": 14,
+        "product_fit": 15,
+        "concrete_moves": 19,
+        "evidence_honesty": 10,
+        "scope_discipline": 10
+      },
+      "total": 98,
+      "summary": "Pairs the clearest lead, support, and historical hierarchy with testable criteria for metric reconciliation, time-zone clarity, and action permissions. Its three validation checks cover the decisive risks. Table row density could be specified more precisely."
+    },
+    {
+      "label": "C",
+      "criteria": {
+        "product_hierarchy": 15,
+        "anti_generic": 15,
+        "visual_craft": 14,
+        "product_fit": 14,
+        "concrete_moves": 18,
+        "evidence_honesty": 8,
+        "scope_discipline": 10
+      },
+      "total": 94,
+      "summary": "Explicitly keeps overdue exceptions in the urgent queue and limits sparklines to trends that inform a decision. It assumes an existing SKU identifier is available and leaves contrast measurement out of the validation plan despite setting a measurable target."
+    }
+  ],
+  "winner": "B",
+  "rationale": "B wins on the combination of a clear queue-first hierarchy, observable acceptance criteria, and the smallest plan that still tests triage, constrained layout, keyboard use, rendered contrast, and refresh recovery. It also makes the next-hour boundary and time zone explicit and preserves the permissions on existing row actions."
+}

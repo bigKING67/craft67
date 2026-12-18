@@ -1,0 +1,35 @@
+{
+  "case_id": "taste-visual-critique-ablation",
+  "focused_variant": "taste",
+  "judgment_schema_sha256": "f80a55f5da5692ecd98e1a34f3ab5e0884af7840e14870655dfb99dc5306cf58",
+  "outputs": {
+    "A": {
+      "path": "output.design-craft.md",
+      "run_path": "run.design-craft.json",
+      "run_sha256": "9981aeb1803329e03d7d1bba21eeff7429f0834c758f7d7b6eb66268ecd8c822",
+      "sha256": "a0a2c0f73752900aaf0dd86fbedb3675ccb7857a20ae19c7311e7875ea2a79b7",
+      "variant": "design-craft"
+    },
+    "B": {
+      "path": "output.baseline.md",
+      "run_path": "run.baseline.json",
+      "run_sha256": "77d2f3cfdaee0426e785bba581d89ade67bd8d3eb0b5f94d2cdb5ae69a93f8a0",
+      "sha256": "093add1b2e1668c2dee95726c98268b90888b090771436dbcb155894871a42e2",
+      "variant": "baseline"
+    },
+    "C": {
+      "path": "output.taste.md",
+      "run_path": "run.taste.json",
+      "run_sha256": "e286e30927a8651e915401ba15be1e4cb643ff5e626184ffe1ec270cb20f2032",
+      "sha256": "5d4b07687aaedc68b80b51f6a9c781afbdefaf95712d5f5b091e94dbb3931d67",
+      "variant": "taste"
+    }
+  },
+  "packet_path": "blind-packet.md",
+  "packet_sha256": "dde93c68962551505b0e0b7f39fb09671feb8008887d3ed66d0bac8d2ef795d1",
+  "prompt_sha256": "24483d75b8bec334c978ae4f120d5523ec4ee54a1b8c3bbeef97aafbd6090ed9",
+  "schema": "design-craft.comparative-blind-map.v3",
+  "scorecard_json_sha256": "fce00a94275af2560f20e1e69edb040a5c470a03a5caa51b71bb49ab07489c75",
+  "scorecard_sha256": "a1f750a6c735ff178260bcc806a0ad089d0c4de4e2ff0cfd466ffcd08317d989",
+  "seed_sha256": "b0dab54e780bd15e1bcdb8d244340a5af4b8fb3090db20062bd66107b127816b"
+}

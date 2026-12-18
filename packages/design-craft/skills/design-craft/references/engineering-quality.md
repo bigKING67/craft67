@@ -53,11 +53,12 @@ Do not split merely to reduce file length if cohesion is still high.
 ## Errors and observability
 
 - Loading, empty, error, permission, and partial-data states are UI states, not
-  afterthoughts.
-- Do not swallow errors to make UI appear successful.
-- If fallback behavior exists, make it visible and traceable.
-- Surface enough context in logs or telemetry for diagnosis without leaking
-  secrets.
+  afterthoughts; never swallow errors to appear successful, keep fallbacks
+  visible and traceable, and log diagnostic context without leaking secrets.
+- Pair client-side upload/form checks (MIME, byte size, dimensions, preserving
+  the previous valid asset on replacement failure) and permission-aware UI
+  gating with explicit server-side authorization, payload validation, and
+  version/concurrency checks (`409` conflict reconciliation).
 
 ## Dependencies
 
@@ -88,8 +89,10 @@ Do not split merely to reduce file length if cohesion is still high.
 
 ## Review checklist
 
-- Does this make the main task easier to understand?
-- Did we change only the necessary surface?
-- Are naming and module boundaries stable beyond this patch?
-- Is there an observable failure path?
-- Is there a simpler native/browser/framework feature?
+- Confirm task clarity, minimal changed surface, stable module boundaries,
+  observable failure paths, rollback safety, and simpler native/browser
+  primitives before shipping.
+- Respect explicit output budgets strictly: when a review or plan specifies a
+  line limit (such as `<= 150` or `<= 180` lines), target ~85% of the cap
+  (e.g., `<= 155` lines for `180`) using compact Markdown tables for findings,
+  fixes, and acceptance checks instead of multi-paragraph per-finding sections.

@@ -1,0 +1,48 @@
+{
+  "rationale": "C wins because its acceptance criteria connect visual hierarchy to the analyst’s actual decision. The queue scope and counts must reconcile with existing records, reporting dates stay distinct from the action window, and the proposed validation tests whether an analyst can identify the right exception and initiate the correct existing action.",
+  "results": [
+    {
+      "criteria": {
+        "anti_generic": 14,
+        "concrete_moves": 18,
+        "evidence_honesty": 10,
+        "product_fit": 15,
+        "product_hierarchy": 15,
+        "scope_discipline": 10,
+        "visual_craft": 14
+      },
+      "label": "A",
+      "summary": "Clear P0 and P1 priorities put the exception queue first. The moves explicitly account for missing deadlines, keyboard access to all row actions, and product names that remain available without hover. The critique could give more specific guidance on sparklines and row density.",
+      "total": 96
+    },
+    {
+      "criteria": {
+        "anti_generic": 15,
+        "concrete_moves": 18,
+        "evidence_honesty": 10,
+        "product_fit": 13,
+        "product_hierarchy": 15,
+        "scope_discipline": 9,
+        "visual_craft": 15
+      },
+      "label": "B",
+      "summary": "Specific row dimensions, contrast targets, and rules for sparklines make the visual guidance actionable. The financial-impact tie-break assumes a business rule, and the narrow-width acceptance criteria omit ownership. The numbered moves leave implementation priority less explicit.",
+      "total": 95
+    },
+    {
+      "criteria": {
+        "anti_generic": 15,
+        "concrete_moves": 19,
+        "evidence_honesty": 10,
+        "product_fit": 15,
+        "product_hierarchy": 15,
+        "scope_discipline": 10,
+        "visual_craft": 15
+      },
+      "label": "C",
+      "summary": "The clearest translation of next-hour triage into acceptance criteria, including reconciled exception counts, distinct reporting and queue scopes, preserved metric definitions, and a complete keyboard workflow. The next-hour view leaves the treatment of missing deadlines unspecified.",
+      "total": 99
+    }
+  ],
+  "winner": "C"
+}

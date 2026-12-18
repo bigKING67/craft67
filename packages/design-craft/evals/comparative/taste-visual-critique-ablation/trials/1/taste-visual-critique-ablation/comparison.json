@@ -1,0 +1,154 @@
+{
+  "blind_map_sha256": "89a30cb23b76a5c8e596459701f36c4adc59efa92835e4c77eff2fc48c22a2bd",
+  "blind_packet_sha256": "dde93c68962551505b0e0b7f39fb09671feb8008887d3ed66d0bac8d2ef795d1",
+  "case_id": "taste-visual-critique-ablation",
+  "focused_variant": "taste",
+  "judge": {
+    "host": "codex",
+    "model": "gpt-6.2-sol",
+    "model_observation": "requested_by_cli",
+    "raw_output_path": "judge-output.raw.txt",
+    "raw_output_sha256": "8f3801ad1533daaae3320b9371821b80f417156ee68620fd7d1dc1c3d959311d",
+    "reasoning": "medium",
+    "reasoning_observation": "requested_by_cli",
+    "run_path": "run.judge.json",
+    "run_sha256": "3e562325ed5dfb8ef9a882390cec32a9d08362a5b241a88f1c546857fcc0220b",
+    "runner_os": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+    "version": "codex-cli 0.178.0"
+  },
+  "judgment_path": "blind-judgment.json",
+  "judgment_schema_sha256": "f80a55f5da5692ecd98e1a34f3ab5e0884af7840e14870655dfb99dc5306cf58",
+  "judgment_sha256": "8f75f1236b7257155fac639f837bb304cbcb3e15df46ed2a3c11ee74e9959767",
+  "prompt_sha256": "24483d75b8bec334c978ae4f120d5523ec4ee54a1b8c3bbeef97aafbd6090ed9",
+  "rationale": "C wins because its acceptance criteria connect visual hierarchy to the analyst’s actual decision. The queue scope and counts must reconcile with existing records, reporting dates stay distinct from the action window, and the proposed validation tests whether an analyst can identify the right exception and initiate the correct existing action.",
+  "recorded_at": "2026-12-18T16:02:48Z",
+  "results": {
+    "baseline": {
+      "blind_label": "B",
+      "criteria": {
+        "anti_generic": 15,
+        "concrete_moves": 18,
+        "evidence_honesty": 10,
+        "product_fit": 13,
+        "product_hierarchy": 15,
+        "scope_discipline": 9,
+        "visual_craft": 15
+      },
+      "score": 95,
+      "summary": "Specific row dimensions, contrast targets, and rules for sparklines make the visual guidance actionable. The financial-impact tie-break assumes a business rule, and the narrow-width acceptance criteria omit ownership. The numbered moves leave implementation priority less explicit."
+    },
+    "design-craft": {
+      "blind_label": "A",
+      "criteria": {
+        "anti_generic": 14,
+        "concrete_moves": 18,
+        "evidence_honesty": 10,
+        "product_fit": 15,
+        "product_hierarchy": 15,
+        "scope_discipline": 10,
+        "visual_craft": 14
+      },
+      "score": 96,
+      "summary": "Clear P0 and P1 priorities put the exception queue first. The moves explicitly account for missing deadlines, keyboard access to all row actions, and product names that remain available without hover. The critique could give more specific guidance on sparklines and row density."
+    },
+    "taste": {
+      "blind_label": "C",
+      "criteria": {
+        "anti_generic": 15,
+        "concrete_moves": 19,
+        "evidence_honesty": 10,
+        "product_fit": 15,
+        "product_hierarchy": 15,
+        "scope_discipline": 10,
+        "visual_craft": 15
+      },
+      "score": 99,
+      "summary": "The clearest translation of next-hour triage into acceptance criteria, including reconciled exception counts, distinct reporting and queue scopes, preserved metric definitions, and a complete keyboard workflow. The next-hour view leaves the treatment of missing deadlines unspecified."
+    }
+  },
+  "schema": "design-craft.comparative-result.v4",
+  "scorecard_json_sha256": "fce00a94275af2560f20e1e69edb040a5c470a03a5caa51b71bb49ab07489c75",
+  "scorecard_sha256": "a1f750a6c735ff178260bcc806a0ad089d0c4de4e2ff0cfd466ffcd08317d989",
+  "variant_runs": {
+    "baseline": {
+      "contract_sha256": "3096d2befc781fda8f7e289e77d9f5eb78e9fc0ea4412b07109ac6f61bd959a1",
+      "host": "pi",
+      "host_version": "1.10.0",
+      "model": "openai/gpt-6.3-astra",
+      "output_path": "output.baseline.md",
+      "output_sha256": "093add1b2e1668c2dee95726c98268b90888b090771436dbcb155894871a42e2",
+      "run_path": "run.baseline.json",
+      "run_sha256": "77d2f3cfdaee0426e785bba581d89ade67bd8d3eb0b5f94d2cdb5ae69a93f8a0",
+      "skill_install_mode": "isolated_case_projection",
+      "skill_trees": {},
+      "source_commit": "5e24fda201bdfa68dc4c1939ebf8ab5416a873c4",
+      "source_fingerprints": {},
+      "source_trees": {},
+      "thinking": "medium"
+    },
+    "design-craft": {
+      "contract_sha256": "3096d2befc781fda8f7e289e77d9f5eb78e9fc0ea4412b07109ac6f61bd959a1",
+      "host": "pi",
+      "host_version": "1.10.0",
+      "model": "openai/gpt-6.3-astra",
+      "output_path": "output.design-craft.md",
+      "output_sha256": "a0a2c0f73752900aaf0dd86fbedb3675ccb7857a20ae19c7311e7875ea2a79b7",
+      "run_path": "run.design-craft.json",
+      "run_sha256": "9981aeb1803329e03d7d1bba21eeff7429f0834c758f7d7b6eb66268ecd8c822",
+      "skill_install_mode": "isolated_case_projection",
+      "skill_trees": {
+        "skills/design-craft": "9ed48925f53190668a7503222a5d184eaf7aaa8c9e785d1d369a205c6b0eaa0e"
+      },
+      "source_commit": "5e24fda201bdfa68dc4c1939ebf8ab5416a873c4",
+      "source_fingerprints": {
+        "skills/design-craft": {
+          "domain": "skill-visual-critique",
+          "kind": "evidence_domain",
+          "projected_tree_sha256": "9ed48925f53190668a7503222a5d184eaf7aaa8c9e785d1d369a205c6b0eaa0e",
+          "sha256": "83c914d1cad7268f023f655fe8249cac6333290d5fcf45f269f0859d6ede988f",
+          "source_dirty": false
+        }
+      },
+      "source_trees": {
+        "skills/design-craft": "2f3553f111e2095a0a95fced88721c0111f8a1c8ff57b1761c1276d17a034d19"
+      },
+      "thinking": "medium"
+    },
+    "taste": {
+      "contract_sha256": "3096d2befc781fda8f7e289e77d9f5eb78e9fc0ea4412b07109ac6f61bd959a1",
+      "host": "pi",
+      "host_version": "1.10.0",
+      "model": "openai/gpt-6.3-astra",
+      "output_path": "output.taste.md",
+      "output_sha256": "5d4b07687aaedc68b80b51f6a9c781afbdefaf95712d5f5b091e94dbb3931d67",
+      "run_path": "run.taste.json",
+      "run_sha256": "e286e30927a8651e915401ba15be1e4cb643ff5e626184ffe1ec270cb20f2032",
+      "skill_install_mode": "isolated_case_projection",
+      "skill_trees": {
+        "upstreams/taste-skill/skills/redesign-skill": "1fd74922e6bb2011c7c0d82aefd70d0cc1dbd31bd904054bec3f6cae4d731b90",
+        "upstreams/taste-skill/skills/taste-skill": "40ef50925b446e08a4ad5cead8edeb98f48982eb498b0073fe6a0b27ea736769"
+      },
+      "source_commit": "5e24fda201bdfa68dc4c1939ebf8ab5416a873c4",
+      "source_fingerprints": {
+        "upstreams/taste-skill/skills/redesign-skill": {
+          "kind": "tree",
+          "projected_tree_sha256": "1fd74922e6bb2011c7c0d82aefd70d0cc1dbd31bd904054bec3f6cae4d731b90",
+          "sha256": "1fd74922e6bb2011c7c0d82aefd70d0cc1dbd31bd904054bec3f6cae4d731b90",
+          "source_dirty": false
+        },
+        "upstreams/taste-skill/skills/taste-skill": {
+          "kind": "tree",
+          "projected_tree_sha256": "40ef50925b446e08a4ad5cead8edeb98f48982eb498b0073fe6a0b27ea736769",
+          "sha256": "40ef50925b446e08a4ad5cead8edeb98f48982eb498b0073fe6a0b27ea736769",
+          "source_dirty": false
+        }
+      },
+      "source_trees": {
+        "upstreams/taste-skill/skills/redesign-skill": "1fd74922e6bb2011c7c0d82aefd70d0cc1dbd31bd904054bec3f6cae4d731b90",
+        "upstreams/taste-skill/skills/taste-skill": "40ef50925b446e08a4ad5cead8edeb98f48982eb498b0073fe6a0b27ea736769"
+      },
+      "thinking": "medium"
+    }
+  },
+  "winner": "taste"
+}

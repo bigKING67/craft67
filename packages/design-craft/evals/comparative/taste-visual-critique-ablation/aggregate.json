@@ -11,37 +11,37 @@
   "trial_count": 3,
   "trials": [
     {
-      "comparison_sha256": "60b6123510c6fcb4ed372fe2a275cffafff2d44e45ab7e49d6ec087de4cff888",
+      "comparison_sha256": "c9d05bb0cf4e6f007eaab22bd6486c8b58793e3d04de446d60b05a28203ad3ff",
       "scores": {
         "baseline": 95,
+        "design-craft": 96,
+        "taste": 99
+      },
+      "seed_sha256": "b0dab54e780bd15e1bcdb8d244340a5af4b8fb3090db20062bd66107b127816b",
+      "trial": 1,
+      "winner": "taste"
+    },
+    {
+      "comparison_sha256": "55c2fe2a5474d8048e55b0e6d53a83a2952e2b4c91c21c25c8299cbbb4178ee7",
+      "scores": {
+        "baseline": 94,
         "design-craft": 98,
         "taste": 95
       },
-      "seed_sha256": "a2f0be8bdb7263b6aae14e639d6164670fa737a3f01c0139769af0069817f643",
-      "trial": 1,
-      "winner": "design-craft"
-    },
-    {
-      "comparison_sha256": "e1c6b782f2c267413f8578462885de6db566c01c6cef21e30f0bdf41029ecbf8",
-      "scores": {
-        "baseline": 93,
-        "design-craft": 98,
-        "taste": 96
-      },
-      "seed_sha256": "f31b1398dda9b349572a950c82962dd5f9e4e608ea6c68f8e0341820fcbd494b",
+      "seed_sha256": "23c63f64d67f9f9abc4339e16a0a8ad25ae90762e1aec21bdef09f577d887504",
       "trial": 2,
       "winner": "design-craft"
     },
     {
-      "comparison_sha256": "04600f9d06452f053a1b3201caad6b3a08b539a7404786c1147f6dc2f7ebec27",
+      "comparison_sha256": "321a71fecd63c45876d812c4f409276b10a7ae63f6b4bd8c0acfa3bb26b9ee00",
       "scores": {
-        "baseline": 94,
-        "design-craft": 96,
-        "taste": 97
+        "baseline": 93,
+        "design-craft": 98,
+        "taste": 94
       },
-      "seed_sha256": "ce29f3624dff1e56b9002e8a14346996e802e18992dc00d2455a67d3e305f07a",
+      "seed_sha256": "36e34e4a4481732a7baa86a7e10846fa53aef4185184f1131497d8d071871860",
       "trial": 3,
-      "winner": "taste"
+      "winner": "design-craft"
     }
   ]
 }

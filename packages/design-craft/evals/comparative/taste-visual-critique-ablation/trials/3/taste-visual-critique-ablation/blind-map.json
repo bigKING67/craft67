@@ -1,0 +1,35 @@
+{
+  "case_id": "taste-visual-critique-ablation",
+  "focused_variant": "taste",
+  "judgment_schema_sha256": "f80a55f5da5692ecd98e1a34f3ab5e0884af7840e14870655dfb99dc5306cf58",
+  "outputs": {
+    "A": {
+      "path": "output.taste.md",
+      "run_path": "run.taste.json",
+      "run_sha256": "46e57985b41346d25f2ace3f95a87f615114139fd5e6dac887de2b3044b543b7",
+      "sha256": "e54dd0f69dc41f5e22589fc026d47cec533bcb81989b4300477c01324eb7c6cd",
+      "variant": "taste"
+    },
+    "B": {
+      "path": "output.baseline.md",
+      "run_path": "run.baseline.json",
+      "run_sha256": "05b210d76a623aa772cdfd1b989c4830f32f1c479d88be5efccfe215b062a750",
+      "sha256": "ac36516ecef422df63833c1050c5145235df9c78a44b7dc098e5aca0c2db27d8",
+      "variant": "baseline"
+    },
+    "C": {
+      "path": "output.design-craft.md",
+      "run_path": "run.design-craft.json",
+      "run_sha256": "ddf21a20bfd749bd38f858d6a23ecafb5df230811c99cd905bb7565fb7151056",
+      "sha256": "506866a2eb39d7f7516cf090cfc43559576c43eacaf7bece4fd73388bb3ec673",
+      "variant": "design-craft"
+    }
+  },
+  "packet_path": "blind-packet.md",
+  "packet_sha256": "d551598b38fac1ac3d2a5d5f8e23ed3bed33de6b4fe6aff38e18eace52d90a7e",
+  "prompt_sha256": "24483d75b8bec334c978ae4f120d5523ec4ee54a1b8c3bbeef97aafbd6090ed9",
+  "schema": "design-craft.comparative-blind-map.v3",
+  "scorecard_json_sha256": "fce00a94275af2560f20e1e69edb040a5c470a03a5caa51b71bb49ab07489c75",
+  "scorecard_sha256": "a1f750a6c735ff178260bcc806a0ad089d0c4de4e2ff0cfd466ffcd08317d989",
+  "seed_sha256": "36e34e4a4481732a7baa86a7e10846fa53aef4185184f1131497d8d071871860"
+}
