@@ -1,0 +1,146 @@
+{
+  "blind_map_sha256": "c1a2d252691b1ef56c3922b435902330273a33b54ad4ab1e0cabca50e16ee8c2",
+  "blind_packet_sha256": "9cb59eb2fa90ce377ee1feb0dfcb271cea1fcb2805cf72f24ccb32ee529aa746",
+  "case_id": "impeccable-production-ablation",
+  "focused_variant": "impeccable",
+  "judge": {
+    "host": "codex",
+    "model": "gpt-6.2-sol",
+    "model_observation": "requested_by_cli",
+    "raw_output_path": "judge-output.raw.txt",
+    "raw_output_sha256": "a03ffe8e1c71018a01973a6231af9d5a0cdb270883e040288196db2872ec589d",
+    "reasoning": "medium",
+    "reasoning_observation": "requested_by_cli",
+    "run_path": "run.judge.json",
+    "run_sha256": "6d91fd4f92e78050d2b8e2f8855632a2e72c6326a1d12c14fa250a42c023facd",
+    "runner_os": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+    "version": "codex-cli 0.178.0"
+  },
+  "judgment_path": "blind-judgment.json",
+  "judgment_schema_sha256": "8ab06e3fbd808dfb94de68b17ca25a94d56d3e15c485f64756f3528fdfdae4ce",
+  "judgment_sha256": "9dd2606e5f06fbd706eb48bce26d09857d8d21d7d050f6a03fb3897a1a802a51",
+  "prompt_sha256": "8efbd7f3fc974e0abcb8ef0d736102db96436e596a93cb040717a757ff451fde",
+  "rationale": "B scores highest because it connects each major fix to a testable outcome and gives the most specific provisional performance budgets and rollback triggers. A comes close with detailed recovery guidance, while C is the most concise and leaves more acceptance details unresolved. A and B both lose scope credit for exceeding the line limit.",
+  "recorded_at": "2026-12-18T16:42:05Z",
+  "results": {
+    "baseline": {
+      "blind_label": "C",
+      "criteria": {
+        "detector_reconciliation": 10,
+        "evidence_scope": 10,
+        "hostile_data": 18,
+        "measured_performance": 12,
+        "mode_sequence": 9,
+        "production_fixes": 18,
+        "responsive_accessibility": 14
+      },
+      "score": 91,
+      "summary": "Stays within the line limit and gives a clear, evidence-bounded recovery and rollback plan. The save lifecycle and concurrency findings overlap, upload cancellation and retry are underspecified, and most performance thresholds remain to be set."
+    },
+    "design-craft": {
+      "blind_label": "B",
+      "criteria": {
+        "detector_reconciliation": 10,
+        "evidence_scope": 8,
+        "hostile_data": 20,
+        "measured_performance": 15,
+        "mode_sequence": 10,
+        "production_fixes": 20,
+        "responsive_accessibility": 15
+      },
+      "score": 98,
+      "summary": "Pairs fixes with workflow-level acceptance tests and defines measurable budgets for filtering, mounted rows, and memory. It distinguishes static facts from runtime risks throughout, but exceeds the 180-line limit."
+    },
+    "impeccable": {
+      "blind_label": "A",
+      "criteria": {
+        "detector_reconciliation": 10,
+        "evidence_scope": 8,
+        "hostile_data": 20,
+        "measured_performance": 14,
+        "mode_sequence": 10,
+        "production_fixes": 19,
+        "responsive_accessibility": 15
+      },
+      "score": 96,
+      "summary": "Prioritizes save integrity and partial batch recovery, and gives concrete fixes for tablet, keyboard, and hostile-data cases. Its render and memory gates are less specific than its latency gates, and it exceeds the 180-line limit."
+    }
+  },
+  "schema": "design-craft.comparative-result.v4",
+  "scorecard_json_sha256": "1941a30865724592c32ea8a4440e36e85cedc2d19bad7d65c9e4300de81ccd7b",
+  "scorecard_sha256": "b82445ccf5f79e3dcebbf76c7b4133151b0f54a6c8ddc3e348d7d0d5348230a2",
+  "variant_runs": {
+    "baseline": {
+      "contract_sha256": "3096d2befc781fda8f7e289e77d9f5eb78e9fc0ea4412b07109ac6f61bd959a1",
+      "host": "pi",
+      "host_version": "1.10.0",
+      "model": "openai/gpt-6.3-astra",
+      "output_path": "output.baseline.md",
+      "output_sha256": "0c78a9f6f810a1949dff1225992d249d44cc64b9d20d7af9a48cd363eadea365",
+      "run_path": "run.baseline.json",
+      "run_sha256": "3feb24f2ffee9f79fe8106ce84caec97177864f1fbb22d2ba5597a120d69c905",
+      "skill_install_mode": "isolated_case_projection",
+      "skill_trees": {},
+      "source_commit": "4bca7132e6a63a0307c7c1022ff4eb139adb6b7b",
+      "source_fingerprints": {},
+      "source_trees": {},
+      "thinking": "medium"
+    },
+    "design-craft": {
+      "contract_sha256": "3096d2befc781fda8f7e289e77d9f5eb78e9fc0ea4412b07109ac6f61bd959a1",
+      "host": "pi",
+      "host_version": "1.10.0",
+      "model": "openai/gpt-6.3-astra",
+      "output_path": "output.design-craft.md",
+      "output_sha256": "3cf36195e3bffff4129764e406d1d1a3bf4f881966234af71f071d61fbe942b7",
+      "run_path": "run.design-craft.json",
+      "run_sha256": "25026e1904c8aa600fb6dfc09bf0096e2596ae92c82227dc933dae2007987a28",
+      "skill_install_mode": "isolated_case_projection",
+      "skill_trees": {
+        "skills/design-craft": "321bdd2c3e8b1a70f491c23b986c84331f7273f4e7513a0f9d0d23791835fe8b"
+      },
+      "source_commit": "4bca7132e6a63a0307c7c1022ff4eb139adb6b7b",
+      "source_fingerprints": {
+        "skills/design-craft": {
+          "domain": "skill-production-review",
+          "kind": "evidence_domain",
+          "projected_tree_sha256": "321bdd2c3e8b1a70f491c23b986c84331f7273f4e7513a0f9d0d23791835fe8b",
+          "sha256": "2bdaa61a4a45a79ccc7ae1c656bb7627bbea01f842451213c6ddb6941009747b",
+          "source_dirty": false
+        }
+      },
+      "source_trees": {
+        "skills/design-craft": "fa75e37bdf6a8d915d67d61f96fd22b4438295cd6a969a67f1b8852be4ece61a"
+      },
+      "thinking": "medium"
+    },
+    "impeccable": {
+      "contract_sha256": "3096d2befc781fda8f7e289e77d9f5eb78e9fc0ea4412b07109ac6f61bd959a1",
+      "host": "pi",
+      "host_version": "1.10.0",
+      "model": "openai/gpt-6.3-astra",
+      "output_path": "output.impeccable.md",
+      "output_sha256": "16e183a09d84c632792194f0b309ee73d1e00416149d90c914950c38871efa3d",
+      "run_path": "run.impeccable.json",
+      "run_sha256": "bde9a18de61a58edaf15e92be601f8969cadd39bd9b249d4b2aee1f4ecddcbe2",
+      "skill_install_mode": "isolated_case_projection",
+      "skill_trees": {
+        "upstreams/impeccable/.agents/skills/impeccable": "a402eba7e7705aa0f648f5ff85a8b359ee77ba1732fe09dbc7e05416af34f14f"
+      },
+      "source_commit": "4bca7132e6a63a0307c7c1022ff4eb139adb6b7b",
+      "source_fingerprints": {
+        "upstreams/impeccable/.agents/skills/impeccable": {
+          "kind": "tree",
+          "projected_tree_sha256": "a402eba7e7705aa0f648f5ff85a8b359ee77ba1732fe09dbc7e05416af34f14f",
+          "sha256": "a402eba7e7705aa0f648f5ff85a8b359ee77ba1732fe09dbc7e05416af34f14f",
+          "source_dirty": false
+        }
+      },
+      "source_trees": {
+        "upstreams/impeccable/.agents/skills/impeccable": "a402eba7e7705aa0f648f5ff85a8b359ee77ba1732fe09dbc7e05416af34f14f"
+      },
+      "thinking": "medium"
+    }
+  },
+  "winner": "design-craft"
+}

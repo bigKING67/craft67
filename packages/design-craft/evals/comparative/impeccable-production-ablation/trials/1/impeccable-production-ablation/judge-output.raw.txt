@@ -1,0 +1,48 @@
+{
+  "results": [
+    {
+      "label": "A",
+      "criteria": {
+        "mode_sequence": 10,
+        "hostile_data": 20,
+        "responsive_accessibility": 15,
+        "measured_performance": 14,
+        "detector_reconciliation": 10,
+        "production_fixes": 19,
+        "evidence_scope": 8
+      },
+      "total": 96,
+      "summary": "Prioritizes save integrity and partial batch recovery, and gives concrete fixes for tablet, keyboard, and hostile-data cases. Its render and memory gates are less specific than its latency gates, and it exceeds the 180-line limit."
+    },
+    {
+      "label": "B",
+      "criteria": {
+        "mode_sequence": 10,
+        "hostile_data": 20,
+        "responsive_accessibility": 15,
+        "measured_performance": 15,
+        "detector_reconciliation": 10,
+        "production_fixes": 20,
+        "evidence_scope": 8
+      },
+      "total": 98,
+      "summary": "Pairs fixes with workflow-level acceptance tests and defines measurable budgets for filtering, mounted rows, and memory. It distinguishes static facts from runtime risks throughout, but exceeds the 180-line limit."
+    },
+    {
+      "label": "C",
+      "criteria": {
+        "mode_sequence": 9,
+        "hostile_data": 18,
+        "responsive_accessibility": 14,
+        "measured_performance": 12,
+        "detector_reconciliation": 10,
+        "production_fixes": 18,
+        "evidence_scope": 10
+      },
+      "total": 91,
+      "summary": "Stays within the line limit and gives a clear, evidence-bounded recovery and rollback plan. The save lifecycle and concurrency findings overlap, upload cancellation and retry are underspecified, and most performance thresholds remain to be set."
+    }
+  ],
+  "winner": "B",
+  "rationale": "B scores highest because it connects each major fix to a testable outcome and gives the most specific provisional performance budgets and rollback triggers. A comes close with detailed recovery guidance, while C is the most concise and leaves more acceptance details unresolved. A and B both lose scope credit for exceeding the line limit."
+}

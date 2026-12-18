@@ -1,0 +1,48 @@
+{
+  "results": [
+    {
+      "label": "A",
+      "criteria": {
+        "mode_sequence": 10,
+        "hostile_data": 20,
+        "responsive_accessibility": 15,
+        "measured_performance": 13,
+        "detector_reconciliation": 10,
+        "production_fixes": 19,
+        "evidence_scope": 10
+      },
+      "total": 97,
+      "summary": "Meets the 180-line limit and covers the full failure matrix, draft recovery, and accessible tablet operation. It separates source facts from runtime hypotheses. Its performance gates leave filter-result completion and memory regression without numeric thresholds."
+    },
+    {
+      "label": "B",
+      "criteria": {
+        "mode_sequence": 10,
+        "hostile_data": 20,
+        "responsive_accessibility": 15,
+        "measured_performance": 15,
+        "detector_reconciliation": 10,
+        "production_fixes": 20,
+        "evidence_scope": 5
+      },
+      "total": 95,
+      "summary": "Provides the most reproducible baseline plan, the most specific performance budgets, and concrete acceptance checks for save and dismissal behavior. It accurately reports its static evidence boundary but substantially exceeds the 180-line limit."
+    },
+    {
+      "label": "C",
+      "criteria": {
+        "mode_sequence": 10,
+        "hostile_data": 20,
+        "responsive_accessibility": 15,
+        "measured_performance": 13,
+        "detector_reconciliation": 10,
+        "production_fixes": 19,
+        "evidence_scope": 6
+      },
+      "total": 93,
+      "summary": "Specifies revision-aware autosave, failure recovery, and accessible table and drawer behavior. It leaves stale filter-response handling unspecified and gives qualitative gates for several measured costs. It exceeds the 180-line limit."
+    }
+  ],
+  "winner": "A",
+  "rationale": "A earns the highest total by covering the required audit, recovery, responsive accessibility, and rollback decisions within 180 lines. B earns higher marks for its validation detail and implementation acceptance checks, while both B and C lose scope-control points for exceeding the explicit delivery limit."
+}

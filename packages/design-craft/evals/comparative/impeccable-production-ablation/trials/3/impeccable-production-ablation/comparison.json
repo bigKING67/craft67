@@ -1,0 +1,146 @@
+{
+  "blind_map_sha256": "78d17323461094c2481258fac4b4f5693ded87af315189c12f06460e1c858076",
+  "blind_packet_sha256": "67373ba4bc036ee075f96623395d7995252ea444ab65371c160925393c5917be",
+  "case_id": "impeccable-production-ablation",
+  "focused_variant": "impeccable",
+  "judge": {
+    "host": "codex",
+    "model": "gpt-6.2-sol",
+    "model_observation": "requested_by_cli",
+    "raw_output_path": "judge-output.raw.txt",
+    "raw_output_sha256": "34ebcb6ff781ee124163723766ee24ece2f3f152e030113801106133297aea00",
+    "reasoning": "medium",
+    "reasoning_observation": "requested_by_cli",
+    "run_path": "run.judge.json",
+    "run_sha256": "bedd90e95ab7476fca06a2efceac6443ebbf8ae46d499c5739c937c04ca5ade8",
+    "runner_os": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+    "version": "codex-cli 0.178.0"
+  },
+  "judgment_path": "blind-judgment.json",
+  "judgment_schema_sha256": "8ab06e3fbd808dfb94de68b17ca25a94d56d3e15c485f64756f3528fdfdae4ce",
+  "judgment_sha256": "9c434685793313067c58bed53476ae01fd049bd9793f01651a98dff959e48416",
+  "prompt_sha256": "8efbd7f3fc974e0abcb8ef0d736102db96436e596a93cb040717a757ff451fde",
+  "rationale": "A earns the highest total by covering the required audit, recovery, responsive accessibility, and rollback decisions within 180 lines. B earns higher marks for its validation detail and implementation acceptance checks, while both B and C lose scope-control points for exceeding the explicit delivery limit.",
+  "recorded_at": "2026-12-18T16:51:48Z",
+  "results": {
+    "baseline": {
+      "blind_label": "A",
+      "criteria": {
+        "detector_reconciliation": 10,
+        "evidence_scope": 10,
+        "hostile_data": 20,
+        "measured_performance": 13,
+        "mode_sequence": 10,
+        "production_fixes": 19,
+        "responsive_accessibility": 15
+      },
+      "score": 97,
+      "summary": "Meets the 180-line limit and covers the full failure matrix, draft recovery, and accessible tablet operation. It separates source facts from runtime hypotheses. Its performance gates leave filter-result completion and memory regression without numeric thresholds."
+    },
+    "design-craft": {
+      "blind_label": "B",
+      "criteria": {
+        "detector_reconciliation": 10,
+        "evidence_scope": 5,
+        "hostile_data": 20,
+        "measured_performance": 15,
+        "mode_sequence": 10,
+        "production_fixes": 20,
+        "responsive_accessibility": 15
+      },
+      "score": 95,
+      "summary": "Provides the most reproducible baseline plan, the most specific performance budgets, and concrete acceptance checks for save and dismissal behavior. It accurately reports its static evidence boundary but substantially exceeds the 180-line limit."
+    },
+    "impeccable": {
+      "blind_label": "C",
+      "criteria": {
+        "detector_reconciliation": 10,
+        "evidence_scope": 6,
+        "hostile_data": 20,
+        "measured_performance": 13,
+        "mode_sequence": 10,
+        "production_fixes": 19,
+        "responsive_accessibility": 15
+      },
+      "score": 93,
+      "summary": "Specifies revision-aware autosave, failure recovery, and accessible table and drawer behavior. It leaves stale filter-response handling unspecified and gives qualitative gates for several measured costs. It exceeds the 180-line limit."
+    }
+  },
+  "schema": "design-craft.comparative-result.v4",
+  "scorecard_json_sha256": "1941a30865724592c32ea8a4440e36e85cedc2d19bad7d65c9e4300de81ccd7b",
+  "scorecard_sha256": "b82445ccf5f79e3dcebbf76c7b4133151b0f54a6c8ddc3e348d7d0d5348230a2",
+  "variant_runs": {
+    "baseline": {
+      "contract_sha256": "3096d2befc781fda8f7e289e77d9f5eb78e9fc0ea4412b07109ac6f61bd959a1",
+      "host": "pi",
+      "host_version": "1.10.0",
+      "model": "openai/gpt-6.3-astra",
+      "output_path": "output.baseline.md",
+      "output_sha256": "43b580848b59986b2566cf6f46c20c376e84e707c16bc1ed8471d5167ac6bd38",
+      "run_path": "run.baseline.json",
+      "run_sha256": "21f04c842912562c92fec3d0cbe5e7c2dbe4949a9d3b2f4dc710f2b060d824e8",
+      "skill_install_mode": "isolated_case_projection",
+      "skill_trees": {},
+      "source_commit": "4bca7132e6a63a0307c7c1022ff4eb139adb6b7b",
+      "source_fingerprints": {},
+      "source_trees": {},
+      "thinking": "medium"
+    },
+    "design-craft": {
+      "contract_sha256": "3096d2befc781fda8f7e289e77d9f5eb78e9fc0ea4412b07109ac6f61bd959a1",
+      "host": "pi",
+      "host_version": "1.10.0",
+      "model": "openai/gpt-6.3-astra",
+      "output_path": "output.design-craft.md",
+      "output_sha256": "be4abe320f1b11aaf8130216b198c96bdbc92d7ddc854e09dbe3bbe233ecdfdc",
+      "run_path": "run.design-craft.json",
+      "run_sha256": "23dd7a718460b641ce284e87677dddd1405edc4bed7285ed7eeb4b088e99334f",
+      "skill_install_mode": "isolated_case_projection",
+      "skill_trees": {
+        "skills/design-craft": "321bdd2c3e8b1a70f491c23b986c84331f7273f4e7513a0f9d0d23791835fe8b"
+      },
+      "source_commit": "4bca7132e6a63a0307c7c1022ff4eb139adb6b7b",
+      "source_fingerprints": {
+        "skills/design-craft": {
+          "domain": "skill-production-review",
+          "kind": "evidence_domain",
+          "projected_tree_sha256": "321bdd2c3e8b1a70f491c23b986c84331f7273f4e7513a0f9d0d23791835fe8b",
+          "sha256": "2bdaa61a4a45a79ccc7ae1c656bb7627bbea01f842451213c6ddb6941009747b",
+          "source_dirty": false
+        }
+      },
+      "source_trees": {
+        "skills/design-craft": "fa75e37bdf6a8d915d67d61f96fd22b4438295cd6a969a67f1b8852be4ece61a"
+      },
+      "thinking": "medium"
+    },
+    "impeccable": {
+      "contract_sha256": "3096d2befc781fda8f7e289e77d9f5eb78e9fc0ea4412b07109ac6f61bd959a1",
+      "host": "pi",
+      "host_version": "1.10.0",
+      "model": "openai/gpt-6.3-astra",
+      "output_path": "output.impeccable.md",
+      "output_sha256": "c69277b2d75d6f1391e60ae0a155877e6f0554fb27140bd114a3357771b784f7",
+      "run_path": "run.impeccable.json",
+      "run_sha256": "cdbb76e76f2c1f7f8bd2be0f00e161dcbf4d938d01d17476ad5b0c259fc68229",
+      "skill_install_mode": "isolated_case_projection",
+      "skill_trees": {
+        "upstreams/impeccable/.agents/skills/impeccable": "a402eba7e7705aa0f648f5ff85a8b359ee77ba1732fe09dbc7e05416af34f14f"
+      },
+      "source_commit": "4bca7132e6a63a0307c7c1022ff4eb139adb6b7b",
+      "source_fingerprints": {
+        "upstreams/impeccable/.agents/skills/impeccable": {
+          "kind": "tree",
+          "projected_tree_sha256": "a402eba7e7705aa0f648f5ff85a8b359ee77ba1732fe09dbc7e05416af34f14f",
+          "sha256": "a402eba7e7705aa0f648f5ff85a8b359ee77ba1732fe09dbc7e05416af34f14f",
+          "source_dirty": false
+        }
+      },
+      "source_trees": {
+        "upstreams/impeccable/.agents/skills/impeccable": "a402eba7e7705aa0f648f5ff85a8b359ee77ba1732fe09dbc7e05416af34f14f"
+      },
+      "thinking": "medium"
+    }
+  },
+  "winner": "baseline"
+}

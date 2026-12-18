@@ -1,0 +1,47 @@
+{
+  "command": "pi --print --no-session --no-extensions --no-prompt-templates --no-context-files --no-skills --tools read,grep,find,ls --model openai/gpt-6.3-astra --thinking medium --skill '$VARIANT_SKILL_1'",
+  "contract_sha256": "3096d2befc781fda8f7e289e77d9f5eb78e9fc0ea4412b07109ac6f61bd959a1",
+  "cwd": "$VARIANT_WORKSPACE",
+  "duration_seconds": 101.773,
+  "host": "pi",
+  "host_version": "1.10.0",
+  "installed_skill_paths": {
+    "skills/design-craft": "$VARIANT_WORKSPACE/.pi/skills/01-design-craft"
+  },
+  "model": "openai/gpt-6.3-astra",
+  "model_observation": "requested_by_cli",
+  "output_path": "output.design-craft.md",
+  "output_sha256": "be4abe320f1b11aaf8130216b198c96bdbc92d7ddc854e09dbe3bbe233ecdfdc",
+  "prompt_sha256": "8efbd7f3fc974e0abcb8ef0d736102db96436e596a93cb040717a757ff451fde",
+  "returncode": 0,
+  "runner_os": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "schema": "design-craft.comparative-run.v4",
+  "skill_install_mode": "isolated_case_projection",
+  "skill_trees": {
+    "skills/design-craft": "321bdd2c3e8b1a70f491c23b986c84331f7273f4e7513a0f9d0d23791835fe8b"
+  },
+  "source_commit": "4bca7132e6a63a0307c7c1022ff4eb139adb6b7b",
+  "source_fingerprints": {
+    "skills/design-craft": {
+      "domain": "skill-production-review",
+      "kind": "evidence_domain",
+      "projected_tree_sha256": "321bdd2c3e8b1a70f491c23b986c84331f7273f4e7513a0f9d0d23791835fe8b",
+      "sha256": "2bdaa61a4a45a79ccc7ae1c656bb7627bbea01f842451213c6ddb6941009747b",
+      "source_dirty": false
+    }
+  },
+  "source_trees": {
+    "skills/design-craft": "fa75e37bdf6a8d915d67d61f96fd22b4438295cd6a969a67f1b8852be4ece61a"
+  },
+  "started_at": "2026-12-18T16:49:27Z",
+  "stderr_bytes": 0,
+  "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "thinking": "medium",
+  "thinking_observation": "requested_by_cli",
+  "timeout_seconds": 420,
+  "variant": "design-craft",
+  "workspace_kind": "repo_external_isolated_project",
+  "worktree_after_sha256": "4c92e98dd47965f751db1afe86db4a20252611dbfdf5e85ba5c0e170cdc78608",
+  "worktree_before_sha256": "4c92e98dd47965f751db1afe86db4a20252611dbfdf5e85ba5c0e170cdc78608",
+  "worktree_unchanged": true
+}

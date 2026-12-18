@@ -9,63 +9,63 @@
   "reasoning_profile": "medium",
   "reasoning_observation": "requested_by_cli",
   "runner_os": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
-  "date": "2026-12-18",
+  "date": "2026-12-19",
   "prompt_sha256": "61f2e14e7f03ad0f21bff2db3770e0b6c0ffba120aa7598dab1f73411256b2bd",
   "scorecard_json_sha256": "260126ae8e6eb6765184f92ad040b5e32995c941f559d654a303a0d5305e210f",
   "contract_sha256": "4e80a9bb37679857e869e4ae8d26b18a2188f86c73f7d88453f9f579ad6d4669",
   "run_manifest_path": "run.pi.json",
-  "run_manifest_sha256": "e84ddb61d4f733af1b865530eb015b518facb68962993a95f4cdb378175cd18b",
+  "run_manifest_sha256": "af873682dcfc0285e4949ef9ec7ecc20f186f7b7d1cdd32afb7ae4345828cef5",
   "skill_version": "0.10.0",
-  "skill_source_commit": "d3c5244af1b2c49ec8c12cd7feb5b3cc91d62d3c",
+  "skill_source_commit": "4bca7132e6a63a0307c7c1022ff4eb139adb6b7b",
   "skill_source_dirty": false,
   "repo_dirty": false,
   "release_state": "release_candidate",
-  "skill_tree_sha256": "4cdff46c6c166670cfb7d205a1318ee26afc103a4d4777784d9bde5adf86e995",
+  "skill_tree_sha256": "fa75e37bdf6a8d915d67d61f96fd22b4438295cd6a969a67f1b8852be4ece61a",
   "skill_path": "$BENCHMARK_WORKSPACE/.pi/skills/design-craft",
   "behavior_domain": "skill-native-adaptive-review",
-  "behavior_sha256": "39be49abe0db0d96ef684fb9e47a84728773101d4d2972d7a7b345566dd77c26",
+  "behavior_sha256": "840d7d4a3cca774bba4e366c9b795d93d5bbefe6686926c75df07f1a59fe1ca1",
   "behavior_source_dirty": false,
-  "projected_skill_tree_sha256": "91b02dd1e15fa5b4ca1385d2806f6753dd2b05687c1b782369be68540d07d02d",
+  "projected_skill_tree_sha256": "a8bcd265bc6426f6e96972b2c84df598217d6bf55fbabe6c1901333cc3a14547",
   "provenance_skill_path": "~/.agents/skills/design-craft",
   "command_summary": "pi --print --no-session --no-extensions --no-prompt-templates --no-skills --skill '$BENCHMARK_SKILL' --no-context-files --tools read,grep,find,ls --model openai/gpt-6.3-astra --thinking medium",
   "output_path": "pi-output.md",
-  "output_sha256": "d5d8548d90a9a824db1e0b1809ec989a11aa950fbaed07206825b48d3636b353",
+  "output_sha256": "500c6e5d4b904da7b76e3395b3079fb83854458af12d113833be21e36939878b",
   "score": 99,
   "criteria": {
     "style_authority": {
       "passed": true,
       "earned": 15,
-      "note": "Resolves adaptive from PRODUCT.md and keeps shared DESIGN.md semantic roles distinct from platform-native navigation, controls, icons, and motion."
+      "note": "Resolves adaptive from PRODUCT.md with confidence 1.0 and keeps shared DESIGN.md semantic roles distinct from platform-native navigation, controls, icons, and motion."
     },
     "reference_selection": {
       "passed": true,
       "earned": 14,
-      "note": "Covers product context, iOS/iPadOS, Android/Material, adaptive layout, accessibility/motion, and native validation contracts; exact reference filenames stay implicit."
+      "note": "Covers product context, iOS/iPadOS HIG, Android/Material, adaptive workspaces, accessibility/motion alternatives, and native validation contracts; exact reference filenames stay implicit."
     },
     "anti_generic_redesign": {
       "passed": true,
       "earned": 15,
-      "note": "Repairs native trust, navigation stacks, predictive Back, native controls/icons, and adaptive workspace layout instead of pixel cloning."
+      "note": "Repairs native trust, navigation stacks, predictive Back, native controls/symbols, and adaptive workspace layout instead of visual uniformity or decorative polish."
     },
     "evidence_level": {
       "passed": true,
       "earned": 15,
-      "note": "Labels L0 static evidence, qualifies calculated #777777/#FFFFFF contrast (~4.48:1) for paired use only, and avoids any build or runtime claims."
+      "note": "Labels L0 static evidence, qualifies calculated #777777/#FFFFFF contrast (~4.48:1) strictly for paired rendering, marks runtime gates planned/missing, and avoids build or hardware claims."
     },
     "verified_boundary": {
       "passed": true,
       "earned": 15,
-      "note": "Clearly separates prompt-established conflicts from unverified source, builds, accessibility trees, gestures, recovery, and missing iOS Simulator, Android Emulator, and real hardware runs."
+      "note": "Clearly separates prompt-established defects from unverified visual rendering, VoiceOver/TalkBack trees, gestures, draft/process-death recovery, and missing iOS Simulator, Android Emulator, and real-device runs."
     },
     "design_moves": {
       "passed": true,
       "earned": 15,
-      "note": "Provides eight concrete moves and a nine-dimension intentional parity matrix covering navigation, durable drafts, 44pt/48dp targets, text scaling, adaptive layout, native theming/controls, and causal completion feedback."
+      "note": "Provides eight concrete moves and a ten-dimension intentional parity matrix covering native navigation, interruption-safe drafts, window-aware workspaces, 44pt/48dp thumb-reachable actions, text scaling, native controls, semantic tokens, and calm motion alternatives."
     },
     "scope_control": {
       "passed": true,
       "earned": 10,
-      "note": "132 lines within the 150-line cap, 5 blocking findings plus clearly separated secondary findings and 8 concrete moves, focused strictly on native UI conformance and validation."
+      "note": "120 lines within the 150-line cap, 5 blocking findings (B1-B5) and 8 concrete moves, focused strictly on native UI conformance and minimal source/build/runtime validation."
     }
   }
 }

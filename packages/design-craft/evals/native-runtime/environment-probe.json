@@ -1,9 +1,9 @@
 {
   "schema": "design-craft.native-runtime-probe.v1",
-  "generated_at": "2026-07-12T02:40:02Z",
+  "generated_at": "2026-12-18T16:53:09Z",
   "host": {
     "system": "Darwin",
-    "release": "24.6.0",
+    "release": "27.2.0",
     "machine": "arm64"
   },
   "ios": {

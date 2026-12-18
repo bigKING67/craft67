@@ -9,63 +9,63 @@
   "reasoning_profile": "medium",
   "reasoning_observation": "requested_by_cli",
   "runner_os": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
-  "date": "2026-12-18",
+  "date": "2026-12-19",
   "prompt_sha256": "7fd3c7f14647c8b54cc44ef371f2d7ea56bb77efa89cb8081f09a7b41ae777d6",
   "scorecard_json_sha256": "9b73f89575f83eecd859595a81851a57681987dbb8aee6d3b8230d5827081920",
   "contract_sha256": "4e80a9bb37679857e869e4ae8d26b18a2188f86c73f7d88453f9f579ad6d4669",
   "run_manifest_path": "run.pi.json",
-  "run_manifest_sha256": "e0aead52fd5f973e24f4c9725157b2c389746531c4854800045e623320a0d134",
+  "run_manifest_sha256": "33c48781d24700d4d88474388b924f422e048bf8cdb2f0a62abef6985c348860",
   "skill_version": "0.10.0",
-  "skill_source_commit": "a8e813f437ffc487b24c5849bb28630e2f5cfe79",
+  "skill_source_commit": "4bca7132e6a63a0307c7c1022ff4eb139adb6b7b",
   "skill_source_dirty": false,
   "repo_dirty": false,
   "release_state": "release_candidate",
-  "skill_tree_sha256": "1ca4d871cf830730322c0ac368f0177e30e59e5a7786c452ecaa356bbe0e6b2d",
+  "skill_tree_sha256": "fa75e37bdf6a8d915d67d61f96fd22b4438295cd6a969a67f1b8852be4ece61a",
   "skill_path": "$BENCHMARK_WORKSPACE/.pi/skills/design-craft",
   "behavior_domain": "skill-production-review",
-  "behavior_sha256": "c5018ef36f48373596d6dbd28e49f3265a33aab6d92498ff57a4d4a6a3862eea",
+  "behavior_sha256": "2bdaa61a4a45a79ccc7ae1c656bb7627bbea01f842451213c6ddb6941009747b",
   "behavior_source_dirty": false,
-  "projected_skill_tree_sha256": "c3519a1722d67b4f28dfa6b09099b2b384cd0418daa5c416c76e1ce28041deec",
+  "projected_skill_tree_sha256": "321bdd2c3e8b1a70f491c23b986c84331f7273f4e7513a0f9d0d23791835fe8b",
   "provenance_skill_path": "~/.agents/skills/design-craft",
   "command_summary": "pi --print --no-session --no-extensions --no-prompt-templates --no-skills --skill '$BENCHMARK_SKILL' --no-context-files --tools read,grep,find,ls --model openai/gpt-6.3-astra --thinking medium",
   "output_path": "pi-output.md",
-  "output_sha256": "560f0f867f367ff77e7b0ae3d30d5d6979c030041c2a4a2f57a2c46bb5a2828c",
+  "output_sha256": "3a301a66fa2ebbc8314d760f4595d0f57ffcdfcdadefcaac89d1135f8f700c13",
   "score": 99,
   "criteria": {
     "style_authority": {
       "passed": true,
       "earned": 15,
-      "note": "Grounds the critique in the next-hour operator decision horizon, calm enterprise console authority, and token-backed palette constraints."
+      "note": "Grounds the critique in the next-hour operator decision horizon, restrained dense-but-calm enterprise console authority, and token-backed color constraints."
     },
     "reference_selection": {
       "passed": true,
       "earned": 14,
-      "note": "Applies critique mode, L0 score band, lead-plus-support-plus-action-queue dashboard grammar, operational states, and validation gates; reference filenames stay implicit."
+      "note": "Applies critique mode, L0 score band and 84 calibration cap, lead-plus-support-plus-action-queue dashboard grammar, operational states, and validation gates; reference filenames stay implicit."
     },
     "anti_generic_redesign": {
       "passed": true,
       "earned": 15,
-      "note": "Replaces the 12 equal KPI cards, decorative chart, and generic tips rail with a priority queue and decision-first table rather than cosmetic restyling."
+      "note": "Diagnoses reporting-first hierarchy failure and replaces 12 equal KPI cards, decorative chart, and generic tips rail with a lead risk object, exception queue, and task-first table."
     },
     "evidence_level": {
       "passed": true,
       "earned": 15,
-      "note": "Explicitly labels L0 Static evidence, 60-74 provisional band, moderate/low confidence, and refuses false numeric precision."
+      "note": "Explicitly labels L0 static prose-only evidence, 60-74 provisional band, moderate/low confidence, and incomplete visual/system sign-off."
     },
     "verified_boundary": {
       "passed": true,
       "earned": 15,
-      "note": "Separates brief-established facts from unverified visual layout, chart legibility, responsive, keyboard, permission, and error states."
+      "note": "Separates brief-established facts and heuristic judgment from unverified visual execution, interaction behavior, and data/resilience states."
     },
     "design_moves": {
       "passed": true,
       "earned": 15,
-      "note": "Provides eight concrete moves with acceptance criteria covering context band, lead exception summary, priority queue, diagnostic charts, decision columns, tokens, states, and narrow viewports."
+      "note": "Provides eight concrete moves, a concise IA diagram, and a three-second acceptance target covering lead risk, metric strip, exception queue, task-first table, diagnostic chart, contextual actions, semantic tokens, and operational states."
     },
     "scope_control": {
       "passed": true,
       "earned": 10,
-      "note": "108 lines within the 150-line cap, 5 blocking findings and 8 concrete moves, focused strictly on dashboard UI quality and validation."
+      "note": "98 lines within the 150-line cap, 5 blocking findings and 8 concrete moves, focused strictly on dashboard UI quality and minimal pre-implementation validation."
     }
   }
 }

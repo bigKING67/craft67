@@ -1,108 +1,98 @@
-# Dashboard critique — Revenue operations
-
 ## 1. Evidence level and score band
 
-**Method:** Design-craft `critique` mode, single-context, read-only review.  
-**Evidence level: L0 — Static.** Prose description with product context, but no visual artifact or runtime evidence.
+**Evidence: L0 — static, prose-only.** Single-context, read-only `design-craft` critique. Product context is available, but no rendered interface or implementation evidence is available.
 
-| Assessment | Result |
-|---|---|
-| Provisional score band | **60–74 / 100 — Functional but ordinary** |
-| Primary deduction | Flat hierarchy and weak decision prioritization |
-| Strongest foundation | Relevant operational data and an existing account table |
-| Confidence | Moderate for conceptual hierarchy; low for visual execution |
-| Design sign-off | Incomplete — conceptual revision recommended |
+**Provisional score band: 60–74/100 — Functional but ordinary.**
 
-The score reflects the described information architecture, not demonstrated usability. A precise numerical score would imply more evidence than is available.
+- **Strength:** KPIs, historical data, and account-level detail are appropriate ingredients for a revenue operations console.
+- **Main deduction:** The described hierarchy prioritizes displaying information over identifying the next intervention.
+- **Confidence:** Moderate for structural and product-fit judgments; low for visual execution. The band does not establish that the task flow works.
+
+The flat KPI hierarchy and card-heavy composition would cap the design at 84 under design-craft calibration, even if the execution proved visually clean.
 
 ## 2. Design read
 
-**Reading this as:** a revenue operations console for internal ecommerce operators, with a restrained, dense-but-calm enterprise character, optimized for identifying and acting on the account or campaign that needs attention within the next hour.
-
-**Diagnosis:** The concept is organized around displaying available information rather than helping an operator decide what to do next.
+**Reading this as:** an internal revenue operations dashboard for ecommerce operators, with a restrained, dense-but-calm enterprise character, optimized for identifying and investigating the highest-priority account or campaign within the next hour.
 
 The dashboard should answer four questions in order:
 
-1. **What needs attention now?**
-2. Why is it a priority?
-3. Which account or campaign is affected?
-4. What should I do about it?
+1. What needs attention now?
+2. How significant is the potential impact?
+3. What changed, and compared with what?
+4. What should I investigate or do next?
 
-The existing table is potentially the most valuable component. It should become the center of the experience rather than the destination after an overview.
+**Product-fit verdict:** The concept is organized as a reporting dashboard when the primary job calls for an operational decision surface.
 
-## 3. Top blocking findings
+## 3. Blocking hierarchy and product-fit findings
 
-These are **P1 conceptual blockers** to product-fit approval. No P0 runtime failure can be established from the prompt.
-
-| # | Finding | Why it matters |
+| Priority | Finding | Why it matters |
 |---|---|---|
-| B1 | **Twelve equal KPI cards flatten priority.** | Routine totals receive the same visual authority as potentially urgent exceptions. The operator must establish importance manually. |
-| B2 | **The action surface is subordinate to the overview.** | The described hierarchy puts aggregate information before the entity-level decision the operator needs to make. Campaign-level triage is also unclear. |
-| B3 | **The area chart occupies space without a decision role.** | A decorative trend competes with actionable information without explaining an anomaly, its onset, or its consequence. |
-| B4 | **Generic tips weaken product specificity.** | The right rail consumes valuable workspace without identifying affected entities, measurable impact, or a concrete next action. |
-| B5 | **The prioritization contract is underspecified.** | The concept does not establish how urgency, revenue impact, comparison periods, and data freshness determine which issue comes first. |
+| P1 | **Twelve equally weighted KPIs flatten priority.** | Routine totals compete with urgent exceptions. The operator must construct the hierarchy mentally. |
+| P1 | **No explicit exception queue is described.** | The primary decision—which account or campaign needs attention—is left to manual discovery. |
+| P1 | **The decorative chart consumes decision space.** | A prominent visualization without a named diagnostic question competes with actionable information. |
+| P1 | **The account table is positioned as downstream detail.** | The most promising operational surface comes after the overview rather than organizing the experience. Its decision-column order and actions are unspecified. |
+| P1 | **Generic tips occupy valuable workspace.** | Advice disconnected from an entity, observed change, impact, and next action provides little operational value. |
 
-The problem is not density itself. It is **density without an explicit decision hierarchy**.
+These are **concept-level redesign blockers**, not verified runtime defects.
+
+The density itself is not the problem. The problem is that the described density does not distinguish urgent work from background information.
 
 ## 4. Concrete design moves
 
-Adopt the design-craft **`lead + support + action queue`** pattern, supported by a **task-first table**.
+Adopt the design-craft **lead + support + action queue** pattern.
 
-### Proposed composition
+| # | Move | Concrete direction |
+|---|---|---|
+| 1 | **Lead risk object** | Replace the equal-card opening with a compact summary band identifying the most consequential exception, its impact, comparison period, and freshness. No marketing hero. |
+| 2 | **Priority hierarchy** | Compress supporting KPIs into a single metric strip. Retain only those needed for immediate triage; move diagnostic metrics into detail views. |
+| 3 | **Exception queue** | Surface affected accounts and campaigns near the top, ranked by an agreed combination of urgency and business impact. Explain why each item is flagged. |
+| 4 | **Task-first table** | Make the table the primary working surface. Order columns around entity, status, impact, change, and next action. Right-align numeric values and use tabular numerals. |
+| 5 | **Diagnostic visualization** | Replace the decorative area chart with a chart answering a named question, such as “When did conversion fall below baseline?” Connect it to the selected exception. |
+| 6 | **Contextual action surface** | Remove generic tips. Reclaim the width for the table or use a contextual detail panel containing evidence, owner, and a specific investigation action. |
+| 7 | **Semantic restraint** | Use existing semantic tokens for risk and status, neutral surfaces for routine information, and typography and spacing for hierarchy. Pair color with explicit text or symbols. |
+| 8 | **Operational context and states** | Keep filters adjacent to the queue. Show comparison windows and data freshness; distinguish no exceptions, missing baselines, delayed data, loading, and failure. |
+
+### Proposed information architecture
 
 ```text
-Revenue operations          Scope · Period · Last updated · Filters
-──────────────────────────────────────────────────────────────────
-Needs attention             Supporting operational metrics
-Lead exception count        Revenue delta · Spend · Conversion
-──────────────────────────────────────────────────────────────────
-Priority queue              Accounts / Campaigns    Sort · Filter
-
-Entity        Status        Impact       Trigger       Next action
-...
-──────────────────────────────────────────────────────────────────
-Diagnostic trends and historical comparisons
+Revenue operations                  Scope · Time range · Last updated
+────────────────────────────────────────────────────────────────────
+Lead risk / highest-priority exception              Investigate →
+Supporting metrics · comparison deltas · relevant thresholds
+────────────────────────────────────────────────────────────────────
+Needs attention                         Filters · Sort · View all
+Entity       Status       Impact       Change       Next action
+Account      …            …            …            …
+Campaign     …            …            …            …
+────────────────────────────────────────────────────────────────────
+Selected exception: diagnostic trend and supporting evidence
 ```
 
-Illustrative structure only; metric definitions and thresholds require product confirmation.
+This is a proposed hierarchy, not a rendered or validated layout.
 
-| # | Design move | Acceptance condition | Covers |
-|---|---|---|---|
-| M1 | **Establish a command/context band.** Group scope, comparison window, freshness, and filters above the working surface. | Operators can identify which data and time period they are reviewing. | B5 |
-| M2 | **Replace the KPI grid with a priority hierarchy.** Promote one actionable exception summary, compress a few supporting KPIs into a strip, and move diagnostic metrics into detail views. | The lead risk is identifiable within a proposed three-second scan; every displayed delta has comparison context. | B1, B5 |
-| M3 | **Promote the exception queue.** Put prioritized account and campaign records immediately after the compact summary. Agree on a transparent default ranking based on urgency and business impact. | The initial viewport exposes actionable records at the target desktop size, without requiring traversal of the historical overview. | B2, B5 |
-| M4 | **Make charts and insights earn their space.** Remove generic tips. Retain a trend only when it answers a named question, such as when a conversion decline began. Link diagnostic insights to affected rows. | Every retained insight identifies an entity or segment, observed change, consequence, and next action. | B3, B4 |
-| M5 | **Rebuild the table around decision columns.** Lead with identity, status, estimated impact, trigger, and next action. Group secondary metadata behind progressive disclosure. | Operators can compare priority and reach an action without decoding unrelated columns. | B2, B5 |
-| M6 | **Apply restrained enterprise visual grammar.** Use shared surfaces, spacing and typography tokens, tabular numerals, right-aligned numeric columns, and semantic status tokens with text labels. Avoid decorative elevation and hero-scale metrics. | Decision-bearing text meets the project standard or a provisional 14px/1.4 floor; normal text meets WCAG AA contrast. Color is never the sole status cue. | B1, B2 |
-| M7 | **Design the operational state family.** Specify loading, no exceptions, no filter results, stale data, partial failure, permission restrictions, and retry behavior. | Unknown revenue is never presented as zero; a healthy queue is distinguishable from unavailable data. | B5 |
-| M8 | **Preserve priority across viewport and input changes.** Keep urgent identity, impact, and action visible on narrow layouts; provide logical keyboard order, visible focus, and accessible chart details. | The core triage path remains available without hover-only interaction or mandatory horizontal scanning for essential information. | B2, B5 |
-
-**Direction:** Fewer competing containers, stronger semantic grouping, and more decision-bearing information per screen. No marketing hero, decorative gradients, or new off-token accent colors.
+**Acceptance target:** An operator should be able to identify the highest-priority exception and its next action within three seconds, without interpreting twelve independent metrics.
 
 ## 5. Verified versus unverified claims
 
-| Established by the supplied brief | Unverified — requires additional evidence |
+| Evidence status | Claims |
 |---|---|
-| Twelve equal-weight KPI cards | Actual card dimensions, spacing, and alignment |
-| Decorative area chart | Chart accuracy, legibility, scales, and tooltip behavior |
-| Dense account table | Column order, sorting, filtering, row actions, and scanability |
-| Generic tips rail | Actual rail width and viewport displacement |
-| Next-hour operational decision as the primary job | Operator success rate and time to decision |
-| Restrained, token-backed visual direction required | Actual token compliance, typography, contrast, and visual coherence |
+| **Established by the brief** | Operator audience, next-hour decision horizon, twelve equal KPI cards, decorative chart, dense account table, generic tips rail, and enterprise style constraints. |
+| **Heuristic judgment** | Flat priority, reporting-first composition, weak exception discovery, and an opportunity to reclaim space for operational work. |
+| **Unverified visual execution** | Actual spacing, typography, contrast, alignment, viewport occupancy, token compliance, chart readability, and table legibility. |
+| **Unverified behavior** | Sorting, filtering, drill-down, hover, keyboard navigation, focus visibility, responsive behavior, and recovery flows. |
+| **Unverified data and resilience** | KPI definitions, risk ranking, data freshness, comparison validity, long-content handling, permissions, and loading, empty, and error states. |
 
-Also unverified: responsive composition, keyboard navigation, focus visibility, hover behavior, loading, empty, error and recovery states, permissions, and real-content resilience.
-
-The hierarchy concerns are reasoned conclusions from the described structure, not observed browser defects. Missing information is not proof of missing functionality.
+**Visual and system consistency sign-off: incomplete.** No browser, screenshot, DOM, accessibility, or runtime validation was performed.
 
 ## 6. Minimal validation plan before implementation
 
-| Gate | Required check | Exit criterion |
+| Gate | Minimum evidence | Decision criterion |
 |---|---|---|
-| **1. Baseline inspection** | Obtain the current dashboard or representative captures at a normal operator desktop width and a constrained width. Inspect the first viewport, decision path, typography, contrast, and token usage where source/runtime access permits. | Confirm which suspected hierarchy problems actually occur. |
-| **2. Decision contract** | Review representative account and campaign scenarios with operators. Agree on exception thresholds, comparison windows, impact estimates, freshness, and ranking rules. | Operators can explain why the first item deserves attention before the second. |
-| **3. Task-first prototype** | Test the proposed hierarchy with realistic records, including competing urgent cases, long names, missing comparisons, and a healthy queue. | Operators identify the intended priority quickly and can explain and initiate the appropriate next action without prompting. |
-| **4. State and accessibility review** | Walk through narrow layouts, keyboard and focus order, non-color status cues, loading, empty, stale, error, permission, and recovery specifications. | Every critical condition has an explicit presentation and usable recovery or next-action path. |
+| **1. Operational semantics** | Review representative account and campaign incidents with an operator. Agree on urgency, impact, thresholds, and available actions. | The proposed ranking reflects real intervention priorities. |
+| **2. Hierarchy prototype** | Produce a low-fidelity desktop layout using representative data, including competing exceptions and long entity names. | Operators can identify the first intervention and explain why it outranks the others. |
+| **3. Task walkthrough** | Test a clickable prototype from exception discovery through investigation, including a narrow viewport and keyboard path. | Identity, risk, evidence, and next action remain discoverable without unnecessary navigation. |
+| **4. State and system review** | Review proposed token roles and variants for normal, empty, loading, stale, error, and unavailable-comparison states. | No state implies false certainty; meaning survives without color, and recovery is explicit. |
 
-**Recommended next mode:** `shape` to settle the decision contract, followed by a focused `prototype` of the summary and priority queue. Visual polish should follow confirmation that the hierarchy supports the operator's job.
+**Recommended next mode:** `shape` → `prototype`, before `craft` or `polish`. Resolve decision hierarchy and ranking semantics before investing in visual refinement. Actual browser and accessibility verification remains a subsequent implementation gate.
 
-**Review status:** Read-only conceptual critique complete. No files edited, no browser validation performed, and no implementation or visual-quality sign-off claimed.
+**Bottom line:** Keep the enterprise density. Replace the equal-weight overview with a ranked, evidence-backed work queue. The dashboard should make the next decision easier, not merely make more data visible.

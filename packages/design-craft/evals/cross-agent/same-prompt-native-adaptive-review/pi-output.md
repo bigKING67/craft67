@@ -1,132 +1,120 @@
-# Adaptive native design critique
+# Design-craft critique — Adaptive field operations
 
-**Verdict: Blocked for release on both platforms.** The concept treats cross-platform consistency as visual sameness, sacrificing native behavior, accessibility, and the ability to work reliably across different window sizes.
+**Verdict: Block release on both platforms.** The concept shares implementation and appearance where it should share product semantics. It sacrifices native behavior, accessibility, and workspace adaptability in pursuit of visual uniformity.
 
 ## 1. Evidence, platform, and design read
 
 | Field | Assessment |
 |---|---|
+| Review mode | `critique` — read-only |
 | Evidence level | **L0 static** — supplied prose and implementation description only |
-| Review mode | `design-craft` → `critique` (read-only) |
-| Resolved platform | `adaptive` |
-| Platform source | `product_context` — supplied `PRODUCT.md` declaration |
-| Platform confidence | 1.0 for intended target; actual builds unverified |
-| Supporting signals | React Native, iOS and Android store distribution |
-| Visual authority | Supplied `DESIGN.md` contract: shared semantics, native expression |
+| Resolved platform | `adaptive` — iOS/iPadOS and Android |
+| Platform source | `product_context`, confidence 1.0; explicitly declared in the supplied `PRODUCT.md` context and supported by React Native store targets |
+| Visual authority | Supplied `DESIGN.md` contract: shared semantic roles and hierarchy, platform-native expression |
+| Validation status | Static critique complete; visual and runtime sign-off unavailable |
 
-**Reading this as:** a field-task completion and verification surface for one-handed operators and multitasking managers, with a calm, trustworthy, operational character, optimized for fast completion and interruption-safe recovery.
+**Reading this as:** a field-task workspace for one-handed operators and tablet-based reviewers, with a calm, dependable character, optimized for completing, interrupting, resuming, and verifying work without losing progress.
 
-The primary design principle should be **one task model, two native experiences**. Users should recognize the same task and outcome across platforms without having to relearn their operating system.
+The design should feel familiar to someone fluent in either operating system. Trust comes from predictable navigation, legible information, reachable actions, and reliable state recovery—not matching pixels.
 
 ## 2. Platform-conformance verdicts
 
-### iOS / iPadOS — ❌ Blocked
+### iOS / iPadOS — Fail
 
-- Custom navigation replaces the standard hierarchy and puts interactive edge-back behavior at risk.
-- The described 40×40 controls fall below the 44×44pt target minimum.
-- Disabled Dynamic Type and missing Reduce Motion support violate release requirements.
-- Fixed-width composition and invariant tabs do not accommodate iPad multitasking.
-- Cupertino-shaped controls alone do not establish native behavior.
+The replacement navigation model does not establish the native hierarchy and interactive Back contract. The 40×40 pressables fall below the 44×44 pt target baseline, and disabled text scaling contradicts Dynamic Type requirements.
 
-### Android — ❌ Blocked
+The fixed-width composition treats iPad as a phone display rather than a resizable workspace. The Cupertino-shaped switch alone does not establish native control behavior, accessibility, or appearance support.
 
-- Consuming system Back conflicts directly with Android navigation and predictive Back.
-- The described 40×40 controls fall below the 48×48dp target minimum.
-- Fixed typography and missing Remove animations support violate release requirements.
-- Cupertino controls and invariant navigation disregard Material 3 and adaptive window conventions.
-- Multi-window, edge-to-edge insets, and foldable behavior remain unverified.
+### Android — Fail
 
-These are design-contract verdicts, not observed runtime failures or predictions of store rejection.
+Consuming system Back without performing navigation is the most serious Android-specific defect. It undermines expected navigation and predictive Back integration.
+
+The 40×40 pressables fall below the 48×48 dp baseline. Cupertino controls, fixed typography, unchanged tablet navigation, and absent Remove animations handling conflict with Android's interaction and adaptive-layout conventions.
+
+**Cross-platform conclusion:** Neither experience satisfies the product's operational-native positioning. This is a structural issue, not a styling polish pass.
 
 ## 3. Prioritized findings
 
-### Blocking findings — five
-
-| ID | Priority | Static evidence | Product consequence |
-|---|---|---|---|
-| B1 | P0 · Navigation | Custom JS Back replaces native navigation; Android Back is consumed. | Users risk becoming trapped or losing familiar escape paths during interrupted work. |
-| B2 | P0 · Text accessibility | Fixed 14-size typography with scaling disabled. | Operators cannot use their preferred text size; critical instructions may become inaccessible. |
-| B3 | P0 · Touch accessibility | All primary pressables are 40×40. | Below both platform target recommendations as described; increased risk of missed or accidental actions during one-handed use. |
-| B4 | P0 · Adaptivity | Fixed width of 390 and unchanged bottom navigation. | Narrow windows risk overflow; expanded windows waste review space and prevent effective list/detail workflows. |
-| B5 | P0 · Motion accessibility | 500ms overshooting completion spring without a reduced-motion branch. | Violates an explicit accessibility requirement and introduces unnecessary movement into a consequential action. |
-
-### High-priority secondary findings
-
-| ID | Priority | Finding |
+| Priority | Finding | Product impact |
 |---|---|---|
-| S1 | P1 · Appearance | Raw colors bypass semantic appearance roles. `#777777` against `#FFFFFF` yields approximately **4.48:1**, below 4.5:1 for normal text if used as that foreground/background pair. |
-| S2 | P1 · Controls | Shared Cupertino-shaped switches and web icons prioritize visual uniformity over native recognition, semantics, and feedback. |
-| S3 | P1 · Release assurance | No evidence establishes screen-reader traversal, external keyboard operation, draft restoration, or safe recovery from interrupted completion. These are unresolved release gates, not proven implementation defects. |
+| **B1 · P0** | **Navigation and interruption:** custom Back replaces native behavior; Android Back is consumed. | Operators may be unable to leave predictably. Draft retention and recovery are not established. |
+| **B2 · P0** | **Accessibility and input:** undersized primary targets and disabled font scaling. | One-handed accuracy and readable task completion are compromised. Screen-reader and keyboard conformance remain unknown. |
+| **B3 · P0** | **Structural adaptivity:** fixed `width: 390` and invariant bottom navigation. | Narrow windows risk overflow; wider windows cannot use available space for efficient review. |
+| **B4 · P0** | **Motion accessibility:** 500 ms overshooting spring without an alternative. | Explicit accessibility requirement is unmet. The animation also risks making routine completion feel unnecessarily ceremonial. |
+| **B5 · P1** | **Theming and native controls:** raw appearance-independent colors, Cupertino switch everywhere, and web icons. | Semantic theme adaptation is bypassed; platform familiarity, contrast resilience, and state recognition are weakened. |
 
-## 4. Concrete design moves
+B5 includes a measurable conditional concern: `#777777` against `#FFFFFF` is approximately **4.48:1**, just below the conventional 4.5:1 normal-text threshold **if these colors form a foreground/background pair**. Their actual rendered pairing is unverified.
 
-| # | Move | Acceptance criterion |
-|---|---|---|
-| 1 | **Restore native navigation.** Use a native-backed hierarchy on iOS and system-integrated navigation on Android. Remove unconditional Back consumption. | Edge-back, system Back, predictive Back cancellation, and visible navigation preserve coherent task state. |
-| 2 | **Make progress durable.** Persist drafts independently of navigation and animation. Distinguish saving, saved, pending sync, failed, and confirmed completion. | Backgrounding, resizing, or retrying neither loses edits nor duplicates completion. |
-| 3 | **Rebuild the primary action for one-handed use.** Place completion within comfortable lower reach, respecting system and keyboard insets. Provide ≥44×44pt on iOS and ≥48×48dp on Android, normally with 8dp Android separation. | Targets remain reachable, distinct, and unobscured at supported window and text sizes. |
-| 4 | **Restore scalable typography and accessible interaction.** Use Dynamic Type and Material scalable type roles; support wrapping and content-driven heights. Define labels, roles, values, announcements, and focus order. | VoiceOver, TalkBack, and keyboard users can complete and verify the task without inaccessible actions or clipped instructions. |
-| 5 | **Replace the fixed canvas with adaptive composition.** Use available window size, posture, and input mode. Compact: focused task detail. Expanded: task list alongside selected detail and verification information. | Resizing preserves selection, edits, scroll context, and access to completion; collapse back to one pane when necessary. |
-| 6 | **Map shared semantic colors to native themes.** Define surface, primary text, secondary text, action, success, error, and focus roles. | Light, dark, and increased-contrast appearances retain readable hierarchy and non-color status cues. |
-| 7 | **Adopt platform-native controls and icons.** Keep shared component interfaces, but render native switches, dialogs, symbols, and feedback underneath. | Controls expose correct roles and states and behave consistently with their host OS. |
-| 8 | **Make completion feedback causal, not decorative.** Replace overshoot with restrained, interruptible confirmation. Under reduced motion, use an immediate state change or short non-spatial fade. | Completion is visible and announced independently of animation; neither input nor persistence waits for a spring callback. |
+## 4. Eight concrete design moves
 
-### Intentional parity matrix
+1. **Restore native navigation ownership.** Use an iOS navigation stack with interactive edge-pop and Android navigation integrated with system and predictive Back. Remove unconditional Back consumption. Preserve cancellation and dismissal semantics.
 
-| Dimension | Shared product contract | iOS / iPadOS | Android |
+2. **Make progress interruption-safe.** Persist drafts independently of screen lifetime. Restore task identity, entered values, and relevant review context after interruption. Distinguish saved, pending, failed, and confirmed completion; prevent duplicate submission.
+
+3. **Recompose around available space.** Replace fixed width with window-aware layouts. Use a single task column in compact widths, then list–detail panes when space permits. Adapt navigation to sidebar, rail, or drawer where appropriate. Preserve selection through resizing.
+
+4. **Rebuild the primary action area.** Keep a clearly labeled **Complete task** action within comfortable thumb reach, above safe-area and keyboard/IME insets. Provide at least 44×44 pt on iOS and 48×48 dp on Android, with adequate separation.
+
+5. **Restore accessible typography and traversal.** Use Dynamic Type and Android scalable text roles. Allow wrapping and vertical expansion. Expose names, roles, values, state changes, logical reading order, visible keyboard focus, and predictable focus restoration.
+
+6. **Replace visual imitations with native controls.** Use platform-native switch behavior, buttons, dialogs, and appropriate symbols. Reserve switches for immediate binary settings; use an explicit action for consequential task completion.
+
+7. **Reconnect appearance to semantic tokens.** Map shared roles such as `surface`, `onSurface`, `secondaryText`, `success`, and `error` to platform-aware light, dark, and increased-contrast treatments. Communicate status through text or icons as well as color.
+
+8. **Make completion immediate and calm.** Replace the overshooting spring with restrained, interruptible feedback. Honor Reduce Motion and Remove animations with reduced travel, a short fade where appropriate, or an immediate state change. Never make persistence depend on animation completion.
+
+## 5. Intentional parity matrix
+
+| Dimension | Shared contract | iOS / iPadOS | Android |
 |---|---|---|---|
-| Content | Task identity, instructions, evidence, verification hierarchy | Native text hierarchy | Material type hierarchy |
-| Navigation | Destinations and task relationships | Navigation stack, edge-back, adaptive tabs/sidebar | System and predictive Back, navigation bar/rail/drawer |
-| Layout | Same task and selected record | Size classes, Split View, safe areas | Window size classes, multi-window, IME and hinge insets |
-| Controls | Meaning, validation, available actions | Native switches, sheets, alerts, SF Symbols | Material switches, sheets, dialogs, Material Symbols |
-| Accessibility | Equivalent task completion and focus outcomes | VoiceOver, Dynamic Type, keyboard access | TalkBack, font scaling, keyboard/D-pad access |
-| Appearance | Semantic color roles and status meaning | System colors, tint and materials | Material color scheme, tonal elevation, deliberate fallback |
-| Motion and gestures | Causal feedback, interruption and cancellation | Native transitions, Reduce Motion | Material transitions, predictive Back, Remove animations |
-| State and recovery | Drafts, offline queue, retry, errors, idempotent completion | Native presentation and restoration integration | Native presentation and lifecycle integration |
-| Analytics | Same event definitions and success criteria | Platform-specific instrumentation | Platform-specific instrumentation |
+| Content and hierarchy | Task identity, instructions, evidence, status, primary action | Native list/detail hierarchy | Material list/detail hierarchy |
+| Navigation | Destinations and task flow | Navigation stack, tabs, adaptive sidebar | System Back, navigation bar, rail/drawer |
+| Workspace | Compact execution; expanded review | Size classes, Split View, safe areas | Window size classes, multi-window, hinge and IME insets |
+| Controls and icons | Intent, labels, enabled and selected states | Native controls, SF Symbols | Material controls and symbols |
+| Typography | Information hierarchy and readable scaling | Dynamic Type text styles | Material type roles and scalable `sp` |
+| Accessibility | Equivalent task access and outcomes | VoiceOver traits, values, focus; 44 pt targets | TalkBack roles, state descriptions, traversal; 48 dp targets |
+| Appearance | Semantic colors, status meaning, contrast outcomes | Dynamic system colors and materials | Material color roles, tonal elevation, deliberate fallback |
+| Motion and gestures | Immediate feedback, interruptibility, accessible alternatives | Interactive pop, Reduce Motion | Predictive Back, Remove animations |
+| State and recovery | Drafts, validation, pending sync, errors, retry, completion integrity | Native lifecycle restoration and feedback | Lifecycle/process restoration and feedback |
+| Analytics | Identical task-event meaning and completion criteria | Native navigation event integration | Native navigation event integration |
 
-The intentional difference is **how users operate the interface**, not what they can accomplish or what their task status means.
+**Parity means equivalent user outcomes.** Navigation geometry, gestures, typography mechanics, control rendering, and feedback should intentionally differ.
 
-## 5. Verified versus unverified
+## 6. Verified versus unverified
 
-**Established from the supplied description:**
+**Established by the supplied description:**
 
-- Adaptive product intent and permission to use platform-specific visual primitives.
-- The documented fixed dimensions, disabled scaling, navigation override, color literals, shared controls, and motion configuration.
-- Conflicts between those described choices and the stated platform/accessibility requirements.
-- The mathematical contrast ratio of the supplied color pair.
+- The declared adaptive target and shared design-system contract.
+- Fixed width, disabled font scaling, 40×40 pressables, custom navigation, and Android Back consumption.
+- Raw colors, cross-platform control styling, unchanged tab navigation, and the motion implementation without an accessibility alternative.
+- Static conflicts between those decisions and the stated product requirements.
 
 **Not verified:**
 
-- Actual source, dependencies, navigation configuration, effective hit regions, or native accessibility properties.
-- Rendered contrast, clipping, visual hierarchy, dark appearance, or perceived motion quality.
-- VoiceOver, TalkBack, keyboard traversal, gesture cancellation, predictive Back, and focus restoration.
-- Rotation, Split View, multi-window, fold posture, keyboard avoidance, or draft recovery.
-- Build success, frame performance, gesture feel, haptics, or hardware-specific behavior.
+- Actual rendered appearance, clipping, effective hit regions, contrast pairings, or dark-mode legibility.
+- VoiceOver and TalkBack accessibility trees, announcements, focus order, and external keyboard traversal.
+- Gesture behavior, predictive Back previews, rotation, split-screen, multi-window, fold posture, or keyboard avoidance.
+- Draft persistence, process-death recovery, offline behavior, synchronization, and duplicate-submission prevention.
+- Animation smoothness, perceived latency, haptics, or sustained performance.
 
-No screenshot, accessibility tree, executable artifact, or runtime measurement was available. A visual quality score would imply more evidence than exists.
+Missing evidence is not proof that these behaviors fail. It prevents a release-readiness claim.
 
-## 6. Minimal validation plan
+## 7. Minimal validation plan
 
-All checks below are **proposed, not performed**. No source tree or executable project was supplied.
+All checks below are **planned, not executed**.
 
-| Gate | Minimum next check | Required evidence |
-|---|---|---|
-| Source | Inspect React Native navigation, Back handlers, sizing, accessibility props, theme mappings, motion settings, and draft ownership. | Source references and platform-specific branches covering B1–B5. |
-| Static and build | Run project-defined type-check, lint, and recovery tests; build the actual iOS scheme with `xcodebuild` and Android variant with the Gradle wrapper. | Passing checks and installable builds for both targets. |
-| **iOS Simulator — missing** | Exercise compact iPhone and iPad Split View; rotate, enlarge Dynamic Type, switch appearances, enable Reduce Motion, and test keyboard traversal. | Captures and interaction results showing accessible, reachable actions and preserved task context. |
-| **Android Emulator — missing** | Exercise compact phone, tablet multi-window, and foldable posture; test large font scaling, gesture navigation, predictive Back, IME, appearance, and Remove animations. | Captures and interaction results showing correct reflow, Back behavior, and preserved state. |
-| **Real iOS hardware — missing** | Test one-handed completion, VoiceOver, interactive edge-back cancellation, background/resume, and release-build responsiveness. | Observed completion, recovery, accessibility, and gesture behavior. |
-| **Real Android hardware — missing** | Test TalkBack, system gestures, interruption, OEM behavior, and release-build responsiveness on representative hardware, including a slower device. | Observed accessibility, gesture, recovery, and performance behavior. |
+| Gate | Required checks and evidence |
+|---|---|
+| **Source** | Inspect actual product/design authorities, native targets, navigation dependencies, Back handlers, dimensions, typography, tokens, accessibility props, motion preference branches, and draft ownership. Run the design-craft platform scan against the real repository. |
+| **Build** | Run project-defined type-check, lint, unit and integration tests; build both native targets using the project's Xcode and Gradle configurations. Test restoration, cancellation, retry, and submission integrity. |
+| **iOS Simulator — missing** | Exercise compact iPhone and expanded/resized iPad Split View. Check rotation, safe areas, keyboard, accessibility text sizes, appearance, reduced motion, navigation, and restoration. Capture screenshots and accessibility inspection evidence. |
+| **Android Emulator — missing** | Exercise phone, tablet, multi-window and foldable profiles. Check font scaling, IME/insets, light/dark themes, predictive Back commit/cancel, Remove animations, and process recreation. Capture screenshots and accessibility evidence. |
+| **Real devices — missing** | Test representative iPhone and Android hardware with VoiceOver/TalkBack, one-handed reach, native gestures, interruption/resume, and release-build responsiveness. Include tablet hardware and external keyboard traversal for the manager workflow. |
 
-**Decisive end-to-end test:** Begin editing on a phone, interrupt the task, resume, complete while offline, reconnect, then review the same task in a resized tablet window. Confirm that edits survive, completion is recorded exactly once, status is accurately announced, and verification remains reachable.
+**Critical acceptance scenario:** Start a task, enter evidence, interrupt it, navigate away, resume, complete it once, and verify the same task in a resized tablet window. Repeat with enlarged text, assistive technology, reduced motion, and keyboard input.
 
-### Final sign-off
+Pass only when progress survives interruption, every essential action remains reachable, completion is unambiguous, and native navigation behaves predictably.
 
-- **Design and platform consistency:** Blocked.
-- **iOS runtime:** Unverified.
-- **Android runtime:** Unverified.
-- **Adaptive runtime and accessibility acceptance:** Unverified.
-- **Files changed:** None.
+---
 
-Prioritize native navigation, accessible interaction, and interruption-safe state before visual refinement. Those are the foundations of trust for this product.
+**Final sign-off:** Release blocked by five static findings. Adaptive runtime validation remains incomplete on both platforms. No files edited, builds executed, screenshots inspected, or simulator, emulator, or hardware results claimed.

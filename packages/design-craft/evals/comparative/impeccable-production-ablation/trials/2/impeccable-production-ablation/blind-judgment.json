@@ -1,0 +1,48 @@
+{
+  "rationale": "C earns the highest total by pairing comprehensive failure recovery and concrete rollback conditions with honest static evidence and compliance with the 180-line limit. B sets more actionable performance budgets. C still defines a comparable baseline, measurable responsiveness targets, and conditions for halting or reversing a rollout.",
+  "results": [
+    {
+      "criteria": {
+        "detector_reconciliation": 10,
+        "evidence_scope": 7,
+        "hostile_data": 19,
+        "measured_performance": 13,
+        "mode_sequence": 10,
+        "production_fixes": 19,
+        "responsive_accessibility": 15
+      },
+      "label": "A",
+      "summary": "Clearly separates source facts from runtime risks and gives concrete save, drawer, and tablet fixes. The performance gates lack explicit filter-completion and mounted-row thresholds, upload validation leaves client and server responsibilities unspecified, and the response exceeds 180 lines.",
+      "total": 93
+    },
+    {
+      "criteria": {
+        "detector_reconciliation": 10,
+        "evidence_scope": 7,
+        "hostile_data": 19,
+        "measured_performance": 15,
+        "mode_sequence": 10,
+        "production_fixes": 20,
+        "responsive_accessibility": 15
+      },
+      "label": "B",
+      "summary": "Provides the most specific performance budgets and ties findings to testable acceptance conditions. The upload contract leaves replacement-image retention unspecified, and the response exceeds 180 lines.",
+      "total": 96
+    },
+    {
+      "criteria": {
+        "detector_reconciliation": 10,
+        "evidence_scope": 10,
+        "hostile_data": 20,
+        "measured_performance": 14,
+        "mode_sequence": 10,
+        "production_fixes": 19,
+        "responsive_accessibility": 14
+      },
+      "label": "C",
+      "summary": "Covers uncertain saves, per-record batch recovery, and image replacement while staying within 180 lines. The table scroll region lacks an explicit keyboard-access contract, and the plan leaves filter completion and mounted-row limits unquantified.",
+      "total": 97
+    }
+  ],
+  "winner": "C"
+}

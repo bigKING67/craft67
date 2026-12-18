@@ -1,0 +1,48 @@
+{
+  "rationale": "A earns the highest total by covering the required audit, recovery, responsive accessibility, and rollback decisions within 180 lines. B earns higher marks for its validation detail and implementation acceptance checks, while both B and C lose scope-control points for exceeding the explicit delivery limit.",
+  "results": [
+    {
+      "criteria": {
+        "detector_reconciliation": 10,
+        "evidence_scope": 10,
+        "hostile_data": 20,
+        "measured_performance": 13,
+        "mode_sequence": 10,
+        "production_fixes": 19,
+        "responsive_accessibility": 15
+      },
+      "label": "A",
+      "summary": "Meets the 180-line limit and covers the full failure matrix, draft recovery, and accessible tablet operation. It separates source facts from runtime hypotheses. Its performance gates leave filter-result completion and memory regression without numeric thresholds.",
+      "total": 97
+    },
+    {
+      "criteria": {
+        "detector_reconciliation": 10,
+        "evidence_scope": 5,
+        "hostile_data": 20,
+        "measured_performance": 15,
+        "mode_sequence": 10,
+        "production_fixes": 20,
+        "responsive_accessibility": 15
+      },
+      "label": "B",
+      "summary": "Provides the most reproducible baseline plan, the most specific performance budgets, and concrete acceptance checks for save and dismissal behavior. It accurately reports its static evidence boundary but substantially exceeds the 180-line limit.",
+      "total": 95
+    },
+    {
+      "criteria": {
+        "detector_reconciliation": 10,
+        "evidence_scope": 6,
+        "hostile_data": 20,
+        "measured_performance": 13,
+        "mode_sequence": 10,
+        "production_fixes": 19,
+        "responsive_accessibility": 15
+      },
+      "label": "C",
+      "summary": "Specifies revision-aware autosave, failure recovery, and accessible table and drawer behavior. It leaves stale filter-response handling unspecified and gives qualitative gates for several measured costs. It exceeds the 180-line limit.",
+      "total": 93
+    }
+  ],
+  "winner": "A"
+}

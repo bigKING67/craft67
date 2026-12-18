@@ -30,30 +30,38 @@ Representative historical snapshots are retained under `history/` (earlier
 tranches remain in git history). Current-source verification uses the
 active case definitions and their bound trials.
 
-## 0.8.1 candidate comparison
+## 0.10.0 candidate comparison
 
-The two motion cases use the November 29 retest of
-`c8700149433ed2f035b48ebb7700ecaa580d9821`. Taste critique and Production audit
-retain their November 29 observations from `22e7abd8c1782efd059ed04245fa39b7b21e8918`
-because their evaluated behavior domains are unchanged. Each case uses three
+The two motion cases (`emil-motion-ablation` and `emil-motion-planning-ablation`)
+use the December 18 trials of `d3c5244af1b2c49ec8c12cd7feb5b3cc91d62d3c` (their
+`skill-motion-review` behavior domain is unchanged at
+`4bca7132e6a63a0307c7c1022ff4eb139adb6b7b`). Taste critique uses the December 18
+trials of `5e24fda201bdfa68dc4c1939ebf8ab5416a873c4` (its `skill-visual-critique`
+behavior domain is unchanged at `4bca7132e6a63a0307c7c1022ff4eb139adb6b7b`).
+Production audit uses the December 18 trials of
+`4bca7132e6a63a0307c7c1022ff4eb139adb6b7b`. Each case uses three independent
 trials and the registered compatibility snapshot for its focused upstream. Pi
-ran `codex/gpt-6-astra` at medium reasoning for all generation arms. Codex with
-`gpt-6.2-sol` at medium reasoning graded the anonymized outputs in isolation.
-Gaps use the unrounded trial means.
+1.10.0 ran `openai/gpt-6.3-astra` at medium reasoning for all generation arms.
+Codex 0.178.0 with `gpt-6.2-sol` at medium reasoning graded the anonymized
+outputs in isolation. Gaps use the unrounded trial means.
 
 | Case | No skill | Focused upstream | Design Craft | Gap to focused upstream |
 | --- | ---: | ---: | ---: | ---: |
-| [Motion critique](emil-motion-ablation/aggregate.json) | 89.00 | 97.33 | 99.67 | +2.33 |
-| [Motion planning](emil-motion-planning-ablation/aggregate.json) | 86.67 | 91.00 | 93.00 | +2.00 |
+| [Motion critique](emil-motion-ablation/aggregate.json) | 91.33 | 98.67 | 99.67 | +1.00 |
+| [Motion planning](emil-motion-planning-ablation/aggregate.json) | 90.00 | 91.33 | 93.67 | +2.33 |
 | [Taste critique](taste-visual-critique-ablation/aggregate.json) | 94.00 | 96.00 | 97.33 | +1.33 |
-| [Production audit](impeccable-production-ablation/aggregate.json) | 94.67 | 96.00 | 98.00 | +2.00 |
+| [Production audit](impeccable-production-ablation/aggregate.json) | 95.00 | 94.00 | 96.33 | +2.33 |
 
 All four cases pass the highest-mean comparison and all 12 trials passed
-evidence validation. The three revised planning outputs
-keep the existing snap rule and put the high-frequency keyboard plan first.
-New velocity sampling and momentum projection stay outside their prerequisites.
-The pre-fix motion trials (archived in git history) recorded
-the earlier planning result of 91.67 against 92.67 for the focused upstream.
+evidence validation (`make comparative-observed-check`). Empirical ablation runs
+drove three targeted reference refinements before retesting: velocity-projected
+sheet snap calibration and pointer-down grab-offset preservation in
+`references/interaction-physics.md` (`772e470`, `d3c5244`), incumbent
+business-rule/state-acceptance anchoring in
+`references/product-ui-taste-review.md` (`5e24fda`), and explicit line-budget
+compression plus dual-end upload/permission hardening in
+`references/engineering-quality.md` (`4bca713`). The superseded `0.8.1`
+comparative tranche remains in git history.
 
 Current evidence uses repeated trials. A single judged run moved by 2-3
 points on an unchanged Skill domain, so certification compares means across at
