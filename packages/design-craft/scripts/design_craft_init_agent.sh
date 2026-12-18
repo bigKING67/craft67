@@ -14,7 +14,7 @@ FORCE=0
 usage() {
   cat <<'EOF'
 Usage:
-  scripts/design_craft_init_agent.sh --agent codex|claude|cursor|pi|generic [options]
+  scripts/design_craft_init_agent.sh --agent antigravity|codex|claude|cursor|pi|generic [options]
 
 Options:
   --target <path>       Project path for project installs, or home path for user installs.
@@ -28,7 +28,7 @@ EOF
 
 abspath() {
   local resolved
-  resolved="$(python3 - "$1" <<'PY'
+  resolved="$(python3 -B - "$1" <<'PY'
 import sys
 from pathlib import Path
 print(Path(sys.argv[1]).expanduser().resolve())
@@ -48,10 +48,10 @@ install_root_for() {
   local target="$3"
 
   case "${agent}:${scope}" in
-    codex:user|generic:user)
+    antigravity:user|codex:user|generic:user)
       printf '%s\n' "${HOME}/.agents/skills"
       ;;
-    codex:project|generic:project)
+    antigravity:project|codex:project|generic:project)
       printf '%s\n' "${target}/.agents/skills"
       ;;
     claude:user)
@@ -160,7 +160,7 @@ if [[ -z "${AGENT}" ]]; then
 fi
 
 case "${AGENT}" in
-  codex|claude|cursor|pi|generic) ;;
+  antigravity|codex|claude|cursor|pi|generic) ;;
   *)
     echo "Unsupported agent: ${AGENT}" >&2
     exit 2

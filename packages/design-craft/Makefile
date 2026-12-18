@@ -24,7 +24,7 @@ export PYTHONDONTWRITEBYTECODE := 1
 	native-release-bundle-build native-release-bundle-verify codex-route-pack-check codex-route-pack-host-check init-dry-run active-scope-check \
 	cross-agent-check cross-agent-history-check cross-agent-observed-check cross-agent-four-host-check \
 	cross-agent-motion-observed-check cross-agent-native-observed-check comparative-check comparative-history-check \
-	comparative-observed-check history-audit l4-capture-check historical-l4-metadata-check real-l4-check smell-smoke static-review-smoke \
+	comparative-observed-check generative-eval-check history-audit l4-capture-check historical-l4-metadata-check real-l4-check smell-smoke static-review-smoke \
 	upstream-report upstream-absorption-check taste-absorption-check impeccable-absorption-check emil-absorption-check jakub-absorption-check \
 	upstream-freshness-audit upstream-remote-report sync-status-check sync-status sync-status-remote install install-verify \
 	github-governance-contract-check github-governance-check github-governance-apply release-gate-source publish-local \
@@ -182,6 +182,7 @@ codex-route-pack-host-check:
 init-dry-run:
 	@tmp_dir="$$(mktemp -d -t design-craft-init.XXXXXX)"; \
 	trap 'rm -rf "$$tmp_dir"' EXIT; \
+	bash scripts/design_craft_init_agent.sh --agent antigravity --target "$$tmp_dir" --scope project --dry-run >/dev/null; \
 	bash scripts/design_craft_init_agent.sh --agent codex --target "$$tmp_dir" --scope project --dry-run >/dev/null; \
 	bash scripts/design_craft_init_agent.sh --agent cursor --target "$$tmp_dir" --scope project --with-rule --dry-run >/dev/null; \
 	bash scripts/design_craft_init_agent.sh --agent claude --target "$$tmp_dir" --scope project --dry-run >/dev/null; \
@@ -223,6 +224,9 @@ history-audit: cross-agent-history-check comparative-history-check
 
 comparative-observed-check:
 	python3 scripts/design_craft_comparative_validate.py --require-observed
+
+generative-eval-check:
+	python3 scripts/design_craft_generative_eval.py --check --require-browser-evidence
 
 l4-capture-check:
 	python3 skills/design-craft/scripts/design_craft_l4_capture.py --check >/dev/null

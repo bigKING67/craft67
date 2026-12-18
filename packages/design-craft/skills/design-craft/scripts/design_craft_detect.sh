@@ -31,7 +31,7 @@ EOF
 
 abspath() {
   local resolved
-  resolved="$(python3 - "$1" <<'PY'
+  resolved="$(python3 -B - "$1" <<'PY'
 import sys
 from pathlib import Path
 print(Path(sys.argv[1]).expanduser().resolve())
@@ -141,7 +141,7 @@ trap 'rm -f "${TMP_JSON}" "${TMP_STDERR}"' EXIT
 
 if [[ "${DETECTOR_STATUS}" != "unavailable" ]]; then
   set +e
-  python3 - "$(command -v node)" "${DETECTOR}" "${DETECTOR_TARGET}" "${TMP_JSON}" "${TMP_STDERR}" "${SKILL_ROOT}" <<'PY'
+  python3 -B - "$(command -v node)" "${DETECTOR}" "${DETECTOR_TARGET}" "${TMP_JSON}" "${TMP_STDERR}" "${SKILL_ROOT}" <<'PY'
 import subprocess
 import sys
 import threading
@@ -204,7 +204,7 @@ PY
     exit "${DETECTOR_EXIT_CODE}"
   fi
 else
-  python3 - "${DETECTOR}" "${DETECTOR_MESSAGE}" <<'PY' >"${TMP_JSON}"
+  python3 -B - "${DETECTOR}" "${DETECTOR_MESSAGE}" <<'PY' >"${TMP_JSON}"
 import json
 import sys
 
@@ -224,7 +224,7 @@ print(
 PY
 fi
 
-python3 - "${TMP_JSON}" "${SKILL_ROOT}" <<'PY'
+python3 -B - "${TMP_JSON}" "${SKILL_ROOT}" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -246,7 +246,7 @@ if [[ "${JSON_ONLY}" == "1" ]]; then
   exit 0
 fi
 
-python3 - "${TMP_JSON}" "${TARGET}" "${DETECTOR_TARGET}" "${DETECTOR_NOTE}" "${FULL_JSON}" "${SKILL_ROOT}" "${DETECTOR_STATUS}" "${DEGRADED}" "${DETECTOR}" "${DETECTOR_MESSAGE}" "${DETECTOR_EXIT_CODE}" <<'PY'
+python3 -B - "${TMP_JSON}" "${TARGET}" "${DETECTOR_TARGET}" "${DETECTOR_NOTE}" "${FULL_JSON}" "${SKILL_ROOT}" "${DETECTOR_STATUS}" "${DEGRADED}" "${DETECTOR}" "${DETECTOR_MESSAGE}" "${DETECTOR_EXIT_CODE}" <<'PY'
 import json
 import re
 import subprocess
@@ -256,7 +256,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(sys.argv[6]) / "lib"))
 from design_craft.authority import asset_root_for, project_root_for, resolve_project_authority
-from design_craft.detector_policy import linked_stylesheet_files, sanitize_payload
+from design_craft.detector_policy import (
+    FRONTEND_SKIP_DIRS,
+    FRONTEND_TEXT_SUFFIXES,
+    linked_stylesheet_files,
+    sanitize_payload,
+    scan_structural_antipatterns,
+    strip_comments_preserving_lines,
+)
 
 path = Path(sys.argv[1])
 target = sys.argv[2]
@@ -272,18 +279,8 @@ detector_exit_code = int(sys.argv[11]) if sys.argv[11] else None
 
 target_path = Path(target)
 scan_root = target_path if target_path.is_dir() else target_path.parent
-skip_dirs = {
-    ".git",
-    ".next",
-    ".turbo",
-    "build",
-    "coverage",
-    "dist",
-    "node_modules",
-    "out",
-    "upstreams",
-}
-text_suffixes = {".css", ".html", ".js", ".jsx", ".md", ".mdx", ".scss", ".ts", ".tsx"}
+skip_dirs = set(FRONTEND_SKIP_DIRS)
+text_suffixes = set(FRONTEND_TEXT_SUFFIXES) | {".md"}
 
 try:
     payload = sanitize_payload(json.loads(path.read_text(encoding="utf-8")))
@@ -372,7 +369,7 @@ def scan_local_signals(root: Path) -> tuple[list[dict], list[str]]:
     joined_names = " ".join(str(file).lower() for file in files)
     looks_frontend = any(
         marker in joined_names
-        for marker in (".tsx", ".jsx", "/src/", "/app/", "package.json", ".css", ".scss")
+        for marker in (".tsx", ".jsx", ".vue", ".svelte", ".astro", ".html", "/src/", "/app/", "package.json", ".css", ".scss")
     ) or (root / "package.json").is_file()
 
     if looks_frontend and find_design_authority(root) is None:
@@ -390,7 +387,9 @@ def scan_local_signals(root: Path) -> tuple[list[dict], list[str]]:
         text = read_file(candidate)
         if not text:
             continue
-        lower = text.lower()
+        signals.extend(scan_structural_antipatterns(candidate, text, rel(candidate)))
+        cleaned = strip_comments_preserving_lines(text)
+        lower = cleaned.lower()
 
         browser_claim = re.search(r"browser validation[:\s-]*(passed|pass|ok|complete|completed|verified)", lower)
         browser_evidence = (
@@ -433,16 +432,6 @@ def scan_local_signals(root: Path) -> tuple[list[dict], list[str]]:
                         "Dashboard language is decoration-heavy; confirm analytical affordances and states are not secondary.",
                     )
                 )
-
-        if re.search(r"\btransition\s*:\s*all\b|\btransition-all\b", lower):
-            signals.append(
-                finding(
-                    "motion-transition-all",
-                    "info",
-                    candidate,
-                    "Broad transition-all/all animation detected; verify only intended GPU-friendly properties animate.",
-                )
-            )
 
         if re.search(r"\bease-in\b", lower):
             signals.append(
@@ -498,7 +487,9 @@ def scan_local_signals(root: Path) -> tuple[list[dict], list[str]]:
                 )
             )
 
-        if re.search(r":hover|whilehover|while-hover", lower) and re.search(r"transform|scale|translate|rotate", lower):
+        if re.search(r":hover|whilehover|while-hover", lower) and re.search(
+            r"(?<![\w-])(?:transform|scale|translate|rotate)\b", lower
+        ):
             if "hover: hover" not in lower and "pointer: fine" not in lower:
                 signals.append(
                     finding(
@@ -506,17 +497,6 @@ def scan_local_signals(root: Path) -> tuple[list[dict], list[str]]:
                         "info",
                         candidate,
                         "Hover motion detected without an obvious hover/pointer media gate; verify touch devices do not get sticky hover.",
-                    )
-                )
-
-        if re.search(r"transition|animation|transform|translate|scale|rotate", lower):
-            if "prefers-reduced-motion" not in lower and "usereducedmotion" not in lower:
-                signals.append(
-                    finding(
-                        "motion-reduced-motion-review",
-                        "info",
-                        candidate,
-                        "Movement or transition detected without an obvious reduced-motion path; verify accessibility behavior.",
                     )
                 )
 
@@ -578,7 +558,7 @@ def collect_scanner_signals(root: Path) -> tuple[list[dict], list[str]]:
             continue
         try:
             result = subprocess.run(
-                [sys.executable, str(script), "--target", str(root), "--json"],
+                [sys.executable, "-B", str(script), "--target", str(root), "--json"],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
@@ -626,6 +606,10 @@ if full_json:
                 "detector_target": detector_target,
                 "detector_note": detector_note,
                 "degraded": degraded,
+                "local_structural_engine": {
+                    "status": "available",
+                    "engine": "portable_structural_v1",
+                },
                 "upstream_detector": {
                     "status": detector_status,
                     "path": str(upstream_meta.get("detector_path") or detector_path),
@@ -649,6 +633,7 @@ if detector_note:
     print(f"detector_note: {detector_note}")
 print(f"upstream_detector_findings: {len(items)}")
 print(f"upstream_detector_status: {detector_status}")
+print("local_structural_engine: available (portable_structural_v1)")
 print(f"degraded: {str(degraded).lower()}")
 if detector_message:
     print(f"upstream_detector_message: {detector_message}")

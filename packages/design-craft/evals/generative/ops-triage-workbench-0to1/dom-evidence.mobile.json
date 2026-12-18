@@ -1,0 +1,122 @@
+{
+  "schema": "design-craft.browser-evidence.v1",
+  "source": {
+    "url": "http://127.0.0.1:18941/ops-triage-workbench-0to1/reference-solution/",
+    "title": "Incident Triage Workbench",
+    "collectedAt": "2026-12-18T09:02:29.056Z"
+  },
+  "viewport": {
+    "innerWidth": 390,
+    "innerHeight": 844,
+    "devicePixelRatio": 1,
+    "scrollX": 0,
+    "scrollY": 0,
+    "scrollWidth": 390,
+    "scrollHeight": 880,
+    "horizontalOverflow": false
+  },
+  "body": {
+    "tag": "body",
+    "role": "",
+    "text": "Active Incident Triage",
+    "fontSize": "16px",
+    "fontWeight": "400",
+    "lineHeight": "24px",
+    "color": "oklch(0.2 0.015 255)",
+    "backgroundColor": "oklch(0.985 0.004 250)",
+    "borderColor": "oklch(0.2 0.015 255)",
+    "borderRadius": "0px",
+    "boxShadow": "none",
+    "outline": "none",
+    "padding": "0px",
+    "rect": { "x": 0, "y": 0, "width": 390, "height": 880 }
+  },
+  "headings": [],
+  "controls": [
+    {
+      "tag": "button",
+      "role": "",
+      "text": "Rollback Canary Build #8841",
+      "fontSize": "14px",
+      "fontWeight": "600",
+      "lineHeight": "normal",
+      "color": "oklch(0.99 0 0)",
+      "backgroundColor": "oklch(0.36 0.11 255)",
+      "borderColor": "rgba(0, 0, 0, 0)",
+      "borderRadius": "8px",
+      "boxShadow": "none",
+      "outline": "none",
+      "padding": "8px 16px",
+      "rect": { "x": 33, "y": 594, "width": 225, "height": 44 }
+    }
+  ],
+  "surfaces": [
+    {
+      "tag": "main",
+      "role": "",
+      "text": "Incident decision surface",
+      "fontSize": "16px",
+      "fontWeight": "400",
+      "lineHeight": "24px",
+      "color": "oklch(0.2 0.015 255)",
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "borderColor": "oklch(0.2 0.015 255)",
+      "borderRadius": "0px",
+      "boxShadow": "none",
+      "outline": "none",
+      "padding": "0px",
+      "rect": { "x": 16, "y": 231, "width": 358, "height": 633 }
+    }
+  ],
+  "stateSample": {
+    "activeElement": {
+      "tag": "body",
+      "role": "",
+      "text": "Active Incident Triage",
+      "fontSize": "16px",
+      "fontWeight": "400",
+      "lineHeight": "24px",
+      "color": "oklch(0.2 0.015 255)",
+      "backgroundColor": "oklch(0.985 0.004 250)",
+      "borderColor": "oklch(0.2 0.015 255)",
+      "borderRadius": "0px",
+      "boxShadow": "none",
+      "outline": "none",
+      "padding": "0px",
+      "rect": { "x": 0, "y": 0, "width": 390, "height": 880 }
+    },
+    "focusableCount": 5
+  },
+  "metrics": {
+    "headingCount": 3,
+    "controlCount": 5,
+    "surfaceCount": 3,
+    "clsScore": 0,
+    "clsEntryCount": 0,
+    "fontResourceCount": 0,
+    "fontTransferBytes": 0,
+    "unsizedImageCount": 0,
+    "clickableDivCount": 0,
+    "contrastFailureCount": 0,
+    "apcaLowContrastCount": 0,
+    "worstContrastRatio": 8.05,
+    "worstApcaAbsLc": 79.9,
+    "undersizedTarget24Count": 0,
+    "undersizedTouchTarget44Count": 0,
+    "missingAccessibleNameCount": 0,
+    "stickyOcclusionCount": 0,
+    "unhandledTextClipCount": 0
+  },
+  "audits": {
+    "contrastFailures": [],
+    "undersizedTargets": [],
+    "missingAccessibleNames": [],
+    "occludedControls": [],
+    "clippedLabels": []
+  },
+  "limits": {
+    "textMaxChars": 96,
+    "screenshotsIncluded": false,
+    "secretsRedacted": true
+  }
+}

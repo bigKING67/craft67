@@ -1,0 +1,187 @@
+{
+  "schema": "design-craft.browser-evidence.v1",
+  "source": {
+    "url": "http://127.0.0.1:18941/ops-triage-workbench-0to1/reference-solution/",
+    "title": "Incident Triage Workbench",
+    "collectedAt": "2026-12-18T09:02:28.954Z"
+  },
+  "viewport": {
+    "innerWidth": 1920,
+    "innerHeight": 958,
+    "devicePixelRatio": 2,
+    "scrollX": 0,
+    "scrollY": 0,
+    "scrollWidth": 1920,
+    "scrollHeight": 958,
+    "horizontalOverflow": false
+  },
+  "body": {
+    "tag": "body",
+    "role": "",
+    "text": "Active Incident Triage Queue updated 14:22:08 UTC · 1 P1 unacknowledged P1 Critical (1) Resolved",
+    "fontSize": "16px",
+    "fontWeight": "400",
+    "lineHeight": "24px",
+    "color": "oklch(0.2 0.015 255)",
+    "backgroundColor": "oklch(0.985 0.004 250)",
+    "borderColor": "oklch(0.2 0.015 255)",
+    "borderRadius": "0px",
+    "boxShadow": "none",
+    "outline": "none",
+    "padding": "0px",
+    "rect": { "x": 0, "y": 0, "width": 1920, "height": 415 }
+  },
+  "headings": [
+    {
+      "tag": "h1",
+      "role": "",
+      "text": "Active Incident Triage",
+      "fontSize": "20px",
+      "fontWeight": "700",
+      "lineHeight": "26px",
+      "color": "oklch(0.2 0.015 255)",
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "borderColor": "oklch(0.2 0.015 255)",
+      "borderRadius": "0px",
+      "boxShadow": "none",
+      "outline": "none",
+      "padding": "0px",
+      "rect": { "x": 376, "y": 16, "width": 386, "height": 26 }
+    },
+    {
+      "tag": "h2",
+      "role": "",
+      "text": "EU-West Gateway 503 Timeout Cascade",
+      "fontSize": "18px",
+      "fontWeight": "700",
+      "lineHeight": "27px",
+      "color": "oklch(0.2 0.015 255)",
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "borderColor": "oklch(0.2 0.015 255)",
+      "borderRadius": "0px",
+      "boxShadow": "none",
+      "outline": "none",
+      "padding": "0px",
+      "rect": { "x": 393, "y": 149, "width": 638, "height": 27 }
+    },
+    {
+      "tag": "h2",
+      "role": "",
+      "text": "Correlated Change & Filter State",
+      "fontSize": "16px",
+      "fontWeight": "700",
+      "lineHeight": "24px",
+      "color": "oklch(0.2 0.015 255)",
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "borderColor": "oklch(0.2 0.015 255)",
+      "borderRadius": "0px",
+      "boxShadow": "none",
+      "outline": "none",
+      "padding": "0px",
+      "rect": { "x": 1081, "y": 116, "width": 446, "height": 24 }
+    }
+  ],
+  "controls": [
+    {
+      "tag": "button",
+      "role": "",
+      "text": "P1 Critical (1)",
+      "fontSize": "14px",
+      "fontWeight": "600",
+      "lineHeight": "normal",
+      "color": "oklch(0.2 0.015 255)",
+      "backgroundColor": "oklch(1 0 0)",
+      "borderColor": "oklch(0.87 0.01 250)",
+      "borderRadius": "8px",
+      "boxShadow": "none",
+      "outline": "none",
+      "padding": "8px 16px",
+      "rect": { "x": 1107, "y": 19, "width": 123, "height": 44 }
+    },
+    {
+      "tag": "button",
+      "role": "",
+      "text": "Rollback Canary Build #8841",
+      "fontSize": "14px",
+      "fontWeight": "600",
+      "lineHeight": "normal",
+      "color": "oklch(0.99 0 0)",
+      "backgroundColor": "oklch(0.36 0.11 255)",
+      "borderColor": "rgba(0, 0, 0, 0)",
+      "borderRadius": "8px",
+      "boxShadow": "none",
+      "outline": "none",
+      "padding": "8px 16px",
+      "rect": { "x": 393, "y": 338, "width": 225, "height": 44 }
+    }
+  ],
+  "surfaces": [
+    {
+      "tag": "main",
+      "role": "",
+      "text": "P1 · Checkout Authorization Spike EU-West Gateway 503 Timeout Cascade",
+      "fontSize": "16px",
+      "fontWeight": "400",
+      "lineHeight": "24px",
+      "color": "oklch(0.2 0.015 255)",
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "borderColor": "oklch(0.2 0.015 255)",
+      "borderRadius": "0px",
+      "boxShadow": "none",
+      "outline": "none",
+      "padding": "0px",
+      "rect": { "x": 376, "y": 99, "width": 1168, "height": 300 }
+    }
+  ],
+  "stateSample": {
+    "activeElement": {
+      "tag": "body",
+      "role": "",
+      "text": "Active Incident Triage",
+      "fontSize": "16px",
+      "fontWeight": "400",
+      "lineHeight": "24px",
+      "color": "oklch(0.2 0.015 255)",
+      "backgroundColor": "oklch(0.985 0.004 250)",
+      "borderColor": "oklch(0.2 0.015 255)",
+      "borderRadius": "0px",
+      "boxShadow": "none",
+      "outline": "none",
+      "padding": "0px",
+      "rect": { "x": 0, "y": 0, "width": 1920, "height": 415 }
+    },
+    "focusableCount": 5
+  },
+  "metrics": {
+    "headingCount": 3,
+    "controlCount": 5,
+    "surfaceCount": 3,
+    "clsScore": 0,
+    "clsEntryCount": 0,
+    "fontResourceCount": 0,
+    "fontTransferBytes": 0,
+    "unsizedImageCount": 0,
+    "clickableDivCount": 0,
+    "contrastFailureCount": 0,
+    "apcaLowContrastCount": 0,
+    "worstContrastRatio": 8.05,
+    "worstApcaAbsLc": 79.9,
+    "undersizedTarget24Count": 0,
+    "undersizedTouchTarget44Count": 0,
+    "missingAccessibleNameCount": 0,
+    "stickyOcclusionCount": 0,
+    "unhandledTextClipCount": 0
+  },
+  "audits": {
+    "contrastFailures": [],
+    "undersizedTargets": [],
+    "missingAccessibleNames": [],
+    "occludedControls": [],
+    "clippedLabels": []
+  },
+  "limits": {
+    "textMaxChars": 96,
+    "screenshotsIncluded": false,
+    "secretsRedacted": true
+  }
+}

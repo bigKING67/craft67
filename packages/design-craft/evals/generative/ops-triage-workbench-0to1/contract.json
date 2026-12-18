@@ -1,0 +1,29 @@
+{
+  "schema": "design-craft.generative-case.v1",
+  "case_id": "ops-triage-workbench-0to1",
+  "kind": "0to1",
+  "required_tokens": [
+    "oklch(",
+    "tabular-nums",
+    "prefers-reduced-motion",
+    ":focus-visible",
+    "@container"
+  ],
+  "required_markup_patterns": [
+    "<main",
+    "aria-label=",
+    "No prior baseline",
+    "Clear active filter"
+  ],
+  "forbidden_patterns": [
+    "Infinity%",
+    "NaN%",
+    "from-purple-",
+    "transition-all"
+  ],
+  "expected_baseline_failures": [
+    "clickable-non-interactive",
+    "img-missing-dimensions",
+    "motion-without-reduced-motion"
+  ]
+}

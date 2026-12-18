@@ -2,6 +2,40 @@
 
 All notable local changes to `design-craft` are recorded here.
 
+## 0.10.0 - 2026-12-18
+
+- Add a zero-dependency structural frontend analyzer (`portable_structural_v1`)
+  in `skills/design-craft/lib/design_craft/detector_policy.py` and overhaul
+  `design_craft_css_smell_scan.py`, `design_craft_focus_audit.py`,
+  `design_craft_token_audit.py`, `design_craft_static_review.py`, and
+  `design_craft_detect.sh`: restore `.html` scanning, add `.vue`/`.svelte`/
+  `.astro` SFC markup and `<style>` extraction, distinguish CSS custom-property
+  / Tailwind v4 `@theme` declarations from literal token bypasses, add
+  project-aware `:focus-visible` contract resolution, parse balanced nested JSX
+  callback braces while exempting event-boundary modal wrappers, ignore `@media`
+  / `@container` responsive min-widths and prose `#1234` identifiers, and
+  deduplicate overlapping motion rules.
+- Upgrade `design_craft_browser_evidence.py` (`design-craft.browser-evidence.v1`
+  backward-compatible) with ancestor alpha-blended WCAG 2.2 and APCA (`Lc`)
+  contrast calculation (including `oklch(...)` / CSS Color 4 canvas resolution),
+  `<24x24px` and `<44x44px` interactive target-size audits, `elementFromPoint`
+  sticky/fixed overlay occlusion detection, unhandled text-overflow clipping
+  detection, accessible-name completeness checks, `--audit-physical-defects`,
+  and runtime-metric score anti-inflation guards.
+- Decouple `SKILL.md` and `impeccable-workflow.md` from hardcoded `~/.codex`
+  routing in favor of `$DESIGN_CRAFT_RUNTIME/scripts/design_craft_route.sh`,
+  add `adapters/antigravity/README.md` plus `--agent antigravity` init support,
+  document host-global aesthetic rule vs project `DESIGN.md` conflict
+  arbitration, and add Tailwind v4 `@theme`, OKLCH/APCA dark-surface legibility,
+  `@container` / `subgrid`, View Transitions API, Scroll-driven Animations, and
+  streaming AI UI mechanics while reducing net runtime prose by 17 lines and
+  enforcing a mechanical `<= 5,800`-line prose budget in `skill_schema.py`.
+- Add the `evals/generative/` end-to-end UI implementation benchmark suite
+  (`ops-triage-workbench-0to1`, `legacy-card-soup-refactor-1toN`,
+  `ai-streaming-agent-surface`) with red/green static contract verification and
+  live `browser67` Chrome desktop and `390x844` mobile physical/a11y evidence
+  (`scripts/design_craft_generative_eval.py`).
+
 ## 0.9.0 - 2026-12-15
 
 - Harden deterministic static scanners (`design_craft_focus_audit.py`,

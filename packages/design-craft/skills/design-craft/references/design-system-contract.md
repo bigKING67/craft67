@@ -95,17 +95,27 @@ shared names do not require identical platform values.
 
 Keep token roles separate:
 
-- Surface: page, section, card, popover, overlay.
-- Text: primary, secondary, muted, disabled, inverse.
-- Border and overlay: divider, hairline, default border, hover border, active
-  border, hover overlay.
-- State and accent: focus, link, success, warning, danger, info.
-- Data: chart series, positive/negative deltas, neutral deltas, categorical
-  ramps, sequential ramps.
+- Surface (`page`, `section`, `card`, `popover`, `overlay`), Text (`primary`,
+  `secondary`, `muted`, `disabled`, `inverse`), Border/overlay (`divider`,
+  `hairline`, `default`, `hover`, `active`), State/accent (`focus`, `link`,
+  `success`, `warning`, `danger`, `info`), and Data (`chart series`,
+  `positive/negative/neutral deltas`, categorical and sequential ramps).
 
 Avoid swapping surface tokens for text gray tokens or using one gray scale for
 every role. Hard-coded visual values are acceptable only when the project has
 no token layer yet or when the change explicitly creates one.
+
+### Modern CSS tokens and perceptual color (`@theme`, OKLCH, APCA)
+
+- **Tailwind v4 & CSS-first tokens:** when a project uses Tailwind CSS v4 or
+  modern CSS variables, define semantic tokens in `@theme` / `:root` CSS custom
+  properties rather than duplicating parallel JS theme maps.
+- **Perceptual OKLCH ramps:** prefer `oklch(L C H)` for new palettes and
+  `color-mix(in oklch, ...)` for derived hover, border, or translucent tint
+  states so lightness steps stay uniform across hues without muddy sRGB midpoints.
+- **Dark-surface APCA legibility:** verify perceptual contrast alongside WCAG
+  2.2 (`|Lc| >= 60` for body copy, `>= 45` for large display text); avoid pure
+  `#ffffff` copy on `#000000` canvases that causes halation glare in dark mode.
 
 ## Theme parity
 
@@ -179,16 +189,13 @@ a playback triangle's offset is not a universal icon-centering token.
 
 ## Layout rhythm
 
-Prefer a small spacing scale over ad hoc gaps:
-
-- Use a base scale, usually 4px or the project's established equivalent.
-- Use smaller gaps inside a group, medium gaps between groups, and larger gaps
-  between sections.
-- Cards should have consistent padding tiers for compact, standard, and hero
-  contexts.
-- Use spacing and borders for hierarchy before adding heavy shadows.
-- Responsive layouts should preserve grouping and priority, not merely stack all
-  children in source order.
+Prefer a small spacing scale (usually `4px` or the project's equivalent) over ad
+hoc gaps: tight inside a group, medium between groups, larger between sections,
+with consistent card padding tiers and spacing/borders before heavy shadows.
+Responsive layouts must preserve priority rather than stack blindly in source
+order. Prefer `@container` (`container-type: inline-size`) for reusable
+components whose width depends on parent slots rather than the viewport, and
+use CSS `subgrid` when sibling cards or rows must share internal track alignment.
 
 When nested rounded surfaces are meant to follow the same circular contour,
 derive the inner radius from the outer radius minus the actual edge-to-edge

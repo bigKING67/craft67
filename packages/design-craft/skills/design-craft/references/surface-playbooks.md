@@ -94,11 +94,17 @@ capabilities. Reuse `product-design-principles.md` and `motion-quality.md`.
   next run, latest result, pause state, and exceptions; distinguish pausing
   future runs from stopping an active run and never infer shared permissions or
   memory from multiple agent identities.
+- **Streaming & generative UI mechanics:** keep bottom auto-scroll locked only
+  while the user is at the bottom—immediately disengage on upward scroll/wheel/
+  touch and offer a non-occluding "Jump to latest" pill; render tool calls and
+  thinking traces as fixed-height progressive-disclosure rows that expand
+  without CLS; preserve partial streamed output cleanly on user stop/cancel and
+  idempotent retry.
 - **Acceptance & source limits:** verify authorization waits, handoff states,
-  reopenable outputs, reduced-motion clarity, and pause semantics via
-  `validation-contract.md`; mark unobserved runtime behavior unverified.
-  (Informed by xAI's 2026-09-03 Grok Bot design account; vendor context only,
-  not independent validation or brand-copy authority.)
+  streaming scroll unlock, reopenable outputs, reduced-motion clarity, and pause
+  semantics via `validation-contract.md`; mark unobserved runtime behavior
+  unverified. (Informed by xAI's 2026-09-03 Grok Bot design account; vendor
+  context only.)
 
 ## Data visualization
 

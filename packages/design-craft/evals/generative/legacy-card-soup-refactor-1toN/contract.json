@@ -1,0 +1,25 @@
+{
+  "schema": "design-craft.generative-case.v1",
+  "case_id": "legacy-card-soup-refactor-1toN",
+  "kind": "1toN",
+  "required_tokens": [
+    "oklch(",
+    "tabular-nums",
+    "prefers-reduced-motion",
+    ":focus-visible"
+  ],
+  "required_markup_patterns": [
+    "<table",
+    "Baseline: 0 orders",
+    "Release Held Batch"
+  ],
+  "forbidden_patterns": [
+    "Infinity%",
+    "transition-all"
+  ],
+  "expected_baseline_failures": [
+    "literal-color-with-token-system",
+    "outline-none-without-replacement",
+    "positive-tabindex"
+  ]
+}

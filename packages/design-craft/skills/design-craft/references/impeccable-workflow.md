@@ -1,7 +1,7 @@
 # Impeccable-style workflow fusion
 
-Use this for command selection and quality passes inspired by Impeccable while
-remaining inside this user's local Codex workflow.
+Use this for mode selection and quality passes inspired by Impeccable across
+Agent Skills-compatible hosts (Antigravity, Codex, Pi, Claude, Cursor).
 
 ## Contents
 

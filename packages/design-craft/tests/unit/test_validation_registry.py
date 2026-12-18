@@ -33,6 +33,7 @@ PORTABLE_PARALLEL_GATES = (
     "install-verifier-self-check",
     "route-pack-self-check",
     "maturity-self-check",
+    "generative-eval-self-check",
     "source-test-suite",
 )
 
@@ -46,6 +47,7 @@ CONTRACT_GATES = (
     "native-runtime-self-check",
     "github-checks-self-check",
     "github-governance-self-check",
+    "generative-eval-self-check",
     "source-test-suite",
 )
 

@@ -18,6 +18,7 @@ engine.
 - [Percentage transforms and clip-path](#percentage-transforms-and-clip-path)
 - [Crossfade repair](#crossfade-repair)
 - [Transient UI lifecycle](#transient-ui-lifecycle)
+- [View Transitions and scroll-driven motion](#view-transitions-and-scroll-driven-motion)
 - [Verification](#verification)
 
 ## Press feedback
@@ -195,17 +196,22 @@ small and verify Safari and lower-end hardware when the surface is large.
 
 ## Transient UI lifecycle
 
-Polished transient components handle invisible edge cases:
-
 - Pause toast, tooltip, or undo timers while `document.visibilityState` is
-  `hidden`; resume from remaining time on `visibilitychange` rather than
-  expiring unseen.
-- Preserve a continuous pointer hit region across animated gaps in stacked
-  transient UI. A pseudo-element bridge is often safer than changing layout.
-- Keep dismissal, focus restoration, announcements, and Escape behavior
-  correct when an enter or exit animation is interrupted.
-- Use pointer capture and the direct-manipulation contract for swipe dismissal;
-  do not infer a valid drag from an animated transform alone.
+  `hidden`; resume remaining time on `visibilitychange` so items never expire unseen.
+- Bridge animated gaps between stacked triggers/overlays with a pseudo-element
+  hit area, preserve focus restoration and `Escape` dismissal on mid-animation
+  interruption, and use pointer capture for swipe dismissal.
+
+## View Transitions and scroll-driven motion
+
+- **View Transitions API:** for same-document route or layout-morph state swaps
+  where supported, gate `document.startViewTransition()` on feature availability
+  and `(prefers-reduced-motion: no-preference)`, mutating state synchronously
+  when skipped; scope `view-transition-name` uniquely to avoid duplicate-name
+  aborts.
+- **Scroll-driven animations:** when progressive browsers are targeted, prefer
+  compositor-friendly CSS `animation-timeline: scroll()` or `view()` over
+  main-thread `scroll` state listeners, with an `@supports` static fallback.
 
 ## Verification
 

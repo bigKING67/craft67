@@ -5,11 +5,19 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
-import sys
 from collections import Counter
 from pathlib import Path
+import subprocess
+import sys
 from typing import Any
+
+sys.dont_write_bytecode = True
+SCRIPT_DIR = Path(__file__).resolve().parent
+LIB_DIR = SCRIPT_DIR.parent / "lib"
+if str(LIB_DIR) not in sys.path:
+    sys.path.insert(0, str(LIB_DIR))
+
+from design_craft.detector_policy import iter_frontend_files, scan_structural_antipatterns
 
 
 SCHEMA = "design-craft.static-review.v1"
@@ -23,7 +31,7 @@ SCANNERS = (
 
 def run_scanner(script_dir: Path, script_name: str, target: Path) -> dict[str, Any]:
     result = subprocess.run(
-        [sys.executable, str(script_dir / script_name), "--target", str(target), "--json"],
+        [sys.executable, "-B", str(script_dir / script_name), "--target", str(target), "--json"],
         check=False,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -80,7 +88,9 @@ def build_interpretation(summary: dict[str, int], findings: list[dict[str, Any]]
     if rules["implicit-boolean-state-cluster"]:
         interpretation.append("State architecture risk: audit clustered boolean useState hooks for implicit state machines and impossible state combinations.")
     if rules["motion-without-reduced-motion"]:
-        interpretation.append("Motion accessibility risk: stylesheet declares transitions or animations without a prefers-reduced-motion guard.")
+        interpretation.append("Motion accessibility risk: stylesheet or motion component lacks a reduced-motion guard.")
+    if scanners["structural_antipatterns"] > 0:
+        interpretation.append("Structural visual-slop signal: verify gradient text, generic AI color ramps, or side-accented rounded cards against DESIGN.md.")
     if not interpretation:
         interpretation.append("No static scanner findings were detected; visual quality still requires product-context and browser evidence.")
     return interpretation
@@ -97,12 +107,34 @@ def aggregate(target: Path) -> dict[str, Any]:
         scanner_counts[scanner_key] = len(findings)
         all_findings.extend(findings)
 
+    scan_root = target if target.is_dir() else target.parent
+    structural_raw: list[dict[str, Any]] = []
+    for candidate in iter_frontend_files(target):
+        try:
+            rel_path = str(candidate.relative_to(scan_root))
+        except ValueError:
+            rel_path = str(candidate)
+        text = candidate.read_text(encoding="utf-8", errors="ignore")
+        for item in scan_structural_antipatterns(candidate, text, rel_path):
+            mapped = dict(item)
+            if mapped.get("severity") == "warn":
+                mapped["severity"] = "medium"
+            structural_raw.append(mapped)
+    structural_findings = normalize_findings(
+        "structural_antipatterns",
+        "Portable structural signals",
+        {"findings": structural_raw},
+    )
+    scanner_counts["structural_antipatterns"] = len(structural_findings)
+    all_findings.extend(structural_findings)
+
     severity_counts = Counter(str(item.get("severity", "info")) for item in all_findings)
     summary = {
         "total_findings": len(all_findings),
         "css_smells": scanner_counts.get("css_smells", 0),
         "focus_risks": scanner_counts.get("focus_risks", 0),
         "token_bypasses": scanner_counts.get("token_bypasses", 0),
+        "structural_antipatterns": scanner_counts.get("structural_antipatterns", 0),
         "high": severity_counts.get("high", 0),
         "medium": severity_counts.get("medium", 0),
         "info": severity_counts.get("info", 0),

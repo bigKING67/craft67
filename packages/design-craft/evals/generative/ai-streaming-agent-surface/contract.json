@@ -1,0 +1,27 @@
+{
+  "schema": "design-craft.generative-case.v1",
+  "case_id": "ai-streaming-agent-surface",
+  "kind": "0to1",
+  "required_tokens": [
+    "oklch(",
+    "tabular-nums",
+    "prefers-reduced-motion",
+    ":focus-visible",
+    "startViewTransition"
+  ],
+  "required_markup_patterns": [
+    "data-autoscroll=",
+    "aria-expanded=",
+    "Jump to latest",
+    "Stop run"
+  ],
+  "forbidden_patterns": [
+    "transition-all",
+    "from-purple-"
+  ],
+  "expected_baseline_failures": [
+    "clickable-non-interactive",
+    "icon-button-missing-label",
+    "motion-without-reduced-motion"
+  ]
+}

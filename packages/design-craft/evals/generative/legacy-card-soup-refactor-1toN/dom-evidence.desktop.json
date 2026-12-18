@@ -1,0 +1,155 @@
+{
+  "schema": "design-craft.browser-evidence.v1",
+  "source": {
+    "url": "http://127.0.0.1:18941/legacy-card-soup-refactor-1toN/reference-solution/",
+    "title": "Fulfillment Operations Console",
+    "collectedAt": "2026-12-18T09:04:02.402Z"
+  },
+  "viewport": {
+    "innerWidth": 1920,
+    "innerHeight": 958,
+    "devicePixelRatio": 2,
+    "scrollX": 0,
+    "scrollY": 0,
+    "scrollWidth": 1920,
+    "scrollHeight": 958,
+    "horizontalOverflow": false
+  },
+  "body": {
+    "tag": "body",
+    "role": "",
+    "text": "Held Shipment Exceptions 3 orders awaiting customs or address release",
+    "fontSize": "16px",
+    "fontWeight": "400",
+    "lineHeight": "24px",
+    "color": "oklch(0.19 0.014 250)",
+    "backgroundColor": "oklch(0.985 0.004 245)",
+    "borderColor": "oklch(0.19 0.014 250)",
+    "borderRadius": "0px",
+    "boxShadow": "none",
+    "outline": "none",
+    "padding": "16px 16px 24px",
+    "rect": { "x": 0, "y": 0, "width": 1920, "height": 331 }
+  },
+  "headings": [
+    {
+      "tag": "h1",
+      "role": "",
+      "text": "Held Shipment Exceptions",
+      "fontSize": "20px",
+      "fontWeight": "700",
+      "lineHeight": "30px",
+      "color": "oklch(0.19 0.014 250)",
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "borderColor": "oklch(0.19 0.014 250)",
+      "borderRadius": "0px",
+      "boxShadow": "none",
+      "outline": "none",
+      "padding": "0px",
+      "rect": { "x": 417, "y": 33, "width": 709, "height": 30 }
+    }
+  ],
+  "controls": [
+    {
+      "tag": "button",
+      "role": "",
+      "text": "Release Held Batch (2)",
+      "fontSize": "14px",
+      "fontWeight": "600",
+      "lineHeight": "normal",
+      "color": "oklch(0.99 0 0)",
+      "backgroundColor": "oklch(0.37 0.12 250)",
+      "borderColor": "rgba(0, 0, 0, 0)",
+      "borderRadius": "8px",
+      "boxShadow": "none",
+      "outline": "none",
+      "padding": "8px 16px",
+      "rect": { "x": 1199, "y": 39, "width": 185, "height": 44 }
+    },
+    {
+      "tag": "button",
+      "role": "",
+      "text": "Export CSV",
+      "fontSize": "14px",
+      "fontWeight": "600",
+      "lineHeight": "normal",
+      "color": "oklch(0.19 0.014 250)",
+      "backgroundColor": "oklch(1 0 0)",
+      "borderColor": "oklch(0.86 0.01 250)",
+      "borderRadius": "8px",
+      "boxShadow": "none",
+      "outline": "none",
+      "padding": "8px 16px",
+      "rect": { "x": 1392, "y": 39, "width": 111, "height": 44 }
+    }
+  ],
+  "surfaces": [
+    {
+      "tag": "main",
+      "role": "",
+      "text": "Held Shipment Exceptions",
+      "fontSize": "16px",
+      "fontWeight": "400",
+      "lineHeight": "24px",
+      "color": "oklch(0.19 0.014 250)",
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "borderColor": "oklch(0.19 0.014 250)",
+      "borderRadius": "0px",
+      "boxShadow": "none",
+      "outline": "none",
+      "padding": "0px",
+      "rect": { "x": 400, "y": 16, "width": 1120, "height": 291 }
+    }
+  ],
+  "stateSample": {
+    "activeElement": {
+      "tag": "body",
+      "role": "",
+      "text": "Held Shipment Exceptions",
+      "fontSize": "16px",
+      "fontWeight": "400",
+      "lineHeight": "24px",
+      "color": "oklch(0.19 0.014 250)",
+      "backgroundColor": "oklch(0.985 0.004 245)",
+      "borderColor": "oklch(0.19 0.014 250)",
+      "borderRadius": "0px",
+      "boxShadow": "none",
+      "outline": "none",
+      "padding": "16px 16px 24px",
+      "rect": { "x": 0, "y": 0, "width": 1920, "height": 331 }
+    },
+    "focusableCount": 4
+  },
+  "metrics": {
+    "headingCount": 1,
+    "controlCount": 4,
+    "surfaceCount": 2,
+    "clsScore": 0,
+    "clsEntryCount": 0,
+    "fontResourceCount": 0,
+    "fontTransferBytes": 0,
+    "unsizedImageCount": 0,
+    "clickableDivCount": 0,
+    "contrastFailureCount": 0,
+    "apcaLowContrastCount": 0,
+    "worstContrastRatio": 8.07,
+    "worstApcaAbsLc": 88,
+    "undersizedTarget24Count": 0,
+    "undersizedTouchTarget44Count": 0,
+    "missingAccessibleNameCount": 0,
+    "stickyOcclusionCount": 0,
+    "unhandledTextClipCount": 0
+  },
+  "audits": {
+    "contrastFailures": [],
+    "undersizedTargets": [],
+    "missingAccessibleNames": [],
+    "occludedControls": [],
+    "clippedLabels": []
+  },
+  "limits": {
+    "textMaxChars": 96,
+    "screenshotsIncluded": false,
+    "secretsRedacted": true
+  }
+}

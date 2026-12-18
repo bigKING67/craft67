@@ -11,6 +11,8 @@ from ..repo import REPO_ROOT
 SCHEMA = "design-craft.skill-schema-verification.v1"
 MAX_SKILL_NAME_LENGTH = 64
 MAX_DESCRIPTION_LENGTH = 1024
+MAX_ENTRYPOINT_LINES = 300
+MAX_TOTAL_PROSE_LINES = 5800
 FRONTMATTER_PATTERN = re.compile(
     r"\A---\r?\n(?P<body>.*?)\r?\n---(?:\r?\n|\Z)",
     re.DOTALL,
@@ -90,10 +92,28 @@ def validate_skill(skill_root: Path) -> dict[str, object]:
     errors: list[str] = []
     skill_path = root / "SKILL.md"
     try:
-        frontmatter = _parse_frontmatter(skill_path.read_text(encoding="utf-8"))
+        skill_text = skill_path.read_text(encoding="utf-8")
+        frontmatter = _parse_frontmatter(skill_text)
     except (OSError, UnicodeError, ValueError) as exc:
+        skill_text = ""
         frontmatter = {}
         errors.append(str(exc))
+
+    if skill_text:
+        entry_lines = len(skill_text.splitlines())
+        if entry_lines > MAX_ENTRYPOINT_LINES:
+            errors.append(
+                f"SKILL.md exceeds {MAX_ENTRYPOINT_LINES}-line budget ({entry_lines} lines)"
+            )
+        ref_dir = root / "references"
+        ref_lines = sum(
+            len(path.read_text(encoding="utf-8").splitlines())
+            for path in sorted(ref_dir.glob("*.md"))
+        ) if ref_dir.is_dir() else 0
+        if entry_lines + ref_lines > MAX_TOTAL_PROSE_LINES:
+            errors.append(
+                f"Skill prose exceeds {MAX_TOTAL_PROSE_LINES}-line budget ({entry_lines + ref_lines} lines)"
+            )
 
     name = frontmatter.get("name", "")
     description = frontmatter.get("description", "")

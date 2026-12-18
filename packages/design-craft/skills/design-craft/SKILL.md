@@ -35,10 +35,13 @@ Use this authority order when guidance conflicts:
 7. Task-relevant `design-craft` references.
 8. Generic upstream guidance.
 
-Project authority wins over generic taste rules. Source can prove code shape and
-explicit branches; it cannot prove visual feel, smoothness, device behavior, or
-whole-product state coverage. Use `references/validation-contract.md` for the
-full evidence and completion boundary.
+Project authority wins over generic taste rules. When a host-level global
+aesthetic rule conflicts with an explicit user brief or target-project
+`DESIGN.md`/live runtime world, honor the user's current-turn brief or existing
+project authority and surface the conflict instead of mixing two visual systems.
+Source can prove code shape and explicit branches; it cannot prove visual feel,
+smoothness, device behavior, or whole-product state coverage. Use
+`references/validation-contract.md` for the full evidence and completion boundary.
 
 ## Core workflow
 
@@ -55,10 +58,10 @@ full evidence and completion boundary.
      `PRODUCT.md`, `DESIGN.md`, package/build scripts, platform targets,
      tokens, components, routes, and nearby implementations. Resolve platform
      from evidence and apply the full product and style-authority contract.
-2. For L1+ frontend work, run the route planner when available:
-   `bash ~/.codex/tools/frontend_route_plan.sh --surface <surface> --intent <intent> --scope <scope> [--platform <auto|web|ios|android|adaptive>] [--product-context-path <abs PRODUCT.md>] [--style-authority-path <abs DESIGN.md>] --output compact-json`.
-   Pass fixed enum values, not free-form prose; use full JSON only for contract
-   audits and human output for interactive inspection.
+2. For L1+ frontend work, run the bundled route wrapper:
+   `bash "$DESIGN_CRAFT_RUNTIME/scripts/design_craft_route.sh" --target <repo> --surface <surface> --intent <intent> --scope <scope> [--platform <auto|web|ios|android|adaptive>] [--product-context-path <abs PRODUCT.md>] [--style-authority-path <abs DESIGN.md>] --json-only`.
+   It delegates to an installed global route pack when present and falls back
+   deterministically on all hosts. Pass fixed enum values, not free-form prose.
 3. Treat route `candidate_skills` as candidates; report `selected_skills` only
    for skills actually read and applied.
 4. Pick the smallest covering mode and load only its routed references.

@@ -48,17 +48,12 @@ following `scripts/...` paths through that root, using `bash` for `.sh` and
   as the preferred neutral pass wrapper.
 - `scripts/design_craft_audit.sh --target <repo> --mode <critique|audit|prototype|system-review|polish|motion|harden|optimize|structure|architecture>`
   as the compatibility entrypoint behind the pass wrapper.
-- `scripts/design_craft_detect.sh --target <path>` for upstream Impeccable
-  findings plus local design-craft review signals. Default and `--full-json`
-  output disclose whether the upstream detector is `available`,
-  `available_regex_fallback`, or `unavailable`; the fallback is degraded because
-  optional static HTML/CSS parser dependencies are absent. Use `--json-only`
-  only when raw upstream detector compatibility is required, because raw output
-  intentionally omits wrapper capability metadata. `available` means the
-  wrapper found an invocable detector and no known source-checkout parser gap;
-  when that source static engine is present, its dependency probe passed. This
-  does not by itself prove that a particular HTML target or every static rule
-  was exercised.
+- `scripts/design_craft_detect.sh --target <path>` for portable structural
+  findings (`local_structural_engine: portable_structural_v1`) plus optional
+  upstream Impeccable findings. Default and `--full-json` output disclose
+  whether the optional upstream detector is `available`,
+  `available_regex_fallback`, or `unavailable`; `--json-only` emits raw upstream
+  JSON for compatibility without wrapper metadata.
 - `scripts/design_craft_seed_design.sh --target <project-dir>` when a new or
   weak developer-product surface needs the bundled original `DESIGN.md`
   pair as its initial design-system authority.
@@ -66,16 +61,17 @@ following `scripts/...` paths through that root, using `bash` for `.sh` and
   when a product UI taste score or screenshot critique needs a stable review
   packet before implementation.
 - `scripts/design_craft_browser_evidence.py --print-js` to emit a redacted
-  DOM/computed-style, CLS, font-bytes, unsized-image, and clickable-div sampler
-  for TMWD `browser_execute_js`.
-- `scripts/design_craft_browser_evidence.py --validate-score-json <path>` and
-  `--validate-evidence-json <path>` to guard product UI score inflation and
-  captured browser evidence schema.
+  DOM/computed-style, composited WCAG 2.2 + APCA contrast, `<24px`/`<44px`
+  target-size, sticky-occlusion, text-clipping, accessible-name, CLS, and
+  font-bytes sampler for `browser67` (`tmwd_browser` MCP `browser_execute_js`).
+- `scripts/design_craft_browser_evidence.py --validate-score-json <path>`,
+  `--validate-evidence-json <path>`, and `--audit-physical-defects <path>` to
+  guard product UI score inflation, evidence schema, and blocking physical/a11y defects.
 - `scripts/design_craft_css_smell_scan.py --target <path>`,
   `scripts/design_craft_focus_audit.py --target <path>`, and
   `scripts/design_craft_token_audit.py --target <path>` to collect static UI
-  smell, focus/keyboard-semantics, CLS-dimension, and boolean-state signals.
-  Treat these as review prompts, not automatic design verdicts.
+  smell, focus/keyboard-semantics, CLS-dimension, and boolean-state signals
+  across HTML/JSX/Vue/Svelte/Astro/CSS. Treat these as review prompts, not verdicts.
 - `scripts/design_craft_static_review.py --target <path> --json` when a single
   normalized static review packet is easier to attach to an agent handoff.
 
@@ -118,11 +114,11 @@ For `STYLE_AUTHORITY_MISSING`, distinguish these causes in order:
    component section headings; a raw CSS/Stylus file alone does not meet it.
 3. The route's applicability, intent and evidence requirements are satisfied.
 
-When compact output hides the cause, inspect the existing full route output
-(`--output json`) and underlying preflight diagnostic. Fix the input or state
-the evidence gap; do not disable the gate, add empty headings just to pass, or
-alter global route-pack files. A structurally valid document is not proof of
-visual quality, and portable fallback readiness is not global-host parity.
+When compact output hides the cause, inspect the full route output (`--json-only`)
+and underlying preflight diagnostic. Fix the input or state the evidence gap; do
+not disable the gate, add empty headings just to pass, or alter global route-pack
+files. A structurally valid document is not proof of visual quality, and
+portable fallback readiness is not global-host parity.
 
 ## Browser validation
 
@@ -222,88 +218,53 @@ Use screenshot evidence when route output sets `browser_screenshot_required` or
 when the visual decision depends on actual rendered style. Do not request
 screenshots for every frontend change. Follow the route screenshot policy:
 
-- `screenshot_evidence_level=none`: no screenshot artifact required, typical
-  for micro copy, font, spacing, or color tweaks.
-- `screenshot_evidence_level=optional`: capture only if rendered ambiguity,
-  visual regression risk, or state coverage remains after code/browser checks.
-- `screenshot_evidence_level=required`: produce screenshot artifact evidence,
-  typical for section/page layout, redesign, new page, reference fidelity,
+- `screenshot_evidence_level=none`: micro copy, font, spacing, or color tweaks.
+- `screenshot_evidence_level=optional`: capture only when rendered ambiguity or
+  state risk remains after code/browser checks.
+- `screenshot_evidence_level=required` (`browser_screenshot_required`): capture
+  artifacts for section/page layout, redesign, new page, reference fidelity,
   responsive, state-heavy, mobile, or high-motion work.
 
-When screenshots or rendered inspection are required, prefer at most two
-batched verification passes: capture the necessary desktop, mobile, and state
-set together; apply material fixes as one batch; then run one confirmation
-pass. Do not start a per-tweak screenshot loop unless the user explicitly
-requests live visual iteration.
+Prefer at most two batched verification passes (initial desktop/mobile/state
+capture, batched fixes, one confirmation pass) unless live iteration was requested.
 
-Preferred flow with TMWD:
+Preferred flow with `browser67` (`tmwd_browser` MCP):
 
-1. Use `browser_tab_lifecycle` with `action:"select_or_create"` and a stable
-   `workspace_key` for the project or surface.
-2. Use `browser_wait` for `selector`, `dom_stable`, or `network_idle` before
-   capturing; do not use fixed sleeps as readiness proof.
-3. Use `browser_screenshot_ops target:"viewport"` for baseline visual QA.
-4. Use `target:"selector"` or `target:"clip"` for focused changed sections.
-5. Use `target:"full_page"` only for bounded pages and pass an explicit
-   `max_pixels`.
-6. Report artifact `path`, `sha256`, `dimensions`, and `target`. Do not paste
-   base64 or claim screenshot validation when no artifact was produced.
-7. Finalize the managed tab with `browser_tab_lifecycle action:"finalize_task"`
-   unless the user asked to keep it.
+1. `browser_tab_lifecycle` (`action:"select_or_create"`, stable `workspace_key`).
+2. `browser_wait` (`selector`, `dom_stable`, or `network_idle`; never fixed sleeps).
+3. `browser_screenshot_ops` (`target:"viewport"` for baseline QA; `"selector"`
+   or `"clip"` for focused sections; `"full_page"` with explicit `max_pixels`).
+4. Report artifact `path`, `sha256`, `dimensions`, and `target` (never base64).
+5. Finalize via `browser_tab_lifecycle` (`action:"finalize_task"`) unless asked to keep tabs.
 
-If `tmwd_browser` is unavailable, report the skipped reason, residual risk, and
-the exact command/tool that should capture the artifact next. For L4
-before/after evals, `scripts/design_craft_l4_capture.py --dry-run` may produce a
-TMWD-first capture plan, and the non-dry-run Chrome-headless fallback may write
-repo-external PNG artifacts plus `screenshots.json`; neither path verifies
-interaction states unless separate state evidence is captured.
+If `tmwd_browser` is unavailable, report the blocker, residual risk, and next
+capture command (`scripts/design_craft_l4_capture.py` provides a headless
+fallback for L4 cases without proving interaction states).
 
 ## Visual review completion
 
-Every visible UI change must complete the lightweight consistency gate in
-`system-review.md` before delivery. This is required even when the change is too
-small to justify a full project-system inventory. The gate identifies the
-semantic component family and project exemplar, compares sibling or equivalent
-controls in the same applicable states, covers project themes when applicable,
-and ends with `pass`, `blocked`, or `incomplete`.
+Every visible UI change completes the lightweight gate in `system-review.md`
+(identifying semantic family/exemplar, comparing sibling same-state controls and
+themes, ending in `pass`, `blocked`, or `incomplete`). Escalate to full
+`system-review` only for multi-page/whole-product work, shared system changes,
+or a known consistency regression.
 
-When an approved comp, screenshot, or reference is authoritative, inspect it
-directly and inventory its salient elements before reading the builder's
-summary. Classify each applicable element as `match`,
-`acceptable_adaptation`, `missing`, `contradicted`, or
-`added_without_approval`. An adaptation must cite accessibility, responsive,
-product, platform, safety, or explicit user-approval evidence.
+When an approved comp or reference is authoritative, inventory salient elements
+directly before reading summaries and classify each as `match`,
+`acceptable_adaptation` (citing a11y/responsive/product/platform/safety/user
+evidence), `missing`, `contradicted`, or `added_without_approval`.
 
-Run the full `system-review` mode for whole-product or multi-page work,
-design/visual/interaction/motion system changes, cross-family changes, explicit
-system-level requests, or a known visual-language consistency regression. Do
-not use the full mode merely to make a micro change look more rigorously tested.
-
-When the host route exposes staged visual-review fields, consume them directly:
-
-- `visual_review_mode=baseline_only` requires the baseline stage;
-- `visual_review_mode=before_after` requires baseline and final stages;
-- `visual_review_mode=final_only` requires the final stage;
-- `final_visual_review_required=true` makes the final Design Craft closeout
-  mandatory after rendered capture and before delivery;
-- `visual_review_blocks_delivery=true` keeps unresolved P0/P1 findings from
-  being reported as complete.
+Consume host staged-review fields directly (`visual_review_mode=baseline_only |
+before_after | final_only`, `final_visual_review_required=true`,
+`visual_review_blocks_delivery=true`).
 
 Screenshot attachment is not visual review. DOM geometry, target size, default
 computed styles, scanner output, and test success are supporting evidence, not
-system-consistency acceptance. A required state, theme, platform, or surface
-that lacks decisive evidence keeps the status `incomplete`; a confirmed
-unresolved P0/P1 keeps it `blocked`.
-
-After fixes, revisit the original finding IDs and label each `resolved`,
-`partial`, or `unresolved` from the same decisive routes, viewports, states,
-themes, and references. A recapture or builder summary cannot by itself prove
-resolution, and verification must not restart an unbounded defect hunt.
-
-For web controls, visible keyboard focus remains mandatory. Text selection,
-caret, underline offset, tabular numerals, and scrollbar styling are reviewed
-when the project authority or changed surface owns them; browser defaults are
-not automatic defects and universal custom styling is not required.
+system-consistency acceptance; missing decisive evidence stays `incomplete` and
+unresolved P0/P1 stays `blocked`. After fixes, label original finding IDs
+`resolved`, `partial`, or `unresolved` on the same routes, viewports, states,
+and themes. Visible web keyboard focus is mandatory; selection, caret, underline
+offset, tabular numerals, and scrollbars are reviewed when owned by project authority.
 
 ## Prototype validation
 

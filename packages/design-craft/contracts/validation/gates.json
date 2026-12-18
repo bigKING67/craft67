@@ -168,6 +168,13 @@
       "execution": "parallel"
     },
     {
+      "id": "generative-eval-self-check",
+      "command": ["python3", "scripts/design_craft_generative_eval.py", "--check", "--require-browser-evidence"],
+      "profiles": ["contracts", "portable", "local", "operational-release", "certified-release"],
+      "timeout_seconds": 120,
+      "execution": "parallel"
+    },
+    {
       "id": "source-test-suite",
       "command": ["python3", "scripts/design_craft_parallel_unittest.py", "--jobs", "8", "--include-discover-dir=tests/unit", "--include-discover-dir=tests/integration", "--include-discover-dir=tests/adversarial", "--include-target=tests.contract.test_installer"],
       "profiles": ["contracts", "portable", "local", "operational-release", "certified-release"],
@@ -205,6 +212,7 @@
         "install-verifier-self-check",
         "route-pack-self-check",
         "maturity-self-check",
+        "generative-eval-self-check",
         "source-test-suite"
       ]
     },

@@ -231,6 +231,7 @@ make workflow-check
 Install the same canonical skill into a host-specific location:
 
 ```bash
+bash scripts/design_craft_init_agent.sh --agent antigravity --target /path/to/project --scope project --dry-run
 bash scripts/design_craft_init_agent.sh --agent codex --target /path/to/project --scope project --dry-run
 bash scripts/design_craft_init_agent.sh --agent cursor --target /path/to/project --scope project --with-rule --dry-run
 bash scripts/design_craft_init_agent.sh --agent claude --target /path/to/project --scope project --dry-run
@@ -241,6 +242,7 @@ bash scripts/design_craft_init_agent.sh --agent generic --target /path/to/projec
 Adapter notes live under:
 
 ```text
+adapters/antigravity/
 adapters/codex/
 adapters/cursor/
 adapters/claude/

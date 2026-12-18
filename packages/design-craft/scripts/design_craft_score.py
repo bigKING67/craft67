@@ -549,7 +549,15 @@ def build_score(root: Path, run_smoke: bool) -> list[Dimension]:
                     "tiered exact-asset and no-bypass GitHub release governance exists",
                     "Require exact per-level Release assets and empty branch/tag bypass lists.",
                 ),
-                ("HOSTS = (\"codex\", \"pi\", \"cursor\", \"claude\")" in read_text(root / "scripts/design_craft_cross_agent_validate.py"), "four-host observed evidence contract exists", "Validate Cursor and Claude independently from Codex and Pi."),
+                (
+                    "HOSTS = (\"codex\", \"pi\", \"cursor\", \"claude\")"
+                    in (
+                        read_text(root / "scripts/design_craft_cross_agent_validate.py")
+                        + read_text(root / "tools/design_craft/evaluation/cross_agent/contract.py")
+                    ),
+                    "four-host observed evidence contract exists",
+                    "Validate Cursor and Claude independently from Codex and Pi.",
+                ),
                 (
                     "design-craft.cross-agent-score.v5"
                     in read_text(

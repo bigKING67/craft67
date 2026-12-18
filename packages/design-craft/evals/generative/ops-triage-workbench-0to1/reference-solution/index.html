@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Incident Triage Workbench</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --surface-canvas: oklch(0.985 0.004 250);
+      --surface-raised: oklch(1 0 0);
+      --surface-muted: oklch(0.955 0.008 250);
+      --ink-primary: oklch(0.2 0.015 255);
+      --ink-secondary: oklch(0.42 0.018 255);
+      --border-subtle: oklch(0.87 0.01 250);
+      --status-critical-bg: oklch(0.94 0.035 25);
+      --status-critical-ink: oklch(0.38 0.15 25);
+      --action-primary-bg: oklch(0.36 0.11 255);
+      --action-primary-ink: oklch(0.99 0 0);
+      --focus-ring: oklch(0.48 0.17 255);
+    }
+    [data-theme="dark"] {
+      color-scheme: dark;
+      --surface-canvas: oklch(0.17 0.012 255);
+      --surface-raised: oklch(0.22 0.014 255);
+      --surface-muted: oklch(0.26 0.015 255);
+      --ink-primary: oklch(0.94 0.008 255);
+      --ink-secondary: oklch(0.77 0.014 255);
+      --border-subtle: oklch(0.33 0.015 255);
+      --status-critical-bg: oklch(0.28 0.07 25);
+      --status-critical-ink: oklch(0.88 0.09 25);
+      --action-primary-bg: oklch(0.62 0.14 255);
+      --action-primary-ink: oklch(0.14 0.01 255);
+      --focus-ring: oklch(0.74 0.14 255);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 16px;
+      line-height: 1.5;
+      background: var(--surface-canvas);
+      color: var(--ink-primary);
+    }
+    .shell {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 16px;
+      container-type: inline-size;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    h1 { font-size: 20px; line-height: 1.3; margin: 0; }
+    .meta-num { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
+    button {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 8px 16px;
+      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      background: var(--surface-raised);
+      color: var(--ink-primary);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 120ms ease-out, background-color 120ms ease-out;
+    }
+    button:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+    button.primary {
+      background: var(--action-primary-bg);
+      color: var(--action-primary-ink);
+      border-color: transparent;
+    }
+    .workbench {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+      margin-top: 16px;
+    }
+    @container (min-width: 760px) {
+      .workbench { grid-template-columns: 1.4fr 1fr; }
+    }
+    .panel {
+      background: var(--surface-raised);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .badge-critical {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--status-critical-bg);
+      color: var(--status-critical-ink);
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .route-id {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+      color: var(--ink-secondary);
+      overflow-wrap: anywhere;
+      margin: 8px 0;
+    }
+    .metric-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border-subtle);
+    }
+    .metric-label { font-size: 13px; color: var(--ink-secondary); }
+    .metric-val { font-size: 18px; font-weight: 700; }
+    .empty-box {
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 8px;
+      background: var(--surface-muted);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      button { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <div>
+        <h1>Active Incident Triage</h1>
+        <span class="metric-label meta-num">Queue updated 14:22:08 UTC · 1 P1 unacknowledged</span>
+      </div>
+      <div class="toolbar" role="group" aria-label="Workbench controls">
+        <button type="button" id="filter-p1" aria-pressed="true">P1 Critical (1)</button>
+        <button type="button" id="filter-empty" aria-pressed="false">Resolved last 5m (0)</button>
+        <button type="button" id="theme-toggle" aria-label="Switch color theme">Toggle Theme</button>
+      </div>
+    </header>
+
+    <main class="workbench" aria-label="Incident decision surface">
+      <section class="panel" aria-labelledby="inc-heading">
+        <span class="badge-critical">P1 · Checkout Authorization Spike</span>
+        <h2 id="inc-heading" style="font-size: 18px; margin: 8px 0 4px;">EU-West Gateway 503 Timeout Cascade</h2>
+        <p class="route-id">service://payments-edge-router-prod-eu-west-1a/v2/authorize/session-token-exchange-with-fallback-ledger-verification</p>
+        <div class="metric-strip">
+          <div>
+            <div class="metric-label">Failed Checkouts (5m)</div>
+            <div class="metric-val meta-num">1,482 (+38.4% vs prev 5m)</div>
+          </div>
+          <div>
+            <div class="metric-label">Canary Region Failures</div>
+            <div class="metric-val meta-num">12 (No prior baseline)</div>
+          </div>
+          <div>
+            <div class="metric-label">p95 Auth Latency</div>
+            <div class="metric-val meta-num">1,840 ms</div>
+          </div>
+        </div>
+        <div class="toolbar" style="margin-top: 16px;">
+          <button type="button" class="primary" id="mitigate-btn">Rollback Canary Build #8841</button>
+          <button type="button" id="ack-btn">Acknowledge P1</button>
+        </div>
+      </section>
+
+      <aside class="panel" aria-labelledby="evidence-heading">
+        <h2 id="evidence-heading" style="font-size: 16px; margin: 0 0 8px;">Correlated Change &amp; Filter State</h2>
+        <p style="margin: 0 0 12px; color: var(--ink-secondary); font-size: 14px;">
+          Deploy <span class="meta-num">#8841</span> shifted connection pool timeout from <span class="meta-num">2,500 ms</span> to <span class="meta-num">400 ms</span> 6 minutes before onset.
+        </p>
+        <div class="empty-box" id="empty-state" hidden>
+          <p style="margin: 0 0 8px; font-size: 14px;">No incidents match filter "Resolved last 5m".</p>
+          <button type="button" id="clear-filter">Clear active filter</button>
+        </div>
+      </aside>
+    </main>
+  </div>
+  <script>
+    const root = document.documentElement;
+    document.getElementById("theme-toggle").addEventListener("click", () => {
+      root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+    });
+    const emptyBox = document.getElementById("empty-state");
+    document.getElementById("filter-empty").addEventListener("click", () => {
+      emptyBox.hidden = false;
+    });
+    document.getElementById("clear-filter").addEventListener("click", () => {
+      emptyBox.hidden = true;
+    });
+  </script>
+</body>
+</html>
