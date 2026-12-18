@@ -17,10 +17,11 @@ For ordinary hover/color transitions, `motion-quality.md` is sufficient.
 ## Direct response
 
 - Show press feedback on pointer/touch down, not only on click/up.
-- Keep manipulated content attached 1:1 to the pointer after passing an
-  `8-12px`/pt/dp intent threshold: re-anchor the drag origin to the threshold-
-  commit pointer and presentation coordinates so tracking starts continuously at
-  zero displacement with no threshold jump, preserving the grab offset.
+- Preserve the initial grab offset from pointer-down (`grabOffset = pointerAtDown -
+  presentationAtDown`) so the touched point never jumps or drifts under the
+  finger (`position = pointer - grabOffset`); on dedicated drag handles track 1:1
+  immediately, and apply an `8-12px`/pt/dp threshold only where taps or nested
+  scrolling must be disambiguated.
 - Use pointer capture or the native gesture equivalent so tracking continues
   outside the original bounds.
 - Track a short time/position history so release velocity is measured rather
@@ -151,16 +152,16 @@ states and exercise the action through the actual focus and pointer targets.
 
 ## Verification packet
 
-For a gesture interaction record:
+Keep runtime validation plans proportional to the request—prefer the smallest
+decisive check set, with an observable pass/fail condition for every check:
 
-- pointer/touch-down feedback
-- 1:1 tracking and grab-offset preservation
-- interruption without a visual jump
-- release velocity and projected endpoint behavior
-- boundary resistance and cancellation
-- Reduced Motion result
-- runtime tool, device/simulator/browser, refresh rate when known
-- screenshot/video/trace artifact path and hash when captured
+- 1:1 tracking and grab-offset preservation (touched point stays within <=1px of pointer)
+- interruption without a visual jump (re-grab mid-settle starts at displayed position)
+- release velocity, projected endpoint, and snap selection across slow drags, short flicks, pauses, and reversals
+- boundary resistance, cancellation, and keyboard/non-drag + Reduced Motion parity
+- frame-timeline check (no drag-loop layout reflow or dropped frames)
 
-Static source checks cannot prove gesture feel. If no suitable runtime is
-available, report the interaction as unverified rather than "correct."
+Record video/trace hashes or multi-refresh-rate (60/120 Hz) hardware matrices
+only when running a live capture or release-certification audit, not as bloat in
+a minimal static review plan. Static source checks cannot prove gesture feel; if
+no runtime ran, report behavior as unverified rather than "correct."
