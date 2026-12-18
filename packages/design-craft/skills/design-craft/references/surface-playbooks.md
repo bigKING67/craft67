@@ -52,6 +52,9 @@ Primary job: monitor, compare, operate, decide.
   be improvement). Retain numeric sign, comparison window, and non-color cues.
   Never fabricate a percentage on a zero denominator or missing comparison
   period; show absolute change or an unavailable-baseline label instead.
+  Reconcile summary totals and filter counts after interactive filtering or
+  mutations so headline tiles never contradict visible rows, and render delayed
+  or unknown outcomes honestly rather than coercing pending states to zero.
 - A headline number moving over time shows its recent history, marking onset
   when a change occurred and data supports it.
 - On mobile collapse, keep urgent or primary task summaries and actions ahead of

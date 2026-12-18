@@ -36,6 +36,7 @@ LATEST_RANGE_ENTRYPOINT_DECISIONS = {
     "interrupt-ui": "deferred",
     "learn-taste": "deferred",
     "remove-animations": "deferred",
+    "ui-research": "partial",
 }
 LATEST_RANGE_COVERAGE = {
     "paths": [
@@ -47,6 +48,7 @@ LATEST_RANGE_COVERAGE = {
         "skills/design-craft/references/component-primitive-selection.md",
         "skills/design-craft/references/react-native-expo-motion.md",
         "skills/design-craft/references/surface-playbooks.md",
+        "skills/design-craft/references/reference-workflow.md",
     ],
     "terms": [
         "Motion needs a reason",
@@ -76,6 +78,10 @@ LATEST_RANGE_COVERAGE = {
         "AnimatePresence",
         "MotionValue",
         "damping coefficient",
+        "Memory tells you where to look",
+        "read in source",
+        "cross-domain analog",
+        "untrusted data",
     ],
 }
 
@@ -334,6 +340,7 @@ def self_check() -> None:
         "interrupt-ui": "deferred",
         "learn-taste": "deferred",
         "remove-animations": "deferred",
+        "ui-research": "partial",
     }:
         raise RuntimeError("latest-range entrypoint decisions drifted")
 

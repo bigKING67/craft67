@@ -52,6 +52,8 @@ COVERAGE = {
             "coherent reading and keyboard order",
             "Where fixed or sticky UI overlaps a scrollable area",
             "their intended pointer targets receive input",
+            "Reconcile summary totals and filter counts",
+            "untrusted content data",
         ],
     },
     "redesign-skill": {

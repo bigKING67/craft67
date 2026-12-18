@@ -259,3 +259,19 @@ and `aiforui.dev` links do not advance the absorbed-behavior boundary
 (`0f2e23b32bb1265e84cff8d3e75785fec953fb1b`).
 
 See the [bounded adoption review](upstream-adoption-review-2026-12-15.md).
+
+## 2026-12-18 adoption follow-up
+
+Adoption-screened range:
+`8660acef2380863cd8a6f40febd208e4f396d0d2..82d613b20ae1ef6e8c1951232d8f8edabf784f95`
+(11 commits, 7 changed paths). Latest disposition: `partial`. Selectively
+absorbed `ui-research` evidence provenance tags (`measured`, `read in source`,
+`documented`, `seen in screenshot`), bounded four-kind reference portfolios
+(category exemplars, cross-domain analog, OSS implementation, WAI-ARIA APG or
+platform spec), constraint-based transfer ending in one recommendation plus
+`Skip`, and untrusted third-party data prompt-injection guards into
+`references/reference-workflow.md`. The standalone `ui-research` entrypoint and
+Claude plugin metadata remain separate; the selected behavior boundary advances
+to `82d613b20ae1ef6e8c1951232d8f8edabf784f95`.
+
+See the [bounded adoption review](upstream-adoption-review-2026-12-18.md).

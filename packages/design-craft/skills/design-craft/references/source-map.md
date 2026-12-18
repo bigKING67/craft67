@@ -29,13 +29,14 @@ evidence for an otherwise unchanged Skill tree.
 - Pinned compatibility commit:
   `b17742737e796305d829b3ad39eda3add0d79060`
 - Selected-behavior boundary:
-  `b900a8075fd7a2449bd6f414a2ae79657e95363c`
+  `bada7b70eb0c0f0d59ebfeac5c3022d54646b0eb`
 - Cumulative status: `selective_absorbed`; behavior through the initial
   `06d6028b5c623016c59ce8536f578e5a1127b499` snapshot is represented in the
   local visual-judgment, product-taste, design-move, and design-system layers.
-  The 2026-10-12 review adds the redesign-skill collapsible-sidebar rule.
-  The 2026-10-23 selection adds metric-aware KPI deltas, honest comparison
-  baselines, and mobile task priority to the dashboard playbook and data checks.
+  The 2026-10-12 review adds the redesign-skill collapsible-sidebar rule; the
+  2026-10-23 and 2026-12-18 selections add metric-aware KPI deltas, post-filter
+  total reconciliation, unknown-outcome honesty, mobile task priority, and
+  untrusted content/asset data guards.
 - Local consolidation also selects supplied-image implementation and opt-in
   web concept-image direction into `image-reference-implementation.md` and
   `web-image-direction.md`. Editorial/tactile and motion-led options live in
@@ -121,19 +122,21 @@ production-readiness flows.
 - Pinned compatibility commit:
   `7bb7061b5cf7de15ea1aeaf00fbd9e6592a20fce`
 - Selected-behavior boundary:
-  `0f2e23b32bb1265e84cff8d3e75785fec953fb1b`
+  `82d613b20ae1ef6e8c1951232d8f8edabf784f95`
 - Cumulative status: `selective_absorbed`; the 2026-10-12 review adds the
   animation-performance frame-budget and cause-first diagnosis guidance in
   `motion-quality.md`. The 2026-11-29 review adapts Motion for React API
-  corrections from [PR 51](https://github.com/emilkowalski/skills/pull/51)
-  into `motion-patterns.md`. The motion-opportunity gate,
-  calibrated prototype workflow, project-authorized Base UI-specific
-  application, and conditional React Native/Expo motion ownership and evidence
-  contract are local. Conditional mobile Web viewport, keyboard, safe-area and
-  touch/scroll guidance lives in the Mobile Web section of `surface-playbooks.md`;
-  it never selects a native target. The opinionated library picker, general Swift writer, fixed picker
-  visual/runtime, and Base UI-only universal prescription are intentionally
-  rejected.
+  corrections from [PR 51](https://github.com/emilkowalski/skills/pull/51) into
+  `motion-patterns.md`, and the 2026-12-18 review adapts `ui-research` evidence
+  provenance, four-kind reference portfolios, constraint-based transfer, and
+  untrusted third-party data guards into `reference-workflow.md`. The
+  motion-opportunity gate, calibrated prototype workflow, project-authorized
+  Base UI-specific application, and conditional React Native/Expo motion
+  ownership and evidence contract are local. Conditional mobile Web viewport,
+  keyboard, safe-area and touch/scroll guidance lives in the Mobile Web section
+  of `surface-playbooks.md`; it never selects a native target. The opinionated
+  library picker, general Swift writer, fixed picker visual/runtime, and Base
+  UI-only universal prescription are intentionally rejected.
 - Stable selected behavior: original design-craft references cover
   product-design principles, Apple-style direct manipulation,
   presentation-value interruption, spring response/damping, velocity handoff,

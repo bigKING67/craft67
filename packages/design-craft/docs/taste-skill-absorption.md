@@ -164,3 +164,21 @@ claim that every reference or script at the newer head was absorbed.
 The bounded 2.5.1 review maps narrow-screen focus and target checks to `validation-contract.md`. The earlier dashboard behavior remains represented from its historical source revision.
 
 See the [bounded review](upstream-adoption-review-2026-11-29-remaining.md).
+
+## 2026-12-18 adoption follow-up
+
+Adoption-screened range:
+`952435f63acece7d2fcb4b4d3c1786c1c43603e0..bada7b70eb0c0f0d59ebfeac5c3022d54646b0eb`
+(1,783 commits, 2,545 changed paths via filtered bare clone through Taste
+`v2.6`). Latest disposition: `partial`. Selectively absorbed untrusted
+reference/copy/asset content-data guards into `references/visual-judgment.md`
+and post-filter dashboard summary/filter-count reconciliation plus
+unknown-outcome honesty into `references/surface-playbooks.md`. Taste `2.6`
+exemplar photo/font kits, Claude `Stop` hooks (`gate.mjs`), standalone
+`taste-copywriting` entrypoint, helper scripts (`style.mjs`, `button.mjs`,
+`look.mjs`), and fixed 8-section page quotas remain outside the baseline; the
+selected behavior boundary advances to
+`bada7b70eb0c0f0d59ebfeac5c3022d54646b0eb` and the compatibility pin stays at
+`b17742737e796305d829b3ad39eda3add0d79060`.
+
+See the [bounded adoption review](upstream-adoption-review-2026-12-18.md).

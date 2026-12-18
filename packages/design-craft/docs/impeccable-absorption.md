@@ -369,3 +369,17 @@ selected behavior boundary remains `b49c65bca8925476cb28fafb64c91f9c7adcf756`
 and the compatibility pin remains `80e4dd0d581fcdb42be62252b7bc07dcd2238330`.
 
 See the [bounded adoption review](upstream-adoption-review-2026-12-15.md).
+
+## 2026-12-18 adoption follow-up
+
+Adoption-screened range:
+`a5e851836e762f73cd00282c20e4311ac059303f..e27f603ee6259fd7a7bc1429b9006a1bb3f16bca`
+(123 commits, 199 changed paths via filtered bare clone, with 4 changed
+`skill/*.md` files plus `skill/pi-extension/index.js`). Disposition: `deferred`.
+Pi `agent_before_settle` hook wiring, named-world refinements, and Rust engine
+updates do not change the local Skill baseline; the reviewed boundary advances
+to `e27f603ee6259fd7a7bc1429b9006a1bb3f16bca`, the selected behavior boundary
+remains `b49c65bca8925476cb28fafb64c91f9c7adcf756`, and the compatibility pin
+remains `80e4dd0d581fcdb42be62252b7bc07dcd2238330`.
+
+See the [bounded adoption review](upstream-adoption-review-2026-12-18.md).
