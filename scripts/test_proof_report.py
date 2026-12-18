@@ -32,18 +32,22 @@ class ProofReportTests(unittest.TestCase):
         self.assertEqual(summary["l2_guardrail_scopes"], 14)
         self.assertGreaterEqual(summary["l2_scanned_files"], 1100)
         self.assertEqual(summary["l3_mutation_packages"], 13)
-        self.assertEqual(summary["l3_mutants_configured"], 229)
+        self.assertGreaterEqual(summary["l3_mutants_configured"], 254)
+        self.assertEqual(
+            summary["l3_mutants_configured"],
+            sum(row["l3_mutation"]["mutant_count"] for row in report["packages"]),
+        )
         self.assertTrue(summary["l3_all_baseline_gated"])
         self.assertEqual(summary["l4_dst_packages"], 13)
 
         by_name = {row["name"]: row for row in report["packages"]}
-        for pkg, expected_mutants in (
-            ("workflow-craft", 16),
+        for pkg, min_mutants in (
+            ("workflow-craft", 22),
             ("review-craft", 22),
             ("reverse-craft", 18),
             ("money-craft", 22),
             ("browser67", 25),
-            ("whoami", 21),
+            ("whoami", 40),
             ("design-craft", 19),
             ("commerce-growth-os", 18),
             ("3d-craft", 14),
@@ -55,7 +59,7 @@ class ProofReportTests(unittest.TestCase):
             with self.subTest(package=pkg):
                 l3 = by_name[pkg]["l3_mutation"]
                 self.assertTrue(l3["configured"])
-                self.assertEqual(l3["mutant_count"], expected_mutants)
+                self.assertGreaterEqual(l3["mutant_count"], min_mutants)
                 self.assertTrue(l3["baseline_gated"])
                 self.assertTrue(l3["wired_in_checks"])
 
