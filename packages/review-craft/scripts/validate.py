@@ -69,6 +69,7 @@ REQUIRED_FILES = (
     "skills/review-craft/lib/review_craft/remediation_contract.py",
     "skills/review-craft/lib/review_craft/remediation_validation.py",
     "skills/review-craft/lib/review_craft/repository_analysis.py",
+    "skills/review-craft/lib/review_craft/review_policy.py",
     "skills/review-craft/lib/review_craft/review_validation.py",
     "skills/review-craft/lib/review_craft/run_evidence_validation.py",
     "skills/review-craft/lib/review_craft/semantic_evidence.py",

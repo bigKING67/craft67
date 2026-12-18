@@ -39,10 +39,30 @@ from .repository import (
     repository_identity,
 )
 from .repository_analysis import build_dependency_map, build_module_map, detect_profile
+from .review_policy import inspect_review_policy
 from .source_anchor import build_run_location, build_run_locations
 from .workflow_proof import inspect_workflow_proof
 
 
+def _attach_preflight_advisories(
+    summary: dict[str, Any],
+    *,
+    root: Path,
+    state: GitState,
+    config: dict[str, Any],
+) -> None:
+    workflow_proof = inspect_workflow_proof(
+        root, current_revision=state.revision, dirty=bool(state.status)
+    )
+    if workflow_proof["detected"] or workflow_proof["warnings"]:
+        summary["workflowProof"] = workflow_proof
+    review_policy = inspect_review_policy(
+        root,
+        mode=config["mode"],
+        base_revision=config["diffBase"] if config["mode"] == "diff" else None,
+    )
+    if review_policy["detected"] or review_policy["warnings"]:
+        summary["reviewPolicy"] = review_policy
 def _repository_name(state_root: Path, remote: str | None) -> str:
     if remote:
         tail = remote.rstrip("/").rsplit("/", 1)[-1]
@@ -361,9 +381,6 @@ def command_preflight(args: argparse.Namespace) -> int:
         source_fingerprint=source_fingerprint,
         repo_identity=repo_identity,
     )
-    workflow_proof = inspect_workflow_proof(
-        root, current_revision=state.revision, dirty=bool(state.status)
-    )
     summary: dict[str, Any] = {
         "runId": run_dir.name,
         "runDir": str(run_dir),
@@ -372,8 +389,7 @@ def command_preflight(args: argparse.Namespace) -> int:
         "profile": profile["resolved"],
         "assuranceLevel": config["assuranceLevel"],
     }
-    if workflow_proof["detected"] or workflow_proof["warnings"]:
-        summary["workflowProof"] = workflow_proof
+    _attach_preflight_advisories(summary, root=root, state=state, config=config)
     print(json.dumps(summary, ensure_ascii=False))
     return 0
 
@@ -385,6 +401,20 @@ def command_workflow_proof(args: argparse.Namespace) -> int:
     state = inspect_git(target)
     report = inspect_workflow_proof(
         state.root, current_revision=state.revision, dirty=bool(state.status)
+    )
+    print(json.dumps(report, ensure_ascii=False, sort_keys=True))
+    return 0
+
+
+def command_review_policy(args: argparse.Namespace) -> int:
+    target = Path(args.target).expanduser().resolve(strict=True)
+    if not target.is_dir():
+        raise ValueError("--target: expected a directory")
+    state = inspect_git(target)
+    report = inspect_review_policy(
+        state.root,
+        mode=args.mode,
+        base_revision=args.base if args.mode == "diff" else None,
     )
     print(json.dumps(report, ensure_ascii=False, sort_keys=True))
     return 0

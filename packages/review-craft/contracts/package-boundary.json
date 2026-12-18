@@ -42,6 +42,7 @@
     "package/skills/review-craft/lib/review_craft/remediation_contract.py",
     "package/skills/review-craft/lib/review_craft/remediation_validation.py",
     "package/skills/review-craft/lib/review_craft/repository_analysis.py",
+    "package/skills/review-craft/lib/review_craft/review_policy.py",
     "package/skills/review-craft/lib/review_craft/review_validation.py",
     "package/skills/review-craft/lib/review_craft/run_evidence_validation.py",
     "package/skills/review-craft/lib/review_craft/semantic_evidence.py",

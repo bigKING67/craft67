@@ -52,6 +52,15 @@ def build_parser() -> argparse.ArgumentParser:
     workflow_proof.add_argument("--target", required=True)
     workflow_proof.set_defaults(handler=_lazy("cli_review", "command_workflow_proof"))
 
+    review_policy = subparsers.add_parser(
+        "review-policy",
+        help="Read-only REVIEW.md inspection enforcing base-commit and asymmetric trust",
+    )
+    review_policy.add_argument("--target", required=True)
+    review_policy.add_argument("--mode", choices=sorted(REVIEW_MODES), default="review")
+    review_policy.add_argument("--base", help="Git base revision (required when --mode diff)")
+    review_policy.set_defaults(handler=_lazy("cli_review", "command_review_policy"))
+
     anchor = subparsers.add_parser(
         "anchor-location",
         help="Create one or more source-bound run.v5 candidate or finding locations",

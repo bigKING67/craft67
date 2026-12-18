@@ -108,6 +108,12 @@ runtime scheduling or history comparison.
 - When evidence establishes a common defect class, inspect its relevant in-scope instances
   so the fix addresses the mechanism. Keep distinct claims and per-instance evidence;
   shared wording alone does not establish a common cause.
+- Cap low-impact style, naming, and wording nits (`P3` / `INFO` polish without a broken
+  invariant) at **five per pass** (or the stricter `effectiveNitCap` resolved from trusted
+  `REVIEW.md`) so automated review-and-fix loops do not churn indefinitely on nits.
+- When recurring defect classes appear across merged changes or post-fix reviews, recommend
+  promoting them into deterministic tests, static lint rules, or a single concise
+  `REVIEW.md` invariant when static checks cannot catch them.
 - After three review-and-fix rounds on the same task without convergence, stop repeating
   the same approach and reassess root cause, solution, scope, and verification. State what
   evidence or changed approach justifies further work within existing authorization.

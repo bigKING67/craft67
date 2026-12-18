@@ -5,11 +5,18 @@ agent understand a repository, account for review coverage, validate candidate f
 choose proportionate remediation, and preserve well-designed code instead of rewarding issue
 count.
 
-The current source version is **0.7.8** (latest published GitHub Release tag is
-`review-craft/v0.7.7`; npm registry publication remains separate). For a pinned
+The current source version is **0.7.9** (latest published GitHub Release tag is
+`review-craft/v0.7.8`; npm registry publication remains separate). For a pinned
 installation, use an exact `craft67` release tag or verified tarball rather than a moving
 branch.
-See [CHANGELOG.md](https://github.com/bigKING67/craft67/blob/main/packages/review-craft/CHANGELOG.md) for the 0.7.8 changes and compatibility boundary.
+See [CHANGELOG.md](https://github.com/bigKING67/craft67/blob/main/packages/review-craft/CHANGELOG.md) for the 0.7.9 changes and compatibility boundary.
+
+Version 0.7.9 adds executable `REVIEW.md` base-commit trust & asymmetric guardrail enforcement
+(`review-policy` CLI subcommand and advisory `preflight` summary, loading `REVIEW.md` from the
+immutable Git `base` commit blob in `diff` mode, quarantining unmerged diff-added policies,
+flagging forbidden P0/P1 waiver/coverage/command directives, and clamping Nit caps to `<= 5`)
+and expands the L3 security mutation gate to 25/25 kills while keeping frozen `run.v5` schemas
+unchanged.
 
 Version 0.7.8 adds 100-seed Deterministic Simulation Testing (`tests/test_dst_review_machine.py`)
 verifying review ledger transitions, remediation gating, and evidence integrity alongside the
@@ -256,7 +263,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 \
 For this candidate the result should include:
 
 ```json
-{"ready": true, "version": "0.7.8"}
+{"ready": true, "version": "0.7.9"}
 ```
 
 Adjust the path for the Codex-only or Claude installation root.

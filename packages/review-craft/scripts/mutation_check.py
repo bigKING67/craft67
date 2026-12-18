@@ -42,6 +42,7 @@ HOSTILE_TESTS = "tests.adversarial.test_hostile_data.HostileDataTests"
 ASSURANCE_TESTS = "tests.unit.test_assurance.AssuranceTests"
 VERIFY_BIND_TESTS = "tests.unit.test_verification_binding.VerificationBindingTests"
 WORKFLOW_PROOF_TESTS = "tests.unit.test_workflow_proof.WorkflowProofTests"
+REVIEW_POLICY_TESTS = "tests.unit.test_review_policy.ReviewPolicyTests"
 
 
 @dataclass(frozen=True)
@@ -283,6 +284,39 @@ MUTANTS: tuple[Mutant, ...] = (
             "test_clean_handoff_verifies_head_and_artifact_sha256_as_untrusted_advisory"
         ),
         reason="Workflow proof packets from target repos must remain non-authoritative.",
+    ),
+    Mutant(
+        id="review_policy_trust_diff_modified_worktree",
+        path="skills/review-craft/lib/review_craft/review_policy.py",
+        old='            "BASE_COMMIT",\n            base_sha,\n            base_text,',
+        new='            "WORKTREE",\n            wt_sha,\n            base_text,',
+        test=(
+            f"{REVIEW_POLICY_TESTS}."
+            "test_diff_mode_enforces_immutable_base_when_pr_modifies_review_md"
+        ),
+        reason="A PR modifying REVIEW.md must never override the immutable base commit policy.",
+    ),
+    Mutant(
+        id="review_policy_trust_unmerged_added_review_md",
+        path="skills/review-craft/lib/review_craft/review_policy.py",
+        old='            "UNTRUSTED_ADDED_IN_DIFF",\n            None,',
+        new='            "TRUSTED_WORKTREE_CONTEXT",\n            "WORKTREE",',
+        test=(
+            f"{REVIEW_POLICY_TESTS}."
+            "test_diff_mode_quarantines_unmerged_review_md_added_in_diff"
+        ),
+        reason="An unmerged REVIEW.md added inside a diff must remain quarantined.",
+    ),
+    Mutant(
+        id="review_policy_allow_nit_cap_above_five",
+        path="skills/review-craft/lib/review_craft/review_policy.py",
+        old="            if parsed > DEFAULT_NIT_CAP:",
+        new="            if False and parsed > DEFAULT_NIT_CAP:",
+        test=(
+            f"{REVIEW_POLICY_TESTS}."
+            "test_asymmetric_guardrails_flag_hostile_directives_and_clamp_nit_cap"
+        ),
+        reason="Declared nit caps above 5 must be clamped to prevent multi-round nit storms.",
     ),
 )
 

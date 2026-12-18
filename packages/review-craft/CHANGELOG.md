@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.7.9 — 2026-12-18
+
+### Executable REVIEW.md base-commit trust & nit-cap governance
+
+- Add strictly read-only `REVIEW.md` trust-boundary enforcement in
+  `skills/review-craft/lib/review_craft/review_policy.py`, exposed via the new
+  `review-policy --target <dir> [--mode review|diff|focus] [--base <rev>]` CLI subcommand
+  and surfaced as an optional advisory `reviewPolicy` summary in `preflight` stdout when
+  `REVIEW.md` is present. In `diff` mode, `REVIEW.md` is loaded directly from the immutable
+  Git `base` commit blob (`git ls-tree` + `git cat-file`, rejecting `120000` symlinks):
+  worktree edits or deletions fall back to the base commit (`BASE_AUTHORITATIVE_DIFF_MODIFIED`),
+  and unmerged `REVIEW.md` files newly added in the diff are quarantined
+  (`UNTRUSTED_ADDED_IN_DIFF`).
+- Enforce asymmetric read-only `REVIEW.md` guardrails and Nit-storm prevention: scan trusted
+  `REVIEW.md` text for forbidden P0/P1 waiver, coverage-exclusion, or command/network
+  policy-override directives (`authoritativeForCommands: false`, `waivesCoverage: false`,
+  `waivesHighPriority: false`), extract declared Nit caps clamped to `0..5` (default `5`),
+  and codify the 5-nit-per-pass cap plus recurring defect-pattern promotion in
+  `references/finding-lifecycle.md`. Frozen `review-craft.run.v5` canonical schemas are
+  unchanged; L3 targeted security mutation checks expand from 22/22 to 25/25 kills.
+
+This release does not claim npm registry publication or a new model-quality/real-host
+evaluation.
+
 ## 0.7.8 — 2026-12-08
 
 - **High-assurance L4 DST verification**: add 100-seed deterministic simulation testing (`tests/test_dst_review_machine.py`) verifying review ledger transitions, remediation gating, and evidence integrity alongside the 22/22 baseline-verified L3 security mutation gate (`scripts/mutation_check.py`) and full `scripts/release_gate.py` candidate verification.

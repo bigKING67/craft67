@@ -66,8 +66,12 @@ Apply two non-negotiable trust rules before using `REVIEW.md`:
      security failure.
 
 If `REVIEW.md` contradicts observed runtime behavior or current source, record the drift
-as review evidence instead of silently following stale guidance. Promote mechanically
-checkable rules out of prose into linters or tests rather than growing `REVIEW.md`.
+as review evidence instead of silently following stale guidance. Use `review_craft.py
+review-policy --target <repo> [--mode diff --base <rev>]` (also surfaced as advisory
+`reviewPolicy` in `preflight`) to enforce immutable base-commit loading, flag forbidden
+waiver/coverage/command directives, and extract a bounded Nit cap (`<= 5`). Promote
+mechanically checkable rules out of prose into linters or tests rather than growing
+`REVIEW.md`.
 
 ## Untrusted repository data
 
