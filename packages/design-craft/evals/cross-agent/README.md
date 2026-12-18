@@ -40,23 +40,24 @@ Skill, scorecard, runner, version, or score contract has changed. Do not
 restore historical outputs to active directories or edit their hashes; rerun
 the controlled host against the final clean commit instead.
 
-## 0.8.1 candidate observations
+## 0.10.0 candidate observations
 
-Codex CLI 0.172.0 and Pi 1.7.0 each ran the three release tasks with medium
-reasoning and requested `gpt-6-astra` and `codex/gpt-6-astra`, respectively.
-Dashboard and motion ran from `1af990843d49ead40fb40a5a0ef672d03602410f`.
-Native/adaptive ran from `757b8c9af5effea1bdab834fe31d09a72fb2b673`, which
-includes the React Native motion reference in the projection for its explicit
-React Native prompt. Scores reflect a review of each response against the
-committed scorecard.
+Pi 1.10.0 ran all three release tasks with medium reasoning and requested
+`openai/gpt-6.3-astra` from `a8e813f437ffc487b24c5849bb28630e2f5cfe79` (with
+clean local install provenance). Scores reflect a review of each response
+against the committed scorecard.
 
-| Task | Codex | Pi |
-| --- | ---: | ---: |
-| [Dashboard review](same-prompt-dashboard-review/comparison.md) | 98 | 98 |
-| [Motion review](same-prompt-motion-review/comparison.md) | 98 | 97 |
-| [Native/adaptive review](same-prompt-native-adaptive-review/comparison.md) | 98 | 98 |
+| Task | Pi | Codex |
+| --- | ---: | --- |
+| [Dashboard review](same-prompt-dashboard-review/comparison.md) | 99 | pending (OAuth auth) |
+| [Motion review](same-prompt-motion-review/comparison.md) | 97 | pending (OAuth auth) |
+| [Native/adaptive review](same-prompt-native-adaptive-review/comparison.md) | 99 | pending (OAuth auth) |
 
-Cursor and Claude remain pending in the current candidate.
+Codex CLI on this runner authenticates via OAuth tokens in `~/.codex/auth.json`,
+which isolated cross-agent runs refuse to prevent token rotation inside
+temporary `CODEX_HOME` (API-key auth is required for isolated Codex runs).
+Cursor (`cursor-agent` not installed) and Claude (`claude` not logged in) also
+remain pending. The superseded `0.8.1` Codex/Pi tranche remains in git history.
 
 Validate the recorded runs with:
 

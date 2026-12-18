@@ -17,9 +17,10 @@ For ordinary hover/color transitions, `motion-quality.md` is sufficient.
 ## Direct response
 
 - Show press feedback on pointer/touch down, not only on click/up.
-- Keep manipulated content attached 1:1 to the pointer after the gesture passes
-  a small intent threshold.
-- Preserve the grab offset; never jump the object center under the finger.
+- Keep manipulated content attached 1:1 to the pointer after passing an
+  `8-12px`/pt/dp intent threshold: re-anchor the drag origin to the threshold-
+  commit pointer and presentation coordinates so tracking starts continuously at
+  zero displacement with no threshold jump, preserving the grab offset.
 - Use pointer capture or the native gesture equivalent so tracking continues
   outside the original bounds.
 - Track a short time/position history so release velocity is measured rather
@@ -73,38 +74,34 @@ relative velocity:
 relativeVelocity = gestureVelocity / (target - current)
 ```
 
-Use a projected endpoint to choose a snap target only when the product contract,
-existing behavior, or runtime evidence establishes momentum-based targeting.
-Do not silently replace a project-owned nearest-current-position, threshold, or
-discrete slot rule merely because projection can feel more physical. When the
-semantic contract is unknown, preserve target selection in an implementation
-plan and list projection as a separately authorized hypothesis.
+Match snap-target selection to the surface mechanics:
 
-Do not omit the projection chain merely because target selection is
-conditional. In a critique or audit, state the mechanical candidate with its
-units and bounds:
-
-1. measure release velocity in CSS px/s, pt/s, or dp/s;
-2. compute a bounded projected endpoint from the current presentation value;
-3. if momentum targeting is authorized, choose the nearest valid snap point to
-   that endpoint; otherwise retain the existing target rule and use the
-   projection only as a runtime experiment.
-
-For an authorized momentum-based interaction:
+- **Multi-detent sheets, drawers, and pagers** (`collapsed / half / full`):
+  position-only `nearestSnapPoint(current)` rejects short intentional flicks.
+  Recommend one integrated release model:
+  1. sample signed release velocity over a short recent window (~50-100ms) in
+     CSS px/s, pt/s, or dp/s so a pre-release pause decays velocity toward zero;
+  2. compute a bounded projected endpoint from the current presentation value;
+  3. choose the nearest valid snap detent to that projected endpoint (clamping
+     to adjacent detents unless fast multi-step flicking is intended, honoring
+     late direction reversals, and gating dismiss/destructive detents behind a
+     clear distance + velocity threshold);
+  4. initialize the settle spring from the current presentation value and signed
+     release velocity so settling never restarts from zero speed.
+- **Discrete slot reordering (`nearestSlot`), scrubbers, or codebase-wide
+  migration plans**: do not silently replace a project-owned slot or threshold
+  rule with fling projection across unrelated items; keep the existing slot
+  rule in the plan, hand off bounded velocity into the settle, and treat
+  projected slot skipping only as a separately authorized product change.
 
 ```text
 projection(v, d) = (v / 1000) * d / (1 - d)
-projectedEndpoint = current + projection(releaseVelocity, 0.998)
+projectedEndpoint = clamp(current + projection(releaseVelocity, 0.99), minSnap, maxSnap)
 target = nearestSnapPoint(projectedEndpoint)
 ```
 
-Use `d` near `0.998` for scroll-like momentum or closer to `0.99` for a
-snappier result. Clamp unsafe projections and keep destructive actions behind a
-clear commitment threshold.
-
-Velocity handoff and target selection are separate decisions. A settle can
-start from the current presentation value and inherit bounded velocity while
-still using the project's existing target-selection rule.
+Use `d` near `0.99` for snappy sheet/drawer detents or `0.998` for scroll-like
+momentum.
 
 Naming a projected endpoint alone never satisfies velocity handoff. Measure the
 release velocity with explicit units, choose the target under product-owned
