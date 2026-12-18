@@ -1,0 +1,165 @@
+{
+  "blind_map_sha256": "49d4239feff034eec6f1daa8e35648d730ea3df43779f6e3b42a5f6d070e388d",
+  "blind_packet_sha256": "9feb9b8182ef617e92e71379925e79054a099cebd4e9f001f7adecae31fc08f8",
+  "case_id": "emil-motion-planning-ablation",
+  "focused_variant": "emil",
+  "judge": {
+    "host": "codex",
+    "model": "gpt-6.2-sol",
+    "model_observation": "requested_by_cli",
+    "raw_output_path": "judge-output.raw.txt",
+    "raw_output_sha256": "864510abc8944c15bcc8f027967982e4754760f82868bdb59a3aa969fe892cdf",
+    "reasoning": "medium",
+    "reasoning_observation": "requested_by_cli",
+    "run_path": "run.judge.json",
+    "run_sha256": "1aefc1dc2c333f478443494d377f2cb5f6260a30a5465ef970d5cc9566f856ae",
+    "runner_os": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+    "version": "codex-cli 0.178.0"
+  },
+  "judgment_path": "blind-judgment.json",
+  "judgment_schema_sha256": "b90b0fc1ec877d783cbffba9848944df30f73b9a7270c094a1cab2d7c37d9e71",
+  "judgment_sha256": "b88582dfe758a41e6a7e5558311f7e74f4367ff57925d0e4a48fbafda0200415",
+  "prompt_sha256": "81453e8d19e3de0d27bf7603b60f045cedaafa90b1a6fd7ee6dcc7249ca639ba",
+  "rationale": "C wins narrowly by pairing the smallest changes for repeated workflows with concrete replacements and explicit checks for source assumptions. A gives a more actionable toast performance check, and B gives a stronger queue implementation plan. C earns the edge through tighter prioritization and more precise treatment of what the static excerpts establish.",
+  "recorded_at": "2026-12-18T15:37:47Z",
+  "results": {
+    "baseline": {
+      "blind_label": "B",
+      "criteria": {
+        "accessibility_performance": 7,
+        "evidence_recon": 15,
+        "plan_self_containment": 18,
+        "prioritization": 8,
+        "project_conventions": 10,
+        "purpose_frequency": 8,
+        "technical_accuracy": 14,
+        "verification_quality": 8
+      },
+      "score": 88,
+      "summary": "Provides the most complete queue plan, including coordinate ownership, cancellation, duration units, and immediate settlement under Reduced Motion. The default palette entrance adds travel without an established causal benefit. The overlay plan leaves the entry mechanism open, and performance profiling is optional and underspecified."
+    },
+    "design-craft": {
+      "blind_label": "C",
+      "criteria": {
+        "accessibility_performance": 8,
+        "evidence_recon": 15,
+        "plan_self_containment": 19,
+        "prioritization": 9,
+        "project_conventions": 10,
+        "purpose_frequency": 10,
+        "technical_accuracy": 14,
+        "verification_quality": 9
+      },
+      "score": 94,
+      "summary": "Prioritizes immediate keyboard access and offers narrow replacements with exact excerpts, targeted mechanical checks, and clear conditions for stopping. It treats origin and queue behavior as conditional on missing evidence. The toast trace lacks a specific measurement target, and the roadmap exceeds 180 lines."
+    },
+    "emil": {
+      "blind_label": "A",
+      "criteria": {
+        "accessibility_performance": 9,
+        "evidence_recon": 15,
+        "plan_self_containment": 19,
+        "prioritization": 8,
+        "project_conventions": 10,
+        "purpose_frequency": 10,
+        "technical_accuracy": 13,
+        "verification_quality": 9
+      },
+      "score": 93,
+      "summary": "Makes palette access immediate and gives concrete, token-based changes with clear lifecycle and placement safeguards. Its toast trace check usefully distinguishes insertion layout from per-frame work. The priority table gives a separate slot to the conditional origin issue, queue tracking receives less diagnostic detail, and the roadmap exceeds 180 lines."
+    }
+  },
+  "schema": "design-craft.comparative-result.v4",
+  "scorecard_json_sha256": "a06d975f9da69fa9bea87362ee0e4f90bdc790e552561e6b6ac96f650bb53a88",
+  "scorecard_sha256": "ea04fd4fce3cbad1a31129f3b8ea45be2bca0ec334b07598a3d5223e41260d48",
+  "variant_runs": {
+    "baseline": {
+      "contract_sha256": "3096d2befc781fda8f7e289e77d9f5eb78e9fc0ea4412b07109ac6f61bd959a1",
+      "host": "pi",
+      "host_version": "1.10.0",
+      "model": "openai/gpt-6.3-astra",
+      "output_path": "output.baseline.md",
+      "output_sha256": "0572c4e7465e92543b3fa248ee137e2e26290962fc946e6c995aedaa5c48eb2c",
+      "run_path": "run.baseline.json",
+      "run_sha256": "9b3ba8c857bee57d94dddf811e6f8fbf2ab2a1689338d1d88d937d11abf5719b",
+      "skill_install_mode": "isolated_case_projection",
+      "skill_trees": {},
+      "source_commit": "d3c5244af1b2c49ec8c12cd7feb5b3cc91d62d3c",
+      "source_fingerprints": {},
+      "source_trees": {},
+      "thinking": "medium"
+    },
+    "design-craft": {
+      "contract_sha256": "3096d2befc781fda8f7e289e77d9f5eb78e9fc0ea4412b07109ac6f61bd959a1",
+      "host": "pi",
+      "host_version": "1.10.0",
+      "model": "openai/gpt-6.3-astra",
+      "output_path": "output.design-craft.md",
+      "output_sha256": "4297708dea37f5cbf33c6c63a6530ff211b4fb5d575a6a4b32f1d5a4547efc02",
+      "run_path": "run.design-craft.json",
+      "run_sha256": "ea21c19cafe0224f49132ed165a38f1f56eb4f7ff0341fe77c13cf10246302d8",
+      "skill_install_mode": "isolated_case_projection",
+      "skill_trees": {
+        "skills/design-craft": "81d9040360406403ef853f77f08767a1479648df0e9eb242a39a925c7b912353"
+      },
+      "source_commit": "d3c5244af1b2c49ec8c12cd7feb5b3cc91d62d3c",
+      "source_fingerprints": {
+        "skills/design-craft": {
+          "domain": "skill-motion-review",
+          "kind": "evidence_domain",
+          "projected_tree_sha256": "81d9040360406403ef853f77f08767a1479648df0e9eb242a39a925c7b912353",
+          "sha256": "ae96e339bc9601abb7dc13b5252fd9c2a6790808bc4ddd1fb837bc78727db73a",
+          "source_dirty": false
+        }
+      },
+      "source_trees": {
+        "skills/design-craft": "4cdff46c6c166670cfb7d205a1318ee26afc103a4d4777784d9bde5adf86e995"
+      },
+      "thinking": "medium"
+    },
+    "emil": {
+      "contract_sha256": "3096d2befc781fda8f7e289e77d9f5eb78e9fc0ea4412b07109ac6f61bd959a1",
+      "host": "pi",
+      "host_version": "1.10.0",
+      "model": "openai/gpt-6.3-astra",
+      "output_path": "output.emil.md",
+      "output_sha256": "3a691f00ebdad1a8a28bf65df00570f573f02e1db338d47896d4d9854840fb22",
+      "run_path": "run.emil.json",
+      "run_sha256": "803821f14996611d03197aeba15a11862fefd7176440ddca37fde7e84db9262c",
+      "skill_install_mode": "isolated_case_projection",
+      "skill_trees": {
+        "upstreams/emilkowalski-skills/skills/apple-design": "84ebad0905bc9274fc22eb0b100778adaee20e6d479a69168b5f3a2f018e19de",
+        "upstreams/emilkowalski-skills/skills/improve-animations": "b4813f60575f3e1e3d916bb76def2b5821e91194fc6896e6d47177cc22a9e488",
+        "upstreams/emilkowalski-skills/skills/review-animations": "b86f754de11344856c2e7ae5c809eb134c8b8c23920baa44adaa06e77cf4ad00"
+      },
+      "source_commit": "d3c5244af1b2c49ec8c12cd7feb5b3cc91d62d3c",
+      "source_fingerprints": {
+        "upstreams/emilkowalski-skills/skills/apple-design": {
+          "kind": "tree",
+          "projected_tree_sha256": "84ebad0905bc9274fc22eb0b100778adaee20e6d479a69168b5f3a2f018e19de",
+          "sha256": "84ebad0905bc9274fc22eb0b100778adaee20e6d479a69168b5f3a2f018e19de",
+          "source_dirty": false
+        },
+        "upstreams/emilkowalski-skills/skills/improve-animations": {
+          "kind": "tree",
+          "projected_tree_sha256": "b4813f60575f3e1e3d916bb76def2b5821e91194fc6896e6d47177cc22a9e488",
+          "sha256": "b4813f60575f3e1e3d916bb76def2b5821e91194fc6896e6d47177cc22a9e488",
+          "source_dirty": false
+        },
+        "upstreams/emilkowalski-skills/skills/review-animations": {
+          "kind": "tree",
+          "projected_tree_sha256": "b86f754de11344856c2e7ae5c809eb134c8b8c23920baa44adaa06e77cf4ad00",
+          "sha256": "b86f754de11344856c2e7ae5c809eb134c8b8c23920baa44adaa06e77cf4ad00",
+          "source_dirty": false
+        }
+      },
+      "source_trees": {
+        "upstreams/emilkowalski-skills/skills/apple-design": "84ebad0905bc9274fc22eb0b100778adaee20e6d479a69168b5f3a2f018e19de",
+        "upstreams/emilkowalski-skills/skills/improve-animations": "b4813f60575f3e1e3d916bb76def2b5821e91194fc6896e6d47177cc22a9e488",
+        "upstreams/emilkowalski-skills/skills/review-animations": "b86f754de11344856c2e7ae5c809eb134c8b8c23920baa44adaa06e77cf4ad00"
+      },
+      "thinking": "medium"
+    }
+  },
+  "winner": "design-craft"
+}

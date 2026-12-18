@@ -1,77 +1,156 @@
+# Motion review — three-state gesture sheet
+
+**Verdict: Block implementation approval.** The interaction needs a direct-manipulation model, not a better easing curve. The current implementation has structural problems with gesture ownership, continuity, release physics, and accessibility.
+
 ## 1. Evidence level and design read
 
-**Verdict: block implementation approval on the supplied interaction contract—not on claimed observed feel.**
+**Evidence level: Static source review only.** The supplied JavaScript, CSS, and product brief establish implementation choices and design intent. They do not establish observed interaction quality.
 
-**Evidence: L0 static**, with supplied product context but no rendered evidence. This is a read-only design-craft critique; no files were edited and no browser/device validation was performed.
+**Reading this as:** a frequently used web operations surface for people managing ongoing tasks, with a calm utility aesthetic, optimized for repositioning a sheet without losing context.
 
-**Reading this as:** a frequently used web operations sheet for task-focused users, with calm utility styling, optimized for changing working space without losing context.
+The sheet should behave like a controllable extension of the workspace, not a modal performing an entrance animation.
 
 ## 2. Should this motion exist?
 
-**Yes, narrowly:** pointer-driven movement preserves direct manipulation; a restrained release settle can explain which of `collapsed`, `half`, or `full` was selected.
+Yes, but only where motion communicates causality or preserves spatial continuity.
 
-Do **not** animate:
-- Position with an easing/transition while the pointer owns the drag.
-- The entire sheet’s scale as press decoration.
-- Unrelated properties through `transition: all`.
-- Task content, focus, or scroll position merely because the sheet changes state.
-- Large autonomous travel or elastic overshoot under Reduced Motion.
+| Interaction phase | Decision | Rationale |
+|---|---|---|
+| Pointer down | Immediate, localized feedback | Confirm ownership without disturbing content. |
+| Active drag | Direct tracking, no interpolation | The pointer controls position, not an animation clock. |
+| Release | Brief, interruptible physical settling | Explain which state the sheet resolves to. |
+| Boundary contact | Progressive resistance | Communicate the available range. |
+| Whole-sheet press scale | Remove | Shrinking the workspace is unrelated to dragging. |
+| Reduced Motion | Direct input and immediate state resolution | Preserve agency without autonomous spatial travel. |
 
-Repeated daily use favors immediate control and quiet state confirmation, not a fixed-duration performance.
+Do not animate unrelated properties, content scale, or surrounding workspace elements merely because the sheet changes state.
 
-## 3. Prioritized finding ledger
+## 3. Prioritized blocking findings
 
-All five are **P1 approval blockers** in the supplied excerpt; runtime consequences remain hypotheses.
+| Priority | Finding | Evidence and interaction consequence |
+|---|---|---|
+| **P0** | Gesture ownership is incomplete | `pointermove` writes position without checking an active drag or pointer identity. `startY` is unused, grab offset is missing, and capture/cancellation handling is absent. Hover movement, unintended repositioning, and loss of tracking are risks. |
+| **P0** | Settling is not safely interruptible | `animating` rejects new pointer-down initialization while move/up handlers remain active. The forwards-filled animation and inline position can compete for ownership. Re-grabbing risks discontinuity or conflicting updates. |
+| **P0** | Release ignores user momentum | `nearestSnapPoint(sheet.offsetTop)` uses position alone. The fixed `480ms ease-in` animation does not inherit release velocity. A short intentional flick can resolve like a slow drag, while the settle starts without the gesture's momentum. |
+| **P1** | Presentation conflicts with direct manipulation | `transition: all 300ms`, repeated `top` writes, animated `top`, and whole-sheet `scale(0.96)` introduce competing motion mechanisms. These create tracking-lag, geometry-shift, and layout-work risks. |
+| **P1** | Reduced Motion is unspecified | Neither the supplied CSS nor JavaScript provides a reduced-motion branch. Meaningful spatial movement has no demonstrated accessible alternative. |
 
-| ID | Static evidence and interaction reasoning | Runtime unknown | Repair / decisive acceptance |
-|---|---|---|---|
-| **F1 — Drag ownership and coordinates** | `startY` is unused; every delivered `pointermove` writes viewport `clientY` directly to CSS `top`, without a dragging guard. No pointer identity, capture, or cancellation handling is shown. This does not preserve a grab offset or establish a consistent coordinate space. | Whether hover moves the sheet, an initial jump occurs, or out-of-bounds touch loses control depends on actual layout/event delivery. | **M1–M2**; trace must show no idle movement, preserved offset, continuous capture, and clean cancellation. |
-| **F2 — Competing motion owners** | `transition: all 300ms` includes `top` and the active `scale(0.96)`; WAAPI also animates `top`. Layout-position animation is a hot-path risk, and broad transitions conflict with immediate tracking. Whole-sheet shrinking lacks a utility purpose. | Effective CSS, layout cost, transition/WAAPI interaction, perceived lag, and text distortion are unmeasured. | **M1–M2**; computed styles and frame trace must show one position owner and no interpolation during dragging. |
-| **F3 — No coherent interruption** | `animating` rejects only `pointerdown`; moves and releases remain unguarded. The animation handle is not retained, `fill: "forwards"` persists, and no final position is committed to the underlying style. Cleanup exists only on successful finish. | Re-grab discontinuity, competing animations, stale completion, and effective hit testing require runtime checks. | **M3**; repeated re-grabs must start at the displayed position, without stale callbacks taking ownership. |
-| **F4 — Release lacks physical continuity** | Release uses nearest-current-position only, with no velocity samples or handoff; fixed `480ms ease-in` begins slowly and accelerates toward the endpoint rather than modeling a quiet settle. No boundary resistance is shown. | Actual feel and desirable flick semantics are unknown; nearest-position targeting is not inherently wrong. | **M4–M6**; inspect slow/fast releases, reversals, endpoint decisions, and boundary recovery. |
-| **F5 — Reduced Motion contract absent** | Neither snippet branches on Reduced Motion despite meaningful spatial travel. Non-drag controls and accessible state feedback are not evidenced. | Other application code might supply accommodations; this excerpt cannot establish that. | **M7–M8**; verify reduced-motion behavior and keyboard state changes across all three states. |
+The missing boundary model compounds the first and third findings: the drag has no explicit resistance or bounded release policy.
 
 ## 4. Eight concrete design moves
 
-1. **M1 — Immediate pointer-down feedback.**  
-   Use a dedicated, clearly labeled drag handle with an immediate pressed color/border change; remove whole-sheet scaling. Keep content controls independently usable. A small intent threshold, provisionally **8–12 CSS px**, distinguishes taps from drags without delaying the pressed feedback.
+### 1. Give the handle immediate press feedback
 
-2. **M2 — Establish true 1:1 tracking.**  
-   Track one primary pointer; capture it and handle `pointercancel`/lost capture. Scope touch-action policy to the drag handle so content scrolling remains available. In one coordinate space, use `y = yAtGrab + (pointerY − pointerYAtGrab)`, preserving accumulated displacement when intent resolves. Drive one `translateY` owner on the display clock, with no position transition during drag. Only boundary resistance may depart from 1:1.
+On pointer down, change the handle's contrast, fill, or active treatment immediately. Keep sheet dimensions and content stable.
 
-3. **M3 — Interrupt from presentation, not the last target.**  
-   On re-grab, sample the animation’s current displayed position and velocity **before** stopping it; freeze that position and reset the pointer anchor there. Prefer a motion primitive exposing both values. The finger then owns movement—do not add stale momentum to pointer tracking. Retargeted autonomous motion carries current velocity. Guard stale completions; commit the settled position and remove finished animation effects.
+Remove `scale(0.96)` from the sheet. If any handle animation remains, isolate it from the layer responsible for translation.
 
-4. **M4 — Hand measured velocity into settling.**  
-   Keep a short timestamped position history, using CSS pixels and monotonic time; estimate release velocity in **CSS px/s**, including a near-zero result after a pause. Feed bounded velocity into the settle API in its required units. Start with a critically damped, non-bouncy spring, approximately **0.3s response** as a tuning hypothesis—not a fixed completion duration or measured result. Handle near-zero target distance without unstable velocity normalization.
+### 2. Establish explicit gesture ownership
 
-5. **M5 — Make endpoint projection explicit but conditional.**  
-   Preserve nearest-current-position selection unless momentum targeting is approved. A testable candidate is:  
-   `projectedY = clamp(currentY + boundedVelocityPxPerSec * 0.15, fullY, collapsedY)`  
-   Here **150ms** is a provisional projection horizon; velocity bounds need product/device tuning. If authorized, select the nearest valid snap point to `projectedY`; otherwise use projection only in comparison trials. Endpoint selection and velocity handoff are separate decisions.
+Use an `idle → dragging → settling` lifecycle, allowing `settling → dragging` at any time.
 
-6. **M6 — Use bounded soft edges.**  
-   Beyond `full`/`collapsed`, map overshoot `o` through progressive resistance such as `o * D * 0.55 / (D + 0.55 * abs(o))`, where `D` is a positive viewport-related CSS-pixel dimension. Bound visible overshoot to protect task context, then settle to a valid endpoint without bounce. Recalculate valid snap geometry on viewport changes.
+- Capture the active pointer and ignore additional pointers.
+- Handle `pointerup`, `pointercancel`, and lost capture with deterministic cleanup.
+- Track immediately on a dedicated handle.
+- Introduce approximately 8–12 CSS px of intent threshold only where taps or nested scrolling compete with dragging.
+- Scope `touch-action` to the handle so sheet dragging does not unnecessarily disable content scrolling.
 
-7. **M7 — Provide a Reduced Motion path.**  
-   Read `prefers-reduced-motion` in both CSS and the gesture/settle controller. Preserve deliberate pointer tracking, but remove inertia, rubber-banding, scale, and large animated release travel; commit the selected snap immediately with static state feedback or a brief non-spatial highlight. Preference changes mid-settle must safely finalize/cancel motion. Do not crossfade the whole task surface.
+### 3. Preserve 1:1 tracking and the grab offset
 
-8. **M8 — Make state changes usable without dragging.**  
-   Provide keyboard-operable controls for the three states with visible focus and a clear current-state label. Announce committed state changes rather than every drag frame. Preserve task content, content scroll, and focus; collapsed regions must not leave invisible controls focusable.
+Use a consistent viewport-relative coordinate system in CSS pixels:
+
+```text
+grabOffset = pointerYAtDown - presentationYAtDown
+dragY      = currentPointerY - grabOffset
+```
+
+Within the valid range, every pixel of pointer displacement should produce one pixel of sheet displacement.
+
+Use a single translation owner, preferably `translateY()` relative to a stable base. Remove `transition: all`; do not ease or spring active dragging. Keep layout measurements out of the move loop and coordinate rendering with the display clock.
+
+### 4. Interrupt from the current presentation value
+
+On re-grab, sample the sheet's **currently displayed position and velocity**, not its previous logical target.
+
+Stop the existing settle without reverting its presentation, transfer the displayed position into the drag model, and calculate a fresh grab offset. Preserve velocity for continuous animation retargeting; once grabbed, the pointer takes control.
+
+No input lock, stale completion callback, or competing forwards-filled animation should own the sheet.
+
+### 5. Measure and hand off release velocity
+
+Maintain a short history of positions and monotonic timestamps over approximately **50–100 ms**.
+
+Calculate signed vertical velocity in CSS px/s, with positive values downward. Account for pauses before release and late direction reversals.
+
+Initialize the settle at the current presentation position with that measured velocity. Start with a critically damped spring (`ζ = 1.0`) and approximately `0.3s` response as a tuning hypothesis, not a fixed duration or validated value.
+
+Avoid decorative bounce.
+
+### 6. Select the snap state from a projected endpoint
+
+For this three-detent sheet, distinguish a deliberate flick from a slow release at the same position.
+
+A starting projection model:
+
+```text
+d         = 0.99
+travel    = (velocityPxPerSecond / 1000) * d / (1 - d)
+projected = clamp(currentY + travel, fullY, collapsedY)
+target    = nearestSnapPoint(projected)
+```
+
+Default to adjacent-state flicks unless skipping `half` is an explicit product decision. Respect deliberate long drags and recent direction changes.
+
+**Projection chooses the destination; velocity handoff controls how the sheet reaches it.** Both are necessary.
+
+### 7. Introduce soft boundaries
+
+Keep tracking linear between `full` and `collapsed`. Beyond those limits, progressively reduce the displayed displacement.
+
+A starting resistance function:
+
+```text
+resisted = (overshoot * dimension * 0.55)
+         / (dimension + 0.55 * abs(overshoot))
+```
+
+Apply it relative to the exceeded boundary, using signed overshoot and the available sheet travel as the dimension.
+
+Return to a valid detent on release without theatrical rebound. Tune resistance against real touch interaction.
+
+### 8. Provide a Reduced Motion and non-drag path
+
+Honor `prefers-reduced-motion: reduce` in both CSS and the JavaScript settling mechanism.
+
+- Retain user-controlled tracking and immediate handle feedback.
+- Remove autonomous travel, elastic overshoot, scaling, and animated rebound.
+- Resolve immediately to the selected detent with a static state indicator or restrained color feedback.
+- Provide keyboard-accessible, non-drag controls for all three states, exposing the current state programmatically and preserving task focus.
 
 ## 5. Verified versus unverified
 
-**Verified from the excerpt:** property choices, timing/easing, unused grab coordinate, unguarded move/up handlers, incomplete animation ownership, and absence of the listed branches **in the supplied code**.
+| Verified from supplied source | Unverified runtime behavior |
+|---|---|
+| Unconditional move-handler position writes | Whether hover or touch actually causes unintended movement |
+| Missing grab-offset calculation and explicit pointer capture | Actual pointer-to-sheet tracking error |
+| Input initialization guard during settling | Visible discontinuity on interruption |
+| Position-only snap selection and fixed `480ms ease-in` | Perceived delay, momentum loss, or snap satisfaction |
+| Layout-property animation and broad CSS transition | Computed-style interaction, forced layout, dropped frames |
+| No Reduced Motion branch in the snippet | Actual system-preference behavior or app-wide accessibility coverage |
 
-**Not verified:** rendered appearance, lag, jumps, smoothness, frame rate, compositor behavior, actual touch cancellation, keyboard support elsewhere, responsive snap geometry, or real Reduced Motion behavior.
-
-The numeric settings above are **starting hypotheses**, not measured fixes. No whole-product accessibility or performance conclusion follows from this excerpt.
+These findings justify blocking the proposed implementation without claiming that any particular visual defect was observed.
 
 ## 6. Minimal validation plan before approval
 
-- **Desktop browser, normal motion:** instrument pointer position, displayed sheet position, velocity, target, and active owner. Exercise all three states, slow drag, fast flick, reversal, release after pause, repeated re-grab, and release outside the handle. Check F1–F4 acceptance criteria.
-- **Computed styles and performance capture:** inspect drag/settle ownership and record a frame timeline under representative operations-app load. Compare baseline and candidate; confirm no unintended layout animation or competing effects. Do not approve “smoothness” from a screenshot.
-- **Real touch browser:** test capture, second-finger rejection, cancellation, handle-versus-content scrolling, and soft boundaries. Include 60Hz/120Hz hardware where supported and relevant; record device/browser/refresh rate.
-- **Responsive and context checks:** test desktop and narrow viewports, resize/orientation changes, and all snap states. Confirm focused controls remain visible/reachable and task scroll/context survives.
-- **Reduced Motion and keyboard:** repeat state transitions and mid-settle preference changes; require no large autonomous travel, persistent state feedback, and equivalent non-drag access.
-- **Approval evidence:** retain trace/video and state captures with environment details; resolve F1–F5 against their acceptance criteria. Until then, runtime sign-off remains **incomplete**.
+| Check | Method | Acceptance condition |
+|---|---|---|
+| Tracking and ownership | Browser pointer trace; grab at different offsets, move outside the handle, cancel, and introduce a second pointer. | In-range grab-point error ≤1 CSS px; no idle movement or stuck gesture. |
+| Interruption | Re-grab early, midway, and late during settling; immediately reverse direction. | Starts from the displayed position without a jump, lockout, or stale animation takeover. |
+| Release physics | Log position, signed velocity, projection, and selected target for slow drags, short flicks, pauses, and reversals. | Target selection matches intent and the settle inherits release velocity. |
+| Boundaries and touch | Test both limits, nested scrolling, and cancellation on a real touch device at representative viewport sizes. | Progressive resistance, reliable recovery, reachable detents, and no unintended scroll capture. |
+| Accessibility and context | Run with Reduced Motion enabled and operate all states using keyboard/non-drag controls. | No large autonomous travel; state feedback, focus, and relevant task context remain available. |
+| Rendering | Capture a browser performance timeline during repeated dragging and settling under representative application load. | No drag-loop layout reflow or attributable dropped frames; inspect computed animation ownership. |
+
+**Approval gate:** Resolve the five structural blockers, then demonstrate the acceptance conditions in a browser and on representative touch hardware.
+
+**Review status:** Static critique complete. Browser, responsive, performance, Reduced Motion, and real-device validation remain unperformed. No files changed.

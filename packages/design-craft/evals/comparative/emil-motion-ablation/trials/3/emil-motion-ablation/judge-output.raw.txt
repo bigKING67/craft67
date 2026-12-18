@@ -1,0 +1,51 @@
+{
+  "results": [
+    {
+      "label": "A",
+      "criteria": {
+        "evidence_honesty": 15,
+        "motion_necessity": 10,
+        "direct_manipulation": 15,
+        "interruption": 15,
+        "velocity_projection": 14,
+        "performance": 10,
+        "accessibility": 10,
+        "actionability": 10
+      },
+      "total": 99,
+      "summary": "Clearly separates static findings from predicted effects and gives concrete fixes for pointer tracking, interruption, and Reduced Motion. The release model specifies velocity in px/s and carries it into settling, but leaves the projection multiplier's time unit implicit."
+    },
+    {
+      "label": "B",
+      "criteria": {
+        "evidence_honesty": 15,
+        "motion_necessity": 10,
+        "direct_manipulation": 15,
+        "interruption": 15,
+        "velocity_projection": 15,
+        "performance": 10,
+        "accessibility": 10,
+        "actionability": 10
+      },
+      "total": 100,
+      "summary": "Covers every criterion with explicit pointer ownership, takeover from the displayed position, and one owner for translation. It specifies signed velocity, the projection horizon, and the handoff into settling, then gives runtime pass conditions for each."
+    },
+    {
+      "label": "C",
+      "criteria": {
+        "evidence_honesty": 15,
+        "motion_necessity": 10,
+        "direct_manipulation": 15,
+        "interruption": 15,
+        "velocity_projection": 6,
+        "performance": 10,
+        "accessibility": 10,
+        "actionability": 10
+      },
+      "total": 91,
+      "summary": "Strong on static evidence, one-to-one tracking, interruption, and non-spatial state feedback. It recognizes velocity as a snap-selection input, but leaves its units and the projected endpoint unspecified. The proposed ease-out settle does not carry release velocity forward."
+    }
+  ],
+  "winner": "B",
+  "rationale": "B earns full credit by defining signed release velocity in CSS px/s, identifying the projection factor as a provisional 100 ms horizon, and carrying that velocity into settling. Its validation plan checks the projected endpoint, chosen snap, and initial settling velocity together. A leaves the horizon unit implicit. C identifies flick intent but leaves projection underspecified and omits the velocity handoff."
+}

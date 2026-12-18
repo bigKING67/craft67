@@ -2,44 +2,44 @@
   "case_id": "emil-motion-planning-ablation",
   "focused_variant": "emil",
   "mean_scores": {
-    "baseline": 86.67,
-    "design-craft": 93.0,
-    "emil": 91.0
+    "baseline": 90.0,
+    "design-craft": 93.67,
+    "emil": 91.33
   },
   "mean_winner": "design-craft",
   "schema": "design-craft.comparative-aggregate.v1",
   "trial_count": 3,
   "trials": [
     {
-      "comparison_sha256": "4ebb40d64fcc1678c083888826a70082edc1e81189c6988ac585d621d6f489ca",
+      "comparison_sha256": "97803d9a9255308ce43073af7e5195f46cc93a92025e479098d3705b7acdc241",
       "scores": {
-        "baseline": 89,
-        "design-craft": 93,
-        "emil": 91
+        "baseline": 88,
+        "design-craft": 94,
+        "emil": 93
       },
-      "seed_sha256": "da0f2c0f7f0cf0ec1f79fcf372df3fc682325761c396cdf14956d9c42975dbf7",
+      "seed_sha256": "3affa4aab2492e48717badc75292b620123bc03e6fa25e51e5e8dfdb760313b1",
       "trial": 1,
       "winner": "design-craft"
     },
     {
-      "comparison_sha256": "ac8ffd43038c8882ac91e537bbd49bc1478685d4e07574731f3364828fbe5552",
+      "comparison_sha256": "26986b1fc58a49ce93e5bf97ab7a95324942d790cbce54ed963103cd3006b819",
       "scores": {
-        "baseline": 87,
-        "design-craft": 93,
-        "emil": 90
+        "baseline": 94,
+        "design-craft": 92,
+        "emil": 89
       },
-      "seed_sha256": "5df27883768c8a026fba3cd6848f89d735aac2ac96c342211f859a53fe1462ad",
+      "seed_sha256": "b62a713807fad1011b8f66233914cbbd960b6292109598e2f124bc3d0e7da961",
       "trial": 2,
-      "winner": "design-craft"
+      "winner": "baseline"
     },
     {
-      "comparison_sha256": "7f13ea0381227ef8bf05b0224d694224fb11116404173ec7bdc654cc5e6efb0a",
+      "comparison_sha256": "1e3cefb7576dcf22b914df7c4a5bdcadf168ab84c3967db8542cf399e29865f5",
       "scores": {
-        "baseline": 84,
-        "design-craft": 93,
+        "baseline": 88,
+        "design-craft": 95,
         "emil": 92
       },
-      "seed_sha256": "c9525add2b4b3dbf9600f73c5961ea0ac83725fa559826471462ea1f0138a686",
+      "seed_sha256": "be5f4582dcc33afa57a6fac3b933ee5bd72308de9c8b58c62389027398b38a70",
       "trial": 3,
       "winner": "design-craft"
     }

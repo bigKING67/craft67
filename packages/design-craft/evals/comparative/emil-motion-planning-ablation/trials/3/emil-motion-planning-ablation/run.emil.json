@@ -1,0 +1,64 @@
+{
+  "command": "pi --print --no-session --no-extensions --no-prompt-templates --no-context-files --no-skills --tools read,grep,find,ls --model openai/gpt-6.3-astra --thinking medium --skill '$VARIANT_SKILL_1' --skill '$VARIANT_SKILL_2' --skill '$VARIANT_SKILL_3'",
+  "contract_sha256": "3096d2befc781fda8f7e289e77d9f5eb78e9fc0ea4412b07109ac6f61bd959a1",
+  "cwd": "$VARIANT_WORKSPACE",
+  "duration_seconds": 66.504,
+  "host": "pi",
+  "host_version": "1.10.0",
+  "installed_skill_paths": {
+    "upstreams/emilkowalski-skills/skills/apple-design": "$VARIANT_WORKSPACE/.pi/skills/01-apple-design",
+    "upstreams/emilkowalski-skills/skills/improve-animations": "$VARIANT_WORKSPACE/.pi/skills/03-improve-animations",
+    "upstreams/emilkowalski-skills/skills/review-animations": "$VARIANT_WORKSPACE/.pi/skills/02-review-animations"
+  },
+  "model": "openai/gpt-6.3-astra",
+  "model_observation": "requested_by_cli",
+  "output_path": "output.emil.md",
+  "output_sha256": "7844f519a1fa3c7cdffa53715c3c512759afa2cc43850df108a6961d91d346ab",
+  "prompt_sha256": "81453e8d19e3de0d27bf7603b60f045cedaafa90b1a6fd7ee6dcc7249ca639ba",
+  "returncode": 0,
+  "runner_os": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "schema": "design-craft.comparative-run.v4",
+  "skill_install_mode": "isolated_case_projection",
+  "skill_trees": {
+    "upstreams/emilkowalski-skills/skills/apple-design": "84ebad0905bc9274fc22eb0b100778adaee20e6d479a69168b5f3a2f018e19de",
+    "upstreams/emilkowalski-skills/skills/improve-animations": "b4813f60575f3e1e3d916bb76def2b5821e91194fc6896e6d47177cc22a9e488",
+    "upstreams/emilkowalski-skills/skills/review-animations": "b86f754de11344856c2e7ae5c809eb134c8b8c23920baa44adaa06e77cf4ad00"
+  },
+  "source_commit": "d3c5244af1b2c49ec8c12cd7feb5b3cc91d62d3c",
+  "source_fingerprints": {
+    "upstreams/emilkowalski-skills/skills/apple-design": {
+      "kind": "tree",
+      "projected_tree_sha256": "84ebad0905bc9274fc22eb0b100778adaee20e6d479a69168b5f3a2f018e19de",
+      "sha256": "84ebad0905bc9274fc22eb0b100778adaee20e6d479a69168b5f3a2f018e19de",
+      "source_dirty": false
+    },
+    "upstreams/emilkowalski-skills/skills/improve-animations": {
+      "kind": "tree",
+      "projected_tree_sha256": "b4813f60575f3e1e3d916bb76def2b5821e91194fc6896e6d47177cc22a9e488",
+      "sha256": "b4813f60575f3e1e3d916bb76def2b5821e91194fc6896e6d47177cc22a9e488",
+      "source_dirty": false
+    },
+    "upstreams/emilkowalski-skills/skills/review-animations": {
+      "kind": "tree",
+      "projected_tree_sha256": "b86f754de11344856c2e7ae5c809eb134c8b8c23920baa44adaa06e77cf4ad00",
+      "sha256": "b86f754de11344856c2e7ae5c809eb134c8b8c23920baa44adaa06e77cf4ad00",
+      "source_dirty": false
+    }
+  },
+  "source_trees": {
+    "upstreams/emilkowalski-skills/skills/apple-design": "84ebad0905bc9274fc22eb0b100778adaee20e6d479a69168b5f3a2f018e19de",
+    "upstreams/emilkowalski-skills/skills/improve-animations": "b4813f60575f3e1e3d916bb76def2b5821e91194fc6896e6d47177cc22a9e488",
+    "upstreams/emilkowalski-skills/skills/review-animations": "b86f754de11344856c2e7ae5c809eb134c8b8c23920baa44adaa06e77cf4ad00"
+  },
+  "started_at": "2026-12-18T15:42:53Z",
+  "stderr_bytes": 0,
+  "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "thinking": "medium",
+  "thinking_observation": "requested_by_cli",
+  "timeout_seconds": 420,
+  "variant": "emil",
+  "workspace_kind": "repo_external_isolated_project",
+  "worktree_after_sha256": "8db06f80a59c3060af5361bb301794f77874bdac6ebf6426eb53410487b65815",
+  "worktree_before_sha256": "8db06f80a59c3060af5361bb301794f77874bdac6ebf6426eb53410487b65815",
+  "worktree_unchanged": true
+}

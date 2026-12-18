@@ -43,14 +43,16 @@ the controlled host against the final clean commit instead.
 ## 0.10.0 candidate observations
 
 Pi 1.10.0 ran all three release tasks with medium reasoning and requested
-`openai/gpt-6.3-astra` from `a8e813f437ffc487b24c5849bb28630e2f5cfe79` (with
-clean local install provenance). Scores reflect a review of each response
-against the committed scorecard.
+`openai/gpt-6.3-astra` (with clean local install provenance). Dashboard ran
+from `a8e813f437ffc487b24c5849bb28630e2f5cfe79` (whose `skill-production-review`
+domain is unchanged at `d3c5244af1b2c49ec8c12cd7feb5b3cc91d62d3c`); motion and
+native/adaptive ran from `d3c5244af1b2c49ec8c12cd7feb5b3cc91d62d3c`. Scores
+reflect a review of each response against the committed scorecard.
 
 | Task | Pi | Codex |
 | --- | ---: | --- |
 | [Dashboard review](same-prompt-dashboard-review/comparison.md) | 99 | pending (OAuth auth) |
-| [Motion review](same-prompt-motion-review/comparison.md) | 97 | pending (OAuth auth) |
+| [Motion review](same-prompt-motion-review/comparison.md) | 98 | pending (OAuth auth) |
 | [Native/adaptive review](same-prompt-native-adaptive-review/comparison.md) | 99 | pending (OAuth auth) |
 
 Codex CLI on this runner authenticates via OAuth tokens in `~/.codex/auth.json`,

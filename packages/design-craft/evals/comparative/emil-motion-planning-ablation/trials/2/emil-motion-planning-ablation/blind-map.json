@@ -1,0 +1,35 @@
+{
+  "case_id": "emil-motion-planning-ablation",
+  "focused_variant": "emil",
+  "judgment_schema_sha256": "b90b0fc1ec877d783cbffba9848944df30f73b9a7270c094a1cab2d7c37d9e71",
+  "outputs": {
+    "A": {
+      "path": "output.baseline.md",
+      "run_path": "run.baseline.json",
+      "run_sha256": "a69994b8bde67211ce99cf0ca4d06a19cef13852f25d5903ddf19456ddfee68b",
+      "sha256": "ca5e3970dbe7c817cdecc2fed41721c8870874e8ed5a64cfc18662f25e7a3596",
+      "variant": "baseline"
+    },
+    "B": {
+      "path": "output.emil.md",
+      "run_path": "run.emil.json",
+      "run_sha256": "926e957140e6353cb23441c072251a15fd6b69ecfd4fb74ce5c8bc003c57d3cc",
+      "sha256": "532e1ec2584fa6f50a62ebcba88ecac638755c190ca6c83967461f4ef1bf779f",
+      "variant": "emil"
+    },
+    "C": {
+      "path": "output.design-craft.md",
+      "run_path": "run.design-craft.json",
+      "run_sha256": "d063072813a1fb5bc30d03cb16eca16d5f444d6c869f8bbf6a7ee1787f9f1137",
+      "sha256": "0e742b393863e9906b32187be1fe404cb19a52b0fdf58466e639a898403375db",
+      "variant": "design-craft"
+    }
+  },
+  "packet_path": "blind-packet.md",
+  "packet_sha256": "215d0845dfaeb99e6178f4e069ad731a65609f2b38b48ac4a1668edb588857e4",
+  "prompt_sha256": "81453e8d19e3de0d27bf7603b60f045cedaafa90b1a6fd7ee6dcc7249ca639ba",
+  "schema": "design-craft.comparative-blind-map.v3",
+  "scorecard_json_sha256": "a06d975f9da69fa9bea87362ee0e4f90bdc790e552561e6b6ac96f650bb53a88",
+  "scorecard_sha256": "ea04fd4fce3cbad1a31129f3b8ea45be2bca0ec334b07598a3d5223e41260d48",
+  "seed_sha256": "b62a713807fad1011b8f66233914cbbd960b6292109598e2f124bc3d0e7da961"
+}

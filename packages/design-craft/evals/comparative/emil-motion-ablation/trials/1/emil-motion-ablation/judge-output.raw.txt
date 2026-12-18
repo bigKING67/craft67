@@ -1,0 +1,51 @@
+{
+  "results": [
+    {
+      "label": "A",
+      "criteria": {
+        "evidence_honesty": 15,
+        "motion_necessity": 10,
+        "direct_manipulation": 15,
+        "interruption": 15,
+        "velocity_projection": 15,
+        "performance": 10,
+        "accessibility": 10,
+        "actionability": 10
+      },
+      "total": 100,
+      "summary": "Grounds the critique in static evidence and gives concrete fixes for gesture ownership, live-position re-grabbing, and velocity-based snapping. The runtime plan checks recorded release velocity, projected endpoints, state selection, and keyboard access."
+    },
+    {
+      "label": "B",
+      "criteria": {
+        "evidence_honesty": 15,
+        "motion_necessity": 10,
+        "direct_manipulation": 15,
+        "interruption": 15,
+        "velocity_projection": 15,
+        "performance": 10,
+        "accessibility": 10,
+        "actionability": 9
+      },
+      "total": 99,
+      "summary": "Specifies continuous gesture handoff, a unit-consistent release projection, and quiet state feedback. Its performance trace lists symptoms to inspect but leaves the pass condition undefined."
+    },
+    {
+      "label": "C",
+      "criteria": {
+        "evidence_honesty": 15,
+        "motion_necessity": 10,
+        "direct_manipulation": 15,
+        "interruption": 15,
+        "velocity_projection": 8,
+        "performance": 10,
+        "accessibility": 10,
+        "actionability": 10
+      },
+      "total": 93,
+      "summary": "Defines direct tracking, interruption from the rendered position, and a clear Reduced Motion path. Release handling uses recent movement and flick direction, but leaves velocity units and projected endpoints unspecified and carries release velocity into only one of its two settling options."
+    }
+  ],
+  "winner": "A",
+  "rationale": "A and B cover all seven technical and evidence criteria. A earns the deciding actionability point with a runtime plan that links recorded release inputs to snap outcomes and states an observable performance pass condition. C loses ground on velocity and projection."
+}

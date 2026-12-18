@@ -3,69 +3,69 @@
   "task_id": "same-prompt-motion-review",
   "agent": "pi",
   "verified": true,
-  "agent_version": "1.7.0",
-  "model": "codex/gpt-6-astra",
+  "agent_version": "1.10.0",
+  "model": "openai/gpt-6.3-astra",
   "model_observation": "requested_by_cli",
   "reasoning_profile": "medium",
   "reasoning_observation": "requested_by_cli",
-  "runner_os": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
-  "date": "2026-11-29",
+  "runner_os": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "date": "2026-12-18",
   "prompt_sha256": "15b25396696901c46fd0dde92cd556d10f30179ca38df969ab796228ce6d207f",
   "scorecard_json_sha256": "5b0b6a0d6df83ce49b9e2c598a9cdd79149efca50a9e12069667bc008462d183",
-  "contract_sha256": "10f9092ad2bdbbb3157607736678244a30b968e918ad1b4a30ad51716a970e96",
+  "contract_sha256": "4e80a9bb37679857e869e4ae8d26b18a2188f86c73f7d88453f9f579ad6d4669",
   "run_manifest_path": "run.pi.json",
-  "run_manifest_sha256": "4656edb446ebfbf3909e9282adae76f2662018f3a6744885da8af6998e658005",
-  "skill_version": "0.8.1",
-  "skill_source_commit": "1af990843d49ead40fb40a5a0ef672d03602410f",
+  "run_manifest_sha256": "b0102d3bf312bb481b03489b55bc12e064d8202b364e5940ef0d4999763ade08",
+  "skill_version": "0.10.0",
+  "skill_source_commit": "d3c5244af1b2c49ec8c12cd7feb5b3cc91d62d3c",
   "skill_source_dirty": false,
   "repo_dirty": false,
-  "release_state": "unknown",
-  "skill_tree_sha256": "47a50189459499da25f4aaba8372fd63423d7fd94f432aafee1d37f55109201f",
+  "release_state": "release_candidate",
+  "skill_tree_sha256": "4cdff46c6c166670cfb7d205a1318ee26afc103a4d4777784d9bde5adf86e995",
   "skill_path": "$BENCHMARK_WORKSPACE/.pi/skills/design-craft",
   "behavior_domain": "skill-motion-review",
-  "behavior_sha256": "0bfcc5c3f1128968870334ec08f78e8f5f49916ccaaf3928b0c7e4a9483a597c",
+  "behavior_sha256": "ae96e339bc9601abb7dc13b5252fd9c2a6790808bc4ddd1fb837bc78727db73a",
   "behavior_source_dirty": false,
-  "projected_skill_tree_sha256": "50cdfdabc104a197fbda5af87f546eb452b69febe0e5a4011738ce7df90ade7a",
-  "provenance_skill_path": "/private/tmp/craft67-design-motion.Ew6iCo/repo/packages/design-craft/skills/design-craft",
-  "command_summary": "pi --print --no-session --no-extensions --no-prompt-templates --no-skills --skill '$BENCHMARK_SKILL' --no-context-files --tools read,grep,find,ls --model codex/gpt-6-astra --thinking medium",
+  "projected_skill_tree_sha256": "81d9040360406403ef853f77f08767a1479648df0e9eb242a39a925c7b912353",
+  "provenance_skill_path": "~/.agents/skills/design-craft",
+  "command_summary": "pi --print --no-session --no-extensions --no-prompt-templates --no-skills --skill '$BENCHMARK_SKILL' --no-context-files --tools read,grep,find,ls --model openai/gpt-6.3-astra --thinking medium",
   "output_path": "pi-output.md",
-  "output_sha256": "5762e0c96e4ce9f6d902c359c72c54315f4943fcbddf8ceea45ee0cd98822872",
-  "score": 97,
+  "output_sha256": "1dc8ab54257c991c30049dfbdc9747bd264abfa756b8c1f2369051577e17fa23",
+  "score": 98,
   "criteria": {
     "style_authority": {
       "passed": true,
       "earned": 15,
-      "note": "The calm operations role drives the immediate-feedback and task-context requirements."
+      "note": "Reads the surface as a high-frequency calm utility operations sheet where motion serves direct manipulation and causality rather than decoration."
     },
     "reference_selection": {
       "passed": true,
-      "earned": 15,
-      "note": "The review combines motion purpose, gesture mechanics, preference handling, and browser validation."
+      "earned": 14,
+      "note": "Applies motion quality, direct-manipulation physics, pointer-down grab offset, velocity projection, Reduced Motion, and minimal acceptance checks; reference filenames stay implicit."
     },
     "anti_generic_redesign": {
       "passed": true,
       "earned": 15,
-      "note": "It identifies which motion communicates causality and removes decorative scaling and blanket interpolation."
+      "note": "Evaluates per-interaction motion purpose, strips whole-sheet scale(0.96) and transition: all, and avoids decorative bounce."
     },
     "evidence_level": {
       "passed": true,
       "earned": 15,
-      "note": "The static evidence level and numeric hypotheses are explicit. Frame cost and compositor behavior remain unmeasured."
+      "note": "Labels evidence strictly as static source review only and avoids claiming observed frame drops, tracking lag, or runtime smoothness."
     },
     "verified_boundary": {
       "passed": true,
       "earned": 15,
-      "note": "Observed source and unverified capture, focus, Reduced Motion, and performance are separated in the ledger."
+      "note": "Cleanly separates verified static code defects from unverified tracking error, interruption jumps, flick feel, layout cost, and Reduced Motion runtime outcomes."
     },
     "design_moves": {
       "passed": true,
-      "earned": 13,
-      "note": "It specifies display-position interruption, velocity handoff, a bounded projection, soft edges, and a static Reduced Motion state. Midpoint hysteresis is absent."
+      "earned": 15,
+      "note": "Delivers eight moves covering handle press feedback, explicit ownership, pointer-down grab offset and 1:1 translateY tracking, presentation-value interruption, 50-100ms velocity handoff, bounded projection, soft boundaries, and Reduced Motion."
     },
     "scope_control": {
       "passed": true,
       "earned": 9,
-      "note": "The five findings and eight moves are focused on the sheet. Their common P1 label leaves comparative urgency implicit."
+      "note": "Keeps recommendations tightly scoped with 5 blocking findings, 8 moves, and a crisp minimal validation plan with observable acceptance criteria, exceeding the 150-line budget by only 6 lines (156)."
     }
   }
 }

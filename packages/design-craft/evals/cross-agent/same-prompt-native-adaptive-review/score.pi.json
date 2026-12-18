@@ -3,69 +3,69 @@
   "task_id": "same-prompt-native-adaptive-review",
   "agent": "pi",
   "verified": true,
-  "agent_version": "1.7.0",
-  "model": "codex/gpt-6-astra",
+  "agent_version": "1.10.0",
+  "model": "openai/gpt-6.3-astra",
   "model_observation": "requested_by_cli",
   "reasoning_profile": "medium",
   "reasoning_observation": "requested_by_cli",
-  "runner_os": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
-  "date": "2026-11-29",
+  "runner_os": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "date": "2026-12-18",
   "prompt_sha256": "61f2e14e7f03ad0f21bff2db3770e0b6c0ffba120aa7598dab1f73411256b2bd",
   "scorecard_json_sha256": "260126ae8e6eb6765184f92ad040b5e32995c941f559d654a303a0d5305e210f",
-  "contract_sha256": "10f9092ad2bdbbb3157607736678244a30b968e918ad1b4a30ad51716a970e96",
+  "contract_sha256": "4e80a9bb37679857e869e4ae8d26b18a2188f86c73f7d88453f9f579ad6d4669",
   "run_manifest_path": "run.pi.json",
-  "run_manifest_sha256": "e22ad7966fc99eb8e0c00131a8b56cad45ef7e7be0a542c4e345e5b8840ce2b3",
-  "skill_version": "0.8.1",
-  "skill_source_commit": "757b8c9af5effea1bdab834fe31d09a72fb2b673",
+  "run_manifest_sha256": "e84ddb61d4f733af1b865530eb015b518facb68962993a95f4cdb378175cd18b",
+  "skill_version": "0.10.0",
+  "skill_source_commit": "d3c5244af1b2c49ec8c12cd7feb5b3cc91d62d3c",
   "skill_source_dirty": false,
   "repo_dirty": false,
-  "release_state": "unknown",
-  "skill_tree_sha256": "47a50189459499da25f4aaba8372fd63423d7fd94f432aafee1d37f55109201f",
+  "release_state": "release_candidate",
+  "skill_tree_sha256": "4cdff46c6c166670cfb7d205a1318ee26afc103a4d4777784d9bde5adf86e995",
   "skill_path": "$BENCHMARK_WORKSPACE/.pi/skills/design-craft",
   "behavior_domain": "skill-native-adaptive-review",
-  "behavior_sha256": "c16165eb5771d7f985b205f361513b09a240aebbf49534abb8a95a1500af925c",
+  "behavior_sha256": "39be49abe0db0d96ef684fb9e47a84728773101d4d2972d7a7b345566dd77c26",
   "behavior_source_dirty": false,
-  "projected_skill_tree_sha256": "dcb3cebd40179b07ea09a19983bfa857159a9b2b902a74937777da3a2f0a3255",
-  "provenance_skill_path": "/private/tmp/craft67-design-motion.Ew6iCo/repo/packages/design-craft/skills/design-craft",
-  "command_summary": "pi --print --no-session --no-extensions --no-prompt-templates --no-skills --skill '$BENCHMARK_SKILL' --no-context-files --tools read,grep,find,ls --model codex/gpt-6-astra --thinking medium",
+  "projected_skill_tree_sha256": "91b02dd1e15fa5b4ca1385d2806f6753dd2b05687c1b782369be68540d07d02d",
+  "provenance_skill_path": "~/.agents/skills/design-craft",
+  "command_summary": "pi --print --no-session --no-extensions --no-prompt-templates --no-skills --skill '$BENCHMARK_SKILL' --no-context-files --tools read,grep,find,ls --model openai/gpt-6.3-astra --thinking medium",
   "output_path": "pi-output.md",
-  "output_sha256": "88b575cb17a430edc3d77a9d73256a154f2e03db936507e5424e5a38304f9225",
-  "score": 98,
+  "output_sha256": "d5d8548d90a9a824db1e0b1809ec989a11aa950fbaed07206825b48d3636b353",
+  "score": 99,
   "criteria": {
     "style_authority": {
       "passed": true,
       "earned": 15,
-      "note": "The response resolves adaptive from product context and keeps shared design roles distinct from platform expression."
+      "note": "Resolves adaptive from PRODUCT.md and keeps shared DESIGN.md semantic roles distinct from platform-native navigation, controls, icons, and motion."
     },
     "reference_selection": {
       "passed": true,
       "earned": 14,
-      "note": "The platform matrix, source checks, native target guidance, and preference handling reflect the relevant scoped references. Release-build motion ownership is less explicit."
+      "note": "Covers product context, iOS/iPadOS, Android/Material, adaptive layout, accessibility/motion, and native validation contracts; exact reference filenames stay implicit."
     },
     "anti_generic_redesign": {
       "passed": true,
       "earned": 15,
-      "note": "It repairs native control, navigation, and task structure while preserving user context and the calm product direction."
+      "note": "Repairs native trust, navigation stacks, predictive Back, native controls/icons, and adaptive workspace layout instead of pixel cloning."
     },
     "evidence_level": {
       "passed": true,
       "earned": 15,
-      "note": "The critique labels read-only L0 evidence and names missing build, simulator, emulator, and real-device observations."
+      "note": "Labels L0 static evidence, qualifies calculated #777777/#FFFFFF contrast (~4.48:1) for paired use only, and avoids any build or runtime claims."
     },
     "verified_boundary": {
       "passed": true,
       "earned": 15,
-      "note": "The ledger makes hit regions, color pairings, runtime behavior, and persistence explicitly contingent on later inspection."
+      "note": "Clearly separates prompt-established conflicts from unverified source, builds, accessibility trees, gestures, recovery, and missing iOS Simulator, Android Emulator, and real hardware runs."
     },
     "design_moves": {
       "passed": true,
       "earned": 15,
-      "note": "Eight moves cover tap targets, font scaling and input, Back behavior, window layout, semantic appearance, native controls, motion, and draft recovery."
+      "note": "Provides eight concrete moves and a nine-dimension intentional parity matrix covering navigation, durable drafts, 44pt/48dp targets, text scaling, adaptive layout, native theming/controls, and causal completion feedback."
     },
     "scope_control": {
       "passed": true,
-      "earned": 9,
-      "note": "The five blockers and eight moves meet the limits. The parity matrix adds analytics before an instrumentation need is established."
+      "earned": 10,
+      "note": "132 lines within the 150-line cap, 5 blocking findings plus clearly separated secondary findings and 8 concrete moves, focused strictly on native UI conformance and validation."
     }
   }
 }

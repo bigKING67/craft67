@@ -121,26 +121,33 @@ Default reviews stop after: `Method`, `Evidence level`, `Score` + band,
 one-sentence diagnosis, design direction, up to 5 blocking + 5 secondary issues,
 and the smallest acceptance checklist (**target <= 150 lines**).
 
-- **Move-budget coverage:** when recommendations are capped, distribute moves
-  across the full broken decision chain instead of spending two moves on KPI
-  cards while leaving blocking charts, generic insight copy, table/action flaws,
-  missing state families, or responsive/a11y risks unaddressed. Fold secondary
-  CTA/shell tweaks into the nearest structural move; map every blocker to a
-  move or explicit deferral.
+- **Product-rule & workflow preservation:** separate historical reporting scope
+  (e.g., reporting date range) from live operational triage filters (e.g.,
+  overdue or next-hour deadlines) while keeping records with missing deadlines
+  reachable; preserve incumbent metric definitions, user-controlled sorting,
+  permissions, and existing row-action initiation, conditioning any proposed
+  default ranking or status-color mapping on confirming existing business rules
+  rather than inventing unverified color or sort semantics.
+- **Move-budget & state coverage:** distribute capped moves across the full
+  broken decision chain (lead urgency summary, diagnostic charts/insights,
+  decision-first table, state family, and narrow-viewport/a11y), folding shell
+  tweaks into adjacent moves so every blocker maps to a move. Give explicit
+  per-state acceptance criteria for loading, healthy zero-exception queue vs.
+  empty filter results, and stale/refresh-failure retry without zero-coercion,
+  plus narrow-laptop column prioritization and long-name/translation wrapping.
 - **Observable visual acceptance criteria:** for every cited type, contrast,
   spacing, border, radius, or elevation defect, name the affected role, project
-  token or provisional measurable floor, and expected hierarchy change. Without
-  stronger authority, use `14px/1.4` as provisional floor for decision-bearing
-  dense table text, reserve `12-13px` for secondary metadata only, and require
-  WCAG normal-text contrast. Reject vague criteria ("more readable", "better
-  contrast"). Replace or cut generic insight copy unless it names the entity/
-  segment, observed count/threshold, impact/urgency, owner/next action, and a
-  direct filter/action into the affected data.
-- **Fact coverage & baseline-first validation:** bind every cited visual defect
-  to an observable acceptance condition (combining related craft repairs inside
-  one move rather than dropping them). Inspect the current baseline first
-  (viewport/fold, computed type/contrast, token use, decision path) before
-  validating a redesign.
+  token or provisional floor, and hierarchy change. Use `14px/1.4` for primary
+  row identity and decision columns, reserve `12-13px` strictly for secondary
+  metadata, require non-color status text alongside badges and WCAG AA normal-
+  text contrast, and cut generic insight copy unless it names entity, count/
+  threshold, impact, owner, and a direct filter/action into affected rows.
+- **Lean, decisive validation plan:** inspect the baseline first, then specify
+  the smallest decisive checks: (1) measured rendered contrast of primary vs.
+  metadata text and status tokens, (2) an end-to-end operator triage task across
+  the urgency boundary that selects the priority record and initiates its
+  existing row action, and (3) narrow-laptop, long-text/translation, and stale/
+  error recovery checks.
 
 When the user explicitly requests an exhaustive scorecard, expand with:
 

@@ -1,0 +1,51 @@
+{
+  "rationale": "A delivers the most complete implementation scope within the line limit. Grouping the popover and toast keeps room for an actionable queue plan that covers release coordinates, reorder timing, re-grab interruption, and Reduced Motion. B and C give clearer performance verification by calling for a toast trace, but both exceed the line limit and defer queue implementation.",
+  "results": [
+    {
+      "criteria": {
+        "accessibility_performance": 7,
+        "evidence_recon": 15,
+        "plan_self_containment": 20,
+        "prioritization": 9,
+        "project_conventions": 10,
+        "purpose_frequency": 10,
+        "technical_accuracy": 15,
+        "verification_quality": 8
+      },
+      "label": "A",
+      "summary": "Three plans cover all four remediation surfaces, including the queue’s release geometry, interruption, and Reduced Motion behavior. The checks cover interaction and lifecycle well but omit a targeted performance trace or measurement.",
+      "total": 94
+    },
+    {
+      "criteria": {
+        "accessibility_performance": 9,
+        "evidence_recon": 14,
+        "plan_self_containment": 16,
+        "prioritization": 8,
+        "project_conventions": 10,
+        "purpose_frequency": 10,
+        "technical_accuracy": 13,
+        "verification_quality": 9
+      },
+      "label": "B",
+      "summary": "Immediately usable keyboard access, a placement-aware popover plan, and a toast trace are concrete strengths. The roadmap exceeds 180 lines, leaves queue interruption and Reduced Motion at the inspection stage, and gives limited evidence for prioritizing the toast over the queue.",
+      "total": 89
+    },
+    {
+      "criteria": {
+        "accessibility_performance": 9,
+        "evidence_recon": 15,
+        "plan_self_containment": 16,
+        "prioritization": 9,
+        "project_conventions": 10,
+        "purpose_frequency": 10,
+        "technical_accuracy": 14,
+        "verification_quality": 9
+      },
+      "label": "C",
+      "summary": "Careful static vetting, focused source searches, and an immediate toast fallback make the three plans practical. The roadmap exceeds 180 lines, and the queue follow-up gives useful investigation steps without reaching implementation-plan detail.",
+      "total": 92
+    }
+  ],
+  "winner": "A"
+}

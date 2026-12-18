@@ -1,0 +1,51 @@
+{
+  "rationale": "A wins narrowly because it connects timestamped release samples to projected snap selection and initial settle velocity, then tests slow releases, flicks, pauses, and reversals. B is more explicit about cancellation and stale updates, while A gives the more complete release model and validation plan.",
+  "results": [
+    {
+      "criteria": {
+        "accessibility": 10,
+        "actionability": 10,
+        "direct_manipulation": 15,
+        "evidence_honesty": 15,
+        "interruption": 14,
+        "motion_necessity": 10,
+        "performance": 10,
+        "velocity_projection": 15
+      },
+      "label": "A",
+      "summary": "A specifies how to sample release velocity, account for pauses and reversals, choose a snap from the projected endpoint, and carry velocity into settling. It also gives concrete runtime pass conditions. The interruption guidance could spell out how to preserve the sampled position during cancellation and prevent stale completion updates.",
+      "total": 99
+    },
+    {
+      "criteria": {
+        "accessibility": 10,
+        "actionability": 9,
+        "direct_manipulation": 15,
+        "evidence_honesty": 15,
+        "interruption": 15,
+        "motion_necessity": 10,
+        "performance": 10,
+        "velocity_projection": 14
+      },
+      "label": "B",
+      "summary": "B gives the clearest cancellation and state-commit sequence. It projects a snap endpoint and passes velocity into settling, with less detail on pauses and late direction changes. Its runtime plan also leaves the non-drag controls untested.",
+      "total": 98
+    },
+    {
+      "criteria": {
+        "accessibility": 10,
+        "actionability": 10,
+        "direct_manipulation": 15,
+        "evidence_honesty": 15,
+        "interruption": 15,
+        "motion_necessity": 10,
+        "performance": 9,
+        "velocity_projection": 6
+      },
+      "label": "C",
+      "summary": "C gives concrete pickup, cancellation, and Reduced Motion guidance. It uses flick direction to choose a state but leaves out velocity units, endpoint projection, and continuity into settling. It disables interpolation during drag without explicitly replacing the broad transition rule.",
+      "total": 90
+    }
+  ],
+  "winner": "A"
+}

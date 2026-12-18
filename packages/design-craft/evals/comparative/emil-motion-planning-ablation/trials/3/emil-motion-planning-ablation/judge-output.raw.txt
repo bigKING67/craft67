@@ -1,0 +1,51 @@
+{
+  "results": [
+    {
+      "label": "A",
+      "criteria": {
+        "evidence_recon": 15,
+        "project_conventions": 10,
+        "purpose_frequency": 9,
+        "technical_accuracy": 13,
+        "prioritization": 8,
+        "plan_self_containment": 19,
+        "verification_quality": 9,
+        "accessibility_performance": 9
+      },
+      "total": 92,
+      "summary": "The plans give concrete edits, preserve keyboard responsiveness, and include clear source-drift gates. The ranking leaves confidence and cost largely implicit, and the toast plan assumes an 8px entrance adds value without identifying a feedback need for that movement."
+    },
+    {
+      "label": "B",
+      "criteria": {
+        "evidence_recon": 15,
+        "project_conventions": 10,
+        "purpose_frequency": 10,
+        "technical_accuracy": 14,
+        "prioritization": 9,
+        "plan_self_containment": 18,
+        "verification_quality": 10,
+        "accessibility_performance": 9
+      },
+      "total": 95,
+      "summary": "B ties immediate palette behavior to keyboard throughput, distinguishes static risks from observed failures, and specifies targeted acceptance checks. The toast and popover replacements are usable within their stated preconditions and need replanning if keyframe fill or transform motion is essential."
+    },
+    {
+      "label": "C",
+      "criteria": {
+        "evidence_recon": 15,
+        "project_conventions": 10,
+        "purpose_frequency": 8,
+        "technical_accuracy": 14,
+        "prioritization": 7,
+        "plan_self_containment": 18,
+        "verification_quality": 8,
+        "accessibility_performance": 8
+      },
+      "total": 88,
+      "summary": "C gives the strongest queue plan, covering coordinate ownership, duration units, and interruption from the displayed position. Its palette plan retains up to 240ms of entry motion with optional travel, four findings share P1, and performance checks lack a defined before-and-after measurement."
+    }
+  ],
+  "winner": "B",
+  "rationale": "B earns the highest score by making the likely high-frequency keyboard interaction immediate, preserving useful notification feedback without spatial motion, and giving concrete checks for focus, interruption, fallback behavior, and layout cost. A provides a more adaptable popover recipe, and C develops queue continuity in greater depth. B gives the clearest execution order for the changes supported by the supplied evidence."
+}

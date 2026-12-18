@@ -1,0 +1,51 @@
+{
+  "results": [
+    {
+      "label": "A",
+      "criteria": {
+        "evidence_recon": 15,
+        "project_conventions": 10,
+        "purpose_frequency": 10,
+        "technical_accuracy": 13,
+        "prioritization": 8,
+        "plan_self_containment": 19,
+        "verification_quality": 9,
+        "accessibility_performance": 9
+      },
+      "total": 93,
+      "summary": "Makes palette access immediate and gives concrete, token-based changes with clear lifecycle and placement safeguards. Its toast trace check usefully distinguishes insertion layout from per-frame work. The priority table gives a separate slot to the conditional origin issue, queue tracking receives less diagnostic detail, and the roadmap exceeds 180 lines."
+    },
+    {
+      "label": "B",
+      "criteria": {
+        "evidence_recon": 15,
+        "project_conventions": 10,
+        "purpose_frequency": 8,
+        "technical_accuracy": 14,
+        "prioritization": 8,
+        "plan_self_containment": 18,
+        "verification_quality": 8,
+        "accessibility_performance": 7
+      },
+      "total": 88,
+      "summary": "Provides the most complete queue plan, including coordinate ownership, cancellation, duration units, and immediate settlement under Reduced Motion. The default palette entrance adds travel without an established causal benefit. The overlay plan leaves the entry mechanism open, and performance profiling is optional and underspecified."
+    },
+    {
+      "label": "C",
+      "criteria": {
+        "evidence_recon": 15,
+        "project_conventions": 10,
+        "purpose_frequency": 10,
+        "technical_accuracy": 14,
+        "prioritization": 9,
+        "plan_self_containment": 19,
+        "verification_quality": 9,
+        "accessibility_performance": 8
+      },
+      "total": 94,
+      "summary": "Prioritizes immediate keyboard access and offers narrow replacements with exact excerpts, targeted mechanical checks, and clear conditions for stopping. It treats origin and queue behavior as conditional on missing evidence. The toast trace lacks a specific measurement target, and the roadmap exceeds 180 lines."
+    }
+  ],
+  "winner": "C",
+  "rationale": "C wins narrowly by pairing the smallest changes for repeated workflows with concrete replacements and explicit checks for source assumptions. A gives a more actionable toast performance check, and B gives a stronger queue implementation plan. C earns the edge through tighter prioritization and more precise treatment of what the static excerpts establish."
+}

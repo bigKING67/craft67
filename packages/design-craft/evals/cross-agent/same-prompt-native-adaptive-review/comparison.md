@@ -4,7 +4,7 @@ Generated from `evidence-status.json`; do not edit by hand.
 
 | Host | Status | Reason |
 |---|---|---|
-| codex | observed | Current 0.8.1 behavior projection, with retained host output and score v5. |
-| pi | observed | Current 0.8.1 behavior projection, with retained host output and score v5. |
-| cursor | pending | The prior pending tranche is archived under history/2026-10-23-pre-upstream-adoption; the 2026-10-23 Skill changes affect its behavior projection. No current-source run has been admitted for the changed Skill. |
-| claude | pending | The prior observed tranche is archived under history/2026-10-23-pre-upstream-adoption; the 2026-10-23 Skill changes affect its behavior projection. No current-source run has been admitted for the changed Skill. |
+| codex | pending | Codex CLI on this runner uses OAuth token auth in ~/.codex/auth.json; isolated cross-agent runs require API-key auth to prevent token rotation inside temporary CODEX_HOME. Earlier 0.8.1 tranche remains in git history. |
+| pi | observed | Current 0.10.0 behavior projection (openai/gpt-6.3-astra, medium), with retained host output and score v5. |
+| cursor | pending | cursor-agent CLI is not installed on this runner; no current-source 0.10.0 run has been admitted. |
+| claude | pending | Claude CLI on this runner is not logged in; no current-source 0.10.0 run has been admitted. |
