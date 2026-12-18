@@ -17,6 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          fetch-depth: 0
           submodules: recursive
           fetch-tags: true
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
@@ -28,6 +29,25 @@ jobs:
           python3 scripts/versions.py --check
           python3 scripts/verify-layout.py --check-checkouts
           python3 scripts/guardrails.py
+          python3 -B packages/workflow-craft/skills/workflow-craft/scripts/twc.py --project . check
+      - name: Enforce Workflow Craft PR delivery gate
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          ALLOW_PROTECTED: ${{ contains(github.event.pull_request.labels.*.name, 'allow-protected') && 'true' || 'false' }}
+        run: |
+          git fetch --no-tags origin "${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+          task_changes="$(git diff --name-only "origin/${BASE_REF}...HEAD" -- .workflow/tasks/ .team-workflow/tasks/)"
+          if [ -n "$task_changes" ]; then
+            extra_args=()
+            if [ "$ALLOW_PROTECTED" = "true" ]; then
+              extra_args+=(--allow-protected)
+            fi
+            python3 -B packages/workflow-craft/skills/workflow-craft/scripts/twc.py \
+              --project . check --gate --disallow-scope-overlap "${extra_args[@]}"
+          else
+            echo "No .workflow/tasks/* changes in PR (L0 / non-task change); structure lint passed."
+          fi
       - name: Publish Review Proof summary
         if: always()
         run: |

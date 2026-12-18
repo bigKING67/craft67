@@ -1,0 +1,65 @@
+schema_version = 2
+development_mode = "team"
+project_id = "2d7a8dfd74c14e238be8a0c76933a4bb"
+workflow_owner = "workflow-craft"
+
+[coordination]
+provider = "github"
+instance_alias = "github"
+base_url = "https://github.com"
+repository = "bigKING67/craft67"
+assignment = "human-confirmed"
+token_env = "TWC_GITHUB_TOKEN"
+
+[integration]
+# Local handoff-checking profile, not the project's merge/queue strategy.
+mode = "human-serialized"
+require_fresh_base = true
+base_ref = "origin/main"
+protected_paths = [
+  ".github/**",
+  ".workflow/config.toml",
+  "REVIEW.md",
+  "catalog.json",
+  "contracts/guardrails.json",
+  "scripts/guardrails.py",
+]
+
+[permissions]
+# This tool never performs these writes; host/user authorization is separate.
+auto_commit = false
+auto_push = false
+auto_publish_handoff = false
+auto_merge = false
+
+[checks.versions]
+argv = ["python3", "-B", "scripts/versions.py", "--check"]
+cwd = "."
+timeout_seconds = 60
+layer = "static"
+tier = "fast"
+hermetic = true
+
+[checks.layout]
+argv = ["python3", "-B", "scripts/verify-layout.py"]
+cwd = "."
+timeout_seconds = 60
+layer = "static"
+tier = "fast"
+hermetic = true
+
+[checks.guardrails]
+argv = ["python3", "-B", "scripts/guardrails.py"]
+cwd = "."
+timeout_seconds = 120
+layer = "static"
+tier = "fast"
+hermetic = true
+
+[checks.root_tests]
+argv = ["python3", "-B", "-m", "unittest", "discover", "-s", "scripts", "-p", "test_*.py"]
+cwd = "."
+timeout_seconds = 180
+layer = "unit"
+tier = "full"
+hermetic = true

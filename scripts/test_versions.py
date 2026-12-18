@@ -1,10 +1,12 @@
 """Regressions for version drift across the existing package metadata formats."""
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 
-from versions import inspect_package
+from versions import ROOT, inspect_package
 
 
 class VersionTests(unittest.TestCase):
@@ -46,6 +48,28 @@ class VersionTests(unittest.TestCase):
         (self.directory / 'VERSION').unlink()
         with self.assertRaises(FileNotFoundError):
             inspect_package(self.root, self.package)
+
+    def test_root_workflow_toolchain_lock_matches_in_repo_workflow_craft(self):
+        lock_path = ROOT / '.workflow/toolchain.lock.json'
+        self.assertTrue(lock_path.is_file(), 'missing root .workflow/toolchain.lock.json')
+        twc_cli = ROOT / 'packages/workflow-craft/skills/workflow-craft/scripts/twc.py'
+        proc = subprocess.run(
+            [sys.executable, '-B', str(twc_cli), '--project', str(ROOT), 'doctor'],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertIn(proc.returncode, (0, 1), proc.stderr or proc.stdout)
+        payload = json.loads(proc.stdout)
+        self.assertEqual(payload['toolchain']['status'], 'matched', payload['toolchain'])
+        check_proc = subprocess.run(
+            [sys.executable, '-B', str(twc_cli), '--project', str(ROOT), 'check'],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(check_proc.returncode, 0, check_proc.stderr or check_proc.stdout)
+        self.assertEqual(json.loads(check_proc.stdout)['status'], 'ok')
 
 
 if __name__ == '__main__':
