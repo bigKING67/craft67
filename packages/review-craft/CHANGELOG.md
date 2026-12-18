@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.7.10 — 2026-12-18
+
+### Workflow-craft v2 handoff envelope & task-commit freshness compatibility
+
+- Fix real `workflow-craft` v2 handoff interoperability in
+  `skills/review-craft/lib/review_craft/workflow_proof.py`: accept canonical
+  `"kind": "Handoff"` envelopes produced by `twc handoff --draft` alongside legacy
+  `"record_type": "Handoff"` fixtures, and treat trailing commits on top of
+  `handoff.json["code"]["head"]` that advance `HEAD` strictly via `.workflow/tasks/**` or
+  `.team-workflow/tasks/**` (verified with `git merge-base --is-ancestor` and
+  `git diff --no-renames --name-only -z`) as `HEAD_MATCH_CLEAN` / `HEAD_MATCH_DIRTY` rather
+  than false-positive `STALE_HEAD`. Any post-handoff commit modifying source, docs, config,
+  or `.workflow/` policy/contracts continues to emit `STALE_HEAD` (`handoff_stale_head`).
+- Expand L3 targeted security & integrity mutation checks in `scripts/mutation_check.py` from
+  25/25 to 27/27 kills covering v2 `kind == "Handoff"` envelope intake and task-record-only
+  `HEAD` advance bounds. Frozen `review-craft.run.v5` schemas and read-only target boundaries
+  are unchanged.
+
+This release does not claim npm registry publication or a new model-quality/real-host
+evaluation.
+
 ## 0.7.9 — 2026-12-18
 
 ### Executable REVIEW.md base-commit trust & nit-cap governance

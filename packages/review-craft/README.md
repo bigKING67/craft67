@@ -5,11 +5,16 @@ agent understand a repository, account for review coverage, validate candidate f
 choose proportionate remediation, and preserve well-designed code instead of rewarding issue
 count.
 
-The current source version is **0.7.9** (latest published GitHub Release tag is
-`review-craft/v0.7.8`; npm registry publication remains separate). For a pinned
+The current source version is **0.7.10** (latest published GitHub Release tag is
+`review-craft/v0.7.9`; npm registry publication remains separate). For a pinned
 installation, use an exact `craft67` release tag or verified tarball rather than a moving
 branch.
-See [CHANGELOG.md](https://github.com/bigKING67/craft67/blob/main/packages/review-craft/CHANGELOG.md) for the 0.7.9 changes and compatibility boundary.
+See [CHANGELOG.md](https://github.com/bigKING67/craft67/blob/main/packages/review-craft/CHANGELOG.md) for the 0.7.10 changes and compatibility boundary.
+
+Version 0.7.10 fixes real `workflow-craft` v2 handoff interoperability in `workflow_proof.py`
+(accepting canonical `"kind": "Handoff"` envelopes and recognizing trailing `.workflow/tasks/**`
+handoff commits on top of `claimed_head` as fresh while still flagging any non-task source/config
+commit as `STALE_HEAD`) and expands the L3 security mutation gate to 27/27 kills.
 
 Version 0.7.9 adds executable `REVIEW.md` base-commit trust & asymmetric guardrail enforcement
 (`review-policy` CLI subcommand and advisory `preflight` summary, loading `REVIEW.md` from the
@@ -263,7 +268,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 \
 For this candidate the result should include:
 
 ```json
-{"ready": true, "version": "0.7.9"}
+{"ready": true, "version": "0.7.10"}
 ```
 
 Adjust the path for the Codex-only or Claude installation root.

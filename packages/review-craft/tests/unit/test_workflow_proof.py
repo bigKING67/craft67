@@ -28,9 +28,19 @@ def _write_json(path: Path, payload: object) -> None:
     path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
 
-def _sample_handoff(head_sha: str, proof_artifacts: list[dict[str, str]]) -> dict[str, object]:
+def _sample_handoff(
+    head_sha: str,
+    proof_artifacts: list[dict[str, str]],
+    *,
+    envelope_key: str = "kind",
+) -> dict[str, object]:
+    header: dict[str, object] = (
+        {"schema_version": 2, "kind": "Handoff"}
+        if envelope_key == "kind"
+        else {envelope_key: "Handoff"}
+    )
     return {
-        "record_type": "Handoff",
+        **header,
         "task_ref": {"type": "local", "slug": "proof-demo"},
         "task_revision": 2,
         "code": {"branch": "main", "head": head_sha, "base": head_sha, "dirty": False},
@@ -56,6 +66,7 @@ class WorkflowProofTests(unittest.TestCase):
     def test_clean_handoff_verifies_head_and_artifact_sha256_as_untrusted_advisory(self) -> None:
         temporary, repo = make_target(commit=True)
         self.addCleanup(temporary.cleanup)
+        init_sha = _git(repo, "rev-parse", "HEAD")
         proof = repo / "docs/proof.txt"
         proof.parent.mkdir(parents=True, exist_ok=True)
         proof_bytes = b"verified deterministic invariant log\n"
@@ -71,7 +82,7 @@ class WorkflowProofTests(unittest.TestCase):
         )
         _git(repo, "add", ".workflow/tasks/local-proof-demo/handoff.json")
         _git(repo, "commit", "-m", "Add handoff")
-        clean_head = _git(repo, "rev-parse", "HEAD")
+        handoff_commit_head = _git(repo, "rev-parse", "HEAD")
 
         result = inspect_workflow_proof(repo, current_revision=head_sha, dirty=False)
         self.assertTrue(result["detected"])
@@ -86,7 +97,21 @@ class WorkflowProofTests(unittest.TestCase):
         self.assertEqual(entry["proofArtifacts"][0]["status"], "MATCHED")
         self.assertFalse(entry["proofSummary"]["unitOnlyWarning"])
 
-        stale = inspect_workflow_proof(repo, current_revision=clean_head, dirty=False)
+        committed_handoff = inspect_workflow_proof(
+            repo, current_revision=handoff_commit_head, dirty=False
+        )
+        self.assertEqual(committed_handoff["warnings"], [])
+        self.assertEqual(committed_handoff["handoffs"][0]["freshness"], "HEAD_MATCH_CLEAN")
+
+        rewound = inspect_workflow_proof(repo, current_revision=init_sha, dirty=False)
+        self.assertEqual(rewound["handoffs"][0]["freshness"], "STALE_HEAD")
+
+        (repo / "README.md").write_text("# Post-handoff code change\n", encoding="utf-8")
+        _git(repo, "add", "README.md")
+        _git(repo, "commit", "-m", "Modify non-task file after handoff")
+        post_code_head = _git(repo, "rev-parse", "HEAD")
+
+        stale = inspect_workflow_proof(repo, current_revision=post_code_head, dirty=False)
         self.assertEqual(stale["handoffs"][0]["freshness"], "STALE_HEAD")
         self.assertTrue(any("handoff_stale_head" in w for w in stale["warnings"]))
 
@@ -103,6 +128,7 @@ class WorkflowProofTests(unittest.TestCase):
                 {"path": "docs/proof.txt", "sha256": "0" * 64},
                 {"path": "../escape.txt", "sha256": "a" * 64},
             ],
+            envelope_key="record_type",
         )
         payload["merge_authorized"] = True
         payload["proof_summary"] = {

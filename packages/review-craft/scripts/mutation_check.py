@@ -286,6 +286,34 @@ MUTANTS: tuple[Mutant, ...] = (
         reason="Workflow proof packets from target repos must remain non-authoritative.",
     ),
     Mutant(
+        id="workflow_proof_reject_v2_kind_handoff",
+        path="skills/review-craft/lib/review_craft/workflow_proof.py",
+        old=(
+            '    return payload.get("kind") == "Handoff" '
+            'or payload.get("record_type") == "Handoff"'
+        ),
+        new='    return payload.get("record_type") == "Handoff"',
+        test=(
+            f"{WORKFLOW_PROOF_TESTS}."
+            "test_clean_handoff_verifies_head_and_artifact_sha256_as_untrusted_advisory"
+        ),
+        reason="Canonical workflow-craft v2 handoff envelopes using kind='Handoff' must be parsed.",
+    ),
+    Mutant(
+        id="workflow_proof_allow_non_task_advance_as_fresh",
+        path="skills/review-craft/lib/review_craft/workflow_proof.py",
+        old=(
+            "    return bool(changed) and all("
+            "path.startswith(TASK_RECORD_PREFIXES) for path in changed)"
+        ),
+        new="    return True",
+        test=(
+            f"{WORKFLOW_PROOF_TESTS}."
+            "test_clean_handoff_verifies_head_and_artifact_sha256_as_untrusted_advisory"
+        ),
+        reason="Post-handoff commits touching non-task files must be classified as STALE_HEAD.",
+    ),
+    Mutant(
         id="review_policy_trust_diff_modified_worktree",
         path="skills/review-craft/lib/review_craft/review_policy.py",
         old='            "BASE_COMMIT",\n            base_sha,\n            base_text,',

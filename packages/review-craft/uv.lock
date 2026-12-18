@@ -136,7 +136,7 @@ wheels = [
 
 [[package]]
 name = "review-craft-dev"
-version = "0.7.9"
+version = "0.7.10"
 source = { virtual = "." }
 
 [package.dev-dependencies]

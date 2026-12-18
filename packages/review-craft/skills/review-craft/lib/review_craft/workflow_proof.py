@@ -7,13 +7,16 @@ from typing import Any
 
 from .contract_core import non_empty, safe_relative
 from .jsonio import sha256_bytes
+from .repository import run_git
 
 WORKFLOW_PROOF_SCHEMA = "review-craft.workflow-proof.v1"
 WORKFLOW_ROOT_NAMES = (".workflow", ".team-workflow")
+TASK_RECORD_PREFIXES = (".workflow/tasks/", ".team-workflow/tasks/")
 MAX_HANDOFF_BYTES = 1024 * 1024
 MAX_ARTIFACT_BYTES = 4 * 1024 * 1024
 MAX_TASKS = 32
 SHA256_RE = re.compile(r"[a-f0-9]{64}")
+HEX_OID_RE = re.compile(r"[a-f0-9]{40}|[a-f0-9]{64}")
 
 
 def _has_symlink_component(root: Path, path: Path) -> bool:
@@ -45,14 +48,56 @@ def _string_entries(value: Any) -> list[str]:
     return [item.strip() for item in value if non_empty(item)]
 
 
+def _is_handoff_payload(payload: dict[str, Any]) -> bool:
+    return payload.get("kind") == "Handoff" or payload.get("record_type") == "Handoff"
+
+
+def _is_task_record_only_advance(
+    root: Path,
+    claimed_head: str,
+    current_revision: str,
+) -> bool:
+    git_entry = root / ".git"
+    if git_entry.is_symlink() or not git_entry.exists():
+        return False
+    if (
+        HEX_OID_RE.fullmatch(claimed_head) is None
+        or HEX_OID_RE.fullmatch(current_revision) is None
+    ):
+        return False
+    ancestry = run_git(root, "merge-base", "--is-ancestor", claimed_head, current_revision)
+    if ancestry.returncode != 0:
+        return False
+    diff = run_git(
+        root,
+        "diff",
+        "--no-renames",
+        "--name-only",
+        "-z",
+        claimed_head,
+        current_revision,
+        "--",
+    )
+    if diff.returncode != 0 or not diff.stdout:
+        return False
+    changed = [
+        raw.decode("utf-8", errors="surrogateescape")
+        for raw in diff.stdout.split(b"\0")
+        if raw
+    ]
+    return bool(changed) and all(path.startswith(TASK_RECORD_PREFIXES) for path in changed)
+
+
 def _classify_freshness(
+    root: Path,
     claimed_head: str | None,
     current_revision: str | None,
     dirty: bool | None,
 ) -> str:
     if not non_empty(claimed_head) or not non_empty(current_revision):
         return "UNVERIFIED"
-    if claimed_head != current_revision:
+    claimed, current = str(claimed_head), str(current_revision)
+    if claimed != current and not _is_task_record_only_advance(root, claimed, current):
         return "STALE_HEAD"
     if dirty is True:
         return "HEAD_MATCH_DIRTY"
@@ -157,11 +202,11 @@ def _inspect_handoff_file(
         payload = json.loads(content.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         return None, [f"{relative}: invalid_json"]
-    if not isinstance(payload, dict) or payload.get("record_type") != "Handoff":
+    if not isinstance(payload, dict) or not _is_handoff_payload(payload):
         return None, [f"{relative}: not_a_workflow_handoff"]
     code = payload.get("code") if isinstance(payload.get("code"), dict) else {}
     claimed_head = code.get("head") if isinstance(code.get("head"), str) else None
-    freshness = _classify_freshness(claimed_head, current_revision, dirty)
+    freshness = _classify_freshness(root, claimed_head, current_revision, dirty)
     raw_artifacts = payload.get("proof_artifacts")
     artifacts = (
         [_verify_proof_artifact(root, item) for item in raw_artifacts]
