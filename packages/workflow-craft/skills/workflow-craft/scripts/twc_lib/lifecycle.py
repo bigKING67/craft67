@@ -1,5 +1,5 @@
 """Local execution progress; never platform assignment, approval, or merge authority."""
-from . import actors, context, policy, records, sessions, tasks, workspace
+from . import actors, context, gates, policy, records, sessions, tasks, workspace
 from .models import WorkflowError, canonical, digest, now, relative_path, task_label, task_ref
 
 STATES = ('planning', 'in_progress', 'paused', 'completed', 'archived')
@@ -95,6 +95,7 @@ def blockers(root, config, policy_hash, runtime, row, code, reviewed=(), sources
         problems.append('acceptance_missing')
     if tasks.stale_sources(root, row):
         problems.append('contract_sources_changed')
+    gates.lifecycle_gate_blockers(root, config, row, code, problems)
     if not code['base_is_ancestor'] or not code['fingerprint_complete']:
         problems.append('code_or_base_incomplete')
     if workspace.repository_identity(config, code) == 'mismatch':
@@ -201,7 +202,9 @@ def create(root, config, policy_hash, task, contract_path, parent=None, session=
     prepared = context.prepare(root, config, policy_hash, task, contract_path, offline=offline, session=session)
     row = tasks.load(root, ref)
     _save(root, row, 'planning', 'create', prepared['actor'], parent=parent_ref)
-    return dict(status='ok', task_ref=ref, execution_state='planning', session=session, merge_authorized=False)
+    overlaps = gates.active_scope_overlaps(graph(root, config), task_label(ref))
+    return dict(status='ok', task_ref=ref, execution_state='planning', session=session,
+                scope_overlaps=overlaps, merge_authorized=False)
 
 
 def _resolve_transition_target(root, config, action, task, bound, session, tree):
@@ -319,14 +322,17 @@ def transition(root, config, policy_hash, action, task=None, session=None, revie
             return attention
     else:
         raise WorkflowError('Unknown lifecycle transition')
-    return dict(status='ok', task_ref=ref, execution_state=row['execution']['state'], session=session,
-                authority='local_execution_only', merge_authorized=False)
+    result = dict(status='ok', task_ref=ref, execution_state=row['execution']['state'], session=session,
+                  authority='local_execution_only', merge_authorized=False)
+    return gates.attach_transition_overlaps(result, root, config, ref, action)
 
 
 def listing(root, config, policy_hash):
     tree = graph(root, config)
     runtime = policy.runtime_identity()
     code = workspace.inspect(root, config['integration']['base_ref'])
-    return dict(status='ok', tasks=[dict(task=label, goal=(row.get('contract') or {}).get('goal'),
-                                       execution=view(root, config, policy_hash, runtime, row, code, tree))
-                                   for label, row in tree.items()])
+    return dict(status='ok',
+                tasks=[dict(task=label, goal=(row.get('contract') or {}).get('goal'),
+                            execution=view(root, config, policy_hash, runtime, row, code, tree))
+                       for label, row in tree.items()],
+                scope_overlaps=gates.active_scope_overlaps(tree))

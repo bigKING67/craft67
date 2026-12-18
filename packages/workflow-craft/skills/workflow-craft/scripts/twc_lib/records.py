@@ -99,6 +99,20 @@ def _check(value, portable):
         _require(type(value['hermetic']) is bool, 'check.hermetic')
 
 
+def _validate_task_locked(value, contract):
+    if contract is not None and 'locked_paths' in contract:
+        _require(_strings(contract.get('locked_paths')) and all(
+            _relative(item.strip().rstrip('/')) for item in contract['locked_paths']
+        ), 'contract.locked_paths')
+        if contract['locked_paths']:
+            _require(bool(value.get('locked')), 'locked')
+    if 'locked' in value:
+        locked = value['locked']
+        _require(isinstance(locked, list), 'locked')
+        for item in locked:
+            _require(isinstance(item, dict) and _relative(item.get('path')) and _hash(item.get('sha256')), 'locked[]')
+
+
 def validate(value, ref, kind, *, portable=False):
     _require(isinstance(value, dict), kind)
     _require(value.get('kind') == kind and value.get('schema_version') == 2, kind + ' kind/schema_version')
@@ -118,6 +132,7 @@ def validate(value, ref, kind, *, portable=False):
         _require(isinstance(value.get('sources'), list), 'sources')
         for source in value['sources']:
             _require(isinstance(source, dict) and _relative(source.get('path')) and _hash(source.get('sha256')), 'sources[]')
+        _validate_task_locked(value, contract)
         _require(isinstance(value.get('history'), list) and all(isinstance(row, dict) for row in value['history']), 'history')
         if 'execution' in value:
             from .lifecycle import validate as validate_execution

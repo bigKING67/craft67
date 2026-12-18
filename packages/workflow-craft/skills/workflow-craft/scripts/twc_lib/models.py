@@ -134,7 +134,7 @@ def validate_contract(value, root, *, personal=False):
     if not isinstance(value, dict):
         raise WorkflowError('Contract must be a JSON object' + hint)
     allowed = {'goal', 'non_goals', 'scope', 'dependencies', 'acceptance', 'integrator',
-               'contracts', 'complexity', 'risk'}
+               'contracts', 'complexity', 'risk', 'locked_paths'}
     if set(value) - allowed:
         raise WorkflowError('Unknown contract fields; owner/status belong to the collaboration platform' + hint)
     if personal and 'integrator' not in value:
@@ -163,6 +163,8 @@ def validate_contract(value, root, *, personal=False):
         raise WorkflowError('Dependencies must be authoritative task/spec URLs')
     for path in value['contracts']:
         relative_path(root, path, must_exist=True)
+    from . import gates
+    gates.validate_contract_locked_paths(value, root)
     return value
 
 

@@ -8,6 +8,7 @@ python3 <skill>/scripts/twc.py --project <repo> contract init \
   --output .workflow/plans/export-orders.json \
   --goal "按日期导出退款明细" --scope app.py \
   --checked-acceptance "unit:导出条目与金额符合口径" \
+  --locked-path tests/acceptance/test_export.py \
   --acceptance "人工核对界面导出入口与无权限提示" --apply
 python3 <skill>/scripts/twc.py --project <repo> prepare --task local:export-orders --contract .workflow/plans/export-orders.json
 python3 <skill>/scripts/twc.py --project <repo> resume
@@ -29,6 +30,6 @@ python3 <skill>/scripts/twc.py --project <repo> resume
 
 ## 契约要点与当前任务解析
 
-- `contracts` 引用仓库内已有规格文件（如 `.trellis/tasks/<t>/prd.md`），不复制长文档；`acceptance` 条目将来若会增删排序，建议写显式 `id`（如 `AC-1`）避免自动重编号；团队或平台任务须填 `integrator`，个人新本地任务可省。字段格式见 [任务模板](../assets/templates/task-contract.json)。
+- `contracts` 引用仓库内已有规格文件（如 `.trellis/tasks/<t>/prd.md`），不复制长文档；可选 `locked_paths`（或 `contract init --locked-path`）在 `prepare` 时锁定先行编写并提交的验收测试文件/目录哈希（忽略 Git 忽略缓存），后续任何篡改、删除或目录内注入新文件均触发 `locked_acceptance_modified` 阻塞。`acceptance` 条目将来若会增删排序，建议写显式 `id`（如 `AC-1`）避免自动重编号；团队或平台任务须填 `integrator`，个人新本地任务可省。字段格式见 [任务模板](../assets/templates/task-contract.json)。
 - 当前任务解析顺序：1) 显式 `--task`；2) 当前会话/工作区绑定；3) 未用 `--session` 的旧流程下，本分支自离开 base 以来改动过的唯一任务目录（新 clone 无需对方本地文件）。使用 `--session` 后只认该会话绑定，不继承旧 `binding.json` 或按分支猜测。
 - 按当前任务最小加载直接相关的接口、代码与测试，不加载全仓或完整聊天记录；已有任务不因新会话重跑 `prepare`。

@@ -6,7 +6,7 @@ import tomllib
 import uuid
 
 from .models import WorkflowError, canonical, digest, read_json, relative_path
-from . import layout
+from . import gates, layout
 from .providers import from_config, PROVIDERS
 
 SKILL_ROOT = Path(__file__).resolve().parents[2]
@@ -73,6 +73,7 @@ def load(root):
     except (OSError, ValueError) as exc:
         raise WorkflowError('Cannot parse project configuration') from exc
     validate_config(config)
+    gates.check_protected_paths_escape(root, config)
     for check in config.get('checks', {}).values():
         if not relative_path(root, check.get('cwd', '.'), must_exist=True).is_dir():
             raise WorkflowError('Check cwd must be a directory inside the repository')
@@ -105,7 +106,8 @@ def validate_config(config):
     elif config['schema_version'] == 1:
         raise WorkflowError('Legacy team configuration requires coordination')
     integration = config.get('integration', {})
-    strict_keys(integration, ('mode', 'require_fresh_base', 'base_ref'), 'integration')
+    strict_keys(integration, ('mode', 'require_fresh_base', 'base_ref', 'protected_paths'), 'integration')
+    gates.validate_protected_paths_config(integration)
     if integration.get('mode') != 'human-serialized' or integration.get('require_fresh_base') is not True:
         raise WorkflowError('This local checker supports only human-serialized with require_fresh_base=true; '
                             'this does not set the project merge strategy or certify merge queues')

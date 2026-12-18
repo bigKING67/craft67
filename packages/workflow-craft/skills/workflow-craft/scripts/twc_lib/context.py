@@ -3,7 +3,7 @@ import json
 import os
 from pathlib import Path
 
-from . import actors, layout, sessions, tasks
+from . import actors, gates, layout, sessions, tasks
 from .models import (WorkflowError, acceptance_items, digest, envelope, now,
                      read_json, relative_path, save_local, task_ref, validate_contract)
 from .providers import from_config, ProviderError
@@ -77,6 +77,7 @@ def prepare(root, config, policy_hash, task, contract_path=None, offline=False, 
             raise WorkflowError('Reopen the completed/archived task before changing its contract or binding')
     contract = None
     sources = []
+    locked = []
     if contract_path:
         path = relative_path(root, contract_path, must_exist=True)
         contract = validate_contract(read_json(path), root, personal=(ref['type'] == 'local'
@@ -87,6 +88,7 @@ def prepare(root, config, policy_hash, task, contract_path=None, offline=False, 
             if not path.is_file():
                 raise WorkflowError('Contract references must name files')
             sources.append(dict(path=name, sha256=digest(path.read_bytes())))
+        locked = gates.snapshot_locked_paths(root, contract.get('locked_paths', ()))
     code = inspect(root, config['integration']['base_ref'], contract['scope'] if contract else ())
     code['repository_identity'] = repository_identity(config, code)
     if code['repository_identity'] == 'mismatch':
@@ -97,9 +99,10 @@ def prepare(root, config, policy_hash, task, contract_path=None, offline=False, 
         if ref['type'] == 'issue' and is_pr:
             raise WorkflowError('Issue number is a pull request; use pr:<number>')
     actor = actors.snapshot(root, config, online=not offline and ref['type'] != 'local')
-    record, record_status = tasks.upsert(root, ref, contract, sources if contract else [], actor, update_contract)
+    record, record_status = tasks.upsert(root, ref, contract, sources if contract else [], actor, update_contract,
+                                         locked=locked if contract else None)
     packet = envelope('WorkPacket', task_ref=ref, workflow_owner=config['workflow_owner'], actor=actor,
-                      contract=contract, sources=sources, platform=platform, code=code,
+                      contract=contract, sources=sources, locked=locked, platform=platform, code=code,
                       policy_sha256=policy_hash, authority='derived_snapshot',
                       warnings=[('Local task contract; no platform assignment or approval is implied.' if ref['type'] == 'local'
                                  else 'Refresh platform facts before assignment/integration; dependencies are references, not resolved.')])
@@ -163,7 +166,7 @@ def _build_contract_acceptance(config, checked_acceptance, plain_acceptance):
 
 def init_contract(root, config, output_path, goal, scope, non_goals=(), checked_acceptance=(),
                   plain_acceptance=(), contract_refs=(), dependencies=(), integrator=None,
-                  complexity='L1', risk='normal', apply=False):
+                  complexity='L1', risk='normal', locked_paths=(), apply=False):
     """Preview or write a schema-validated contract JSON outside .workflow/tasks/."""
     if not isinstance(goal, str) or tasks.placeholder(goal):
         raise WorkflowError('Contract goal must describe real work; placeholder text is rejected')
@@ -180,6 +183,8 @@ def init_contract(root, config, output_path, goal, scope, non_goals=(), checked_
         complexity=complexity,
         risk=risk,
     )
+    if locked_paths:
+        contract['locked_paths'] = [item.strip() for item in locked_paths]
     if integrator is not None:
         contract['integrator'] = integrator.strip()
     elif not personal:

@@ -67,6 +67,8 @@ def parser():
                                help='Plain-text manual AC (needs_review); repeatable')
     contract_init.add_argument('--contract-ref', dest='contract_refs', action='append', default=[],
                                help='Repository-relative spec file to hash-bind; repeatable')
+    contract_init.add_argument('--locked-path', dest='locked_paths', action='append', default=[],
+                               help='Immutable acceptance test file or directory pinned at prepare; repeatable')
     contract_init.add_argument('--dependency', dest='dependencies', action='append', default=[])
     contract_init.add_argument('--integrator')
     contract_init.add_argument('--complexity', choices=('L0', 'L1', 'L2'), default='L1')
@@ -86,6 +88,14 @@ def parser():
     resume.add_argument('--task', help='local:slug, issue:N or pr:N; default is the binding or the task this branch changed')
     lint = commands.add_parser('check', help='Lint committed task records; deterministic and safe for CI')
     lint.add_argument('--task')
+    lint.add_argument('--gate', action='store_true',
+                      help='Enforce PR/CI delivery gate: fresh evidence, scope, readiness, and protected/locked paths')
+    lint.add_argument('--require-task', action='store_true',
+                      help='With --gate, fail if no workflow task directory was changed on this branch')
+    lint.add_argument('--allow-protected', action='store_true',
+                      help='With --gate, explicitly permit changes to [integration].protected_paths')
+    lint.add_argument('--disallow-scope-overlap', action='store_true',
+                      help='With --gate, fail if concurrent in_progress non-ancestor tasks share overlapping scope')
     task = commands.add_parser('task', help='Explicit local execution lifecycle; never platform approval or assignment')
     task_commands = task.add_subparsers(dest='task_command', required=True)
     task_commands.add_parser('list', help='Read task relationships and recorded/current completion separately')
@@ -324,7 +334,7 @@ def run(args):
         return context.init_contract(
             root, config, args.output, args.goal, args.scope, args.non_goals,
             args.checked_acceptance, args.acceptance, args.contract_refs, args.dependencies,
-            args.integrator, args.complexity, args.risk, apply=args.apply,
+            args.integrator, args.complexity, args.risk, locked_paths=args.locked_paths, apply=args.apply,
         )
     if args.command == 'prepare':
         return context.prepare(root, config, policy_hash, args.task, args.contract, args.offline, args.rebind,
@@ -333,7 +343,9 @@ def run(args):
         return dict(tasks.resume(root, config, policy_hash, policy.runtime_identity(), context.binding(root, session), args.task, session),
                     development_mode=modes.describe(config))
     if args.command == 'check':
-        return tasks.check(root, config, args.task)
+        return tasks.check(root, config, args.task, gate=args.gate, require_task=args.require_task,
+                           allow_protected=args.allow_protected,
+                           disallow_scope_overlap=args.disallow_scope_overlap, policy_hash=policy_hash)
     if args.command == 'verify':
         return evidence.verify(root, config, policy_hash, args.check, args.execute, args.approved_policy, args.online,
                                args.task, session, tier=args.tier, layers=args.layers)

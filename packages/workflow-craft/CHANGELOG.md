@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0 — 2026-12-18 (Unreleased)
+
+- **验收与门禁防篡改锁定（Step 1a）**：任务契约与 `contract init --locked-path` 支持可选 `locked_paths`，在 `prepare` 时对先行提交的验收测试文件或目录（自动跳过 Git 忽略缓存）记录哈希快照并纳入 `contract_sha256`；后续编辑、删除、替换软链或在锁定目录内新增未忽略文件均在 `resume`、`handoff`、`task complete` 与 `check --gate` 触发 `locked_acceptance_modified`。`.workflow/config.toml` 的 `[integration]` 支持可选 `protected_paths`，拦截任务分支（含 `git mv` 重命名及未提交改动）擅改项目门禁文件。
+- **PR/CI 交付硬门禁 `twc check --gate`（Step 1b）**：在保持原有 `twc check` 结构校验完全向后兼容的基础上，新增 `--gate`（及严格校验 `--require-task`、`--allow-protected`、`--disallow-scope-overlap`），确定性核验工作区干净、基线已合入、契约/锁定验收未漂移、全部配置检查对当前代码树新鲜通过、交接记录匹配当前代码且非 `not_ready`、分支提交改动未越出任务 `scope` 以及受保护门禁路径未被擅改；未加 `--gate` 误传专属参数时直接拒绝，防止 CI 静默漏检。
+- **长周期会话与无状态云端协同（Step 2）**：`twc verify` 失败时在不向本地或已提交证据文件落盘任何日志字节（保持 `output_retention="digest_only"`）的前提下，于内存截取经环境变量与正则双重脱敏的尾部输出（`ephemeral_failure_tails`，上限 80 行 / 8 KiB，`persisted=false`），并在连续失败满 3 次时附加 `circuit_breaker` 熔断提示；`task list`、`task create`、`task start` 与 `resume` 新增非父子活跃生命周期任务的 `scope_overlaps` 静态碰撞检测；全新云端 Clone 等无本地会话绑定环境接手生命周期任务时，`resume.next_actions` 自动前置 `task start --session <id> --task <ref>`。协议保持 3，交换 Schema 保持 v2 向后兼容；定向安全变异检查扩充至 22/22 全击杀。
+
 ## 0.9.2 — 2026-12-08
 
 - **Complexity debt reduction**: decompose `twc_lib/handoff.py:draft` (CC 63 → ≤ 20) into single-responsibility helpers (`_resolve_handoff_target`, `_collect_workspace_readiness`, `_collect_verification_readiness`, `_collect_platform_readiness`, `_format_evidence_line`, `_render_handoff_markdown`) and remove its `contracts/guardrails.json` debt exception while preserving `merge_authorized=False` and all 16/16 L3 mutation checks, 304 tests, L4 DST invariants, and Python 3.11 statusline compatibility.

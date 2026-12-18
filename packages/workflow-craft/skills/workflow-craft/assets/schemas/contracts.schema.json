@@ -735,9 +735,20 @@
             ]
           }
         },
+        "locked": {
+          "type": "array",
+          "description": "Optional immutable acceptance/gate file hashes pinned at prepare from contract.locked_paths.",
+          "items": {
+            "type": "object",
+            "required": [
+              "path",
+              "sha256"
+            ]
+          }
+        },
         "contract_sha256": {
           "type": "string",
-          "description": "SHA-256 of canonical {contract, sources}"
+          "description": "SHA-256 of canonical {contract, sources[, locked]}"
         },
         "recorded_by": {
           "$ref": "#/$defs/Actor"

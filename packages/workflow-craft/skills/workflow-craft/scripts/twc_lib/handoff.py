@@ -1,5 +1,5 @@
 """Draft handoff material on the task branch. Readiness is advisory and never merge authorization."""
-from . import actors, sessions, tasks
+from . import actors, gates, sessions, tasks
 from .context import binding, platform_snapshot
 from .models import WorkflowError, digest, envelope, relative_path, task_ref, task_label
 from .policy import runtime_identity
@@ -64,6 +64,7 @@ def _collect_workspace_readiness(root, config, ref, record, contract, code, done
         unknowns.append('task_integrator_review_required')
     if tasks.stale_sources(root, record):
         blockers.append('task_or_interface_contract_changed')
+    gates.handoff_gate_checks(root, config, record, contract, code, blockers, unknowns)
     if not done or not next_steps:
         blockers.append('completion_or_next_step_missing')
     if remaining:

@@ -109,13 +109,13 @@ git commit -m "twc: hand off issue-42" -- .workflow/tasks/issue-42
 | `mode [--set personal/team]` | 查看项目模式或预览切换；显式应用后保留记录，策略变化需要重验 |
 | `doctor [--local/--online]` | `--local` 为 init 前可用的本机预检；默认检查整个 Git 根、配置/版本锁、项目安装入口；`--online` 追加只读平台诊断 |
 | `init [--dry-run/--apply]` | 预览或创建最小配置，不覆盖已有配置 |
-| `contract init [--dry-run/--apply]` | 校验并预览/生成符合契约 Schema 与已登记检查名的 JSON 文件，拒绝写入 `.workflow/tasks/` 或覆盖已有文件 |
+| `contract init [--dry-run/--apply]` | 校验并预览/生成符合契约 Schema、已登记检查名与可选 `--locked-path` 验收锁定的 JSON 文件，拒绝写入 `.workflow/tasks/` 或覆盖已有文件 |
 | `prepare --task local:<slug>/issue:N/pr:N` | 记录契约和绑定；本地任务不读平台，平台任务获取快照；契约变化需 `--update-contract`；不认领/回写任务 |
 | `resume` | 只读开场视图：验收条件状态、证据新鲜度、上次交接、之后的提交和 `next_actions` |
 | `workspace inspect/audit/create` | 全根 WIP 检查；只读分类所有 worktree 合并/WIP/活跃会话状态；并行尝试时预览并创建指定路径/分支的 worktree |
-| `verify` | 默认计划；显式执行项目已批准命令，产出绑定代码内容的证据，并在任务目录写可提交摘要 |
+| `verify` | 默认计划；显式执行项目已批准命令，产出绑定代码内容的证据（失败时仅瞬时返回内存去敏尾部输出与连续失败熔断提示，零日志落盘），并在任务目录写可提交摘要 |
 | `handoff --draft` | 在任务目录写交接与建议状态；`--publish` 不支持 |
-| `check` | 确定性检查已提交的任务目录，适合放进 CI |
+| `check [--gate]` | 确定性检查已提交的任务目录；`--gate` 进一步在 CI 核验当前代码证据新鲜度、分支 `scope`、交接无阻塞及 `protected_paths`/`locked_paths` 防篡改 |
 
 ## 固定构建与项目安装
 

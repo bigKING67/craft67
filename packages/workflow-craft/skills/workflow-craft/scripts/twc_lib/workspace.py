@@ -93,8 +93,24 @@ def paths_from_status(raw):
 CODE_PATHS = ('--', '.', *(':(exclude)' + path for path in layout.TASK_PATHS))
 
 
-def _in_scope(path, scope):
+def in_scope(path, scope):
     return any(path == item.rstrip('/') or path.startswith(item.rstrip('/') + '/') for item in scope)
+
+
+_in_scope = in_scope
+
+
+def branch_changes(root, merge_base, changes=()):
+    """Committed changes since merge_base plus uncommitted working-tree paths (excluding task records)."""
+    names = set()
+    if merge_base:
+        raw = git(root, 'diff', '--no-renames', '--name-only', '-z', merge_base, 'HEAD', *CODE_PATHS)
+        names.update(os.fsdecode(path) for path in raw.split(b'\0') if path)
+    for item in changes:
+        names.add(item['path'])
+        if item.get('from'):
+            names.add(item['from'])
+    return sorted(names)
 
 
 def _blob_id(algorithm, data):

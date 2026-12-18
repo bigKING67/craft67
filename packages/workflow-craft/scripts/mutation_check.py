@@ -137,6 +137,48 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "merge_authorized=True, published=False,",
         "test": "test_workflow.WorkflowTests.test_handoff_advisory_only_when_current_pr_matches",
     },
+    {
+        "id": "gates_ignore_locked_acceptance_tampering",
+        "path": "skills/workflow-craft/scripts/twc_lib/gates.py",
+        "target": "blockers.append('locked_acceptance_modified')",
+        "replacement": "pass",
+        "test": "test_gates.GateAndLockTests.test_locked_paths_detect_edit_delete_and_injected_directory_file_while_ignoring_gitignored_cache",
+    },
+    {
+        "id": "gates_ignore_protected_path_modification",
+        "path": "skills/workflow-craft/scripts/twc_lib/gates.py",
+        "target": "gate_problems.append('protected paths modified without --allow-protected: ' + ', '.join(protected_modified))",
+        "replacement": "pass",
+        "test": "test_gates.GateAndLockTests.test_protected_paths_block_unauthorized_branch_edits_including_renames",
+    },
+    {
+        "id": "gates_ignore_branch_scope_escape",
+        "path": "skills/workflow-craft/scripts/twc_lib/gates.py",
+        "target": "gate_problems.append('branch changes outside task scope: ' + ', '.join(outside))",
+        "replacement": "pass",
+        "test": "test_gates.GateAndLockTests.test_check_gate_enforces_fresh_evidence_scope_handoff_and_passes_clean_delivery",
+    },
+    {
+        "id": "evidence_skip_failure_tail_redaction",
+        "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+        "target": "redacted = redact_failure_text(raw_text, self._secrets)",
+        "replacement": "redacted = raw_text",
+        "test": "test_gates.GateAndLockTests.test_failed_verify_emits_redacted_ephemeral_tail_never_persisted_and_triggers_circuit_breaker",
+    },
+    {
+        "id": "gates_ignore_concurrent_scope_overlap",
+        "path": "skills/workflow-craft/scripts/twc_lib/gates.py",
+        "target": "concurrent_in_progress=(state_a == 'in_progress' and state_b == 'in_progress'),",
+        "replacement": "concurrent_in_progress=False,",
+        "test": "test_gates.GateAndLockTests.test_parallel_scope_overlaps_distinguish_parent_lineage_from_sibling_collisions",
+    },
+    {
+        "id": "gates_omit_cloud_clone_adopt_action",
+        "path": "skills/workflow-craft/scripts/twc_lib/gates.py",
+        "target": "return f'task start --session {sid} --task {task_label(task[\"task_ref\"])}'",
+        "replacement": "return None",
+        "test": "test_gates.GateAndLockTests.test_fresh_cloud_clone_resume_guides_session_adoption_before_verify",
+    },
 )
 
 

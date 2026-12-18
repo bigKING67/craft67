@@ -8,7 +8,7 @@ import os
 import re
 import uuid
 
-from . import actors, layout, records, sessions
+from . import actors, gates, layout, records, sessions
 from .models import WorkflowError, acceptance_items, canonical, digest, now, read_json, relative_path, task_ref, task_label
 from .workspace import code_identity, git, inspect, portable, succeeds
 
@@ -60,8 +60,11 @@ def write(path, value, text=False):
     os.replace(temporary, path)
 
 
-def contract_hash(contract, sources):
-    return digest(canonical(dict(contract=contract, sources=sources)))
+def contract_hash(contract, sources, locked=None):
+    payload = dict(contract=contract, sources=sources)
+    if locked:
+        payload['locked'] = locked
+    return digest(canonical(payload))
 
 
 def load(root, ref):
@@ -76,20 +79,20 @@ def load(root, ref):
         derived = acceptance_items(value.get('contract'))
     except WorkflowError:
         derived = None
-    if (value.get('contract_sha256') != contract_hash(value.get('contract'), value.get('sources'))
+    if (value.get('contract_sha256') != contract_hash(value.get('contract'), value.get('sources'), value.get('locked'))
             or value.get('acceptance') != derived):
         raise WorkflowError(f'Task record {key(ref)} was edited outside prepare; review and rerun prepare --update-contract')
     return value
 
 
-def upsert(root, ref, contract, sources, actor, update=False):
+def upsert(root, ref, contract, sources, actor, update=False, locked=None):
     """Record the contract once; later changes must be explicit and invalidate older evidence."""
     existing = load(root, ref)
     if contract is None and update:
         raise WorkflowError('--update-contract requires --contract')
     if existing and contract is None:
         return existing, 'unchanged'
-    sha = contract_hash(contract, sources)
+    sha = contract_hash(contract, sources, locked)
     if existing and existing['contract_sha256'] == sha:
         return existing, 'unchanged'
     if existing and existing['contract'] is not None and not update:
@@ -104,6 +107,8 @@ def upsert(root, ref, contract, sources, actor, update=False):
                  contract=contract, acceptance=acceptance_items(contract), sources=sources,
                  contract_sha256=sha, recorded_by=actor, recorded_at=now(), history=history,
                  authority='derived from the platform task and repository files; not an owner/status record')
+    if locked:
+        value['locked'] = locked
     if existing and existing.get('execution'):
         value['execution'] = existing['execution']
     write(target(root, ref, 'task.json'), value)
@@ -393,11 +398,15 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
             since = git(root, 'log', '--format=%h %an: %s', '-n', '20', f'{start}..HEAD').decode(
                 'utf-8', errors='replace').splitlines()
     stale = stale_sources(root, task)
+    gate_view, gate_actions = gates.resume_gate_projection(
+        root, config, task, code, scope, bound=bound, session=session,
+    )
     actions = []
     if not code['base_is_ancestor']:
         actions.append('integrate_latest_base')
     if stale:
         actions.append('review_contract_change_then_prepare_--update-contract')
+    actions.extend(gate_actions)
     if code['staged_outside_scope']:
         actions.append('review_staged_files_outside_scope_before_commit')
     rerun = sorted(name for name, row in states.items() if row['status'] != 'passed')
@@ -416,6 +425,7 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
                 session=sessions.selected(session),
                 goal=(task.get('contract') or {}).get('goal'), integrator=(task.get('contract') or {}).get('integrator'),
                 acceptance=criteria, checks=states, proof_summary=proof_summary(config, states), stale_sources=stale,
+                **gate_view,
                 code=dict(portable(code), staged_outside_scope=code['staged_outside_scope'],
                           outside_scope=code['outside_scope'], task_metadata_changes=code['task_metadata_changes']),
                 last_handoff=None if not handoff else {name: handoff.get(name) for name in (
@@ -433,7 +443,8 @@ def _validate_record(path, value, ref, kind):
     return []
 
 
-def check(root, config, explicit=None):
+def check(root, config, explicit=None, *, gate=False, require_task=False, allow_protected=False,
+          disallow_scope_overlap=False, policy_hash=None):
     """Deterministic structure lint of committed task metadata; safe to run in CI."""
     problems = []
     local = layout.relative(root, 'local')
@@ -477,4 +488,9 @@ def check(root, config, explicit=None):
     except WorkflowError as exc:
         problems.append(str(exc))
     status = 'attention_required' if problems or any(row['problems'] for row in reports) else 'ok'
-    return dict(status=status, tasks=reports, problems=problems)
+    return gates.evaluate_gate(
+        dict(status=status, tasks=reports, problems=problems),
+        root, config, policy_hash,
+        explicit=explicit, gate=gate, require_task=require_task,
+        allow_protected=allow_protected, disallow_scope_overlap=disallow_scope_overlap,
+    )

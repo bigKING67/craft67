@@ -1,6 +1,7 @@
 """Execute explicitly approved checks and bind results to observable code state."""
 import hashlib
 import os
+import re
 import signal
 import subprocess
 import threading
@@ -10,11 +11,81 @@ from . import actors, tasks
 from .context import binding
 from . import sessions
 from .models import WorkflowError, envelope, local_target, now, relative_path, save_local, task_ref, task_label
-from .policy import CHECK_LAYERS, CHECK_TIERS, load, require_lock, runtime_identity
+from .policy import CHECK_LAYERS, CHECK_TIERS, _SECRET_ENV_RE, load, require_lock, runtime_identity
 from .workspace import code_identity, inspect
 
 
 _TERMINATE_GRACE_SECONDS = 20
+_TAIL_RING_CAP = 16384
+_TAIL_MAX_BYTES = 8192
+_TAIL_MAX_LINES = 80
+_CIRCUIT_BREAKER_THRESHOLD = 3
+_REDACT_PATTERNS = (
+    (re.compile(r'-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----'), '[REDACTED PRIVATE KEY]'),
+    (re.compile(r'(?i)(Authorization\s*:\s*(?:Bearer|Basic|Token)\s+)\S+'), r'\1[REDACTED]'),
+    (re.compile(r'(?i)\b(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}'), r'\1[REDACTED]'),
+    (re.compile(r'([A-Za-z][A-Za-z0-9+.-]*://[^/\s:@]+:)([^@\s/]+)(@)'), r'\1[REDACTED]\3'),
+    (re.compile(r'\b(?:ghp|gho|ghu|ghs|ghr|glpat|xox[baprs])[A-Za-z0-9_-]{8,}\b'), '[REDACTED]'),
+    (re.compile(r'\b(?:github_pat_[A-Za-z0-9_]{12,}|sk-[A-Za-z0-9_-]{12,}|AKIA[0-9A-Z]{12,})\b'), '[REDACTED]'),
+    (
+        re.compile(
+            r'(?i)\b((?:[A-Za-z0-9_]*(?:token|secret|password|passwd|api[_-]?key|private[_-]?key|credential|auth(?:_token)?))\s*[:=]\s*[\'"]?)([^\s\'",;]+)'
+        ),
+        r'\1[REDACTED]',
+    ),
+)
+
+
+def _env_secret_values(environ):
+    values = []
+    for key, val in environ.items():
+        if isinstance(val, str) and len(val) >= 6 and _SECRET_ENV_RE.search(key):
+            values.append(val)
+    return sorted(set(values), key=len, reverse=True)
+
+
+def redact_failure_text(text, extra_secrets=()):
+    redacted = text
+    for secret in extra_secrets:
+        if secret and secret in redacted:
+            redacted = redacted.replace(secret, '[REDACTED]')
+    for pattern, replacement in _REDACT_PATTERNS:
+        redacted = pattern.sub(replacement, redacted)
+    return redacted
+
+
+class _EphemeralTailBuffer:
+    """Bounded in-memory tail buffer; never written to local or committed evidence files."""
+
+    def __init__(self, extra_secrets=()):
+        self._buf = bytearray()
+        self._total = 0
+        self._secrets = tuple(extra_secrets)
+
+    def feed(self, block):
+        self._total += len(block)
+        self._buf.extend(block)
+        if len(self._buf) > _TAIL_RING_CAP:
+            del self._buf[:-_TAIL_RING_CAP]
+
+    def attach(self, result):
+        if result.get('status') == 'passed' or not self._buf:
+            return
+        raw_text = bytes(self._buf).decode('utf-8', errors='replace')
+        redacted = redact_failure_text(raw_text, self._secrets)
+        lines = redacted.splitlines()
+        line_truncated = len(lines) > _TAIL_MAX_LINES
+        clipped = '\n'.join(lines[-_TAIL_MAX_LINES:])
+        encoded = clipped.encode('utf-8')
+        byte_truncated = len(encoded) > _TAIL_MAX_BYTES or self._total > len(self._buf)
+        if len(encoded) > _TAIL_MAX_BYTES:
+            clipped = encoded[-_TAIL_MAX_BYTES:].decode('utf-8', errors='ignore')
+        result['_ephemeral_tail'] = dict(
+            redacted_tail=clipped,
+            truncated=bool(line_truncated or byte_truncated),
+            total_output_bytes=self._total,
+            persisted=False,
+        )
 
 
 def _stop(process, job=None):
@@ -70,6 +141,7 @@ def execute(root, name, check, token_env, identity_token_env=None):
     started = now()
     start = time.monotonic()
     output_hash = hashlib.sha256()
+    tail = _EphemeralTailBuffer(_env_secret_values(os.environ))
     output_size = 0
     reader_failed = False
 
@@ -79,6 +151,7 @@ def execute(root, name, check, token_env, identity_token_env=None):
             for block in iter(lambda: stream.read(65536), b''):
                 output_size += len(block)
                 output_hash.update(block)
+                tail.feed(block)
         except OSError:
             reader_failed = True
 
@@ -158,6 +231,7 @@ def execute(root, name, check, token_env, identity_token_env=None):
             process.stdout.close()
     result.update(ended_at=now(), duration_seconds=round(time.monotonic() - start, 3),
                   output_sha256=output_hash.hexdigest(), output_bytes=output_size)
+    tail.attach(result)
     return result
 
 
@@ -293,6 +367,28 @@ def _overall_verify_status(record):
     return 'passed'
 
 
+def _pop_ephemeral_tails(record):
+    tails = {}
+    for row in record.get('checks', ()):
+        info = row.pop('_ephemeral_tail', None)
+        if info is not None:
+            tails[row['check']] = info
+    return tails
+
+
+def _consecutive_failure_streak(prior_rows, current_status):
+    if current_status == 'passed':
+        return 0
+    streak = 1
+    for _, row in reversed(prior_rows):
+        status = row.get('status')
+        if status == 'passed':
+            break
+        if status in ('failed', 'incomplete'):
+            streak += 1
+    return streak
+
+
 def _verify(root, config, policy_hash, checks, names, online, task, session):
     require_lock(root)
     if load(root)[1] != policy_hash:
@@ -307,7 +403,8 @@ def _verify(root, config, policy_hash, checks, names, online, task, session):
                       before=before, after=None, policy_sha256=policy_hash,
                       toolchain=runtime_identity(), checks=[], status='incomplete',
                       provenance='local_execution_unattested', ci_refs=[], drift=[])
-    prior = tasks.check_observations(config, ref, task_record, tasks.evidence(root, ref), before,
+    prior_rows = tasks.evidence(root, ref) if task_record else []
+    prior = tasks.check_observations(config, ref, task_record, prior_rows, before,
                                     policy_hash, record['toolchain']) if task_record else {}
     target = local_target(root, 'evidence', record['run_id'] + '.json')
     if target.exists():
@@ -315,8 +412,23 @@ def _verify(root, config, policy_hash, checks, names, online, task, session):
     _run_verify_checks(root, config, policy_hash, checks, names, prior, record)
     _record_verify_drift(root, config, policy_hash, before, bound, ref, task_record, session, record)
     record['status'] = _overall_verify_status(record)
+    ephemeral_tails = _pop_ephemeral_tails(record)
     path = save_local(root, 'evidence', record)
     shared = tasks.save_evidence(root, ref, task_record, record) if task_record else None
-    return dict(evidence=path, task_evidence=shared,
-                next_step=tasks.commit_hint(root, ref) if shared else 'prepare a task to record shareable evidence',
-                **record)
+    response = dict(evidence=path, task_evidence=shared,
+                    next_step=tasks.commit_hint(root, ref) if shared else 'prepare a task to record shareable evidence',
+                    **record)
+    if ephemeral_tails:
+        response['ephemeral_failure_tails'] = ephemeral_tails
+    streak = _consecutive_failure_streak(prior_rows, record['status'])
+    if streak >= _CIRCUIT_BREAKER_THRESHOLD:
+        response['circuit_breaker'] = dict(
+            triggered=True,
+            threshold=_CIRCUIT_BREAKER_THRESHOLD,
+            consecutive_failures=streak,
+            guidance=(
+                'Verification failed 3+ consecutive times; stop repeating the same fix loop, '
+                'do not modify locked tests or gates, and record blockers or request human review.'
+            ),
+        )
+    return response
