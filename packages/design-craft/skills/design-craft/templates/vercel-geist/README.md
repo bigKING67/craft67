@@ -13,4 +13,4 @@ MIT-licensed design-craft seed at:
 ```
 
 Historical source references remain documented in
-`LICENSES/VERCEL-DESIGN-NOTICE.md` and `references/source-map.md`.
+`LICENSES/VERCEL-DESIGN-NOTICE.md` and `docs/source-map.md`.

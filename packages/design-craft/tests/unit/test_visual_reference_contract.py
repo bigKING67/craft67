@@ -127,21 +127,19 @@ def catalog(cards: list[dict], hypotheses: list[dict] | None = None) -> dict:
 class VisualReferenceContractTests(unittest.TestCase):
     def test_runtime_unavailable_visual_baseline_remains_degraded(self) -> None:
         reference = (
-            REPO_ROOT / "skills/design-craft/references/reference-workflow.md"
+            REPO_ROOT / "skills/design-craft/references/reference-and-fidelity.md"
         ).read_text(encoding="utf-8")
-        validation = (
-            REPO_ROOT / "skills/design-craft/references/validation-contract.md"
+        verification = (
+            REPO_ROOT / "skills/design-craft/references/verification-protocol.md"
         ).read_text(encoding="utf-8")
-        contract = " ".join(f"{reference}\n{validation}".split())
+        contract = " ".join(f"{reference}\n{verification}".split())
 
         for fragment in (
-            "Runtime-unavailable visual baseline",
-            "committed visual-regression golden or screenshot fixture",
-            "exact tracked target, repository revision, viewport, theme, and variant",
-            "current tokens, CSS, components, assets",
-            "runtime-unavailable fallback",
-            "the task remains `incomplete`",
-            "no browser/native success may be claimed",
+            "measurement output alone is never visual acceptance",
+            "human visual decision is still required",
+            "L0 Static",
+            "never claim runtime",
+            "sealed-rendition",
         ):
             self.assertIn(fragment, contract)
 

@@ -71,7 +71,7 @@ def evidence_workflow_contract(requested: str) -> dict[str, object]:
         "required": required,
         "mode": mode,
         "contract": contract,
-        "reference": "references/comp-fidelity.md" if required else "",
+        "reference": "references/reference-and-fidelity.md" if required else "",
         "capture_plan_required": capture_plan_required,
         "capture_runtime_owner": runtime_owner,
         "comparison_is_measurement_only": required,
@@ -411,17 +411,34 @@ def build_route_payload(
         evidence_mode=resolved_evidence_mode,
     )
     conditional = route_payload.get("design_craft_conditional_references", [])
-    allowed_conditional = {
-        "references/image-reference-implementation.md",
-        "references/web-image-direction.md",
-        "references/visual-judgment.md",
-        "references/motion-quality.md",
+    canonical_references = {
+        "references/visual-and-surfaces.md",
+        "references/design-system-and-css.md",
+        "references/motion-physics.md",
+        "references/native-platforms.md",
+        "references/verification-protocol.md",
+        "references/reference-and-fidelity.md",
+    }
+    legacy_conditional_map = {
+        "references/image-reference-implementation.md": "references/reference-and-fidelity.md",
+        "references/web-image-direction.md": "references/reference-and-fidelity.md",
+        "references/reference-workflow.md": "references/reference-and-fidelity.md",
+        "references/comp-fidelity.md": "references/reference-and-fidelity.md",
+        "references/visual-judgment.md": "references/visual-and-surfaces.md",
+        "references/motion-quality.md": "references/motion-physics.md",
+        "references/interaction-physics.md": "references/motion-physics.md",
+        "references/react-native-expo-motion.md": "references/motion-physics.md",
     }
     if isinstance(conditional, list):
-        references = sorted(set(references) | {
-            reference for reference in conditional
-            if isinstance(reference, str) and reference in allowed_conditional
-        })
+        mapped_conditional: set[str] = set()
+        for reference in conditional:
+            if not isinstance(reference, str):
+                continue
+            if reference in canonical_references:
+                mapped_conditional.add(reference)
+            elif reference in legacy_conditional_map:
+                mapped_conditional.add(legacy_conditional_map[reference])
+        references = sorted(set(references) | mapped_conditional)
     route_payload.update(
         {
             "developer_product_seed_applicable": seed_applicable,
@@ -463,15 +480,7 @@ def reference_workflow_contract(
     *, platform: str, surface: str, intent: str,
     has_reference: bool, needs_reference: bool, evidence_mode: str,
 ) -> str:
-    if resolve_evidence_mode(evidence_mode) != "none":
-        return "references/comp-fidelity.md"
-    if needs_reference and platform == "web" and surface not in {"mobile", "brand"} and intent not in {
-        "mobile-flow", "brand"
-    }:
-        return "references/web-image-direction.md"
-    if has_reference and intent != "reference-only":
-        return "references/image-reference-implementation.md"
-    return "references/reference-workflow.md"
+    return "references/reference-and-fidelity.md"
 
 
 def recommended_references(
@@ -486,49 +495,34 @@ def recommended_references(
     style: str = "auto",
     surface: str = "auto",
 ) -> list[str]:
-    references = {"references/validation-contract.md", "references/product-context.md"}
-    if platform == "ios":
-        references.add("references/ios-quality.md")
-    elif platform == "android":
-        references.add("references/android-quality.md")
-    elif platform == "adaptive":
-        references.update(
-            {
-                "references/ios-quality.md",
-                "references/android-quality.md",
-                "references/adaptive-quality.md",
-            }
-        )
-    if intent == "high-motion" or platform != "web":
-        references.add("references/interaction-physics.md")
-    if react_native_expo and platform != "web":
-        references.add("references/react-native-expo-motion.md")
+    references = {"references/verification-protocol.md"}
+    if platform in {"ios", "android", "adaptive"}:
+        references.add("references/native-platforms.md")
+    if intent == "high-motion" or platform != "web" or (react_native_expo and platform != "web"):
+        references.add("references/motion-physics.md")
     if developer_product_seed_applicable:
         references.update(
             {
+                "references/design-system-and-css.md",
                 "templates/developer-product/design.md",
                 "templates/developer-product/design.dark.md",
             }
         )
-    if reference_workflow_triggers(intent=intent, has_reference=has_reference, needs_reference=needs_reference):
-        references.add(reference_workflow_contract(
-            platform=platform, surface=surface, intent=intent,
-            has_reference=has_reference, needs_reference=needs_reference,
-            evidence_mode=evidence_mode,
-        ))
+    if reference_workflow_triggers(
+        intent=intent, has_reference=has_reference, needs_reference=needs_reference
+    ) or resolve_evidence_mode(evidence_mode) != "none":
+        references.add("references/reference-and-fidelity.md")
     if platform == "web":
-        if needs_reference and surface not in {"mobile", "brand"} and intent not in {
-            "mobile-flow", "brand"
+        if style in {"high-end", "gpt-taste"} or intent in {
+            "visual-refine",
+            "redesign",
+            "new-page",
+            "high-motion",
+            "brand",
         }:
-            references.add("references/web-image-direction.md")
-        if (has_reference or needs_reference) and intent != "reference-only" and evidence_mode == "none":
-            references.add("references/image-reference-implementation.md")
-        if style in {"high-end", "gpt-taste"} or intent in {"high-motion", "brand"}:
-            references.add("references/visual-judgment.md")
+            references.add("references/visual-and-surfaces.md")
         if style == "gpt-taste" or intent == "high-motion":
-            references.add("references/motion-quality.md")
-    if resolve_evidence_mode(evidence_mode) != "none":
-        references.add("references/comp-fidelity.md")
+            references.add("references/motion-physics.md")
     return sorted(references)
 
 

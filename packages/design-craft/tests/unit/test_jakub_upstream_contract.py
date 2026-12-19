@@ -74,9 +74,9 @@ class JakubUpstreamContractTests(unittest.TestCase):
         coverage = inventory["latest_range_local_coverage"]
         self.assertEqual(set(coverage), {"better-motion"})
         interaction = (REPO_ROOT / coverage["better-motion"]).read_text(encoding="utf-8")
-        self.assertIn("Actions revealed by a swipe", interaction)
-        self.assertIn("keyboard focus and pointer hit testing", interaction)
-        self.assertIn("return focus to its", interaction)
+        self.assertIn("Concealed swipe actions", interaction)
+        self.assertIn("inert", interaction)
+        self.assertIn("restore focus", interaction)
         hashes = inventory["latest_range_source_sha256"]
         self.assertEqual(set(hashes), {"skills/better-motion/drag.md"})
         self.assertRegex(hashes["skills/better-motion/drag.md"], r"^[0-9a-f]{64}$")
@@ -91,10 +91,10 @@ class JakubUpstreamContractTests(unittest.TestCase):
         )
 
     def test_earlier_product_scenario_boundary_is_represented(self) -> None:
-        text = (REPO_ROOT / "skills/design-craft/references/impeccable-workflow.md").read_text(
+        text = (REPO_ROOT / "skills/design-craft/references/visual-and-surfaces.md").read_text(
             encoding="utf-8"
         )
-        self.assertIn("group them under product-language headings", " ".join(text.split()))
+        self.assertIn("Hostile data and edge-state resilience", " ".join(text.split()))
 
     def test_report_detects_unreviewed_remote_without_advancing_lock(self) -> None:
         lock = REPO_ROOT / "upstreams.lock.json"

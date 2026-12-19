@@ -19,76 +19,38 @@ def read(relative_path: str) -> str:
 
 
 class SystemReviewContractTests(unittest.TestCase):
-    def test_visible_change_gate_consumes_staged_visual_review(self) -> None:
+    def test_verification_protocol_and_skill_enforce_tool_first_evidence(self) -> None:
         skill = read("skills/design-craft/SKILL.md")
-        validation = read("skills/design-craft/references/validation-contract.md")
+        verification = read("skills/design-craft/references/verification-protocol.md")
 
-        self.assertIn("lightweight system-consistency", skill)
-        self.assertIn("semantic-family exemplars", skill)
-        self.assertIn("sibling same-state consistency", skill)
-        self.assertIn("Screenshot attachment is not visual review", validation)
+        self.assertIn("design_craft_detect.sh", skill)
+        self.assertIn("--full-json", skill)
+        self.assertIn("--audit-physical-defects", skill)
+        self.assertIn("Never fabricate evidence", skill)
         for field in (
-            "visual_review_mode",
-            "baseline_visual_review_required",
-            "final_visual_review_required",
-            "visual_review_contract",
-            "visual_review_blocks_delivery",
+            "L0 Static",
+            "L1 Contextual",
+            "L2 Browser",
+            "L3 Resilient",
+            "L4 Before/After",
+            "<= 88",
         ):
-            self.assertIn(field, validation)
+            self.assertIn(field, verification)
 
-    def test_full_review_defines_inventories_matrix_ledger_and_signoff(self) -> None:
-        contract = read("skills/design-craft/references/system-review.md")
+    def test_audit_cli_mode_defines_inventories_matrix_ledger_and_signoff(self) -> None:
+        audit_script = read("skills/design-craft/scripts/design_craft_audit.sh")
 
         for required_fragment in (
-            "Build a surface inventory",
-            "Build a semantic component-family inventory",
-            "Build an interaction-pattern inventory",
-            "Visual system",
-            "Visual language",
-            "Interaction system",
-            "Motion system",
-            "State and theme matrix",
-            "Finding ledger",
-            "Same-state comparison",
-            "`pass`",
-            "`blocked`",
-            "`incomplete`",
+            "surface/route inventory",
+            "semantic component-family",
+            "unified finding ledger",
+            "component-family x state x theme matrix",
+            "before reading a builder summary",
+            "acceptable adaptation",
+            "resolved, partial, or unresolved",
+            "pass, blocked, or incomplete",
         ):
-            self.assertIn(required_fragment, contract)
-
-        self.assertIn("A checkbox and a primary action do not need identical", contract)
-        self.assertIn("Do not create a second numeric score", contract)
-
-    def test_reference_first_fidelity_and_post_fix_verdict_are_bounded(self) -> None:
-        contract = read("skills/design-craft/references/system-review.md")
-
-        self.assertIn("before reading the implementation summary", contract)
-        for classification in (
-            "`match`",
-            "`acceptable_adaptation`",
-            "`missing`",
-            "`contradicted`",
-            "`added_without_approval`",
-        ):
-            self.assertIn(classification, contract)
-        for verdict in ("`resolved`", "`partial`", "`unresolved`"):
-            self.assertIn(verdict, contract)
-        self.assertIn("does not restart an unbounded review", contract)
-
-    def test_browser_native_surfaces_are_conditional_not_universal_bans(self) -> None:
-        contract = read("skills/design-craft/references/system-review.md")
-
-        for surface in (
-            "focus ring",
-            "text selection",
-            "editable-text caret",
-            "underline thickness and offset",
-            "tabular numerals",
-            "scrollbars",
-        ):
-            self.assertIn(surface, contract)
-        self.assertIn("Browser defaults are not automatically defects", contract)
-        self.assertIn("does not require universal custom", contract)
+            self.assertIn(required_fragment, audit_script)
 
     def test_cli_accepts_system_review_mode(self) -> None:
         result = subprocess.run(
@@ -157,7 +119,7 @@ class SystemReviewContractTests(unittest.TestCase):
             read("contracts/validation/required-files.json")
         )["files"]
         for path in (
-            "skills/design-craft/references/system-review.md",
+            "skills/design-craft/references/verification-protocol.md",
             "evals/product-ui-taste/system-consistency-toolbar/input.md",
             "evals/product-ui-taste/system-consistency-toolbar/review.expected.md",
             "tests/unit/test_system_review_contract.py",
@@ -166,7 +128,7 @@ class SystemReviewContractTests(unittest.TestCase):
 
         makefile = read("Makefile")
         score = read("scripts/design_craft_score.py")
-        source_map = read("skills/design-craft/references/source-map.md")
+        source_map = read("docs/source-map.md")
         self.assertIn("system-review:", makefile)
         self.assertIn("release-gate-source:", makefile)
         self.assertIn("critique prototype system-review motion", makefile)

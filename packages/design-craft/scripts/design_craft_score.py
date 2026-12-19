@@ -157,34 +157,22 @@ def score_dimension(name: str, weight: int, checks: list[tuple[bool, str, str]])
 
 def build_score(root: Path, run_smoke: bool) -> list[Dimension]:
     skill = read_text(root / "skills/design-craft/SKILL.md")
-    validation = read_text(root / "skills/design-craft/references/validation-contract.md")
-    design_system = read_text(root / "skills/design-craft/references/design-system-contract.md")
-    system_review = read_text(root / "skills/design-craft/references/system-review.md")
-    component_primitives = read_text(
-        root / "skills/design-craft/references/component-primitive-selection.md"
-    )
+    visual = read_text(root / "skills/design-craft/references/visual-and-surfaces.md")
+    design_system = read_text(root / "skills/design-craft/references/design-system-and-css.md")
+    motion = read_text(root / "skills/design-craft/references/motion-physics.md")
+    native = read_text(root / "skills/design-craft/references/native-platforms.md")
+    verification = read_text(root / "skills/design-craft/references/verification-protocol.md")
+    reference_fidelity = read_text(root / "skills/design-craft/references/reference-and-fidelity.md")
     component_primitive_expected = read_text(
         root
         / "evals/product-ui-taste/component-primitive-selection/decision.expected.md"
     )
-    prototype_workflow = read_text(
-        root / "skills/design-craft/references/prototype-workflow.md"
-    )
-    product_review = read_text(root / "skills/design-craft/references/product-ui-taste-review.md")
-    taste_calibration = read_text(root / "skills/design-craft/references/taste-score-calibration.md")
-    foundational_principles = read_text(root / "skills/design-craft/references/foundational-visual-principles.md")
-    design_moves = read_text(root / "skills/design-craft/references/design-move-library.md")
-    motion_quality = read_text(root / "skills/design-craft/references/motion-quality.md")
-    motion_planning = read_text(root / "skills/design-craft/references/motion-audit-planning.md")
-    motion_vocabulary = read_text(root / "skills/design-craft/references/motion-vocabulary.md")
     browser_evidence_helper = runtime_text(root, "design_craft_browser_evidence.py")
     route_helper = runtime_text(root, "design_craft_route.sh") + runtime_text(
         root, "design_craft_route_runtime.py"
     ) + read_text(root / "skills/design-craft/lib/design_craft/route_contract.py")
     audit_helper = runtime_text(root, "design_craft_audit.sh")
-    report = read_text(root / "skills/design-craft/references/report-quality.md")
-    surface = read_text(root / "skills/design-craft/references/surface-playbooks.md")
-    source_map = read_text(root / "skills/design-craft/references/source-map.md")
+    source_map = read_text(root / "docs/source-map.md")
 
     detector_smoke = False
     score_smoke = False
@@ -284,27 +272,19 @@ def build_score(root: Path, run_smoke: bool) -> list[Dimension]:
             "Visual Judgment",
             WEIGHTS["Visual Judgment"],
             [
-                (has(root, "skills/design-craft/references/visual-judgment.md"), "visual-judgment reference exists", "Add visual-judgment reference."),
-                ("anti-slop" in skill.lower() or "anti-slop" in read_text(root / "skills/design-craft/references/visual-judgment.md").lower(), "anti-slop encoded", "Encode anti-slop visual judgment."),
+                (has(root, "skills/design-craft/references/visual-and-surfaces.md"), "visual-and-surfaces reference exists", "Add visual-and-surfaces reference."),
+                ("anti-ai-slop" in visual.lower() or "anti-ai-slop" in skill.lower(), "anti-slop encoded", "Encode anti-slop visual judgment."),
                 ("design read" in skill.lower(), "design read required", "Require a concise design read for major visual work."),
-                ("generic AI tells" in skill or "generic" in read_text(root / "skills/design-craft/references/visual-judgment.md").lower(), "generic-output guard present", "Add generic-output failure modes."),
-                (has(root, "skills/design-craft/references/product-ui-taste-review.md"), "product UI taste review reference exists", "Add product UI taste review reference."),
-                (has(root, "skills/design-craft/references/foundational-visual-principles.md"), "foundational visual principles reference exists", "Add compact CRAP/Gestalt visual principles."),
-                ("Proximity" in foundational_principles and "Contrast" in foundational_principles, "foundational principles cover CRAP anchors", "Cover proximity, alignment, repetition, and contrast."),
-                (has(root, "skills/design-craft/references/design-move-library.md"), "design move library exists", "Add a design move library for actionable redesign guidance."),
-                ("Dashboard card soup" in design_moves and "Generic AI landing page" in design_moves, "design moves cover dashboard and landing repairs", "Cover concrete dashboard and landing design moves."),
-                ("100-point score" in product_review, "100-point UI taste score present", "Add a concrete product UI scoring rubric."),
-                ("Output contract" in product_review, "product UI review output contract present", "Add a structured product UI review output contract."),
-                (has(root, "skills/design-craft/references/taste-score-calibration.md"), "taste score calibration reference exists", "Add taste score calibration examples."),
-                ("Evidence levels" in taste_calibration, "taste evidence levels calibrated", "Define evidence levels for screenshot/browser taste scores."),
-                (has(root, "skills/design-craft/references/intent-map.md"), "intent map reference exists", "Add an intent map for subjective frontend requests."),
-                (has(root, "skills/design-craft/references/motion-quality.md"), "motion quality reference exists", "Add a motion-quality reference."),
-                (has(root, "skills/design-craft/references/motion-audit-planning.md"), "motion audit-to-plan reference exists", "Add a codebase-wide motion audit and plan workflow."),
-                ("Phase 1: motion recon" in motion_planning and "Phase 4: write executable plans" in motion_planning, "motion recon-to-plan workflow present", "Document recon, vetted prioritization, and executable motion plans."),
+                ("generic tells" in visual.lower(), "generic-output guard present", "Add generic-output failure modes."),
+                ("card soup" in visual.lower(), "dashboard card-soup anti-pattern encoded", "Encode dashboard card-soup anti-pattern."),
+                ("Zero-baseline math" in visual, "hostile zero-baseline math covered", "Cover zero-baseline hostile data resilience."),
+                ("AI-native streaming" in visual, "AI streaming surface contract covered", "Cover AI streaming surface states and autoscroll."),
+                ("Evidence level" in visual and "provisional score band" in visual, "compact critique output contract present", "Add compact critique output contract."),
+                (has(root, "skills/design-craft/references/motion-physics.md"), "motion-physics reference exists", "Add motion-physics reference."),
                 (has(root, "skills/design-craft/templates/motion-plan/plan.md"), "motion implementation-plan template exists", "Add a self-contained motion plan template."),
-                (has(root, "skills/design-craft/references/motion-vocabulary.md"), "motion vocabulary reference exists", "Add a motion-vocabulary reference."),
-                ("scale(0)" in motion_quality and "transition-all" in motion_quality, "motion anti-patterns encoded", "Encode motion anti-patterns such as scale(0) and transition-all."),
-                ("Origin-aware animation" in motion_vocabulary, "origin-aware motion vocabulary present", "Add origin-aware animation vocabulary."),
+                ("presentation value" in motion and "projected endpoint" in motion, "direct manipulation and velocity projection encoded", "Encode presentation-value interruption and velocity projection."),
+                ("prefers-reduced-motion" in motion, "reduced-motion policy covered", "Cover reduced-motion handling for UI motion."),
+                ("View Transitions API" in motion and "Scroll-driven Animations" in motion, "modern CSS motion primitives covered", "Cover View Transitions and Scroll-driven Animations."),
             ],
         ),
         score_dimension(
@@ -312,16 +292,8 @@ def build_score(root: Path, run_smoke: bool) -> list[Dimension]:
             WEIGHTS["Product Fit"],
             [
                 ("authority order" in skill.lower(), "authority order documented", "Document authority order."),
-                ("DESIGN.md" in skill, "DESIGN.md precedence present", "Make DESIGN.md/style authority explicit."),
-                ("report" in report.lower(), "report/data surface covered", "Add report/data-surface grammar."),
-                ("surface-specific" in surface.lower() or "surface playbooks" in surface.lower(), "surface playbooks present", "Cover surface-specific product jobs."),
-                (
-                    "## Chart or report intent" in report
-                    and "Count charts by independent conclusions" in report
-                    and "two or three candidates" in report,
-                    "project-neutral chart intent, selection, and composition contract present",
-                    "Add chart/report scope separation plus evidence-led chart selection and composition.",
-                ),
+                ("DESIGN.md" in skill and "PRODUCT.md" in skill, "PRODUCT.md and DESIGN.md precedence present", "Make PRODUCT.md and DESIGN.md authority explicit."),
+                ("Charts and data reports" in visual and "zero baseline" in visual.lower(), "chart/report integrity contract present", "Cover chart/report diagnostic intent and zero baselines."),
                 (
                     "Lieflat Charts" in source_map
                     and "external reference only" in source_map
@@ -329,16 +301,8 @@ def build_score(root: Path, run_smoke: bool) -> list[Dimension]:
                     "restricted chart reference provenance and redistribution boundary present",
                     "Map the fixed chart reference without importing its restricted payload.",
                 ),
-                ("candidate_skills" in skill, "route candidate semantics present", "Separate route candidates from selected skills."),
-                (has(root, "skills/design-craft/references/design-system-contract.md"), "design-system contract exists", "Add design-system contract reference."),
-                (has(root, "skills/design-craft/references/component-primitive-selection.md"), "component primitive selection contract exists", "Add a framework-neutral component primitive decision contract."),
-                ("keep | adopt | migrate | defer" in component_primitives, "component primitive decisions preserve project authority", "Record keep, adopt, migrate, or defer before changing primitive authority."),
-                (
-                    "Base UI is a supported project choice" in component_primitives
-                    and "Base UI-only universal prescription" in component_primitives,
-                    "Base UI support is conditional rather than exclusive",
-                    "Support Base UI when project evidence selects it without imposing a universal migration.",
-                ),
+                (has(root, "skills/design-craft/references/design-system-and-css.md"), "design-system-and-css reference exists", "Add design-system-and-css reference."),
+                ("keep | adopt | migrate | defer" in design_system, "component primitive decisions preserve project authority", "Record keep, adopt, migrate, or defer before changing primitive authority."),
                 (
                     has(root, "skills/design-craft/templates/developer-product/design.md")
                     and has(root, "skills/design-craft/templates/developer-product/design.dark.md"),
@@ -347,14 +311,9 @@ def build_score(root: Path, run_smoke: bool) -> list[Dimension]:
                 ),
                 (
                     "templates/developer-product/design.md" in skill
-                    and "templates/developer-product/design.dark.md" in skill,
+                    and "design.dark.md" in skill,
                     "developer-product seed routed from SKILL.md",
                     "Route the original developer-product seed templates from SKILL.md.",
-                ),
-                (
-                    "default seed" in design_system.lower() and "developer-product" in design_system.lower(),
-                    "default seed policy documented",
-                    "Document when to use the bundled original developer-product seed.",
                 ),
                 (
                     has(root, "skills/design-craft/scripts/design_craft_seed_design.sh"),
@@ -368,25 +327,17 @@ def build_score(root: Path, run_smoke: bool) -> list[Dimension]:
                     "Make route summaries say when the original seed is applicable.",
                 ),
                 ("theme parity" in design_system.lower(), "theme parity guidance present", "Cover light/dark token parity."),
-                ("token layers" in design_system.lower(), "token layer guidance present", "Cover token role separation."),
-                ("Page-type checks" in product_review, "page-type taste checks present", "Cover forms, tables, dashboards, modals, navigation, landing, and settings review."),
-                (
-                    has(root, "skills/design-craft/references/prototype-workflow.md")
-                    and "ready_for_selection" in prototype_workflow
-                    and "must not edit production behavior" in prototype_workflow,
-                    "prototype divergence and selection boundary present",
-                    "Add isolated multi-direction prototyping with an explicit selection gate.",
-                ),
-                ("emilkowalski-skills" in source_map, "Emil Kowalski upstream source mapped", "Map the emilkowalski/skills upstream in source-map."),
+                ("semantic token roles" in design_system.lower() and "oklch" in design_system.lower(), "OKLCH and semantic token roles covered", "Cover OKLCH palettes and semantic token roles."),
+                (has(root, "skills/design-craft/references/native-platforms.md") and "predictive Back" in native and "Dynamic Type" in native, "native iOS/Android/adaptive boundaries present", "Cover native iOS, Android, and adaptive boundaries."),
+                ("emilkowalski-skills" in source_map, "Emil Kowalski upstream source mapped", "Map the emilkowalski/skills upstream in docs/source-map.md."),
             ],
         ),
         score_dimension(
             "Engineering Quality",
             WEIGHTS["Engineering Quality"],
             [
-                (has(root, "skills/design-craft/references/engineering-quality.md"), "engineering reference exists", "Add engineering-quality reference."),
-                ("component" in read_text(root / "skills/design-craft/references/engineering-quality.md").lower(), "component boundary guidance present", "Add component boundary guidance."),
-                ("observable" in skill.lower() or "errors" in read_text(root / "skills/design-craft/references/engineering-quality.md").lower(), "error observability covered", "Cover observable errors."),
+                ("discriminated union" in design_system.lower(), "explicit state machine guidance present", "Encode explicit state machine discipline."),
+                ("AbortSignal" in design_system and "observable errors" in design_system.lower(), "async teardown and observable errors covered", "Cover async teardown safety and observable errors."),
                 (has(root, "skills/design-craft/scripts/design_craft_route.sh"), "route runtime exists", "Add the canonical route runtime."),
                 (has(root, "skills/design-craft/scripts/design_craft_pass.sh"), "pass runtime exists", "Add the canonical neutral pass runtime."),
                 (has(root, "skills/design-craft/scripts/design_craft_detect.sh"), "detector runtime exists", "Add the canonical detector runtime."),
@@ -399,21 +350,19 @@ def build_score(root: Path, run_smoke: bool) -> list[Dimension]:
             "Performance",
             WEIGHTS["Performance"],
             [
-                (has(root, "skills/design-craft/references/performance-quality.md"), "performance reference exists", "Add performance-quality reference."),
-                ("Web Vitals" in read_text(root / "skills/design-craft/references/performance-quality.md"), "Web Vitals covered", "Cover Web Vitals."),
-                ("charts" in read_text(root / "skills/design-craft/references/performance-quality.md").lower(), "chart/table performance covered", "Cover chart/table performance."),
-                ("measure" in skill.lower() or "baseline" in read_text(root / "skills/design-craft/references/impeccable-workflow.md").lower(), "measurement-first rule present", "Require measurement before optimization."),
-                ("transform" in motion_quality and "opacity" in motion_quality, "motion performance properties covered", "Cover transform/opacity animation performance guidance."),
-                ("prefers-reduced-motion" in motion_quality, "reduced-motion policy covered", "Cover reduced-motion handling for UI motion."),
+                ("measure before optimizing" in design_system.lower(), "measurement-first rule present", "Require measurement before optimization."),
+                ("CLS <= 0.1" in design_system and "CLS <= 0.1" in verification, "CLS stability threshold covered", "Cover CLS <= 0.1 threshold."),
+                ("virtualize" in design_system.lower(), "large table/list performance covered", "Cover virtualization for large tables/lists."),
+                ("transform" in motion and "opacity" in motion, "motion performance properties covered", "Cover transform/opacity animation performance guidance."),
+                ("prefers-reduced-motion" in motion, "reduced-motion policy covered", "Cover reduced-motion handling for UI motion."),
             ],
         ),
         score_dimension(
             "Architecture",
             WEIGHTS["Architecture"],
             [
-                (has(root, "skills/design-craft/references/architecture-quality.md"), "architecture reference exists", "Add architecture-quality reference."),
                 (has(root, "upstreams.lock.json"), "upstream lock exists", "Add upstream lock file."),
-                (has(root, "skills/design-craft/references/source-map.md"), "source map exists", "Add source-map reference."),
+                (has(root, "docs/source-map.md"), "source map exists in docs/", "Keep source-map governance in docs/source-map.md."),
                 (has(root, "scripts/upstream_absorption_report.py"), "upstream absorption report exists", "Add upstream absorption report script."),
                 ("--remote-details" in read_text(root / "scripts/upstream_absorption_report.py"), "actionable remote upstream drift check exists", "Add remote commit/path detail reporting."),
                 (
@@ -448,18 +397,15 @@ def build_score(root: Path, run_smoke: bool) -> list[Dimension]:
                     "tiered release metadata and evidence contracts exist",
                     "Add explicit release levels with candidate/final metadata verification.",
                 ),
-                ("templates/developer-product/design.md" in source_map, "developer-product seed source map present", "Map the original developer-product templates in source-map."),
-                (("data flow" in read_text(root / "skills/design-craft/references/architecture-quality.md").lower()) or ("data-flow" in read_text(root / "skills/design-craft/references/architecture-quality.md").lower()), "data-flow guidance present", "Add data-flow guidance."),
-                ("migration" in read_text(root / "skills/design-craft/references/architecture-quality.md").lower(), "migration risk covered", "Add migration/compatibility guidance."),
+                ("templates/developer-product/design.md" in source_map, "developer-product seed source map present", "Map the original developer-product templates in docs/source-map.md."),
             ],
         ),
         score_dimension(
             "Project Structure",
             WEIGHTS["Project Structure"],
             [
-                (has(root, "skills/design-craft/references/project-structure.md"), "structure reference exists", "Add project-structure reference."),
-                ("shared" in read_text(root / "skills/design-craft/references/project-structure.md").lower(), "shared abstraction rule present", "Define when shared abstractions are allowed."),
-                ("directory" in skill.lower(), "directory governance trigger present", "Include directory governance in SKILL.md."),
+                ("MAX_ENTRYPOINT_LINES = 140" in read_text(root / "tools/design_craft/validation/skill_schema.py") and "MAX_TOTAL_PROSE_LINES = 1500" in read_text(root / "tools/design_craft/validation/skill_schema.py"), "tight skill line budget enforced", "Enforce <=140 entrypoint and <=1500 total prose line limits."),
+                ("keep changes scoped" in skill.lower(), "scoped-change discipline in SKILL.md", "Keep scoped-change discipline in SKILL.md."),
                 (has(root, "scripts/install_local.sh"), "installer exists", "Add local installer."),
                 (has(root, "scripts/design_craft_install_verify.py"), "install parity/provenance verifier exists", "Add an install verifier."),
                 (".design-craft-install.lock" in read_text(root / "scripts/install_local.sh") and "Atomic install failed" in read_text(root / "scripts/install_local.sh"), "installer is locked and atomic", "Use staging, locking, rollback, and atomic replacement."),
@@ -488,24 +434,9 @@ def build_score(root: Path, run_smoke: bool) -> list[Dimension]:
             [
                 (has(root, "scripts/validate.sh"), "validation script exists", "Add validation script."),
                 (has(root, "scripts/design_craft_active_scope_validate.py"), "active-scope validator exists", "Add a validator that keeps active generic gates project-neutral."),
-                ("browser validation" in validation.lower(), "browser validation contract present", "Document browser validation rules."),
-                ("browser_screenshot_required" in validation and "browser_screenshot_ops" in validation, "screenshot evidence contract present", "Document screenshot artifact evidence rules."),
-                (has(root, "skills/design-craft/references/system-review.md"), "system consistency review reference exists", "Add the two-level system consistency review contract."),
-                (
-                    "semantic component-family inventory" in system_review.lower()
-                    and "same-state comparison" in system_review.lower()
-                    and "state and theme matrix" in system_review.lower(),
-                    "system review covers semantic families, same-state comparison, states, and themes",
-                    "Cover semantic families, project exemplars, same-state sibling comparison, and state/theme evidence.",
-                ),
-                (
-                    "`pass`" in system_review
-                    and "`blocked`" in system_review
-                    and "`incomplete`" in system_review
-                    and "Screenshot attachment is not visual review" in validation,
-                    "system review has explicit sign-off and screenshot false-pass guards",
-                    "Define pass, blocked, and incomplete and reject screenshot presence as standalone review.",
-                ),
+                (has(root, "skills/design-craft/references/verification-protocol.md") and "L0 Static" in verification and "L4 Before/After" in verification, "L0-L4 verification protocol present", "Document L0-L4 verification protocol."),
+                ("--audit-physical-defects" in verification and "--audit-physical-defects" in browser_evidence_helper, "physical defect browser audit contract present", "Wire --audit-physical-defects into verification protocol and browser evidence helper."),
+                ("<= 88" in verification and "anti-inflation" in verification.lower(), "score anti-inflation hard cap present", "Document hard score anti-inflation cap."),
                 (
                     has(root, "evals/product-ui-taste/system-consistency-toolbar/input.md")
                     and has(root, "evals/product-ui-taste/system-consistency-toolbar/review.expected.md")
@@ -529,7 +460,8 @@ def build_score(root: Path, run_smoke: bool) -> list[Dimension]:
                 (has(root, "evals/golden-tasks/generic-review-workbench.md"), "generic golden task evidence exists", "Add at least one generic golden real-task card."),
                 (has(root, "scripts/design_craft_score.py"), "score script exists", "Add deterministic score script."),
                 (
-                    has(root, "skills/design-craft/references/reference-workflow.md")
+                    has(root, "skills/design-craft/references/reference-and-fidelity.md")
+                    and "never visual acceptance" in reference_fidelity
                     and has(root, "skills/design-craft/lib/design_craft/reference_contract.py")
                     and has(root, "skills/design-craft/lib/design_craft/peekpaper.py")
                     and has(root, "skills/design-craft/scripts/design_craft_reference.py")
@@ -580,15 +512,7 @@ def build_score(root: Path, run_smoke: bool) -> list[Dimension]:
                     "Add same-host blind focused-upstream ablations with a controlled independent judge.",
                 ),
                 ("--require-current-source" in read_text(root / "scripts/design_craft_native_runtime_validate.py"), "current-source native evidence binding exists", "Bind native evidence to current skill and fixture trees."),
-                ("focus-visible" in design_system.lower(), "focus-visible guidance present", "Cover keyboard focus states."),
-                ("component state matrix" in design_system.lower(), "component state matrix present", "Cover shared component states."),
-                (("voice" in design_system.lower()) and ("content" in design_system.lower()), "voice/content guidance present", "Cover action, error, toast, and empty-state copy."),
-                (
-                    "developer-product seed templates" in validation.lower(),
-                    "developer-product seed validation contract present",
-                    "Require delivery to report whether the original seed was used.",
-                ),
-                ("product UI taste score" in validation, "product UI score is distinct from source score", "Distinguish UI taste scores from the workflow source score."),
+                ("focus-visible" in design_system.lower() and "focus-visible" in skill.lower(), "focus-visible guidance present", "Cover keyboard focus states."),
                 (has(root, "skills/design-craft/scripts/design_craft_taste_review.sh"), "taste review runtime exists", "Add a stable product UI taste review runtime."),
                 (has(root, "skills/design-craft/scripts/design_craft_browser_evidence.py"), "browser evidence helper exists", "Add a redacted DOM/computed-style evidence helper."),
                 (has(root, "skills/design-craft/scripts/design_craft_l4_capture.py"), "L4 capture fallback exists", "Add a deterministic L4 screenshot capture fallback."),
@@ -612,7 +536,6 @@ def build_score(root: Path, run_smoke: bool) -> list[Dimension]:
                 ("system-review" in audit_helper, "system-review mode present", "Add a full system consistency review mode."),
                 ("prototype" in audit_helper, "prototype mode present", "Add an isolated prototype divergence mode."),
                 ("motion" in audit_helper, "motion mode present", "Add a motion-specific quality pass."),
-                ("太 AI" in read_text(root / "skills/design-craft/references/intent-map.md"), "subjective intent mapping present", "Map subjective user phrases to workflow modes."),
                 (detector_smoke or not run_smoke, "detector smoke passes", "Fix detector smoke."),
                 (score_smoke or not run_smoke, "score smoke passes", "Fix score script smoke."),
                 (pass_smoke or not run_smoke, "pass wrapper smoke passes", "Fix pass wrapper smoke."),

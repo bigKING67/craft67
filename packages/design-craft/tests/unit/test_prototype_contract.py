@@ -19,22 +19,20 @@ def read(relative_path: str) -> str:
 
 class PrototypeContractTests(unittest.TestCase):
     def test_workflow_separates_exploration_selection_and_promotion(self) -> None:
-        contract = read("skills/design-craft/references/prototype-workflow.md")
+        audit_script = read("skills/design-craft/scripts/design_craft_audit.sh")
 
         for fragment in (
-            "one UI piece per run",
-            "Default to three variants",
-            "Color swaps",
-            "must not edit production behavior",
+            "one UI piece",
+            "Default to three defensible directions",
+            "isolated prototype surface",
+            "do not modify production behavior",
             "Render one variant at a time",
-            "realistic content",
             "ready_for_selection",
-            "explicit user selection",
-            "Delete the prototype surface",
+            "explicit selection",
         ):
-            self.assertIn(fragment, contract)
-        self.assertIn("Do not copy a fixed", contract)
-        self.assertIn("system-consistency closeout", contract)
+            self.assertIn(fragment, audit_script)
+        self.assertIn("Do not copy a fixed picker", audit_script)
+        self.assertIn("system-consistency closeout", audit_script)
 
     def test_cli_accepts_prototype_mode(self) -> None:
         result = subprocess.run(
@@ -95,7 +93,7 @@ class PrototypeContractTests(unittest.TestCase):
             read("contracts/validation/required-files.json")
         )["files"]
         for path in (
-            "skills/design-craft/references/prototype-workflow.md",
+            "skills/design-craft/references/visual-and-surfaces.md",
             "evals/product-ui-taste/prototype-divergence/input.md",
             "evals/product-ui-taste/prototype-divergence/plan.expected.md",
             "tests/unit/test_prototype_contract.py",
@@ -104,7 +102,7 @@ class PrototypeContractTests(unittest.TestCase):
 
         makefile = read("Makefile")
         score = read("scripts/design_craft_score.py")
-        source_map = read("skills/design-craft/references/source-map.md")
+        source_map = read("docs/source-map.md")
         self.assertIn("prototype:", makefile)
         self.assertIn("prototype_smoke", score)
         self.assertIn("prototype-divergence", source_map)

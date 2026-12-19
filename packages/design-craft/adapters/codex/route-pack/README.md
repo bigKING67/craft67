@@ -145,10 +145,10 @@ paths in `design_craft_conditional_references`:
 
 | Requested work | Internal reference |
 | --- | --- |
-| Implement a supplied/selected image | `references/image-reference-implementation.md` |
-| Generate web concept images | `references/web-image-direction.md` |
-| Editorial/tactile or expressive promotion | `references/visual-judgment.md` |
-| Motion-led promotion | `references/motion-quality.md` |
+| Implement a supplied/selected image | `references/reference-and-fidelity.md` |
+| Generate web concept images | `references/reference-and-fidelity.md` |
+| Editorial/tactile or expressive promotion | `references/visual-and-surfaces.md` |
+| Motion-led promotion | `references/motion-physics.md` |
 
 Existing `--style high-end` and `--style gpt-taste` values remain compatible
 direction aliases, not external Skill names. An internal direction must be

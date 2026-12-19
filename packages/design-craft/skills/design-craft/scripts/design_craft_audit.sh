@@ -215,7 +215,7 @@ case "${MODE}" in
 - Judge product-job fit before decoration: what decision or action becomes clearer?
 - Check hierarchy, density, typography rhythm, color intent, motion restraint, and responsive risk.
 - Call out generic AI tells: nested-card soup, vague labels, fake gradients, ornamental noise, and weak empty states.
-- If the user asks for a score or why the UI is not 100, use product-ui-taste-review.md plus taste-score-calibration.md; label evidence level and product UI taste score.
+- If the user asks for a score or why the UI is not 100, use references/visual-and-surfaces.md plus references/verification-protocol.md; label evidence level and product UI taste score.
 - Report method provenance for full critiques: dual-agent only if it actually ran; otherwise say single-context/degraded with the reason.
 - Classify issues as P0/P1/P2/P3 and recommend the next pass: shape, polish, harden, optimize, or implement.
 - Keep this read-only unless the user asks for changes.
@@ -233,7 +233,7 @@ EOF
     ;;
   prototype)
     cat <<'EOF'
-- Read references/prototype-workflow.md and narrow the run to one UI piece.
+- Read references/visual-and-surfaces.md and references/verification-protocol.md and narrow the run to one UI piece.
 - Record product/style authority, stack, realistic context, required states, and production files excluded from exploration.
 - Default to three defensible directions with named product-relevant axes; color, copy, icon, spacing, or decoration-only changes are not separate directions.
 - During exploration, write only an isolated prototype surface and local fixtures; do not modify production behavior or shared primitives.
@@ -245,7 +245,7 @@ EOF
     ;;
   system-review)
     cat <<'EOF'
-- Read references/system-review.md and declare the exact review scope, exclusions, authority, themes, platforms, and evidence baseline.
+- Read references/verification-protocol.md and references/design-system-and-css.md and declare the exact review scope, exclusions, authority, themes, platforms, and evidence baseline.
 - Build a surface/route inventory; do not present representative-route evidence as whole-product coverage.
 - When an approved reference exists, inventory its salient elements directly before reading a builder summary; classify match, acceptable adaptation, missing, contradicted, or added without approval.
 - Build semantic component-family and interaction-pattern inventories with a project exemplar and documented exceptions for each repeated family.
@@ -268,9 +268,7 @@ EOF
     ;;
   motion)
     cat <<'EOF'
-- Read references/motion-quality.md before judging animation values.
-- Read references/motion-patterns.md when the task needs concrete web component recipes.
-- Read references/interaction-physics.md for direct manipulation, momentum, or interruptible gestures.
+- Read references/motion-physics.md before judging animation values, direct manipulation, momentum, or interruptible gestures.
 - Start by asking whether the motion should exist: high-frequency and keyboard-triggered actions usually get no animation.
 - Review with a Before | After | Why table; cite file:line when concrete code is available.
 - Block feel-breaking motion: ease-in UI response, scale(0), transition-all on hot paths, layout-property animation, missing reduced-motion, or wrong popover origin.
@@ -282,7 +280,7 @@ EOF
     ;;
   motion-plan)
     cat <<'EOF'
-- Read references/motion-audit-planning.md, then the relevant sections of motion-quality.md and interaction-physics.md.
+- Read references/motion-physics.md and references/verification-protocol.md.
 - Keep the audit read-only until the user explicitly selects plans for implementation.
 - Start with stack, motion locations, local tokens, product personality, interaction frequency, and evidence-level recon.
 - Audit purpose/frequency, timing/easing, origin/physicality, interruption, performance, accessibility, cohesion/tokens, and missed opportunities.

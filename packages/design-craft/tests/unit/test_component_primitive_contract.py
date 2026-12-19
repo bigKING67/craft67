@@ -13,37 +13,15 @@ def read(relative_path: str) -> str:
 
 
 class ComponentPrimitiveContractTests(unittest.TestCase):
-    def test_base_ui_support_is_conditional_not_exclusive(self) -> None:
+    def test_primitive_selection_preserves_project_authority(self) -> None:
         contract = read(
-            "skills/design-craft/references/component-primitive-selection.md"
+            "skills/design-craft/references/design-system-and-css.md"
         )
 
-        self.assertIn("Base UI is a supported project choice", contract)
-        self.assertIn("conditionally applicable", contract)
-        self.assertIn("Base UI-only universal prescription", contract)
-        self.assertIn("intentionally rejected", contract)
-
-    def test_decision_record_covers_authority_evidence_and_rollback(self) -> None:
-        contract = read(
-            "skills/design-craft/references/component-primitive-selection.md"
-        )
-
-        for fragment in (
-            "keep | adopt | migrate | defer",
-            "authority_source",
-            "accessibility",
-            "keyboard_focus",
-            "overlay_portal",
-            "forms",
-            "ssr_hydration",
-            "animation_hooks",
-            "bundle_performance",
-            "maintenance",
-            "migration_cost",
-            "rollback",
-            "visual_system_impact",
-        ):
-            self.assertIn(fragment, contract)
+        self.assertIn("keep | adopt | migrate | defer", contract)
+        self.assertIn("package.json", contract)
+        self.assertIn("healthy existing UI primitives", contract)
+        self.assertIn("never install a large dependency for simple native behavior", contract)
 
     def test_existing_radix_case_repairs_the_system_before_migration(self) -> None:
         fixture = read(
@@ -84,22 +62,12 @@ class ComponentPrimitiveContractTests(unittest.TestCase):
         self.assertIn("focus, dismissal, keyboard, Reduced Motion", expected)
         self.assertIn("copied demo CSS", expected)
 
-    def test_system_review_rejects_library_choice_as_visual_acceptance(self) -> None:
-        system_review = read("skills/design-craft/references/system-review.md")
-
-        self.assertIn(
-            "Primitive-library consistency cannot substitute for visual-system consistency",
-            system_review,
-        )
-        self.assertIn("component-primitive-selection.md", system_review)
-        self.assertIn("not visual acceptance", system_review)
-
     def test_governance_registers_reference_fixture_test_and_route(self) -> None:
         required = json.loads(
             read("contracts/validation/required-files.json")
         )["files"]
         for path in (
-            "skills/design-craft/references/component-primitive-selection.md",
+            "skills/design-craft/references/design-system-and-css.md",
             "evals/product-ui-taste/component-primitive-selection/input.md",
             "evals/product-ui-taste/component-primitive-selection/decision.expected.md",
             "tests/unit/test_component_primitive_contract.py",
@@ -107,10 +75,8 @@ class ComponentPrimitiveContractTests(unittest.TestCase):
             self.assertIn(path, required)
 
         skill = read("skills/design-craft/SKILL.md")
-        intent = read("skills/design-craft/references/intent-map.md")
         matrix = read("docs/emilkowalski-absorption.md")
-        self.assertIn("component-primitive-selection.md", skill)
-        self.assertIn("component-primitive-selection.md", intent)
+        self.assertIn("design-system-and-css.md", skill)
         self.assertIn("Base UI primitive-specific application", matrix)
 
 

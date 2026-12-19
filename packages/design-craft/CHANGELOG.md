@@ -2,6 +2,38 @@
 
 All notable local changes to `design-craft` are recorded here.
 
+## 0.11.0 - 2026-12-19
+
+- Radically prune the installable `skills/design-craft/` Skill bundle from 35
+  Markdown files (`5,791` lines / `284 KB`) down to a Tool-First 7-file
+  architecture (`~320` lines / `34 KB`, `-88%` bytes): a 56-line `SKILL.md`
+  that puts deterministic verification commands first plus 6 focused on-demand
+  reference modules (`visual-and-surfaces.md`, `design-system-and-css.md`,
+  `motion-physics.md`, `native-platforms.md`, `verification-protocol.md`,
+  `reference-and-fidelity.md`).
+- Validated by a pre-registered, bidirectionally blinded 3-arm real web-app
+  generation ablation (`2` tasks x `3` conditions x `3` replicates = 18 runs;
+  worker `openai/gpt-6.3-astra`, cross-family multimodal judge
+  `deepseek/deepseek-flash` over live `browser67` 1440x900 & 390x844 renders):
+  the pruned Tool-First Skill lifted cross-family blind median score from `79.0`
+  (full `v0.10.0`) and `76.5` (bare model) to `91.5` (`+12.5` over full,
+  `+15.0` over bare; `+19/+20` on 1->N legacy refactor), raised static
+  High/Medium defect-free delivery from `0/6` to `6/6`, raised live Chrome
+  desktop/mobile/dark physical audit pass rate from `2/6` to `6/6` (`0`
+  undersized targets), and raised `design_craft_detect.sh` invocation from
+  `0/6` to `6/6`.
+- Fix CLI invocation syntax in `SKILL.md` and `verification-protocol.md`
+  (`design_craft_detect.sh --target <dir> --full-json` and
+  `design_craft_browser_evidence.py --audit-physical-defects <evidence.json>`)
+  and add an explicit supplied-copy language and workflow-control preservation
+  guard.
+- Move `source-map.md` out of the runtime Skill bundle to `docs/source-map.md`,
+  tighten `skill_schema.py` mechanical prose caps to `MAX_ENTRYPOINT_LINES = 140`
+  and `MAX_TOTAL_PROSE_LINES = 1500`, add legacy-to-canonical conditional
+  reference mapping in `route_contract.py` for compatibility with existing host
+  route packs, and update required-files, evidence-graph, absorption, scoring,
+  and unit-test contracts.
+
 ## 0.10.0 - 2026-12-18
 
 - Add a zero-dependency structural frontend analyzer (`portable_structural_v1`)

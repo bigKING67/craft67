@@ -61,44 +61,28 @@ class RouteRuntimeTests(unittest.TestCase):
 
     def test_conditional_image_and_style_references_preserve_scope(self) -> None:
         common = {"platform": "web", "developer_product_seed_applicable": False}
-        image = "references/image-reference-implementation.md"
-        generation = "references/web-image-direction.md"
+        ref_doc = "references/reference-and-fidelity.md"
         plain = route_runtime.recommended_references(intent="functional", **common)
-        self.assertNotIn(image, plain)
-        self.assertNotIn(generation, plain)
+        self.assertNotIn(ref_doc, plain)
         supplied = route_runtime.recommended_references(
             intent="new-page", has_reference=True, **common
         )
-        self.assertIn(image, supplied)
-        self.assertNotIn(generation, supplied)
-        self.assertNotIn("references/reference-workflow.md", supplied)
+        self.assertIn(ref_doc, supplied)
         for intent in ("reference-only", "new-page"):
             refs = route_runtime.recommended_references(
                 intent=intent, needs_reference=True, **common
             )
-            self.assertIn(generation, refs)
-            self.assertEqual(image in refs, intent == "new-page")
+            self.assertIn(ref_doc, refs)
             for relative in refs:
                 self.assertTrue((REPO_ROOT / "skills/design-craft" / relative).is_file())
-        for surface in ("brand", "mobile"):
-            refs = route_runtime.recommended_references(
-                intent="reference-only", surface=surface, needs_reference=True, **common
-            )
-            self.assertNotIn(generation, refs)
         for style in ("high-end", "gpt-taste"):
             refs = route_runtime.recommended_references(intent="new-page", style=style, **common)
-            self.assertIn("references/visual-judgment.md", refs)
-            self.assertEqual("references/motion-quality.md" in refs, style == "gpt-taste")
-        native = route_runtime.recommended_references(
-            platform="ios", intent="new-page", has_reference=True, needs_reference=True,
-            developer_product_seed_applicable=False,
-        )
-        self.assertNotIn(generation, native)
+            self.assertIn("references/visual-and-surfaces.md", refs)
+            self.assertEqual("references/motion-physics.md" in refs, style == "gpt-taste")
         measurement = route_runtime.recommended_references(
             intent="visual-refine", has_reference=True, evidence_mode="comp-fidelity", **common
         )
-        self.assertIn("references/comp-fidelity.md", measurement)
-        self.assertNotIn(image, measurement)
+        self.assertIn(ref_doc, measurement)
 
     def test_fallback_tiers_cover_runtime_risk_levels(self) -> None:
         common = {
@@ -181,7 +165,8 @@ class RouteRuntimeTests(unittest.TestCase):
         self.assertEqual(payload["route_source"], "codex_global")
         self.assertFalse(payload["degraded"])
         self.assertEqual(payload["inputs"]["platform"], "web")
-        self.assertIn("references/visual-judgment.md", payload["recommended_design_craft_references"])
+        self.assertIn("references/visual-and-surfaces.md", payload["recommended_design_craft_references"])
+        self.assertNotIn("references/visual-judgment.md", payload["recommended_design_craft_references"])
         self.assertNotIn("../../untrusted.md", payload["recommended_design_craft_references"])
 
     def test_native_route_recommends_platform_references(self) -> None:
@@ -191,10 +176,9 @@ class RouteRuntimeTests(unittest.TestCase):
             developer_product_seed_applicable=False,
         )
 
-        self.assertIn("references/ios-quality.md", references)
-        self.assertIn("references/android-quality.md", references)
-        self.assertIn("references/adaptive-quality.md", references)
-        self.assertIn("references/interaction-physics.md", references)
+        self.assertIn("references/native-platforms.md", references)
+        self.assertIn("references/motion-physics.md", references)
+        self.assertIn("references/verification-protocol.md", references)
 
     def test_react_native_expo_reference_is_conditionally_routed(self) -> None:
         payload = route_runtime.build_route_payload(
@@ -216,11 +200,11 @@ class RouteRuntimeTests(unittest.TestCase):
 
         self.assertTrue(payload["react_native_expo_motion_applicable"])
         self.assertIn(
-            "references/react-native-expo-motion.md",
+            "references/motion-physics.md",
             payload["recommended_design_craft_references"],
         )
 
-    def test_non_react_native_adaptive_route_excludes_expo_reference(self) -> None:
+    def test_non_react_native_adaptive_route_excludes_expo_flag(self) -> None:
         payload = route_runtime.build_route_payload(
             route_payload={"ok": True, "frontend_tier": "L1-V"},
             platform_payload=platform_payload(
@@ -239,8 +223,8 @@ class RouteRuntimeTests(unittest.TestCase):
         )
 
         self.assertFalse(payload["react_native_expo_motion_applicable"])
-        self.assertNotIn(
-            "references/react-native-expo-motion.md",
+        self.assertIn(
+            "references/native-platforms.md",
             payload["recommended_design_craft_references"],
         )
 
@@ -265,19 +249,16 @@ class RouteRuntimeTests(unittest.TestCase):
                 )
                 self.assertTrue(payload["react_native_expo_motion_applicable"])
                 self.assertIn(
-                    "references/react-native-expo-motion.md",
+                    "references/motion-physics.md",
                     payload["recommended_design_craft_references"],
                 )
 
         reference = (
             REPO_ROOT
-            / "skills/design-craft/references/react-native-expo-motion.md"
+            / "skills/design-craft/references/motion-physics.md"
         ).read_text(encoding="utf-8")
-        self.assertIn("release build on every shipped target", reference)
-        self.assertIn(
-            "single-platform scope does not create evidence obligations",
-            reference,
-        )
+        self.assertIn("release-build profiling", reference)
+        self.assertIn("Reanimated worklets", reference)
 
     def test_explicit_web_route_excludes_expo_reference_even_with_dependency_signal(self) -> None:
         payload = route_runtime.build_route_payload(
@@ -299,7 +280,7 @@ class RouteRuntimeTests(unittest.TestCase):
 
         self.assertFalse(payload["react_native_expo_motion_applicable"])
         self.assertNotIn(
-            "references/react-native-expo-motion.md",
+            "references/motion-physics.md",
             payload["recommended_design_craft_references"],
         )
 
@@ -347,7 +328,7 @@ class RouteRuntimeTests(unittest.TestCase):
             self.assertEqual(payload["platform"], "adaptive")
             self.assertTrue(payload["react_native_expo_motion_applicable"])
             self.assertIn(
-                "references/react-native-expo-motion.md",
+                "references/motion-physics.md",
                 payload["recommended_design_craft_references"],
             )
 
@@ -472,11 +453,11 @@ class RouteRuntimeTests(unittest.TestCase):
             {
                 "required": True,
                 "triggers": ["reference-only"],
-                "contract": "references/reference-workflow.md",
+                "contract": "references/reference-and-fidelity.md",
             },
         )
         self.assertIn(
-            "references/reference-workflow.md",
+            "references/reference-and-fidelity.md",
             payload["recommended_design_craft_references"],
         )
 
@@ -557,7 +538,7 @@ class RouteRuntimeTests(unittest.TestCase):
             payload["evidence_workflow"]["global_pixel_pass_threshold"]
         )
         self.assertIn(
-            "references/comp-fidelity.md",
+            "references/reference-and-fidelity.md",
             payload["recommended_design_craft_references"],
         )
 

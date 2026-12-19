@@ -50,6 +50,26 @@ class SkillSchemaTests(unittest.TestCase):
         self.assertFalse(empty_description["ok"])
         self.assertIn("non-empty string", empty_description["errors"][0])
 
+    def test_enforces_tight_entrypoint_and_total_prose_budgets(self) -> None:
+        long_entry = self.validate_text(
+            '---\nname: design-craft\ndescription: "Valid."\n---\n' + ("line\n" * 145)
+        )
+        self.assertFalse(long_entry["ok"])
+        self.assertTrue(any("140-line budget" in str(e) for e in long_entry["errors"]))
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "design-craft"
+            refs = root / "references"
+            refs.mkdir(parents=True)
+            (root / "SKILL.md").write_text(
+                '---\nname: design-craft\ndescription: "Valid."\n---\n# Title\n',
+                encoding="utf-8",
+            )
+            (refs / "bloated.md").write_text("line\n" * 1505, encoding="utf-8")
+            payload = validate_skill(root)
+            self.assertFalse(payload["ok"])
+            self.assertTrue(any("1500-line budget" in str(e) for e in payload["errors"]))
+
 
 if __name__ == "__main__":
     unittest.main()

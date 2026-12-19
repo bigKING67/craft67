@@ -58,7 +58,7 @@ class EvidenceGraphTests(unittest.TestCase):
             )
             motion_before = domain_fingerprint(root, motion)
             visual_before = domain_fingerprint(root, visual)
-            path = root / "skills/design-craft/references/motion-quality.md"
+            path = root / "skills/design-craft/references/motion-physics.md"
             original = path.read_bytes()
             path.write_bytes(original + b"\n<!-- domain fixture -->\n")
             self.assertNotEqual(domain_fingerprint(root, motion), motion_before)
@@ -75,7 +75,7 @@ class EvidenceGraphTests(unittest.TestCase):
             )
             motion_before = domain_fingerprint(root, motion)
             visual_before = domain_fingerprint(root, visual)
-            path = root / "skills/design-craft/references/visual-judgment.md"
+            path = root / "skills/design-craft/references/visual-and-surfaces.md"
             original = path.read_bytes()
             path.write_bytes(original + b"\n<!-- domain fixture -->\n")
             self.assertEqual(domain_fingerprint(root, motion), motion_before)
@@ -92,11 +92,11 @@ class EvidenceGraphTests(unittest.TestCase):
                 destination,
             )
             self.assertTrue((destination / "SKILL.md").is_file())
-            self.assertTrue((destination / "references/motion-quality.md").is_file())
+            self.assertTrue((destination / "references/motion-physics.md").is_file())
             self.assertFalse((destination / "VERSION").exists())
-            self.assertFalse((destination / "references/visual-judgment.md").exists())
+            self.assertFalse((destination / "references/visual-and-surfaces.md").exists())
             self.assertFalse(
-                (destination / "references/react-native-expo-motion.md").exists()
+                (destination / "references/native-platforms.md").exists()
             )
             self.assertEqual(
                 projected_skill_tree_sha256(
@@ -105,7 +105,7 @@ class EvidenceGraphTests(unittest.TestCase):
                 tree_sha256(destination),
             )
 
-    def test_native_adaptive_projection_includes_react_native_motion(self) -> None:
+    def test_native_adaptive_projection_includes_native_and_motion(self) -> None:
         domain = binding_domain("cross_agent", "same-prompt-native-adaptive-review")
         with tempfile.TemporaryDirectory() as raw:
             destination = Path(raw) / "design-craft"
@@ -115,8 +115,8 @@ class EvidenceGraphTests(unittest.TestCase):
                 domain,
                 destination,
             )
-            reference = destination / "references/react-native-expo-motion.md"
-            self.assertTrue(reference.is_file())
+            self.assertTrue((destination / "references/native-platforms.md").is_file())
+            self.assertTrue((destination / "references/motion-physics.md").is_file())
 
     def test_git_fingerprint_matches_clean_checkout(self) -> None:
         domain = binding_domain("cross_agent", "same-prompt-motion-review")

@@ -11,8 +11,8 @@ from ..repo import REPO_ROOT
 SCHEMA = "design-craft.skill-schema-verification.v1"
 MAX_SKILL_NAME_LENGTH = 64
 MAX_DESCRIPTION_LENGTH = 1024
-MAX_ENTRYPOINT_LINES = 300
-MAX_TOTAL_PROSE_LINES = 5800
+MAX_ENTRYPOINT_LINES = 140
+MAX_TOTAL_PROSE_LINES = 1500
 FRONTMATTER_PATTERN = re.compile(
     r"\A---\r?\n(?P<body>.*?)\r?\n---(?:\r?\n|\Z)",
     re.DOTALL,

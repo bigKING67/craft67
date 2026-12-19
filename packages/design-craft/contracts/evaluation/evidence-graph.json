@@ -5,59 +5,34 @@
       "extends": [],
       "include": [
         "skills/design-craft/SKILL.md",
-        "skills/design-craft/references/design-move-library.md",
-        "skills/design-craft/references/foundational-visual-principles.md",
-        "skills/design-craft/references/intent-map.md",
-        "skills/design-craft/references/product-context.md",
-        "skills/design-craft/references/product-design-principles.md",
-        "skills/design-craft/references/report-quality.md",
-        "skills/design-craft/references/source-map.md",
-        "skills/design-craft/references/surface-playbooks.md",
-        "skills/design-craft/references/validation-contract.md"
+        "skills/design-craft/references/verification-protocol.md"
       ]
     },
     "skill-visual-critique": {
       "extends": ["skill-core"],
       "include": [
-        "skills/design-craft/references/design-system-contract.md",
-        "skills/design-craft/references/impeccable-workflow.md",
-        "skills/design-craft/references/product-ui-taste-review.md",
-        "skills/design-craft/references/taste-score-calibration.md",
-        "skills/design-craft/references/visual-judgment.md"
+        "skills/design-craft/references/visual-and-surfaces.md",
+        "skills/design-craft/references/reference-and-fidelity.md"
       ]
     },
     "skill-production-review": {
       "extends": ["skill-visual-critique"],
       "include": [
-        "skills/design-craft/references/architecture-quality.md",
-        "skills/design-craft/references/engineering-quality.md",
-        "skills/design-craft/references/performance-quality.md",
-        "skills/design-craft/references/project-structure.md"
+        "skills/design-craft/references/design-system-and-css.md"
       ]
     },
     "skill-motion-review": {
       "extends": ["skill-core"],
       "include": [
-        "skills/design-craft/references/interaction-physics.md",
-        "skills/design-craft/references/motion-audit-planning.md",
-        "skills/design-craft/references/motion-patterns.md",
-        "skills/design-craft/references/motion-quality.md",
-        "skills/design-craft/references/motion-vocabulary.md"
+        "skills/design-craft/references/motion-physics.md"
       ]
     },
     "skill-native-adaptive-review": {
       "extends": ["skill-core"],
       "include": [
-        "skills/design-craft/references/adaptive-quality.md",
-        "skills/design-craft/references/android-quality.md",
-        "skills/design-craft/references/architecture-quality.md",
-        "skills/design-craft/references/design-system-contract.md",
-        "skills/design-craft/references/engineering-quality.md",
-        "skills/design-craft/references/interaction-physics.md",
-        "skills/design-craft/references/ios-quality.md",
-        "skills/design-craft/references/performance-quality.md",
-        "skills/design-craft/references/project-structure.md",
-        "skills/design-craft/references/react-native-expo-motion.md"
+        "skills/design-craft/references/native-platforms.md",
+        "skills/design-craft/references/design-system-and-css.md",
+        "skills/design-craft/references/motion-physics.md"
       ]
     },
     "performance": {

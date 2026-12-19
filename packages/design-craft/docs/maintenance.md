@@ -389,7 +389,7 @@ required, and exit 1 marks an unavailable remote check or audit error.
 5. Review upstream licenses and attribution if upstream content changed:
 
    ```bash
-   git diff -- THIRD_PARTY_NOTICES.md upstreams.lock.json skills/design-craft/references/source-map.md
+   git diff -- THIRD_PARTY_NOTICES.md upstreams.lock.json docs/source-map.md
    ```
 
 6. Update the fusion layer only under `skills/design-craft/`.

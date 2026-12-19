@@ -17,76 +17,35 @@ def read_compact(relative_path: str) -> str:
 
 
 class DataVisualizationContractTests(unittest.TestCase):
-    def test_chart_and_report_intent_remain_separate(self) -> None:
-        surface = read_compact("skills/design-craft/references/surface-playbooks.md")
-        report = read_compact("skills/design-craft/references/report-quality.md")
+    def test_chart_diagnostic_intent_and_encoding_integrity(self) -> None:
+        visual = read_compact("skills/design-craft/references/visual-and-surfaces.md")
 
         for fragment in (
-            "a chart request stays a chart request",
-            "analysis alone does not imply a complete report",
-            "operational dashboard product surface",
-            "smallest deliverable that answers the stated question",
+            "Every chart must answer one named diagnostic question",
+            "zero baseline for bar charts",
+            "label units and comparison windows",
+            "without relying on color alone",
+            "Zero-baseline math",
+            "overflow-x: auto",
         ):
-            self.assertIn(fragment, f"{surface}\n{report}".lower())
+            self.assertIn(fragment, visual)
 
-    def test_selection_is_question_and_data_shape_driven(self) -> None:
-        report = read_compact("skills/design-craft/references/report-quality.md")
-
-        for fragment in (
-            "analytical question and data shape",
-            "comparison or rank",
-            "change over time",
-            "composition",
-            "distribution",
-            "relationship or flow",
-            "two or three candidates",
-            "encoding truth",
-            "label density",
-            "expected reading time",
-            "Project `DESIGN.md`",
-            "Do not force candidate theater",
-        ):
-            self.assertIn(fragment, report)
-
-    def test_multi_chart_composition_uses_independent_conclusions(self) -> None:
-        report = read_compact("skills/design-craft/references/report-quality.md")
-
-        self.assertIn("Count charts by independent conclusions", report)
-        self.assertIn("not columns, metrics, chart types", report)
-        self.assertIn("one primary chart per conclusion", report)
-        self.assertIn("restates the same ranking, trend, or composition", report)
-
-    def test_encoding_integrity_covers_common_failure_modes(self) -> None:
-        report = read_compact("skills/design-craft/references/report-quality.md")
-
-        for fragment in (
-            "Length-encoded bars use a zero baseline",
-            "radius scales by the square root",
-            "meaningful hierarchy and non-negative weights",
-            "geographic area is not a value encoding",
-            "greater-than-100-percent values",
-            "Color must not be the only cue",
-            "real queryable records",
-        ):
-            self.assertIn(fragment, report)
-
-    def test_browser_validation_checks_data_binding_and_edge_states(self) -> None:
-        validation = read_compact(
-            "skills/design-craft/references/validation-contract.md"
+    def test_browser_validation_checks_physical_and_state_bounds(self) -> None:
+        verification = read_compact(
+            "skills/design-craft/references/verification-protocol.md"
         )
 
         for fragment in (
-            "source records to marks and labels",
-            "square-root radius scaling",
-            "non-negative hierarchical weights",
-            "negative, zero, missing, single-value, dense, extreme",
-            "real queryable records",
-            "Static schema, syntax, or catalog validation cannot prove",
+            "--audit-physical-defects",
+            "scrollWidth <= clientWidth",
+            "L0 Static",
+            "never claim runtime",
+            "CLS <= 0.1",
         ):
-            self.assertIn(fragment, validation)
+            self.assertIn(fragment, verification)
 
     def test_restricted_reference_has_fixed_provenance_without_payload(self) -> None:
-        source_map = read_compact("skills/design-craft/references/source-map.md")
+        source_map = read_compact("docs/source-map.md")
 
         for fragment in (
             "https://github.com/larashero3-dotcom/lieflat-charts",
@@ -103,6 +62,7 @@ class DataVisualizationContractTests(unittest.TestCase):
         )["files"]
 
         self.assertIn("tests/unit/test_data_visualization_contract.py", required)
+        self.assertIn("docs/source-map.md", required)
 
 
 if __name__ == "__main__":

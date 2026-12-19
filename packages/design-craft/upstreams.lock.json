@@ -250,8 +250,8 @@
           "variant": "deferred"
         },
         "local_coverage": {
-          "better-writing": "skills/design-craft/references/design-system-contract.md",
-          "break": "skills/design-craft/references/impeccable-workflow.md"
+          "better-writing": "skills/design-craft/references/design-system-and-css.md",
+          "break": "skills/design-craft/references/visual-and-surfaces.md"
         },
         "reviewed_source_sha256": {
           "skills/better-writing/SKILL.md": "d53163382a058f06e00ac0b36312189108b006aa0b05869c71a70f5c213c44ae",
@@ -267,7 +267,7 @@
           "viewport-audit": "deferred"
         },
         "latest_range_local_coverage": {
-          "better-motion": "skills/design-craft/references/interaction-physics.md"
+          "better-motion": "skills/design-craft/references/motion-physics.md"
         },
         "latest_range_source_sha256": {
           "skills/better-motion/drag.md": "0f66fefb30518f9fd66e9d0c281048a1d755f118123381938c0520dc4bcbcc1b"

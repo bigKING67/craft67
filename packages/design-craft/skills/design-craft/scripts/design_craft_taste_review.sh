@@ -126,15 +126,11 @@ Context: ${CONTEXT:-not provided}
 
 ## Required references
 
-- ${ROOT_DIR}/references/product-ui-taste-review.md
-- ${ROOT_DIR}/references/taste-score-calibration.md
-- ${ROOT_DIR}/references/product-context.md
-- ${ROOT_DIR}/references/product-design-principles.md
-- ${ROOT_DIR}/references/visual-judgment.md when the surface needs
-  stronger visual anti-slop review.
-- ${ROOT_DIR}/references/design-system-contract.md when tokens,
+- ${ROOT_DIR}/references/visual-and-surfaces.md
+- ${ROOT_DIR}/references/verification-protocol.md
+- ${ROOT_DIR}/references/design-system-and-css.md when tokens,
   component states, or theme parity matter.
-- Read the matching iOS/Android/adaptive reference when the resolved platform
+- ${ROOT_DIR}/references/native-platforms.md when the resolved platform
   is native.
 - Project PRODUCT.md, DESIGN.md, scoped AGENTS.md, and live runtime evidence still
   outrank generic taste guidance.

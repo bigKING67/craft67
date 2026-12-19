@@ -152,7 +152,7 @@ def validate(root: Path = REPO_ROOT) -> dict[str, object]:
 
     skill = (root / "skills/design-craft/SKILL.md").read_text(encoding="utf-8")
     try:
-        source_map = (root / "skills/design-craft/references/source-map.md").read_text(
+        source_map = (root / "docs/source-map.md").read_text(
             encoding="utf-8"
         )
         upstream_lock = json.loads(

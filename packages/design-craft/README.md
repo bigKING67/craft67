@@ -417,8 +417,8 @@ bash skills/design-craft/scripts/design_craft_pass.sh \
   --mode critique
 ```
 
-Every visible UI change uses the lightweight closeout in
-[`system-review.md`](skills/design-craft/references/system-review.md). Run the
+Every visible UI change follows the verification protocol in
+[`verification-protocol.md`](skills/design-craft/references/verification-protocol.md). Run the
 full mode for whole-product or multi-page reviews,
 design/visual/interaction/motion system changes, or a known visual-language
 consistency regression:
@@ -434,9 +434,8 @@ geometry checks, default computed styles, scanner output, and successful tests
 remain supporting evidence rather than visual acceptance.
 
 When a task selects or migrates a headless component library, use the
-framework-neutral
-[`component-primitive-selection.md`](skills/design-craft/references/component-primitive-selection.md)
-contract. A healthy existing project authority defaults to `keep`; Base UI is a
+framework-neutral primitive selection rule in
+[`design-system-and-css.md`](skills/design-craft/references/design-system-and-css.md). A healthy existing project authority defaults to `keep`; Base UI is a
 supported conditional choice, not the universal answer. `adopt` or `migrate`
 requires project-specific blocker, compatibility, migration, validation, and
 rollback evidence. One shared primitive library is architecture consistency,
