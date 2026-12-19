@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.3 — 2026-12-19
+
+- **禁止 `protected_paths` 与 `contract.scope` 静默接受 glob 通配符**：`gates.validate_protected_paths_config` 与 `models.validate_contract` 显式拒绝 `*`/`?`/`[`/`]` 通配符（如 `".github/**"`），并提示使用字面文件/目录前缀（如 `".github"`），杜绝 `in_scope` 按字面目录前缀匹配导致受保护目录静默漏保的问题；定向安全变异检查扩充至 30/30 全击杀。协议保持 3，交换 Schema 保持 v2。
+
 ## 0.11.2 — 2026-12-19
 
 - **修复 Windows `core.autocrlf=true` 下目录迁移后的历史来源哈希误报**：`gates.canonical_file_digest` 在调用 `git hash-object` 时改用解析后的实际仓内相对路径（`path.relative_to(root)`）而非迁移前的 `.team-workflow/` 旧路径字符串，修复原生 Windows CI（Python 3.11/3.12）下 `.team-workflow/` 迁移至 `.workflow/` 后 `stale_sources` 误报，并在 `test_layout.py` 显式开启 `core.autocrlf=true` 锁定跨平台回归。协议保持 3，交换 Schema 保持 v2。

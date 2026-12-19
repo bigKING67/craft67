@@ -17,7 +17,7 @@ mode = "human-serialized"
 require_fresh_base = true
 base_ref = "origin/main"
 protected_paths = [
-  ".github/**",
+  ".github",
   ".workflow/config.toml",
   "REVIEW.md",
   "catalog.json",

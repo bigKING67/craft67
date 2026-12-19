@@ -136,6 +136,13 @@ def task_label(ref):
     raise WorkflowError('Invalid task binding/reference; prepare the current task with --rebind')
 
 
+def _validate_contract_scope(scope, root, hint):
+    for path in scope:
+        if any(ch in path for ch in ('*', '?', '[', ']')):
+            raise WorkflowError('Contract scope must use literal file/directory paths (e.g. "src"), not glob patterns' + hint)
+        relative_path(root, path)
+
+
 def validate_contract(value, root, *, personal=False):
     hint = ' (use `contract init` or see assets/templates/task-contract.json)'
     if not isinstance(value, dict):
@@ -160,8 +167,7 @@ def validate_contract(value, root, *, personal=False):
     acceptance_items(value)
     if not value['scope'] or not value['acceptance']:
         raise WorkflowError('Contract scope and acceptance cannot be empty' + hint)
-    for path in value['scope']:
-        relative_path(root, path)
+    _validate_contract_scope(value['scope'], root, hint)
     if value.get('complexity') not in ('L0', 'L1', 'L2'):
         raise WorkflowError('complexity must be L0/L1/L2')
     if value.get('risk') not in ('normal', 'elevated', 'critical'):

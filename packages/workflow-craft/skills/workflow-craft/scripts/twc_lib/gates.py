@@ -82,12 +82,21 @@ def _is_git_ignored(root, rel_posix):
     return bool(git(root, 'check-ignore', '--no-index', rel_posix, allowed=(0, 1)).strip())
 
 
+_GLOB_CHARS = ('*', '?', '[', ']')
+
+
+def _has_glob(value):
+    return isinstance(value, str) and any(ch in value for ch in _GLOB_CHARS)
+
+
 def validate_protected_paths_config(integration):
     if 'protected_paths' not in integration:
         return
     paths = integration.get('protected_paths')
     if not isinstance(paths, list) or any(not _valid_rel_syntax(item) for item in paths):
         raise WorkflowError('integration.protected_paths must be an array of repository-relative paths')
+    if any(_has_glob(item) for item in paths):
+        raise WorkflowError('integration.protected_paths must use literal file/directory paths (e.g. ".github"), not glob patterns')
 
 
 def check_protected_paths_escape(root, config):
@@ -247,7 +256,7 @@ def _effective_protected_paths(root, config, merge_base, *, include_baseline_gat
     if isinstance(base_cfg, dict):
         base_protected = (base_cfg.get('integration') or {}).get('protected_paths') or ()
         if isinstance(base_protected, list):
-            effective.update(item for item in base_protected if _valid_rel_syntax(item))
+            effective.update(item for item in base_protected if _valid_rel_syntax(item) and not _has_glob(item))
     if include_baseline_gates:
         effective.update(_baseline_gate_prefixes(root, merge_base))
     return sorted(effective)

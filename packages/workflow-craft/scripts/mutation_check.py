@@ -228,6 +228,13 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "pass",
         "test": "test_gates.GateAndLockTests.test_check_gate_blocks_dropping_or_weakening_baseline_task_locked_paths",
     },
+    {
+        "id": "gates_allow_glob_in_protected_paths",
+        "path": "skills/workflow-craft/scripts/twc_lib/gates.py",
+        "target": "if any(_has_glob(item) for item in paths):",
+        "replacement": "if False:",
+        "test": "test_gates.GateAndLockTests.test_policy_and_contract_reject_invalid_protected_or_locked_paths",
+    },
 )
 
 

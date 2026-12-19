@@ -197,11 +197,19 @@ class GateAndLockTests(TaskFixture):
     def test_policy_and_contract_reject_invalid_protected_or_locked_paths(self):
         cfg_path = self.root / '.workflow/config.toml'
         original = cfg_path.read_text(encoding='utf-8')
-        for bad in (['../escape'], ['/abs/path'], [''], ['back\\slash']):
+        for bad in (['../escape'], ['/abs/path'], [''], ['back\\slash'], ['.github/**'], ['scripts/*.sh'], ['a/[b].py']):
             self.set_protected_paths(bad)
             with self.assertRaises(policy.WorkflowError):
                 policy.load(self.root)
             cfg_path.write_text(original, encoding='utf-8')
+
+        # Contract scope also rejects glob patterns so scope checks never silently miss files.
+        for bad_scope in ('src/**', '*.py', 'src/?/app.py'):
+            bad_contract = dict(self.contract, scope=[bad_scope])
+            (self.root / 'bad-scope.json').write_text(json.dumps(bad_contract), encoding='utf-8')
+            config, sha = self.configuration()
+            with self.assertRaisesRegex(policy.WorkflowError, 'not glob patterns'):
+                context.prepare(self.root, config, sha, 'pr:3', 'bad-scope.json', offline=True)
 
         # Locked path targeting .workflow/tasks or a non-existent file or ignored file is rejected.
         (self.root / '.gitignore').write_text('secret.env\n', encoding='utf-8')

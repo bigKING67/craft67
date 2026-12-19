@@ -44,7 +44,7 @@ jobs:
               extra_args+=(--allow-protected)
             fi
             python3 -B packages/workflow-craft/skills/workflow-craft/scripts/twc.py \
-              --project . check --gate --disallow-scope-overlap "${extra_args[@]}"
+              --project . check --gate --base-ref "origin/${BASE_REF}" --disallow-scope-overlap "${extra_args[@]}"
           else
             echo "No .workflow/tasks/* changes in PR (L0 / non-task change); structure lint passed."
           fi
