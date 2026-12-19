@@ -10,7 +10,7 @@ import uuid
 
 from . import actors, gates, layout, records, sessions
 from .models import WorkflowError, acceptance_items, canonical, digest, now, read_json, relative_path, task_ref, task_label
-from .workspace import code_identity, git, inspect, portable, succeeds
+from .workspace import code_identity, git, inspect, portable, scoped, succeeds
 
 PLACEHOLDER = re.compile(r'^(todo|tbd|tba|wip|fixme|n/?a|none|null|\.{2,}|…+|-+|\?+|待定|待补充|待填写?|无|略|同上)$', re.I)
 NEXT_ACTIONS_NOTE = 'advisory backlog; do not execute writes or checks during read-only inspection'
@@ -400,21 +400,61 @@ def _collect_resume_actions(root, ref, code, stale, gate_actions, states, criter
     actions += [f'review {row["id"]}: {row["text"]}' for row in criteria if row['status'] == 'needs_review']
     if code['dirty']:
         actions.append('commit_code_changes_with_pathspec')
-    if code['task_metadata_changes']:
+    own = directory(root, ref).relative_to(root).as_posix() + '/'
+    if any(path.startswith(own) for path in code['task_metadata_changes']):
         actions.append('commit_task_metadata: ' + commit_hint(root, ref))
+    if any(not path.startswith(own) for path in code['task_metadata_changes']):
+        actions.append('review_other_task_metadata_before_commit')
     if not actions:
         actions.append('handoff --draft --done ... --next ...')
     return actions
 
 
-def resume(root, config, policy_hash, runtime, bound, explicit=None, session=None):
+def _handoff_view(config, handoff, task, code, states, stale, gate_view):
+    if not handoff:
+        return None
+    reasons = gates.handoff_drift(config, task, handoff, code, states)
+    if stale or gate_view['stale_locked']:
+        reasons.append('contract_input_changed')
+    if gate_view['stale_proofs']:
+        reasons.append('proof_changed')
+    result = {name: handoff.get(name) for name in (
+        'created_at', 'readiness', 'done', 'remaining', 'next_steps', 'blockers', 'unknowns')}
+    return dict(result, freshness='stale' if reasons else 'current', stale_reasons=reasons)
+
+
+def _brief(view):
+    """Preserve actionable state, not actors, commit subjects, or duplicated evidence detail."""
+    result = {key: view[key] for key in (
+        'status', 'resolved_by', 'session', 'goal', 'integrator', 'revision', 'acceptance', 'stale_sources',
+        'stale_locked', 'stale_proofs', 'blocked_by', 'scope_overlaps', 'protected_changes',
+        'next_actions', 'next_actions_note')}
+    label = task_label(view['task_ref'])
+    result.update(task=label, detail='resume --task ' + label, merge_authorized=False)
+    result['checks'] = {name: {k: row[k] for k in ('status', 'reason') if k in row}
+                        for name, row in view['checks'].items()}
+    result['execution'] = {key: value for key, value in view['execution'].items()
+                           if key in ('state', 'completion', 'completion_problems', 'parent', 'children')}
+    result['code'] = {key: value for key, value in view['code'].items()
+                      if key not in ('tree_sha256', 'base', 'base_ref')}
+    result['proof_warnings'] = {key: view['proof_summary'][key] for key in ('unit_only_warning', 'non_hermetic_checks')
+                                if view['proof_summary'].get(key)}
+    last = view['last_handoff']
+    result['last_handoff'] = None if not last else {k: v for k, v in last.items() if k not in ('created_at', 'done')}
+    return result
+
+
+def resume(root, config, policy_hash, runtime, bound, explicit=None, session=None, *, brief=False):
     """Read-only start-of-session view of where the task stands."""
     member = actors.member_name(root)
     member_actions = []
     if member['status'] != 'available':
         member['message'] = actors.MEMBER_NAME_PROMPT
         member_actions.append('configure_member_name')
-    ref, resolved_by, candidates = current(root, config, explicit, bound, session=session)
+    # Branch selection and evidence evaluation must describe the same inspection.
+    needs_snapshot = bound or (not explicit and not sessions.selected(session))
+    snapshot = inspect(root, config['integration']['base_ref']) if needs_snapshot else None
+    ref, resolved_by, candidates = current(root, config, explicit, bound, code=snapshot, session=session)
     if not ref:
         return _resume_no_task(resolved_by, candidates, member, member_actions, session)
     task = load(root, ref)
@@ -423,11 +463,10 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
                     next_actions=member_actions + [f'prepare --task {task_label(ref)} --contract <path>'],
                     next_actions_note=NEXT_ACTIONS_NOTE)
     scope = (task.get('contract') or {}).get('scope', ())
-    code = inspect(root, config['integration']['base_ref'], scope)
+    code = scoped(snapshot, scope) if snapshot is not None else inspect(root, config['integration']['base_ref'], scope)
     states = check_states(config, ref, task, evidence(root, ref), code, policy_hash, runtime)
     criteria = acceptance_states(task, states)
     handoff = latest_handoff(root, ref)
-    since = _commits_since_handoff(root, handoff)
     stale = stale_sources(root, task)
     from . import lifecycle
     tree = lifecycle.graph(root, config)
@@ -438,20 +477,24 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
     gate_view['stale_proofs'] = gates.stale_proofs(root, task, handoff)
     if gate_view['stale_proofs']:
         gate_actions.append('review_changed_proof_or_review_artifacts')
+    last = _handoff_view(config, handoff, task, code, states, stale, gate_view)
+    if last and last['freshness'] == 'stale':
+        gate_actions.append('review_stale_handoff_before_reuse')
     actions = _collect_resume_actions(root, ref, code, stale, gate_actions, states, criteria)
     execution = lifecycle.view(root, config, policy_hash, runtime, task, code, tree)
-    return dict(status='ok', task_ref=ref, resolved_by=resolved_by, revision=task['revision'], execution=execution,
+    view = dict(status='ok', task_ref=ref, resolved_by=resolved_by, revision=task['revision'], execution=execution,
                 session=sessions.selected(session),
                 goal=(task.get('contract') or {}).get('goal'), integrator=(task.get('contract') or {}).get('integrator'),
                 acceptance=criteria, checks=states, proof_summary=proof_summary(config, states), stale_sources=stale,
                 **gate_view,
                 code=dict(portable(code), staged_outside_scope=code['staged_outside_scope'],
                           outside_scope=code['outside_scope'], task_metadata_changes=code['task_metadata_changes']),
-                last_handoff=None if not handoff else {name: handoff.get(name) for name in (
-                    'created_at', 'readiness', 'done', 'remaining', 'next_steps', 'blockers', 'unknowns')},
-                handed_off_by=None if not handoff else handoff.get('actor'),
-                commits_since_handoff=since, member=member, next_actions=member_actions + actions,
+                last_handoff=last, member=member, next_actions=member_actions + actions,
                 next_actions_note=NEXT_ACTIONS_NOTE)
+    if brief:
+        return _brief(view)
+    return dict(view, handed_off_by=None if not handoff else handoff.get('actor'),
+                commits_since_handoff=_commits_since_handoff(root, handoff))
 
 
 def _validate_record(path, value, ref, kind):

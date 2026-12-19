@@ -42,7 +42,7 @@ class ProofReportTests(unittest.TestCase):
 
         by_name = {row["name"]: row for row in report["packages"]}
         for pkg, min_mutants in (
-            ("workflow-craft", 49),
+            ("workflow-craft", 55),
             ("review-craft", 22),
             ("reverse-craft", 18),
             ("money-craft", 22),

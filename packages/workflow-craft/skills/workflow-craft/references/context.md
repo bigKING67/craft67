@@ -12,7 +12,12 @@ python3 <skill>/scripts/twc.py --project <repo> contract init \
   --acceptance "人工核对界面导出入口与无权限提示" --apply
 python3 <skill>/scripts/twc.py --project <repo> prepare --task local:export-orders --contract .workflow/plans/export-orders.json
 python3 <skill>/scripts/twc.py --project <repo> resume
+python3 <skill>/scripts/twc.py --project <repo> --session <id> resume --brief --task <task>
 ```
+
+接续时可先用 `resume --brief` 查看任务目标、验收状态、缺失证据、阻塞和待办。它不展开提交历史、执行者、证据路径和完整层级统计。遇到证据冲突、交接过期、范围变动或需要追溯时，在同一会话按 `detail` 提示读取完整视图。`--compact` 保留完整字段并压成单行，二者不能同时使用。没有任务时仍返回原有选择与配置提示。
+
+只有确认接手后才运行对应的 `task start`。已绑定另一任务时优先使用新的会话 ID，不覆盖原有绑定。启动后仍需检查 `blocked_by` 和重叠范围，启动本身不会解除上游阻塞。
 
 ## 从目标到最小可用交付
 

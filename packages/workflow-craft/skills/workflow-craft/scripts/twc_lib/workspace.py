@@ -46,8 +46,11 @@ def resolve_base(root, ref):
 
     A member who cloned a task branch has origin/main but no local main.
     """
-    if succeeds(root, 'rev-parse', '--verify', '-q', '--end-of-options', ref + '^{commit}'):
-        return resolve(root, ref), ref
+    if not ref or ref.startswith('-') or any(c in ref for c in '\n\r\0'):
+        raise WorkflowError('Invalid Git revision')
+    resolved = git(root, 'rev-parse', '--verify', '-q', '--end-of-options', ref + '^{commit}', allowed=(0, 1, 128))
+    if resolved.strip():
+        return resolved.decode().strip(), ref
     if ref and not ref.startswith(('-', 'refs/')) and succeeds(root, 'check-ref-format', f'refs/heads/{ref}'):
         remotes = git(root, 'remote').decode().split()
         # An explicit remote/name must not fall back to another remote's branch
@@ -101,9 +104,6 @@ def in_scope(path, scope):
         if path == prefix or path.startswith(prefix + '/'):
             return True
     return False
-
-
-_in_scope = in_scope
 
 
 def branch_changes(root, merge_base, changes=()):
@@ -169,28 +169,38 @@ def _tree(root, changes):
     return digest(canonical(sorted([path, *value] for path, value in entries.items()))), complete
 
 
+def scoped(snapshot, scope):
+    """Project both sides of a rename without repeating the worktree scan."""
+    paths = dict.fromkeys(name for item in snapshot['changes']
+                          for name in (item['path'], item.get('from') if 'R' in item['status'] else None) if name)
+    return dict(snapshot,
+                outside_scope=[path for path in paths if scope and not in_scope(path, scope)],
+                staged_outside_scope=[path for path in snapshot['staged'] if scope and not in_scope(path, scope)])
+
+
 def inspect(root, base_ref, scope=()):
     head = resolve(root, 'HEAD')
     base, resolved_ref = resolve_base(root, base_ref)
     branch = git(root, 'symbolic-ref', '--short', '-q', 'HEAD', allowed=(0, 1)).decode().strip() or None
     status = ('status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=none')
     changes = paths_from_status(git(root, *status, *CODE_PATHS))
-    task_changes = [row['path'] for row in paths_from_status(git(root, *status, '--', *layout.TASK_PATHS))]
+    task_status = git(root, *status, '--no-renames', '--', *layout.TASK_PATHS)
+    task_changes = [row['path'] for row in paths_from_status(task_status)]
     tree, complete = _tree(root, changes)
-    staged = [os.fsdecode(path) for path in git(root, 'diff', '--cached', '--name-only', '-z', *CODE_PATHS).split(b'\0') if path]
+    staged_raw = git(root, 'diff', '--cached', '--no-renames', '--name-only', '-z', *CODE_PATHS)
+    staged = [os.fsdecode(path) for path in staged_raw.split(b'\0') if path]
     remotes = {}
     for name in git(root, 'remote').decode().splitlines():
         url = git(root, 'remote', 'get-url', name).decode().strip()
         remotes[name] = safe_remote(url)
     merge_base = git(root, 'merge-base', base, head, allowed=(0, 1)).decode().strip() or None
-    outside = [item['path'] for item in changes if scope and not _in_scope(item['path'], scope)]
     shared = [item['path'] for item in changes if item['path'] in ('catalog.json', 'package-lock.json', 'uv.lock', '.cnb.yml')
               or item['path'].startswith(('.github/', '.gitea/', 'migrations/'))]
-    return dict(root=str(root), head=head, base=base, base_ref=base_ref, base_ref_resolved=resolved_ref, branch=branch,
-                base_is_ancestor=merge_base == base, merge_base=merge_base, remote_freshness='unverified',
-                remotes=remotes, dirty=bool(changes), changes=changes, outside_scope=outside, shared_paths=shared,
-                staged=staged, staged_outside_scope=[path for path in staged if scope and not _in_scope(path, scope)],
-                task_metadata_changes=task_changes, tree_sha256=tree, fingerprint_complete=complete and tree is not None)
+    snapshot = dict(root=str(root), head=head, base=base, base_ref=base_ref, base_ref_resolved=resolved_ref, branch=branch,
+                    base_is_ancestor=merge_base == base, merge_base=merge_base, remote_freshness='unverified',
+                    remotes=remotes, dirty=bool(changes), changes=changes, shared_paths=shared, staged=staged,
+                    task_metadata_changes=task_changes, tree_sha256=tree, fingerprint_complete=complete and tree is not None)
+    return scoped(snapshot, scope)
 
 
 def code_identity(snapshot):

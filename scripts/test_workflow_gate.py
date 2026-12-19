@@ -69,6 +69,7 @@ class WorkflowGateTests(unittest.TestCase):
         self.assertIn('Enforce Workflow Craft PR delivery gate', before)
         self.assertIn('scripts/verify-layout.py --check-checkouts', after)
         self.assertIn('python3 -B packages/workflow-craft/scripts/eval_recovery.py', self.workflow)
+        self.assertIn('python3 -B packages/workflow-craft/scripts/eval_scale.py --samples 3', self.workflow)
         self.assertEqual({row['check'] for row in preview['steps']}, {'versions', 'layout', 'guardrails', 'root_tests'})
 
     def test_pr_without_task_uses_base_runtime_and_enforces_protections(self):

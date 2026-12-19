@@ -87,7 +87,9 @@ def parser():
                          help='Record a reviewed contract change; older evidence becomes stale')
     resume = commands.add_parser('resume', help='Read-only start-of-session view: contract, acceptance, evidence, last handoff')
     resume.add_argument('--task', help='local:slug, issue:N or pr:N; default is the binding or the task this branch changed')
-    resume.add_argument('--compact', action='store_true', help='One-line JSON with the same fields and values')
+    resume_view = resume.add_mutually_exclusive_group()
+    resume_view.add_argument('--compact', action='store_true', help='One-line JSON with the same fields and values')
+    resume_view.add_argument('--brief', action='store_true', help='Short recovery view retaining blockers and next actions')
     ci = commands.add_parser('ci-plan', help='Preview Linux Actions steps and a review fingerprint for committed inputs')
     ci.add_argument('selector', metavar='WORKFLOW.yml:JOB')
     lint = commands.add_parser('check', help='Lint committed task records; offline unless explicitly requested')
@@ -122,6 +124,8 @@ def parser():
     task_create.add_argument('--offline', action='store_true')
     for name in ('start', 'pause', 'finish', 'complete', 'reopen', 'archive'):
         command = task_commands.add_parser(name, help='Clear only this session binding' if name == 'finish' else name + ' local execution')
+        if name == 'start':
+            command.add_argument('--session', dest='start_session', help='Adopt this task in the named session')
         if name != 'finish':
             command.add_argument('--task')
         if name == 'complete':
@@ -347,7 +351,7 @@ def _run_configured(root, config, policy_hash, args, session):
                                args.update_contract, session)
     if args.command == 'resume':
         return dict(tasks.resume(root, config, policy_hash, policy.runtime_identity(),
-                                 context.binding(root, session), args.task, session),
+                                 context.binding(root, session), args.task, session, brief=args.brief),
                     development_mode=modes.describe(config))
     if args.command == 'ci-plan':
         if config.get('coordination', {}).get('provider') != 'github':
@@ -379,7 +383,10 @@ def run(args):
         selection = entry.select(root)
         if not (args.command == 'doctor' and args.local and selection['action'] == 'pin_project_runtime'):
             return dict(selection, status='attention_required', next_steps=['use_project_runtime_or_entry'])
-    session = sessions.selected(args.session)
+    adoption = getattr(args, 'start_session', None)
+    if adoption is not None and args.session is not None and args.session != adoption:
+        raise WorkflowError('Conflicting --session values for task start')
+    session = sessions.selected(args.session if adoption is None else adoption)
     if args.command == 'doctor' and args.local:
         return local_doctor(root)
     if args.command == 'migrate':
@@ -411,7 +418,7 @@ def main():
         result = run(args)
         # JSON escapes preserve Unicode names/prompts even on a legacy Windows
         # pipe encoding. Consumers recover the original text with json.loads.
-        if args.command == 'resume' and args.compact:
+        if args.command == 'resume' and (args.compact or args.brief):
             print(json.dumps(result, ensure_ascii=True, separators=(',', ':')))
         else:
             print(json.dumps(result, ensure_ascii=True, indent=2))

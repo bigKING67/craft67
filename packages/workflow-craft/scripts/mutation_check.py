@@ -368,6 +368,48 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "policy_sha256=None)\n    return dict(report, status='ok'",
         "test": "test_ci_checks.BoundCheckTests.test_policy_and_job_are_bound_even_when_the_command_does_not_change"
     },
+    {
+        "id": "resume_ignore_dirty_handoff",
+        "path": "skills/workflow-craft/scripts/twc_lib/gates.py",
+        "target": "saved['dirty'] != code['dirty']",
+        "replacement": "False",
+        "test": "test_resume_brief.ResumeBriefTests.test_cleanliness_and_repository_drift_do_not_invalidate_matching_code_evidence"
+    },
+    {
+        "id": "resume_ignore_new_evidence",
+        "path": "skills/workflow-craft/scripts/twc_lib/gates.py",
+        "target": "reasons.append('evidence_changed')",
+        "replacement": "pass",
+        "test": "test_resume_brief.ResumeBriefTests.test_previous_handoff_detects_replaced_evidence_and_changed_code"
+    },
+    {
+        "id": "gates_allow_stale_handoff",
+        "path": "skills/workflow-craft/scripts/twc_lib/gates.py",
+        "target": "if drift:\n            issues.append('handoff is stale: '",
+        "replacement": "if False:\n            issues.append('handoff is stale: '",
+        "test": "test_resume_brief.ResumeBriefTests.test_previous_handoff_detects_replaced_evidence_and_changed_code"
+    },
+    {
+        "id": "resume_hide_changed_proof",
+        "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+        "target": "reasons.append('proof_changed')",
+        "replacement": "pass",
+        "test": "test_resume_brief.ResumeBriefTests.test_changed_proof_and_other_task_metadata_remain_actionable"
+    },
+    {
+        "id": "workspace_ignore_renamed_source",
+        "path": "skills/workflow-craft/scripts/twc_lib/workspace.py",
+        "target": "item.get('from') if 'R' in item['status'] else None",
+        "replacement": "None",
+        "test": "test_resume_brief.ResumeBriefTests.test_rename_into_scope_reports_both_staged_and_worktree_source"
+    },
+    {
+        "id": "resume_ignore_session_conflict",
+        "path": "skills/workflow-craft/scripts/twc_lib/gates.py",
+        "target": "sid = '<new-session-id>'",
+        "replacement": "sid = active_session",
+        "test": "test_resume_brief.ResumeBriefTests.test_planning_hint_can_be_executed_and_cannot_steal_a_session"
+    },
 )
 
 

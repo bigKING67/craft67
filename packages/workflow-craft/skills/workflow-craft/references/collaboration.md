@@ -18,6 +18,8 @@ python3 <skill>/scripts/twc.py --project <repo> workspace create --path <new-sib
 
 ### CI 运行顺序
 
+交接草稿会保存生成时的 `readiness`。接续时同时查看 `last_handoff.freshness` 和 `stale_reasons`。源码或基线、工作区干净状态、契约、所选验证记录、证明附件变化，以及 Git 远端与项目身份不匹配均会影响交接有效性。相同代码再次验证后，旧交接仍引用前一次的证据。复核新结果再更新交接即可，不需要为了刷新交接再次运行已通过的检查。手工审批、平台状态与历史交接分开核验。
+
 以下步骤在项目测试开始前执行。GitHub 项目如需复核已经完成的工作流，另见 [核对 Actions](github.md#在-ci-完成后核对-actions)。
 
 云端会话可能不加载本地权限规则或 Hook。GitHub Actions 等 CI 须使用 `fetch-depth: 0`，确保可解析目标提交和共同基线。配合 `CODEOWNERS` 保护工作流、项目配置、检查脚本与验收测试。

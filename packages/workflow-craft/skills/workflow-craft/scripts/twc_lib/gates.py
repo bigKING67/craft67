@@ -7,7 +7,7 @@ import tomllib
 
 from . import layout, sessions
 from .models import WorkflowError, digest, is_task_dependency_ref, relative_path, task_label, task_ref
-from .workspace import branch_changes, code_identity, git, in_scope, inspect, resolve_base
+from .workspace import branch_changes, code_identity, git, in_scope, inspect, repository_identity, resolve_base
 
 DEFAULT_GATE_PATHS = (
     '.workflow/config.toml',
@@ -443,9 +443,12 @@ def _unbound_lifecycle_start_action(task, bound, session):
     if state not in ('planning', 'in_progress', 'paused'):
         return None
     active_session = sessions.selected(session)
-    if active_session and bound and bound.get('task_ref') == task.get('task_ref'):
-        return None
     sid = active_session or '<session-id>'
+    if active_session and bound:
+        if bound.get('task_ref') != task.get('task_ref'):
+            sid = '<new-session-id>'
+        elif state == 'in_progress':
+            return None
     return f'task start --session {sid} --task {task_label(task["task_ref"])}'
 
 
@@ -532,6 +535,28 @@ def stale_proofs(root, task, handoff):
             pass
         stale.add(row['path'])
     return sorted(stale)
+
+
+def handoff_drift(config, task, handoff, code, states):
+    """Compare portable inputs rather than treating a historical readiness label as live."""
+    reasons = []
+    saved = handoff['code']
+    if handoff['contract_sha256'] != task['contract_sha256']:
+        reasons.append('contract_changed')
+    if not code['fingerprint_complete'] or code_identity(saved) != code_identity(code):
+        reasons.append('code_or_base_changed')
+    if saved['dirty'] != code['dirty']:
+        reasons.append('workspace_cleanliness_changed')
+    if repository_identity(config, code) == 'mismatch':
+        reasons.append('repository_mismatch')
+    elif 'configured_repository_differs_from_git_remote' in handoff['blockers']:
+        reasons.append('repository_match_changed')
+    previous = handoff['checks']
+    if set(previous) != set(states) or any(
+            (previous[name].get('status'), previous[name].get('evidence')) != (state['status'], state['evidence'])
+            for name, state in states.items()):
+        reasons.append('evidence_changed')
+    return reasons
 
 
 def _allowed_task_paths(task, handoff):
@@ -646,8 +671,9 @@ def _evaluate_one_task_gate(root, config, policy_hash, runtime, code, name, *, a
     if not handoff:
         issues.append('handoff.json missing')
     else:
-        if handoff.get('contract_sha256') != task['contract_sha256'] or code_identity(handoff.get('code') or {}) != code_identity(code):
-            issues.append('handoff is stale for current code or contract')
+        drift = handoff_drift(config, task, handoff, code, states)
+        if drift:
+            issues.append('handoff is stale: ' + ', '.join(drift))
         if handoff.get('readiness') == 'not_ready' or handoff.get('blockers'):
             issues.append('handoff is not_ready: ' + ', '.join(handoff.get('blockers') or ['readiness=not_ready']))
     return issues, _allowed_task_paths(task, handoff)
