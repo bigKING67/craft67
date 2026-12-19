@@ -3,7 +3,7 @@ from . import actors, gates, sessions, tasks
 from .context import binding, platform_snapshot
 from .models import WorkflowError, envelope, relative_path, task_ref, task_label
 from .policy import runtime_identity
-from .workspace import inspect, portable, repository_identity
+from .workspace import inspect, portable, repository_identity, require_settled
 
 
 def _proof_artifacts(root, ref, paths):
@@ -44,6 +44,7 @@ def _resolve_handoff_target(root, config, task, session):
     record = tasks.load(root, ref)
     if not record:
         raise WorkflowError('Task record missing; run prepare for this task first')
+    tasks.require_current_binding(current_binding, record)
     if record.get('execution'):
         sessions.require(session)
         if not current_binding or current_binding.get('task_ref') != ref or record['execution']['state'] == 'archived':
@@ -192,6 +193,7 @@ def draft(root, config, policy_hash, task=None, done=(), remaining=(), next_step
     ref, record = _resolve_handoff_target(root, config, task, session)
     contract = record.get('contract')
     code = inspect(root, config['integration']['base_ref'], contract.get('scope', ()) if contract else ())
+    require_settled(root, code)
     local = ref['type'] == 'local'
     actor, blockers, unknowns = _collect_workspace_readiness(
         root, config, ref, record, contract, code, done, remaining, next_steps, online,
@@ -228,6 +230,7 @@ def draft(root, config, policy_hash, task=None, done=(), remaining=(), next_step
         proof_artifacts=proof_artifacts, independent_review=independent_review,
         readiness=readiness, local=local,
     )
+    tasks.require_unchanged(root, ref, record)
     folder = tasks.directory(root, ref)
     tasks.write(tasks.target(root, ref, 'handoff.json'), handoff)
     tasks.write(tasks.target(root, ref, 'handoff.md'), markdown, text=True)

@@ -7,7 +7,7 @@ from . import actors, gates, layout, sessions, tasks
 from .models import (WorkflowError, acceptance_items, envelope, now,
                      read_json, relative_path, save_local, task_ref, validate_contract)
 from .providers import from_config, ProviderError
-from .workspace import git, inspect, repository_identity
+from .workspace import git, inspect, repository_identity, require_settled
 
 
 def provider(config):
@@ -71,6 +71,8 @@ def prepare(root, config, policy_hash, task, contract_path=None, offline=False, 
             raise WorkflowError('Workspace is bound to a different task; use another worktree or explicit --rebind')
     sessions.path(root, session, writing=True)
     existing = tasks.load(root, ref)
+    if update_contract:
+        tasks.require_current_binding(current, existing)
     if existing and existing.get('execution'):
         sessions.require(session)
         if existing['execution']['state'] in ('completed', 'archived'):
@@ -90,6 +92,7 @@ def prepare(root, config, policy_hash, task, contract_path=None, offline=False, 
             sources.append(dict(path=name, sha256=gates.canonical_file_digest(root, name, path)))
         locked = gates.snapshot_locked_paths(root, contract.get('locked_paths', ()))
     code = inspect(root, config['integration']['base_ref'], contract['scope'] if contract else ())
+    require_settled(root, code)
     code['repository_identity'] = repository_identity(config, code)
     if code['repository_identity'] == 'mismatch':
         raise WorkflowError('Configured repository differs from the Git remote on this instance')
@@ -100,14 +103,14 @@ def prepare(root, config, policy_hash, task, contract_path=None, offline=False, 
             raise WorkflowError('Issue number is a pull request; use pr:<number>')
     actor = actors.snapshot(root, config, online=not offline and ref['type'] != 'local')
     record, record_status = tasks.upsert(root, ref, contract, sources if contract else [], actor, update_contract,
-                                         locked=locked if contract else None)
+                                         locked=locked if contract else None, existing=existing)
     packet = envelope('WorkPacket', task_ref=ref, workflow_owner=config['workflow_owner'], actor=actor,
                       contract=contract, sources=sources, locked=locked, platform=platform, code=code,
                       policy_sha256=policy_hash, authority='derived_snapshot',
                       warnings=[('Local task contract; no platform assignment or approval is implied.' if ref['type'] == 'local'
                                  else 'Refresh platform facts before assignment/integration; dependencies are references, not resolved.')])
     path = save_local(root, 'packets', packet)
-    sessions.write(root, dict(task_ref=ref, packet=path, branch=code['branch']), session)
+    sessions.bind(root, record, code['branch'], session, packet=path)
     return dict(packet=path, task_ref=ref, platform_status=platform['status'],
                 contract_status='provided' if record['contract'] else 'missing', code=code, actor=actor,
                 task_record=(tasks.directory(root, ref) / 'task.json').relative_to(root).as_posix(),

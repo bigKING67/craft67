@@ -12,7 +12,7 @@ from .context import binding
 from . import sessions
 from .models import WorkflowError, envelope, local_target, now, relative_path, save_local, task_ref, task_label
 from .policy import CHECK_LAYERS, CHECK_TIERS, _SECRET_ENV_RE, load, require_lock, runtime_identity
-from .workspace import code_identity, inspect
+from .workspace import code_identity, inspect, require_settled
 
 
 _TERMINATE_GRACE_SECONDS = 20
@@ -329,6 +329,7 @@ def _resolve_verify_context(root, config, before, task, session):
     if task and bound and bound.get('task_ref') != ref:
         raise WorkflowError('Requested task does not match the current workspace task binding')
     task_record = tasks.load(root, ref) if ref else None
+    tasks.require_current_binding(bound, task_record)
     if task_record and task_record.get('execution'):
         sessions.require(session)
         if not bound or bound.get('task_ref') != ref or task_record['execution']['state'] != 'in_progress':
@@ -378,9 +379,11 @@ def _record_verify_drift(root, config, policy_hash, before, bound, ref, task_rec
             record['drift'].append('runtime_changed_during_execution')
         if binding(root, session) != bound:
             record['drift'].append('workspace_task_binding_changed')
-        if ref and (tasks.load(root, ref) or {}).get('contract_sha256') != record['contract_sha256']:
+        current = (tasks.load(root, ref) or {}) if ref else {}
+        if ref and (current.get('contract_sha256') != record['contract_sha256']
+                    or current.get('revision') != record.get('task_revision')):
             record['drift'].append('task_contract_changed_during_execution')
-        if task_record and (tasks.load(root, ref) or {}).get('execution') != task_record.get('execution'):
+        if task_record and current.get('execution') != task_record.get('execution'):
             record['drift'].append('task_execution_changed_during_execution')
         record['git_identity_after'] = actors.git_identity(root)
         if record['git_identity_after'] != record['actor']['git']:
@@ -420,10 +423,12 @@ def _attempted_checks(record):
     }
 
 
-def _prior_check_failure_streak(prior_rows, check_name, contract_sha, policy_sha):
+def _prior_check_failure_streak(prior_rows, check_name, record):
     streak = 0
     for _, row in reversed(prior_rows):
-        if row.get('contract_sha256') != contract_sha or row.get('policy_sha256') != policy_sha:
+        if (row.get('contract_sha256') != record.get('contract_sha256')
+                or row.get('policy_sha256') != record.get('policy_sha256')
+                or row.get('task_revision', 1) != record.get('task_revision', 1)):
             continue
         attempted = _attempted_checks(row)
         if check_name not in attempted:
@@ -438,15 +443,13 @@ def _prior_check_failure_streak(prior_rows, check_name, contract_sha, policy_sha
 def _consecutive_failure_streak(prior_rows, record):
     if record.get('status') == 'passed':
         return 0, []
-    contract_sha = record.get('contract_sha256')
-    policy_sha = record.get('policy_sha256')
     attempted = _attempted_checks(record)
     failing = sorted(
         name for name, status in attempted.items()
         if status != 'passed' or record.get('drift')
     )
     streaks = {
-        name: 1 + _prior_check_failure_streak(prior_rows, name, contract_sha, policy_sha)
+        name: 1 + _prior_check_failure_streak(prior_rows, name, record)
         for name in failing
     }
     tripped = [name for name, count in streaks.items() if count >= _CIRCUIT_BREAKER_THRESHOLD]
@@ -460,6 +463,7 @@ def _verify(root, config, policy_hash, checks, names, online, task, session):
     from .models import local_directory
     local_directory(root)  # Fail before executing if evidence cannot safely be written.
     before = inspect(root, config['integration']['base_ref'])
+    require_settled(root, before)
     bound, ref, task_record = _resolve_verify_context(root, config, before, task, session)
     record = envelope('VerificationEvidence', task_ref=ref,
                       contract_sha256=task_record['contract_sha256'] if task_record else None,
@@ -467,6 +471,8 @@ def _verify(root, config, policy_hash, checks, names, online, task, session):
                       before=before, after=None, policy_sha256=policy_hash,
                       toolchain=runtime_identity(), checks=[], status='incomplete',
                       provenance='local_execution_unattested', ci_refs=[], drift=[])
+    if task_record:
+        record['task_revision'] = task_record['revision']
     prior_rows = tasks.evidence(root, ref) if task_record else []
     prior = tasks.check_observations(config, ref, task_record, prior_rows, before,
                                     policy_hash, record['toolchain']) if task_record else {}
@@ -481,6 +487,8 @@ def _verify(root, config, policy_hash, checks, names, online, task, session):
     record['status'] = _overall_verify_status(record)
     ephemeral_tails = _pop_ephemeral_tails(record)
     path = save_local(root, 'evidence', record)
+    # An approved command can itself start a merge. Do not overwrite its task files.
+    require_settled(root, record.get('after'))
     shared = tasks.save_evidence(root, ref, task_record, record) if task_record else None
     response = dict(evidence=path, task_evidence=shared,
                     next_step=tasks.commit_hint(root, ref) if shared else 'prepare a task to record shareable evidence',

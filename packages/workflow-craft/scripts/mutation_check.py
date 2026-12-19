@@ -445,6 +445,48 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "unowned = []",
         "test": "test_resume_brief.ResumeBriefTests.test_joint_protected_scope_requires_covered_and_verified_owner"
     },
+    {
+        "id": "old_revision_passes",
+        "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+        "target": "and records.same_revision(row, task)",
+        "replacement": "and True",
+        "test": "test_long_continuity.ContinuityTests.test_reverting_contract_text_cannot_restore_old_evidence_or_handoff"
+    },
+    {
+        "id": "stale_binding_write",
+        "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+        "target": "if binding_changed(bound, task):\n        raise WorkflowError",
+        "replacement": "if False:\n        raise WorkflowError",
+        "test": "test_long_continuity.ContinuityTests.test_stale_session_cannot_run_checks_or_overwrite_newer_work"
+    },
+    {
+        "id": "git_hide_pending_merge",
+        "path": "skills/workflow-craft/scripts/twc_lib/workspace.py",
+        "target": "('MERGE_HEAD', 'merge')",
+        "replacement": "('NO_MERGE', 'merge')",
+        "test": "test_long_continuity.ContinuityTests.test_valid_task_in_unmerged_index_and_clean_pending_merge"
+    },
+    {
+        "id": "overwrite_handoff",
+        "path": "skills/workflow-craft/scripts/twc_lib/handoff.py",
+        "target": "tasks.require_unchanged(root, ref, record)",
+        "replacement": "pass",
+        "test": "test_long_continuity.ContinuityTests.test_conflict_during_handoff_preserves_both_files"
+    },
+    {
+        "id": "update_during_check",
+        "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+        "target": "or current.get('revision') != record.get('task_revision')",
+        "replacement": "or False",
+        "test": "test_long_continuity.ContinuityTests.test_revision_drift_during_execution_and_failure_streak_isolation"
+    },
+    {
+        "id": "hide_revision_handoff",
+        "path": "skills/workflow-craft/scripts/twc_lib/gates.py",
+        "target": "reasons.append('contract_revision_changed')",
+        "replacement": "pass",
+        "test": "test_long_continuity.ContinuityTests.test_reverting_contract_text_cannot_restore_old_evidence_or_handoff"
+    },
 )
 
 

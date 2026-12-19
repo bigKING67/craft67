@@ -10,7 +10,7 @@ import uuid
 
 from . import actors, gates, layout, records, sessions
 from .models import WorkflowError, acceptance_items, canonical, digest, now, read_json, relative_path, task_ref, task_label
-from .workspace import code_identity, git, inspect, portable, scoped, succeeds
+from .workspace import code_identity, git, inspect, portable, require_settled, scoped, succeeds
 
 PLACEHOLDER = re.compile(r'^(todo|tbd|tba|wip|fixme|n/?a|none|null|\.{2,}|…+|-+|\?+|待定|待补充|待填写?|无|略|同上)$', re.I)
 NEXT_ACTIONS_NOTE = 'advisory backlog; do not execute writes or checks during read-only inspection'
@@ -85,9 +85,16 @@ def load(root, ref):
     return value
 
 
-def upsert(root, ref, contract, sources, actor, update=False, locked=None):
+def require_unchanged(root, ref, expected):
+    """The session lock cannot prevent an external Git operation during a platform read."""
+    require_settled(root)
+    if load(root, ref) != expected:
+        raise WorkflowError('Task changed during preparation; resume and review the current task before writing')
+
+
+def upsert(root, ref, contract, sources, actor, update=False, locked=None, *, existing):
     """Record the contract once; later changes must be explicit and invalidate older evidence."""
-    existing = load(root, ref)
+    require_unchanged(root, ref, existing)
     if contract is None and update:
         raise WorkflowError('--update-contract requires --contract')
     if existing and contract is None:
@@ -132,7 +139,7 @@ def preflight(root, ref):
 def save_evidence(root, ref, task, record):
     """Commit-safe summary: hashes and statuses only, no local paths, remotes or output."""
     summary = dict(schema_version=2, kind='VerificationRecord', run_id=record['run_id'],
-                   created_at=record['created_at'], task_ref=ref,
+                   created_at=record['created_at'], task_ref=ref, task_revision=task['revision'],
                    contract_sha256=task['contract_sha256'], policy_sha256=record['policy_sha256'],
                    toolchain=record['toolchain'], actor=record['actor'], provenance=record['provenance'],
                    status=record['status'], drift=record['drift'],
@@ -165,6 +172,7 @@ def evidence(root, ref):
 def same_context(row, ref, task, code, policy_hash, runtime):
     return (isinstance(row, dict) and row.get('kind') == 'VerificationRecord' and row.get('schema_version') == 2
             and row.get('task_ref') == ref and row.get('contract_sha256') == task['contract_sha256']
+            and records.same_revision(row, task)
             and row.get('policy_sha256') == policy_hash and row.get('toolchain') == runtime
             and isinstance(row.get('code'), dict)
             and code_identity(row['code']) == code_identity(code))
@@ -352,6 +360,29 @@ def current(root, config, explicit=None, bound=None, code=None, session=None):
     return None, 'unresolved', candidates
 
 
+def binding_changed(bound, task):
+    if not bound or not task or bound.get('task_ref') != task['task_ref']:
+        return False
+    return (not records.same_revision(bound, task)
+            or bound.get('contract_sha256', task['contract_sha256']) != task['contract_sha256'])
+
+
+def require_current_binding(bound, task):
+    if binding_changed(bound, task):
+        raise WorkflowError('Task contract revision changed; review resume and explicitly adopt the current contract')
+
+
+def _refresh_actions(task, session):
+    label = task_label(task['task_ref'])
+    state = (task.get('execution') or {}).get('state')
+    if not state:
+        return ['review_changed_contract', f'prepare --task {label} --offline']
+    if state in ('completed', 'archived'):
+        return ['review_changed_contract', 'task finish']
+    sid = sessions.selected(session) or '<session-id>'
+    return ['review_changed_contract', f'task start --session {sid} --task {label}']
+
+
 def placeholder(text):
     core = text.strip().strip('。.;；:：')
     return not core or bool(PLACEHOLDER.fullmatch(core))
@@ -431,6 +462,17 @@ def _bounds(task):
                 locked_paths=contract.get('locked_paths', []), sources=[row['path'] for row in task['sources']])
 
 
+def _interrupted(snapshot):
+    conflicts = snapshot['conflicts']
+    actions = []
+    if any(conflicts.values()):
+        actions.append('resolve_git_conflicts_before_verification')
+    if snapshot['git_operation']:
+        actions.append('finish_git_operation_before_verification')
+    return dict(status='blocked', git_operation=snapshot['git_operation'], conflicts=conflicts,
+                next_actions=actions, next_actions_note=NEXT_ACTIONS_NOTE, merge_authorized=False)
+
+
 def _brief(view):
     """Preserve actionable state, not actors, commit subjects, or duplicated evidence detail."""
     result = {key: view[key] for key in (
@@ -439,6 +481,8 @@ def _brief(view):
         'next_actions', 'next_actions_note', 'bounds', 'branch_outside_scope')}
     label = task_label(view['task_ref'])
     result.update(task=label, detail='resume --task ' + label, merge_authorized=False)
+    if 'binding_drift' in view:
+        result['binding_drift'] = view['binding_drift']
     result['checks'] = {name: {k: row[k] for k in ('status', 'reason') if k in row}
                         for name, row in view['checks'].items()}
     result['execution'] = {key: value for key, value in view['execution'].items()
@@ -460,8 +504,10 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
         member['message'] = actors.MEMBER_NAME_PROMPT
         member_actions.append('configure_member_name')
     # Branch selection and evidence evaluation must describe the same inspection.
-    needs_snapshot = bound or (not explicit and not sessions.selected(session))
-    snapshot = inspect(root, config['integration']['base_ref']) if needs_snapshot else None
+    snapshot = inspect(root, config['integration']['base_ref'])
+    # Never parse conflicted task records or give commit advice during a pending merge.
+    if snapshot['git_operation'] or any(snapshot['conflicts'].values()):
+        return _interrupted(snapshot)
     ref, resolved_by, candidates = current(root, config, explicit, bound, code=snapshot, session=session)
     if not ref:
         return _resume_no_task(resolved_by, candidates, member, member_actions, session)
@@ -471,7 +517,7 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
                     next_actions=member_actions + [f'prepare --task {task_label(ref)} --contract <path>'],
                     next_actions_note=NEXT_ACTIONS_NOTE)
     scope = (task.get('contract') or {}).get('scope', ())
-    code = scoped(snapshot, scope) if snapshot is not None else inspect(root, config['integration']['base_ref'], scope)
+    code = scoped(snapshot, scope)
     states = check_states(config, ref, task, evidence(root, ref), code, policy_hash, runtime)
     criteria = acceptance_states(task, states)
     handoff = latest_handoff(root, ref)
@@ -499,6 +545,9 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
                           outside_scope=code['outside_scope'], task_metadata_changes=code['task_metadata_changes']),
                 last_handoff=last, member=member, next_actions=member_actions + actions,
                 next_actions_note=NEXT_ACTIONS_NOTE)
+    if binding_changed(bound, task):
+        view['binding_drift'] = dict(previous_revision=bound.get('task_revision'), current_revision=task['revision'])
+        view['next_actions'] = member_actions + _refresh_actions(task, session)
     if brief:
         return _brief(view)
     return dict(view, handed_off_by=None if not handoff else handoff.get('actor'),

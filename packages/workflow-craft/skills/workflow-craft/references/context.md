@@ -21,6 +21,10 @@ python3 <skill>/scripts/twc.py --project <repo> --session <id> resume --brief --
 
 工作区干净时仍要看 `branch_outside_scope`，它按当前任务检查从共同基线起的分支改动及本地改动。交接出现 `branch_scope_review_required` 时，先核实这些路径是否归其他任务。多任务交付以 `check --gate` 对所选任务范围的合并检查为准，不自动撤销他人改动。
 
+遇到 `status=blocked` 时先读 `conflicts.code`、`conflicts.task_metadata` 和 `git_operation`。用 `git status` 核对双方改动，按授权处理并结束当前 Git 操作后重新接续。暂存解决结果不会自动结束合并，禁止用交接或任务写入覆盖冲突文件。
+
+出现 `binding_drift` 表示本会话绑定的契约已变化。核对最新修订、来源与验收项，再按 `next_actions` 显式接手。即使需求从 A 改到 B 又改回 A，第一次的验证和交接也不能认证第三版。缺修订号的旧验证记录只能用于初始修订，原有证据文件保留。
+
 只有确认接手后才运行对应的 `task start`。已绑定另一任务时优先使用新的会话 ID，不覆盖原有绑定。启动后仍需检查 `blocked_by` 和重叠范围，启动本身不会解除上游阻塞。
 
 ## 从目标到最小可用交付

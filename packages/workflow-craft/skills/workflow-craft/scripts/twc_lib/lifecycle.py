@@ -26,6 +26,8 @@ def validate(value):
     require((value['state'] in ('completed', 'archived')) == (completion is not None))
     if completion is not None:
         require(isinstance(completion, dict) and records._time(completion.get('at')))
+        if 'task_revision' in completion:
+            require(type(completion['task_revision']) is int and completion['task_revision'] > 0)
         for key in ('contract_sha256', 'policy_sha256'):
             require(records._hash(completion.get(key)))
         records._code(completion.get('code'))
@@ -125,7 +127,8 @@ def completion_problems(root, config, policy_hash, runtime, tree, row, code, cac
     if execution.get('state') not in ('completed', 'archived') or saved is None:
         return ['not_completed']
     problems = blockers(root, config, policy_hash, runtime, row, code, saved['reviewed'], saved['review_sources'])
-    if (saved['contract_sha256'] != row['contract_sha256'] or saved['policy_sha256'] != policy_hash
+    if (not records.same_revision(saved, row) or saved['contract_sha256'] != row['contract_sha256']
+            or saved['policy_sha256'] != policy_hash
             or saved['toolchain'] != runtime or workspace.code_identity(saved['code']) != workspace.code_identity(code)):
         problems.append('completion_context_changed')
     actual = children(tree, row['task_ref'])
@@ -226,6 +229,8 @@ def _resolve_transition_target(root, config, action, task, bound, session, tree)
     row = tree.get(task_label(ref)) if ref else None
     if row is None:
         raise WorkflowError('Task record missing; create or prepare its contract first')
+    if not (action in ('start', 'reopen') and task):
+        tasks.require_current_binding(bound, row)
     return ref, row
 
 
@@ -240,7 +245,7 @@ def _build_completion(root, config, policy_hash, runtime, tree, ref, row, code, 
     for label, child in descendants.items():
         if completion_problems(root, config, policy_hash, runtime, tree, child, code):
             problems.append('child_not_currently_completed:' + label)
-    completion = dict(at=now(), actor=actor, contract_sha256=row['contract_sha256'],
+    completion = dict(at=now(), actor=actor, task_revision=row['revision'], contract_sha256=row['contract_sha256'],
                       policy_sha256=policy_hash, toolchain=runtime, code=workspace.portable(code),
                       reviewed=list(reviewed), review_sources=sources,
                       children={label: digest(canonical(child['execution']['completion']))
@@ -290,6 +295,7 @@ def transition(root, config, policy_hash, action, task=None, session=None, revie
         # Explicitly end this session's pointer, even after a branch switch; no task state write.
         sessions.clear(root, session)
         return dict(status='ok', session=session, task_state_changed=False, binding_cleared=bool(bound))
+    workspace.require_settled(root)
     tree = graph(root, config)
     ref, row = _resolve_transition_target(root, config, action, task, bound, session, tree)
     previous = row.get('execution')
@@ -304,7 +310,7 @@ def transition(root, config, policy_hash, action, task=None, session=None, revie
         # Explicit start is the deliberate branch/worktree binding operation.
         sessions.path(root, session, writing=True)
         row = _save(root, row, 'in_progress', 'start', actor) if state != 'in_progress' else row
-        sessions.write(root, dict(task_ref=ref, branch=code['branch']), session)
+        sessions.bind(root, row, code['branch'], session)
     elif action == 'pause':
         if state != 'in_progress':
             raise WorkflowError('Only an in-progress task can be paused')
@@ -316,7 +322,7 @@ def transition(root, config, policy_hash, action, task=None, session=None, revie
         code = workspace.inspect(root, config['integration']['base_ref'])
         sessions.path(root, session, writing=True)
         row = _save(root, row, 'in_progress', 'reopen', actor)
-        sessions.write(root, dict(task_ref=ref, branch=code['branch']), session)
+        sessions.bind(root, row, code['branch'], session)
     elif action in ('complete', 'archive'):
         row, attention = _transition_finalize(
             root, config, policy_hash, action, ref, row, previous, state, tree, bound,

@@ -123,13 +123,12 @@ def _blob_id(algorithm, data):
     return hashlib.new(algorithm, b'blob %d\0' % len(data) + data).hexdigest()
 
 
-def _tree(root, changes):
+def _tree(root, changes, algorithm):
     """Content identity of the working tree, excluding TWC task metadata.
 
     Equal content gives an equal hash whether it is committed, staged or only in the
     working tree, so committing task evidence does not invalidate the evidence itself.
     """
-    algorithm = git(root, 'rev-parse', '--show-object-format', allowed=(0, 128)).decode().strip() or 'sha1'
     if algorithm not in ('sha1', 'sha256'):
         return None, False
     file_mode = git(root, 'config', '--bool', 'core.fileMode', allowed=(0, 1)).decode().strip() != 'false'
@@ -178,6 +177,32 @@ def scoped(snapshot, scope):
                 staged_outside_scope=[path for path in snapshot['staged'] if scope and not in_scope(path, scope)])
 
 
+def _git_context(root):
+    # Use the current worktree's administrative directory, not the shared common dir.
+    raw = git(root, 'rev-parse', '--show-object-format', '--absolute-git-dir')
+    algorithm, _, directory = raw.removesuffix(b'\n').partition(b'\n')
+    git_dir = Path(os.fsdecode(directory))
+    if not git_dir.is_absolute():
+        raise WorkflowError('Cannot locate the Git worktree state')
+    markers = (('rebase-merge', 'rebase'), ('rebase-apply', 'rebase_or_am'), ('MERGE_HEAD', 'merge'),
+               ('CHERRY_PICK_HEAD', 'cherry_pick'), ('REVERT_HEAD', 'revert'), ('sequencer/todo', 'sequencer'))
+    operation = next((name for marker, name in markers if os.path.lexists(git_dir / marker)), None)
+    return algorithm.decode('ascii'), operation
+
+
+def _unmerged(rows):
+    return sorted(row['path'] for row in rows if row['status'] in ('DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU'))
+
+
+def require_settled(root, snapshot=None):
+    if snapshot is None:
+        pending = _git_context(root)[1] or git(root, 'ls-files', '--unmerged', '-z')
+    else:
+        pending = snapshot.get('git_operation') or any(snapshot.get('conflicts', {}).values())
+    if pending:
+        raise WorkflowError('Unresolved Git conflicts or unfinished Git operation; inspect git status and resume first')
+
+
 def inspect(root, base_ref, scope=()):
     head = resolve(root, 'HEAD')
     base, resolved_ref = resolve_base(root, base_ref)
@@ -185,8 +210,11 @@ def inspect(root, base_ref, scope=()):
     status = ('status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=none')
     changes = paths_from_status(git(root, *status, *CODE_PATHS))
     task_status = git(root, *status, '--no-renames', '--', *layout.TASK_PATHS)
-    task_changes = [row['path'] for row in paths_from_status(task_status)]
-    tree, complete = _tree(root, changes)
+    metadata = paths_from_status(task_status)
+    task_changes = [row['path'] for row in metadata]
+    conflicts = dict(code=_unmerged(changes), task_metadata=_unmerged(metadata))
+    algorithm, operation = _git_context(root)
+    tree, complete = (None, False) if operation or any(conflicts.values()) else _tree(root, changes, algorithm)
     staged_raw = git(root, 'diff', '--cached', '--no-renames', '--name-only', '-z', *CODE_PATHS)
     staged = [os.fsdecode(path) for path in staged_raw.split(b'\0') if path]
     remotes = {}
@@ -199,7 +227,8 @@ def inspect(root, base_ref, scope=()):
     snapshot = dict(root=str(root), head=head, base=base, base_ref=base_ref, base_ref_resolved=resolved_ref, branch=branch,
                     base_is_ancestor=merge_base == base, merge_base=merge_base, remote_freshness='unverified',
                     remotes=remotes, dirty=bool(changes), changes=changes, shared_paths=shared, staged=staged,
-                    task_metadata_changes=task_changes, tree_sha256=tree, fingerprint_complete=complete and tree is not None)
+                    git_operation=operation, conflicts=conflicts, task_metadata_changes=task_changes,
+                    tree_sha256=tree, fingerprint_complete=complete and tree is not None)
     return scoped(snapshot, scope)
 
 

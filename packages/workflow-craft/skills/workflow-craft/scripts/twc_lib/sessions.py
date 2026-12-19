@@ -63,6 +63,11 @@ def write(root, value, session=None):
     os.chmod(target, 0o600)
 
 
+def bind(root, row, branch, session, **fields):
+    write(root, dict(task_ref=row['task_ref'], task_revision=row['revision'],
+                     contract_sha256=row['contract_sha256'], branch=branch, **fields), session)
+
+
 def clear(root, session=None):
     write(root, dict(cleared=True), require(session))
 

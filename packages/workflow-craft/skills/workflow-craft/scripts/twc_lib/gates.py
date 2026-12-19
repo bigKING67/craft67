@@ -5,7 +5,7 @@ import os
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import tomllib
 
-from . import layout, sessions
+from . import layout, records, sessions
 from .models import WorkflowError, digest, is_task_dependency_ref, relative_path, task_label, task_ref
 from .workspace import branch_changes, code_identity, git, in_scope, inspect, repository_identity, resolve_base
 
@@ -575,6 +575,8 @@ def handoff_drift(config, task, handoff, code, states):
     saved = handoff['code']
     if handoff['contract_sha256'] != task['contract_sha256']:
         reasons.append('contract_changed')
+    if not records.same_revision(handoff, task):
+        reasons.append('contract_revision_changed')
     if not code['fingerprint_complete'] or code_identity(saved) != code_identity(code):
         reasons.append('code_or_base_changed')
     if saved['dirty'] != code['dirty']:
@@ -782,6 +784,10 @@ def _collect_workspace_gate_problems(root, config, code, allow_protected, truste
         problems.append('protected paths modified without --allow-protected: ' + ', '.join(protected_modified))
     if code['dirty'] or code['task_metadata_changes']:
         problems.append('uncommitted changes present; commit or discard before passing gate')
+    if any(code['conflicts'].values()):
+        problems.append('unresolved Git conflicts')
+    if code['git_operation']:
+        problems.append('unfinished Git operation: ' + code['git_operation'])
     if not code['fingerprint_complete']:
         problems.append('workspace fingerprint is incomplete')
     if config['integration'].get('require_fresh_base') and not code['base_is_ancestor']:

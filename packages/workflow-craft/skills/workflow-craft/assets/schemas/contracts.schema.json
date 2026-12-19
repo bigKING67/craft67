@@ -359,6 +359,10 @@
             "string",
             "null"
           ]
+        },
+        "task_revision": {
+          "type": "integer",
+          "minimum": 1
         }
       }
     },
@@ -837,6 +841,11 @@
         },
         "contract_sha256": {
           "type": "string"
+        },
+        "task_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Legacy summaries without this field are eligible only for the first contract revision."
         },
         "policy_sha256": {
           "type": "string"

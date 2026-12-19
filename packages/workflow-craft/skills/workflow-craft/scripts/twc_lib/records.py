@@ -26,6 +26,12 @@ def _hash(value):
     return isinstance(value, str) and re.fullmatch(r'[0-9a-f]{64}', value) is not None
 
 
+def same_revision(record, task):
+    """Legacy v2 evidence without a revision can only attest the initial contract."""
+    revision = record.get('task_revision', 1)
+    return type(revision) is int and revision == task.get('revision', 1)
+
+
 def _time(value):
     if not isinstance(value, str):
         return False
@@ -189,6 +195,8 @@ def validate(value, ref, kind, *, portable=False):
     _require(_hash(value.get('contract_sha256')), 'contract_sha256')
     if kind == 'TaskRecord':
         return _validate_task_record(value)
+    if 'task_revision' in value:
+        _require(type(value['task_revision']) is int and value['task_revision'] > 0, 'task_revision')
     _require(_time(value.get('created_at')), 'created_at')
     _code(value.get('code'), nullable=kind == 'VerificationRecord')
     _require(value.get('actor') is None or isinstance(value['actor'], dict), 'actor')
