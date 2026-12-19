@@ -167,7 +167,27 @@ def evidence(root, ref):
             raise WorkflowError('Evidence record cannot be a symlink')
         rows.append((path.relative_to(root).as_posix(), records.validate(read_json(path), ref, 'VerificationRecord')))
     # Stable presentation only: wall clocks do not establish observation order.
-    return sorted(rows, key=lambda row: (str(row[1].get('created_at', '')) if isinstance(row[1], dict) else '', row[0]))
+    return _unique_runs(sorted(rows, key=lambda row: (row[1]['created_at'], row[0])))
+
+
+def _unique_runs(rows):
+    """A copied verification file is still one attempt. Never pick a winner on ID collision."""
+    seen, unique = {}, []
+    for path, row in rows:
+        run_id = row.get('run_id')
+        if run_id is None:  # Older records may have no run ID.
+            key = ('legacy', digest(canonical(row)))
+        elif isinstance(run_id, str) and run_id:
+            key = ('run', run_id)
+        else:
+            raise WorkflowError('Invalid verification run ID')
+        if key in seen:
+            if canonical(seen[key]) != canonical(row):
+                raise WorkflowError('Conflicting evidence for the same verification run ID')
+            continue
+        seen[key] = row
+        unique.append((path, row))
+    return unique
 
 
 def same_context(row, ref, task, code, policy_hash, runtime):
@@ -217,6 +237,33 @@ def _check_meta(expected):
     return meta
 
 
+def _attempt_summary(config, task, rows, code, policy_hash, runtime):
+    """Unordered work counts for this revision. Historical attempts never certify current code."""
+    counts = {}
+    checks = config.get('checks', {})
+    commands = {name: records.command_hash(c['argv'], c.get('cwd', '.')) for name, c in checks.items()}
+    for _, row in rows:
+        if (row['contract_sha256'] != task['contract_sha256'] or not records.same_revision(row, task)
+                or row['policy_sha256'] != policy_hash or row['toolchain'] != runtime):
+            continue
+        current = bool(row.get('code')) and code_identity(row['code']) == code_identity(code)
+        for check in row['checks']:
+            name = check['check']
+            if name not in checks or check['status'] == 'not_run':
+                continue
+            command = check.get('command_sha256') or records.command_hash(check['argv'], check['cwd'])
+            if command != commands[name]:
+                continue
+            count = counts.setdefault(name, dict(attempts=0, failed=0, incomplete=0, current=0))
+            count['attempts'] += 1
+            if row['drift'] or check['status'] == 'incomplete':
+                count['incomplete'] += 1
+            else:
+                count['current'] += int(current)
+                count['failed'] += int(check['status'] == 'failed')
+    return counts
+
+
 def check_states(config, ref, task, rows, code, policy_hash, runtime):
     """Observed successors win; incomparable conflicting results cannot certify completion."""
     checks_cfg = config.get('checks', {})
@@ -242,6 +289,8 @@ def check_states(config, ref, task, rows, code, policy_hash, runtime):
             option = dict(status='incomplete' if row.get('drift') else 'passed' if passed
                           else check['status'] if check['status'] in ('failed', 'not_run')
                           else 'incomplete', evidence=path, actor=row.get('actor'), **meta)
+            if matches and option['status'] == 'failed':
+                option['exit_code'] = check['exit_code']
             if isinstance(check.get('duration_seconds'), (int, float)) and not isinstance(check.get('duration_seconds'), bool):
                 option['duration_seconds'] = round(float(check['duration_seconds']), 3)
             options.append(option)
@@ -250,6 +299,8 @@ def check_states(config, ref, task, rows, code, policy_hash, runtime):
                                 evidence_candidates=sorted(option['evidence'] for option in options), **meta)
         elif options:
             states[name] = options[0]  # All remaining observations agree; no temporal claim is made.
+            if len({option.get('exit_code') for option in options}) > 1:
+                states[name].pop('exit_code', None)
     return states
 
 
@@ -474,6 +525,21 @@ def _interrupted(snapshot):
                 next_actions=actions, next_actions_note=NEXT_ACTIONS_NOTE, merge_authorized=False)
 
 
+def _brief_handoff(last, criteria):
+    if not last:
+        return None
+    result = {k: v for k, v in last.items() if k not in ('created_at', 'done')}
+    if last['freshness'] != 'current':
+        return result
+    # Only shorten the exact suffix appended by handoff.draft. Earlier items are user notes.
+    opened = [row for row in criteria if row['status'] not in ('verified', 'locally_reviewed')]
+    labels = [f'{row["id"]} ({row["status"]})' for row in opened]
+    suffix = [f'{label}: {row["text"]}' for label, row in zip(labels, opened)]
+    if suffix and last['remaining'][-len(suffix):] == suffix:
+        result['remaining'] = last['remaining'][:-len(suffix)] + labels
+    return result
+
+
 def _brief(view):
     """Preserve actionable state, not actors, commit subjects, or duplicated evidence detail."""
     result = {key: view[key] for key in (
@@ -484,8 +550,12 @@ def _brief(view):
     result.update(task=label, detail='resume --task ' + label, merge_authorized=False)
     if 'binding_drift' in view:
         result['binding_drift'] = view['binding_drift']
-    result['checks'] = {name: {k: row[k] for k in ('status', 'reason') if k in row}
+    result['checks'] = {name: {k: row[k] for k in ('status', 'reason', 'exit_code') if k in row}
                         for name, row in view['checks'].items()}
+    history = {name: row for name, row in view['verification_attempts'].items()
+               if row['failed'] or row['incomplete'] or row['attempts'] > 1}
+    if history:
+        result['verification_attempts'] = history
     result['execution'] = {key: value for key, value in view['execution'].items()
                            if key in ('state', 'completion', 'completion_problems', 'parent', 'children')}
     result['code'] = {key: value for key, value in view['code'].items()
@@ -495,8 +565,7 @@ def _brief(view):
     gaps = view['acceptance_coverage']['gaps']
     if gaps:
         result['proof_warnings']['independent_gaps'] = gaps
-    last = view['last_handoff']
-    result['last_handoff'] = None if not last else {k: v for k, v in last.items() if k not in ('created_at', 'done')}
+    result['last_handoff'] = _brief_handoff(view['last_handoff'], view['acceptance'])
     return result
 
 
@@ -534,7 +603,8 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
                     next_actions_note=NEXT_ACTIONS_NOTE, merge_authorized=False)
     scope = (task.get('contract') or {}).get('scope', ())
     code = scoped(snapshot, scope)
-    states = check_states(config, ref, task, evidence(root, ref), code, policy_hash, runtime)
+    rows = evidence(root, ref)
+    states = check_states(config, ref, task, rows, code, policy_hash, runtime)
     criteria = acceptance_states(task, states)
     handoff = latest_handoff(root, ref)
     stale = stale_sources(root, task)
@@ -559,6 +629,7 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
                 goal=(task.get('contract') or {}).get('goal'), integrator=(task.get('contract') or {}).get('integrator'),
                 acceptance=criteria, checks=states, proof_summary=proof_summary(config, states), stale_sources=stale,
                 acceptance_coverage=acceptance.coverage(config, task, criteria, gate_view['stale_locked']),
+                verification_attempts=_attempt_summary(config, task, rows, code, policy_hash, runtime),
                 **gate_view,
                 code=dict(portable(code), staged_outside_scope=code['staged_outside_scope'],
                           outside_scope=code['outside_scope'], task_metadata_changes=code['task_metadata_changes']),

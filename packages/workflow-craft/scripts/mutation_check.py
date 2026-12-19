@@ -536,6 +536,34 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "elif False:",
         "test": "test_acceptance.CoverageTests.test_current_pair_and_current_evidence_are_both_needed"
     },
+    {
+        "id": "count_duplicate_verification",
+        "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+        "target": "if key in seen:",
+        "replacement": "if False:",
+        "test": "test_attempts.AttemptTests.test_copy_is_one_attempt_and_never_trips_early"
+    },
+    {
+        "id": "ignore_colliding_verification",
+        "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+        "target": "if canonical(seen[key]) != canonical(row):",
+        "replacement": "if False:",
+        "test": "test_attempts.AttemptTests.test_conflicting_id_blocks_check_and_verification_before_execution"
+    },
+    {
+        "id": "count_obsolete_toolchain_failures",
+        "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+        "target": "or row.get('toolchain') != record.get('toolchain')",
+        "replacement": "or False",
+        "test": "test_attempts.AttemptTests.test_drift_and_toolchain_isolation"
+    },
+    {
+        "id": "count_old_attempts_as_current",
+        "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+        "target": "count['current'] += int(current)",
+        "replacement": "count['current'] += 1",
+        "test": "test_attempts.AttemptTests.test_changed_code_is_history_and_changed_contract_is_separate"
+    },
 )
 
 

@@ -430,6 +430,7 @@ def _prior_check_failure_streak(prior_rows, check_name, record):
     for _, row in reversed(prior_rows):
         if (row.get('contract_sha256') != record.get('contract_sha256')
                 or row.get('policy_sha256') != record.get('policy_sha256')
+                or row.get('toolchain') != record.get('toolchain')
                 or row.get('task_revision', 1) != record.get('task_revision', 1)):
             continue
         attempted = _attempted_checks(row)

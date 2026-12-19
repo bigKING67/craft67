@@ -58,12 +58,16 @@ def require(ok, stage):
         raise RuntimeError(stage)
 
 
-def execute(repo, args, expected=0):
+def run_process(repo, args):
     env = {k: v for k, v in os.environ.items() if k in ('PATH', 'SYSTEMROOT', 'WINDIR', 'TMP', 'TEMP', 'TMPDIR', 'LANG')}
     env.update(HOME=str(repo.parent), USERPROFILE=str(repo.parent), GIT_CONFIG_NOSYSTEM='1',
                GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT='0', GIT_NO_LAZY_FETCH='1',
                GIT_ALLOW_PROTOCOL='file', PYTHONDONTWRITEBYTECODE='1')
-    proc = subprocess.run(args, env=env, cwd=repo, capture_output=True, timeout=90)
+    return subprocess.run(args, env=env, cwd=repo, capture_output=True, timeout=90)
+
+
+def execute(repo, args, expected=0):
+    proc = run_process(repo, args)
     require(proc.returncode == expected, 'unexpected_exit')
     return proc.stdout
 

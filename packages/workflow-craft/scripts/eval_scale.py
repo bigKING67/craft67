@@ -61,6 +61,10 @@ def setup(root, env):
     def cli(*args):
         return json.loads(command([sys.executable, '-B', str(CLI), '--project', '.', *args], root, env))
     git('init', '-q', '-b', 'main')
+    # Large snapshots can trigger detached repacks during commit. A local
+    # clone may then copy transient pack files and race temporary cleanup.
+    git('config', '--local', 'maintenance.auto', 'false')
+    git('config', '--local', 'gc.auto', '0')
     git('config', 'user.name', 'Scale Eval')
     git('config', 'user.email', 'scale@example.invalid')
     git('config', 'core.hooksPath', str(root.parent / 'no-hooks'))
@@ -87,7 +91,7 @@ def setup(root, env):
     git('add', '.workflow/tasks')
     git('commit', '-qm', 'verified handoff')
     clone = root.parent / 'clone'
-    command(['git', 'clone', '-q', '--no-hardlinks', '-b', 'task/scale', str(root), str(clone)], root.parent, env)
+    command(['git', 'clone', '-q', '--no-local', '-b', 'task/scale', str(root), str(clone)], root.parent, env)
     command(['git', 'config', 'user.name', 'Scale Eval'], clone, env)
     command([sys.executable, '-B', str(CLI), '--project', '.', '--session', 'second',
              'task', 'start', '--task', 'local:scale'], clone, env)

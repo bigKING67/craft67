@@ -1,5 +1,11 @@
 # 任务与上下文
 
+`resume --brief` 对仍有效的交接只在 `acceptance` 列出完整验收正文，`last_handoff.remaining` 末尾重复的自动条目缩为 ID 和状态。人工备注和已过期交接的待办原文保留。用完整 `resume` 查看历史原文。
+
+接续失败任务时，先看 `checks.<name>.status`。只有当前的失败证据能确定一个退出码时才展示 `exit_code`。多个并发失败退出码不同、结果过期或存在冲突时，不推断最后一次失败原因。
+
+用 `verification_attempts` 看每个检查在当前任务修订、策略和工具链下的历史。相同执行记录的副本只计一次，相同运行 ID 出现冲突时先核实原始证据。每行的 `attempts` 包括已通过、失败及未完整结束的执行，跳过的检查不计。`failed` 统计失败，`incomplete` 包括执行期间发生漂移的记录，`current` 统计代码与基线仍匹配的完整执行次数，可能包含失败或已被后续证据取代的尝试。精简视图只保留失败、未完成或重复执行的行。历史次数不能推断先后顺序或代替当前验收状态。
+
 本地任务标识为 `local:<slug>`（目录 `local-<slug>`，不读平台）；平台任务为 `issue:N` 或 `pr:N`（目录 `<type>-<N>`）。`prepare` 将契约记入 `.workflow/tasks/<dir>/task.json`（随分支提交），平台快照写入忽略目录 `.workflow/local/packets/`，并绑定当前工作区与分支。无联网授权时加 `--offline`；审阅契约变更后加 `--update-contract`；明确切换任务时加 `--rebind`（不认领平台任务）。
 
 ```sh
