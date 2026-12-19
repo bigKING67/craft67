@@ -14,7 +14,7 @@ if sys.version_info < (3, 11):
                           message='Python 3.11+ is required; select a supported interpreter.')))
     raise SystemExit(2)
 
-from twc_lib import layout, migration, entry, actors, context, evidence, handoff, lifecycle, modes, policy, sessions, tasks, workspace
+from twc_lib import layout, migration, entry, actors, context, evidence, gates, handoff, lifecycle, modes, policy, sessions, tasks, workspace
 from twc_lib.models import WorkflowError
 from twc_lib.providers import ProviderError
 
@@ -145,6 +145,10 @@ def parser():
                           help='Permanent deterministic check/test/lint added to prevent defect recurrence; repeatable')
     transfer.add_argument('--proof', dest='proof_files', action='append', default=[],
                           help='Repository-relative committable desensitized proof artifact file to hash-bind; repeatable')
+    transfer.add_argument('--review-by',
+                          help='Independent reviewer session ID or handle (must differ from authoring --session)')
+    transfer.add_argument('--review-notes', dest='review_notes', action='append', default=[],
+                          help='Repository-relative committable independent review notes file to hash-bind; repeatable')
     transfer.add_argument('--online', action='store_true')
     return cli
 
@@ -185,6 +189,7 @@ def local_doctor(root):
     integrity = policy.installation_integrity()
     entries = project_entries(root, identity)
     config_status, lock_status = 'missing', 'missing'
+    loaded_config = None
     mode = modes.describe()
     if (state.is_symlink() or (state.exists() and not state.is_dir())
             or config_path.is_symlink() or lock_path.is_symlink()):
@@ -192,8 +197,8 @@ def local_doctor(root):
     else:
         if config_path.exists():
             try:
-                config = policy.load(root)[0]
-                mode = modes.describe(config)
+                loaded_config = policy.load(root)[0]
+                mode = modes.describe(loaded_config)
                 config_status = 'valid'
             except (WorkflowError, OSError, ValueError, KeyError, TypeError):
                 config_status = 'invalid'
@@ -204,8 +209,10 @@ def local_doctor(root):
                 lock_status = 'invalid'
     verification = {'posix': 'posix_process_group', 'nt': 'windows_job_object'}.get(os.name, 'unsupported')
     base_ref = dict(status='not_checked')
-    if config_status == 'valid':
-        configured = policy.load(root)[0]['integration']['base_ref']
+    advisories = []
+    if loaded_config is not None:
+        configured = loaded_config['integration']['base_ref']
+        advisories = gates.guardrail_advisories(root, loaded_config)
         try:
             base_ref = dict(status='resolved', configured=configured,
                             resolved=workspace.resolve_base(root, configured)[1])
@@ -241,6 +248,7 @@ def local_doctor(root):
                 installation_integrity=integrity, project_entries=entries,
                 member=member, development_mode=mode,
                 verification=dict(implementation=verification),
+                guardrail_advisories=advisories,
                 host_loading='unverified', platform=dict(status='not_requested'), next_steps=next_steps)
 
 
@@ -256,6 +264,7 @@ def doctor(root, config, policy_hash, online, session=None):
                   host_loading='unverified', server_gates='unverified', platform=dict(status='not_requested'),
                   installation_integrity=integrity, actor=actor)
     report['development_mode'] = modes.describe(config)
+    report['guardrail_advisories'] = gates.guardrail_advisories(root, config)
     if actor['git']['status'] != 'available':
         report['status'] = 'attention_required'
     report['project_entries'] = project_entries(root, lock['actual'])
@@ -332,7 +341,8 @@ def _run_configured(root, config, policy_hash, args, session):
         return evidence.verify(root, config, policy_hash, args.check, args.execute, args.approved_policy, args.online,
                                args.task, session, tier=args.tier, layers=args.layers)
     return handoff.draft(root, config, policy_hash, args.task, args.done, args.remaining, args.next_steps, args.online,
-                         session, guardrails=args.guardrails, proof_files=args.proof_files)
+                         session, guardrails=args.guardrails, proof_files=args.proof_files,
+                         review_by=args.review_by, review_notes=args.review_notes)
 
 
 def run(args):

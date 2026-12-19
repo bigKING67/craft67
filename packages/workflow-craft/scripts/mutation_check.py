@@ -147,7 +147,7 @@ MUTANTS: tuple[dict[str, str], ...] = (
     {
         "id": "gates_ignore_protected_path_modification",
         "path": "skills/workflow-craft/scripts/twc_lib/gates.py",
-        "target": "gate_problems.append('protected paths modified without --allow-protected: ' + ', '.join(protected_modified))",
+        "target": "problems.append('protected paths modified without --allow-protected: ' + ', '.join(protected_modified))",
         "replacement": "pass",
         "test": "test_gates.GateAndLockTests.test_protected_paths_block_unauthorized_branch_edits_including_renames",
     },
@@ -178,6 +178,34 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "target": "return f'task start --session {sid} --task {task_label(task[\"task_ref\"])}'",
         "replacement": "return None",
         "test": "test_gates.GateAndLockTests.test_fresh_cloud_clone_resume_guides_session_adoption_before_verify",
+    },
+    {
+        "id": "gates_skip_baseline_gate_protection",
+        "path": "skills/workflow-craft/scripts/twc_lib/gates.py",
+        "target": "protected_modified = protected_branch_changes(root, config, code, include_baseline_gates=True)",
+        "replacement": "protected_modified = protected_branch_changes(root, config, code, include_baseline_gates=False)",
+        "test": "test_gates.GateAndLockTests.test_check_gate_blocks_pr_self_tampering_of_config_toml_and_baseline_protected_paths",
+    },
+    {
+        "id": "gates_ignore_baseline_config_protected_paths",
+        "path": "skills/workflow-craft/scripts/twc_lib/gates.py",
+        "target": "if isinstance(base_cfg, dict):",
+        "replacement": "if False:",
+        "test": "test_gates.GateAndLockTests.test_check_gate_blocks_pr_self_tampering_of_config_toml_and_baseline_protected_paths",
+    },
+    {
+        "id": "handoff_allow_author_self_review",
+        "path": "skills/workflow-craft/scripts/twc_lib/handoff.py",
+        "target": "if active and reviewer == active:",
+        "replacement": "if False:",
+        "test": "test_gates.GateAndLockTests.test_task_dependencies_independent_review_and_doctor_guardrail_advisories",
+    },
+    {
+        "id": "evidence_skip_truncated_pem_redaction",
+        "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+        "target": "(re.compile(r'\\A[\\s\\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----'), '[REDACTED PRIVATE KEY]'),",
+        "replacement": "(re.compile(r'(?!x)x'), '[REDACTED PRIVATE KEY]'),",
+        "test": "test_gates.GateAndLockTests.test_redaction_covers_json_keys_jwt_upper_key_and_truncated_pem_tail_and_per_check_breaker",
     },
 )
 

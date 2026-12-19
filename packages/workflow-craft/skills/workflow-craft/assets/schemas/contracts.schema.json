@@ -547,6 +547,43 @@
               }
             }
           }
+        },
+        "independent_review": {
+          "type": "object",
+          "description": "Optional local record of an independent reviewer session/handle and hash-bound review notes; never merge approval.",
+          "required": [
+            "reviewer",
+            "notes",
+            "authority"
+          ],
+          "properties": {
+            "reviewer": {
+              "type": "string",
+              "minLength": 1
+            },
+            "authority": {
+              "const": "local_review_record_not_merge_approval"
+            },
+            "notes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "path",
+                  "sha256"
+                ],
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                }
+              }
+            }
+          }
         }
       },
       "description": "handoff.json beside handoff.md; the latest handoff for the task, history kept by Git."

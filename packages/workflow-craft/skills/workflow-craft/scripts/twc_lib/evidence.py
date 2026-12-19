@@ -22,15 +22,24 @@ _TAIL_MAX_LINES = 80
 _CIRCUIT_BREAKER_THRESHOLD = 3
 _REDACT_PATTERNS = (
     (re.compile(r'-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----'), '[REDACTED PRIVATE KEY]'),
-    (re.compile(r'(?i)(Authorization\s*:\s*(?:Bearer|Basic|Token)\s+)\S+'), r'\1[REDACTED]'),
+    (re.compile(r'\A[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----'), '[REDACTED PRIVATE KEY]'),
+    (re.compile(r'-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*\Z'), '[REDACTED PRIVATE KEY]'),
+    (re.compile(r'(?i)(["\']?Authorization["\']?\s*[:=]\s*["\']?(?:Bearer|Basic|Token)\s+)[^\s\'",;]+'), r'\1[REDACTED]'),
     (re.compile(r'(?i)\b(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}'), r'\1[REDACTED]'),
     (re.compile(r'([A-Za-z][A-Za-z0-9+.-]*://[^/\s:@]+:)([^@\s/]+)(@)'), r'\1[REDACTED]\3'),
     (re.compile(r'\b(?:ghp|gho|ghu|ghs|ghr|glpat|xox[baprs])[A-Za-z0-9_-]{8,}\b'), '[REDACTED]'),
-    (re.compile(r'\b(?:github_pat_[A-Za-z0-9_]{12,}|sk-[A-Za-z0-9_-]{12,}|AKIA[0-9A-Z]{12,})\b'), '[REDACTED]'),
+    (re.compile(r'\b(?:github_pat_[A-Za-z0-9_]{12,}|sk(?:_live|_test)?-[A-Za-z0-9_-]{12,}|sk_(?:live|test)_[A-Za-z0-9_-]{10,}|AIza[0-9A-Za-z_-]{20,}|A(?:KIA|SIA)[0-9A-Z]{12,})\b'), '[REDACTED]'),
+    (re.compile(r'\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b'), '[REDACTED JWT]'),
     (
         re.compile(
-            r'(?i)\b((?:[A-Za-z0-9_]*(?:token|secret|password|passwd|api[_-]?key|private[_-]?key|credential|auth(?:_token)?))\s*[:=]\s*[\'"]?)([^\s\'",;]+)'
+            r'(?i)(["\']?(?:[A-Za-z0-9_.-]*(?:token|secret|password|passwd|api[_-]?key|private[_-]?key|'
+            r'signing[_-]?key|encryption[_-]?key|access[_-]?key|ssh[_-]?key|credential|auth(?:_token)?|cookie|jwt))'
+            r'["\']?\s*[:=]\s*["\']?)([^\s\'",;{}()\[\]]+)'
         ),
+        r'\1[REDACTED]',
+    ),
+    (
+        re.compile(r'(["\']?[A-Z][A-Z0-9_]*_KEY["\']?\s*[:=]\s*["\']?)([^\s\'",;{}()\[\]]+)'),
         r'\1[REDACTED]',
     ),
 )
@@ -39,7 +48,9 @@ _REDACT_PATTERNS = (
 def _env_secret_values(environ):
     values = []
     for key, val in environ.items():
-        if isinstance(val, str) and len(val) >= 6 and _SECRET_ENV_RE.search(key):
+        if not isinstance(val, str):
+            continue
+        if (len(val) >= 6 and _SECRET_ENV_RE.search(key)) or (len(val) >= 8 and key.endswith('_KEY')):
             values.append(val)
     return sorted(set(values), key=len, reverse=True)
 
@@ -387,17 +398,55 @@ def _pop_ephemeral_tails(record):
     return tails
 
 
-def _consecutive_failure_streak(prior_rows, current_status):
-    if current_status == 'passed':
-        return 0
-    streak = 1
+def _attempted_checks(record):
+    return {
+        row['check']: row.get('status')
+        for row in record.get('checks', ())
+        if not (row.get('status') == 'not_run' and row.get('reason') == 'earlier_check_did_not_complete')
+    }
+
+
+def _prior_check_failure_streak(prior_rows, check_name, contract_sha, policy_sha):
+    streak = 0
     for _, row in reversed(prior_rows):
-        status = row.get('status')
-        if status == 'passed':
+        if row.get('contract_sha256') != contract_sha or row.get('policy_sha256') != policy_sha:
+            continue
+        attempted = _attempted_checks(row)
+        if check_name not in attempted:
+            continue
+        status = attempted[check_name]
+        if status == 'passed' and not row.get('drift'):
             break
-        if status in ('failed', 'incomplete'):
+        if status in ('failed', 'incomplete') or row.get('drift'):
             streak += 1
     return streak
+
+
+def _consecutive_failure_streak(prior_rows, record):
+    if record.get('status') == 'passed':
+        return 0, []
+    contract_sha = record.get('contract_sha256')
+    policy_sha = record.get('policy_sha256')
+    attempted = _attempted_checks(record)
+    failing = sorted(
+        name for name, status in attempted.items()
+        if status in ('failed', 'incomplete') or record.get('drift')
+    )
+    if failing:
+        streaks = {
+            name: 1 + _prior_check_failure_streak(prior_rows, name, contract_sha, policy_sha)
+            for name in failing
+        }
+        return max(streaks.values()), [name for name, count in streaks.items() if count >= _CIRCUIT_BREAKER_THRESHOLD]
+    streak = 1
+    for _, row in reversed(prior_rows):
+        if row.get('contract_sha256') != contract_sha or row.get('policy_sha256') != policy_sha:
+            continue
+        if row.get('status') == 'passed':
+            break
+        if row.get('status') in ('failed', 'incomplete', 'not_run'):
+            streak += 1
+    return streak, []
 
 
 def _verify(root, config, policy_hash, checks, names, online, task, session):
@@ -431,12 +480,13 @@ def _verify(root, config, policy_hash, checks, names, online, task, session):
                     **record)
     if ephemeral_tails:
         response['ephemeral_failure_tails'] = ephemeral_tails
-    streak = _consecutive_failure_streak(prior_rows, record['status'])
+    streak, tripped_checks = _consecutive_failure_streak(prior_rows, record)
     if streak >= _CIRCUIT_BREAKER_THRESHOLD:
         response['circuit_breaker'] = dict(
             triggered=True,
             threshold=_CIRCUIT_BREAKER_THRESHOLD,
             consecutive_failures=streak,
+            failing_checks=tripped_checks,
             guidance=(
                 'Verification failed 3+ consecutive times; stop repeating the same fix loop, '
                 'do not modify locked tests or gates, and record blockers or request human review.'

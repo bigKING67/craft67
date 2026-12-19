@@ -23,6 +23,21 @@ def _proof_artifacts(root, ref, paths):
     return result
 
 
+def _independent_review(root, ref, review_by, review_notes, session):
+    if review_by is None and not review_notes:
+        return None
+    reviewer = 'unspecified'
+    if review_by is not None:
+        if not isinstance(review_by, str) or any(ch in review_by for ch in ('\0', '\r', '\n')) or tasks.placeholder(review_by):
+            raise WorkflowError('Independent reviewer must be a single-line non-placeholder session ID or handle')
+        reviewer = review_by.strip()
+        active = sessions.selected(session)
+        if active and reviewer == active:
+            raise WorkflowError('Independent review must use a separate reviewer session or handle, not the authoring session')
+    notes = _proof_artifacts(root, ref, review_notes) if review_notes else []
+    return dict(reviewer=reviewer, notes=notes, authority='local_review_record_not_merge_approval')
+
+
 def _resolve_handoff_target(root, config, task, session):
     current_binding = binding(root, session)
     ref = tasks.current(root, config, task, current_binding, session=session)[0]
@@ -126,7 +141,7 @@ def _format_evidence_line(name, row):
 
 def _render_handoff_markdown(
     ref, record, code, actor, handoff, *, done, next_steps, criteria, states,
-    proof_summary, guardrails_added, proof_artifacts, readiness, local,
+    proof_summary, guardrails_added, proof_artifacts, independent_review, readiness, local,
 ):
     lines = [
         f'# Handoff: {ref.get("repository", ref.get("project_id"))} {task_label(ref)}', '',
@@ -163,6 +178,13 @@ def _render_handoff_markdown(
         sections.append(('Guardrails Added', guardrails_added))
     if proof_artifacts:
         sections.append(('Proof Artifacts', [f'{item["path"]} (sha256: {item["sha256"][:12]})' for item in proof_artifacts]))
+    if independent_review:
+        review_lines = [f'Reviewer (local record, not merge approval): {independent_review["reviewer"]}']
+        review_lines.extend(
+            f'Note: {item["path"]} (sha256: {item["sha256"][:12]})'
+            for item in independent_review.get('notes', ())
+        )
+        sections.append(('Independent Review', review_lines))
     for label, items in sections:
         lines.extend(['', f'## {label}', ''] + [f'- {item}' for item in items])
     return '\n'.join(lines) + '\n'
@@ -170,7 +192,7 @@ def _render_handoff_markdown(
 
 @sessions.serialized
 def draft(root, config, policy_hash, task=None, done=(), remaining=(), next_steps=(), online=False, session=None,
-          guardrails=(), proof_files=()):
+          guardrails=(), proof_files=(), review_by=None, review_notes=()):
     for text in (*done, *remaining, *next_steps, *guardrails):
         if tasks.placeholder(text):
             raise WorkflowError('Handoff entries must describe real work; placeholder text is rejected')
@@ -189,7 +211,9 @@ def draft(root, config, policy_hash, task=None, done=(), remaining=(), next_step
     open_criteria = [f'{row["id"]} ({row["status"]}): {row["text"]}' for row in criteria if row['status'] != 'verified']
     proof_summary = tasks.proof_summary(config, states)
     proof_artifacts = _proof_artifacts(root, ref, proof_files)
+    independent_review = _independent_review(root, ref, review_by, review_notes, session)
     guardrails_added = [item.strip() for item in dict.fromkeys(guardrails)]
+    extra = dict(independent_review=independent_review) if independent_review is not None else {}
     handoff = envelope('Handoff', task_ref=ref, task_revision=record['revision'],
                        contract_sha256=record['contract_sha256'], code=portable(code),
                        actor=actor, prepared_by=record.get('recorded_by'),
@@ -197,6 +221,7 @@ def draft(root, config, policy_hash, task=None, done=(), remaining=(), next_step
                        done=list(done), remaining=list(remaining) + open_criteria, next_steps=list(next_steps),
                        acceptance=criteria, checks=states, proof_summary=proof_summary,
                        guardrails_added=guardrails_added, proof_artifacts=proof_artifacts,
+                       **extra,
                        platform=dict(status=platform.get('status')),
                        readiness=readiness, blockers=sorted(set(blockers)), unknowns=sorted(set(unknowns)),
                        merge_authorized=False, published=False,
@@ -205,7 +230,8 @@ def draft(root, config, policy_hash, task=None, done=(), remaining=(), next_step
     markdown = _render_handoff_markdown(
         ref, record, code, actor, handoff, done=done, next_steps=next_steps, criteria=criteria,
         states=states, proof_summary=proof_summary, guardrails_added=guardrails_added,
-        proof_artifacts=proof_artifacts, readiness=readiness, local=local,
+        proof_artifacts=proof_artifacts, independent_review=independent_review,
+        readiness=readiness, local=local,
     )
     folder = tasks.directory(root, ref)
     tasks.write(tasks.target(root, ref, 'handoff.json'), handoff)

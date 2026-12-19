@@ -30,6 +30,7 @@ python3 <skill>/scripts/twc.py --project <repo> verify --check unit --execute --
 
 ## 证据边界与局限
 
-- 结果状态固定为 `passed / failed / not_run / incomplete`；落盘文件（含 `.workflow/local/` 与可提交记录）仅保留输出摘要哈希与字节数，绝不写入原始日志。当次 `verify` 失败时，CLI 仅在内存截取去敏尾部输出（`ephemeral_failure_tails`，最多 80 行 / 8 KiB，`persisted=false`）供现场诊断；连续失败满 3 次返回 `circuit_breaker` 提示停止盲目循环并汇报阻碍，不得篡改已锁定测试或门禁。
+- 结果状态固定为 `passed / failed / not_run / incomplete`；落盘文件（含 `.workflow/local/` 与可提交记录）仅保留输出摘要哈希与字节数，绝不写入原始日志。当次 `verify` 失败时，CLI 仅在内存截取经正则与环境变量双重脱敏（覆盖 JSON 键值、JWT、私钥截断残段等）的尾部输出（`ephemeral_failure_tails`，最多 80 行 / 8 KiB，`persisted=false`）供现场诊断；同一契约/策略下同一检查项连续失败满 3 次返回 `circuit_breaker` 提示停止盲目循环并汇报阻碍，不得篡改已锁定测试或门禁。
 - 共享摘要绑定任务、契约版本、代码内容（排除 `.workflow/tasks/`，提交任务目录不使证据失效）、基线、策略、命令与工具链，任一变化即过期；遇到多分支冲突证据报 `evidence_order_unresolved` 时，按项目门禁实际重验。
 - 验证子进程会真实执行项目代码，工具不是沙箱；Git 忽略文件、外部数据库、服务进程与运行环境不在内容哈希覆盖内，涉及外部依赖时须另记环境/数据版本与清理状态。本地证据与哈希不认证执行诚实性，正式合并以受控 CI 与独立复核为准。
+- **与可选宿主 Stop Hook 桥接**：本工具不内置也不写入任何宿主 Hook；若项目在云端会话自维护 `.claude/hooks/on-stop.sh`，可显式调用 `twc verify --tier fast --execute --approved-policy <sha>`，将退出码 `1` 映射为 Stop Hook 的 `2` 并在达到 3 次熔断时放行停止，避免无限循环。

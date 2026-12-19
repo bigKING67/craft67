@@ -20,7 +20,7 @@
 
 这些事实保存在随任务分支提交的 `.workflow/tasks/<task>/` 目录：契约、本地执行进度、证据摘要和最新交接都在里面。平台任务的分配、评审、合并留在 CNB/Gitea/GitHub 和 Git；模型、Agent 进程和聊天上下文留在各宿主。并行尝试使用普通分支、独立 clone 或 `git worktree`，工具检查整个 Git 根并保留 WIP 边界。
 
-**当前发布版本为 v0.9.1（GitHub Release `workflow-craft/v0.9.1`）。** 新项目使用 `.workflow/` 存放配置、任务与证据；已有 `.team-workflow/` 继续可用，可预览并显式迁移，历史文件保持原字节，见 [目录迁移](skills/workflow-craft/references/project-directory.md)。模式按项目首次明确选择，后续复用并可显式切换，见 [开发模式](skills/workflow-craft/references/development-modes.md)。协议保持 3，写入锁和验证进程管理支持 POSIX 与原生 Windows；标准 `.workflow/` 的日常写入使用工作区内 `.workflow/local/mutation.lock`。
+**当前源码版本为 v0.11.0（源码、本地构建产物与远端 GitHub Release 分别核对，见 [版本变更](CHANGELOG.md)）。** 新项目使用 `.workflow/` 存放配置、任务与证据；已有 `.team-workflow/` 继续可用，可预览并显式迁移，历史文件保持原字节，见 [目录迁移](skills/workflow-craft/references/project-directory.md)。模式按项目首次明确选择，后续复用并可显式切换，见 [开发模式](skills/workflow-craft/references/development-modes.md)。协议保持 3，写入锁和验证进程管理支持 POSIX 与原生 Windows；标准 `.workflow/` 的日常写入使用工作区内 `.workflow/local/mutation.lock`。
 
 历史各版本的宿主实测、Windows/POSIX 矩阵、CNB/Gitea 试点与验收范围均按版本和日期分别记录，见 [版本变更](CHANGELOG.md)、[CNB 首轮演练](docs/cnb-pilot.md) 与 [分支保护验收](docs/gitea-policy-probe.md)。历史候选的结果不自动代表当前版本的宿主加载或线上平台已验收。
 
@@ -105,17 +105,17 @@ git commit -m "twc: hand off issue-42" -- .workflow/tasks/issue-42
 | 命令 | 行为 |
 | --- | --- |
 | `entry --host codex/claude/pi [--apply]` | 只读选择项目固定副本；仅在明确接入时为新项目固定运行时，不初始化模式或升级已有项目 |
-| `task list/create/start/pause/finish/complete/reopen/archive` | 只读列出或显式管理本地执行；写入要求会话 ID；不回写平台，Trellis 托管项目拒绝生命周期写入 |
+| `task list/create/start/pause/finish/complete/reopen/archive` | 只读列出（含 `scope_overlaps`、`blocked_by`、`ready_to_start`）或显式管理本地执行；写入要求会话 ID；不回写平台，Trellis 托管项目拒绝生命周期写入 |
 | `mode [--set personal/team]` | 查看项目模式或预览切换；显式应用后保留记录，策略变化需要重验 |
-| `doctor [--local/--online]` | `--local` 为 init 前可用的本机预检；默认检查整个 Git 根、配置/版本锁、项目安装入口；`--online` 追加只读平台诊断 |
+| `doctor [--local/--online]` | `--local` 为 init 前可用的本机预检；默认检查整个 Git 根、配置/版本锁、项目安装入口并输出只读 `guardrail_advisories`；`--online` 追加只读平台诊断 |
 | `init [--dry-run/--apply]` | 预览或创建最小配置，不覆盖已有配置 |
-| `contract init [--dry-run/--apply]` | 校验并预览/生成符合契约 Schema、已登记检查名与可选 `--locked-path` 验收锁定的 JSON 文件，拒绝写入 `.workflow/tasks/` 或覆盖已有文件 |
+| `contract init [--dry-run/--apply]` | 校验并预览/生成符合契约 Schema、已登记检查名、任务依赖引用与可选 `--locked-path` 验收锁定的 JSON 文件，拒绝写入 `.workflow/tasks/` 或覆盖已有文件 |
 | `prepare --task local:<slug>/issue:N/pr:N` | 记录契约和绑定；本地任务不读平台，平台任务获取快照；契约变化需 `--update-contract`；不认领/回写任务 |
-| `resume` | 只读开场视图：验收条件状态、证据新鲜度、上次交接、之后的提交和 `next_actions` |
+| `resume` | 只读开场视图：验收条件状态、证据新鲜度、上游依赖阻塞、上次交接、之后的提交和 `next_actions` |
 | `workspace inspect/audit/create` | 全根 WIP 检查；只读分类所有 worktree 合并/WIP/活跃会话状态；并行尝试时预览并创建指定路径/分支的 worktree |
-| `verify` | 默认计划；显式执行项目已批准命令，产出绑定代码内容的证据（失败时仅瞬时返回内存去敏尾部输出与连续失败熔断提示，零日志落盘），并在任务目录写可提交摘要 |
-| `handoff --draft` | 在任务目录写交接与建议状态；`--publish` 不支持 |
-| `check [--gate]` | 确定性检查已提交的任务目录；`--gate` 进一步在 CI 核验当前代码证据新鲜度、分支 `scope`、交接无阻塞及 `protected_paths`/`locked_paths` 防篡改 |
+| `verify` | 默认计划；显式执行项目已批准命令，产出绑定代码内容的证据（失败时仅瞬时返回内存去敏尾部输出与按检查项统计的连续失败熔断提示，零日志落盘），并在任务目录写可提交摘要 |
+| `handoff --draft` | 在任务目录写交接、Proof Packet 与可选独立审查记录（`--review-by` / `--review-notes`）；`--publish` 不支持 |
+| `check [--gate]` | 确定性检查已提交的任务目录与依赖环；`--gate` 进一步以 `merge_base` 基线为权威核验证据新鲜度、分支 `scope`、交接无阻塞及 `protected_paths`/`locked_paths` 防篡改 |
 
 ## 固定构建与项目安装
 
@@ -123,7 +123,7 @@ git commit -m "twc: hand off issue-42" -- .workflow/tasks/issue-42
 
 ```sh
 python3 scripts/build.py --output-dir /path/to/approved-artifacts
-python3 scripts/install.py --artifact /path/to/approved-artifacts/workflow-craft-0.9.1.zip \
+python3 scripts/install.py --artifact /path/to/approved-artifacts/workflow-craft-0.11.0.zip \
   --project /path/to/product --host codex
 # 核对目标、产物和来源后加 --apply；Claude 用 --host claude，Pi 用 --host pi。
 ```
@@ -133,7 +133,7 @@ python3 scripts/install.py --artifact /path/to/approved-artifacts/workflow-craft
 全局启用用同一固定产物，先预览，再在授权范围内加 `--apply`：
 
 ```sh
-python3 scripts/install.py --artifact /path/to/approved-artifacts/workflow-craft-0.9.1.zip --global --host codex
+python3 scripts/install.py --artifact /path/to/approved-artifacts/workflow-craft-0.11.0.zip --global --host codex
 ```
 
 Codex 与 Pi 共用 `~/.agents/skills/workflow-craft/`，Claude 写入 `~/.claude/skills/workflow-craft/`。检测到已知 Codex/Pi 另一条全局发现路径中的同名或旧名副本时，先核对迁移，不再增加重复安装。只安装选定入口，不改全局 AGENTS、CLAUDE、宿主配置或状态栏。已有同名未知/漂移安装拒绝覆盖；固定版本升级仍需 `--allow-upgrade`。宿主需重新发现 Skill，新会话可显式调用。进入具体项目后按 [全局入口与项目固定版本](skills/workflow-craft/references/development-modes.md#全局入口与项目固定版本) 选择副本，不用全局运行时直接管理项目任务。

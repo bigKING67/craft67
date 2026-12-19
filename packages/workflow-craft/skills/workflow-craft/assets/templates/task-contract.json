@@ -9,6 +9,7 @@
   ],
   "integrator": "Assign the integration role before coordinated changes",
   "contracts": [],
+  "locked_paths": [],
   "complexity": "L1",
   "risk": "normal"
 }

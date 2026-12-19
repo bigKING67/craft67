@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 from . import actors, gates, layout, sessions, tasks
-from .models import (WorkflowError, acceptance_items, digest, envelope, now,
+from .models import (WorkflowError, acceptance_items, envelope, now,
                      read_json, relative_path, save_local, task_ref, validate_contract)
 from .providers import from_config, ProviderError
 from .workspace import git, inspect, repository_identity
@@ -82,12 +82,12 @@ def prepare(root, config, policy_hash, task, contract_path=None, offline=False, 
         path = relative_path(root, contract_path, must_exist=True)
         contract = validate_contract(read_json(path), root, personal=(ref['type'] == 'local'
                                      and config.get('development_mode') == 'personal'))
-        sources.append(dict(path=contract_path, sha256=digest(path.read_bytes())))
+        sources.append(dict(path=contract_path, sha256=gates.canonical_file_digest(root, contract_path, path)))
         for name in contract['contracts']:
             path = relative_path(root, name, must_exist=True)
             if not path.is_file():
                 raise WorkflowError('Contract references must name files')
-            sources.append(dict(path=name, sha256=digest(path.read_bytes())))
+            sources.append(dict(path=name, sha256=gates.canonical_file_digest(root, name, path)))
         locked = gates.snapshot_locked_paths(root, contract.get('locked_paths', ()))
     code = inspect(root, config['integration']['base_ref'], contract['scope'] if contract else ())
     code['repository_identity'] = repository_identity(config, code)

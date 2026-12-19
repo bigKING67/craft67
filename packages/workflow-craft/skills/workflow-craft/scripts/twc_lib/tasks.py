@@ -119,7 +119,7 @@ def stale_sources(root, task):
     stale = []
     for source in (task or {}).get('sources', []):
         path = relative_path(root, source['path'])
-        if not path.is_file() or digest(path.read_bytes()) != source['sha256']:
+        if not path.is_file() or gates.canonical_file_digest(root, source['path'], path) != source['sha256']:
             stale.append(source['path'])
     return stale
 
@@ -431,6 +431,7 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
     stale = stale_sources(root, task)
     gate_view, gate_actions = gates.resume_gate_projection(
         root, config, task, code, scope, bound=bound, session=session,
+        policy_hash=policy_hash, runtime=runtime,
     )
     actions = _collect_resume_actions(root, ref, code, stale, gate_actions, states, criteria)
     from . import lifecycle
@@ -499,7 +500,8 @@ def check(root, config, explicit=None, *, gate=False, require_task=False, allow_
     reports = [_check_single_task_dir(root, config, name) for name in names]
     try:
         from . import lifecycle
-        lifecycle.graph(root, config)
+        tree = lifecycle.graph(root, config)
+        problems.extend(gates.dependency_cycle_problems(tree))
     except WorkflowError as exc:
         problems.append(str(exc))
     status = 'attention_required' if problems or any(row['problems'] for row in reports) else 'ok'

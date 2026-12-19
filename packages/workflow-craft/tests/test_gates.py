@@ -349,6 +349,352 @@ class GateAndLockTests(TaskFixture):
         adopted_view = cloud_cli('--session', 'cloud-9', 'resume')
         self.assertFalse(any(a.startswith('task start') for a in adopted_view['next_actions']))
 
+    def test_check_gate_blocks_pr_self_tampering_of_config_toml_and_baseline_protected_paths(self):
+        gate_script = self.root / 'scripts/check.sh'
+        gate_script.parent.mkdir(parents=True)
+        gate_script.write_text('#!/bin/sh\nexit 1\n', encoding='utf-8')
+        cfg_path = self.root / '.workflow/config.toml'
+        cfg_path.write_text(cfg_path.read_text(encoding='utf-8').replace(self.base, 'main'), encoding='utf-8')
+        self.set_protected_paths(['scripts/check.sh'])
+        self.git('add', 'scripts/check.sh', '.workflow/config.toml')
+        self.git('commit', '-qm', 'establish baseline gate and protected_paths on main')
+
+        # Branch 1: rogue PR deletes protected_paths from config.toml and edits both config.toml & scripts/check.sh.
+        self.git('checkout', '-qb', 'feat/rogue-tamper')
+        self.prepare()
+        tampered = cfg_path.read_text(encoding='utf-8').replace('protected_paths = ["scripts/check.sh"]\n', '')
+        cfg_path.write_text(tampered, encoding='utf-8')
+        gate_script.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
+        (self.root / 'a.txt').write_text('sneaky change\n', encoding='utf-8')
+        self.git('add', '.workflow/config.toml', 'scripts/check.sh', 'a.txt')
+        self.git('commit', '-qm', 'weaken config and protected script')
+
+        # Even though the PR stripped protected_paths from HEAD config.toml, baseline protected_paths still catches scripts/check.sh!
+        resumed = self.resume()
+        self.assertIn('scripts/check.sh', resumed['protected_changes'])
+        self.verify()
+        draft = self.draft()
+        self.assertIn('protected_path_modified', draft['blockers'])
+        self.git('add', '.workflow/tasks/pr-3')
+        self.git('commit', '-qm', 'commit rogue handoff')
+
+        gated = self.cli('check', '--gate', '--require-task', expected=1)
+        self.assertFalse(gated['gate']['passed'])
+        self.assertIn('.workflow/config.toml', gated['gate']['protected_changes'])
+        self.assertIn('scripts/check.sh', gated['gate']['protected_changes'])
+        self.assertTrue(any('protected paths modified without --allow-protected' in p for p in gated['problems']))
+        self.assertTrue(any('branch changes outside task scope' in p and '.workflow/config.toml' in p for p in gated['problems']))
+
+        # Branch 2: even when main has NO protected_paths configured, check --gate still guards baseline .workflow/config.toml!
+        self.git('checkout', '-q', 'main')
+        no_prot = cfg_path.read_text(encoding='utf-8').replace('protected_paths = ["scripts/check.sh"]\n', '')
+        cfg_path.write_text(no_prot, encoding='utf-8')
+        self.git('add', '.workflow/config.toml')
+        self.git('commit', '-qm', 'remove protected_paths on main')
+
+        self.git('checkout', '-qb', 'feat/config-only-tamper')
+        self.prepare(rebind=True)
+        cfg_path.write_text(cfg_path.read_text(encoding='utf-8') + '\n# tampered on PR\n', encoding='utf-8')
+        self.git('add', '.workflow/config.toml')
+        self.git('commit', '-qm', 'edit config on PR')
+        self.verify()
+        self.draft()
+        self.git('add', '.workflow/tasks/pr-3')
+        self.git('commit', '-qm', 'handoff config tamper')
+        gated_implicit = self.cli('check', '--gate', '--require-task', expected=1)
+        self.assertIn('.workflow/config.toml', gated_implicit['gate']['protected_changes'])
+        self.assertTrue(any('branch changes outside task scope: .workflow/config.toml' in p for p in gated_implicit['problems']))
+
+        # Authorized gate-maintenance PR with .workflow/config.toml in scope passes only with --allow-protected.
+        maint_contract = dict(self.contract, scope=['.workflow/config.toml'])
+        (self.root / 'maint.json').write_text(json.dumps(maint_contract), encoding='utf-8')
+        self.git('add', 'maint.json')
+        self.git('commit', '-qm', 'add maintenance contract')
+        self.cli('prepare', '--task', 'pr:3', '--contract', 'maint.json', '--update-contract', '--offline')
+        self.verify()
+        self.draft()
+        self.git('add', '.workflow/tasks/pr-3')
+        self.git('commit', '-qm', 'handoff authorized maintenance')
+        self.cli('check', '--gate', '--require-task', expected=1)
+        passed = self.cli('check', '--gate', '--require-task', '--allow-protected', expected=0)
+        self.assertTrue(passed['gate']['passed'])
+
+    def test_new_locked_acceptance_in_protected_dir_allows_local_handoff_but_still_requires_ci_approval(self):
+        acc_dir = self.root / 'tests/acceptance'
+        acc_dir.mkdir(parents=True)
+        existing_test = acc_dir / 'test_existing.py'
+        existing_test.write_text('assert True\n', encoding='utf-8')
+        cfg_path = self.root / '.workflow/config.toml'
+        cfg_path.write_text(cfg_path.read_text(encoding='utf-8').replace(self.base, 'main'), encoding='utf-8')
+        self.set_protected_paths(['tests/acceptance'])
+        self.git('add', 'tests/acceptance/test_existing.py', '.workflow/config.toml')
+        self.git('commit', '-qm', 'protect tests/acceptance on main')
+
+        self.git('checkout', '-qb', 'feat/new-acceptance')
+        new_test = acc_dir / 'test_login.py'
+        new_test.write_text('assert 2 + 2 == 4\n', encoding='utf-8')
+        self.git('add', 'tests/acceptance/test_login.py')
+        self.git('commit', '-qm', 'write new acceptance test before implementation')
+
+        self.cli(
+            'contract', 'init',
+            '--output', '.workflow/plans/login.json',
+            '--goal', 'Add login acceptance flow',
+            '--scope', 'a.txt',
+            '--checked-acceptance', 'unit:login passes',
+            '--locked-path', 'tests/acceptance/test_login.py',
+            '--integrator', 'maintainer',
+            '--apply',
+        )
+        self.git('add', '.workflow/plans/login.json')
+        self.git('commit', '-qm', 'add contract')
+        self.cli('--session', 's-acc', 'task', 'create', '--task', 'pr:3', '--contract', '.workflow/plans/login.json', '--offline')
+        self.cli('--session', 's-acc', 'task', 'start', '--task', 'pr:3')
+        (self.root / 'a.txt').write_text('login implemented\n', encoding='utf-8')
+        self.git('add', 'a.txt')
+        self.git('commit', '-qm', 'implement login')
+
+        # New locked acceptance test triggers review notice locally (not hard blocker), allowing local handoff & complete.
+        resumed = self.cli('--session', 's-acc', 'resume')
+        self.assertIn('request_integrator_review_for_protected_paths', resumed['next_actions'])
+        self.assertNotIn('revert_protected_paths_outside_scope', resumed['next_actions'])
+
+        self.verify(session='s-acc')
+        draft = self.cli('--session', 's-acc', 'handoff', '--draft', '--done', 'implemented login', '--next', 'review')
+        self.assertNotEqual(draft['readiness'], 'not_ready')
+        self.assertNotIn('protected_path_modified', draft['blockers'])
+        self.assertIn('protected_gate_review_required', draft['unknowns'])
+        completed = self.cli('--session', 's-acc', 'task', 'complete')
+        self.assertEqual(completed['status'], 'ok')
+        self.git('add', '.workflow/tasks/pr-3')
+        self.git('commit', '-qm', 'commit handoff and completion')
+
+        # CI gate still requires explicit --allow-protected so an agent cannot silently add files in protected dirs.
+        self.cli('check', '--gate', '--require-task', expected=1)
+        passed = self.cli('check', '--gate', '--require-task', '--allow-protected', expected=0)
+        self.assertTrue(passed['gate']['passed'])
+
+        # Editing an existing baseline test or adding an unlocked conftest.py STILL hard-blocks local handoff.
+        injected = acc_dir / 'conftest.py'
+        injected.write_text('# unauthorized fixture\n', encoding='utf-8')
+        self.cli('--session', 's-acc', 'task', 'reopen', '--task', 'pr:3')
+        resumed_injected = self.cli('--session', 's-acc', 'resume')
+        self.assertIn('revert_protected_paths_outside_scope', resumed_injected['next_actions'])
+        injected.unlink()
+        existing_test.write_text('assert False\n', encoding='utf-8')
+        resumed_edited = self.cli('--session', 's-acc', 'resume')
+        self.assertIn('revert_protected_paths_outside_scope', resumed_edited['next_actions'])
+
+    def test_locked_paths_and_sources_survive_windows_autocrlf_clone_without_false_drift(self):
+        acc_dir = self.root / 'tests/acceptance'
+        acc_dir.mkdir(parents=True)
+        (acc_dir / 'test_eol.py').write_bytes(b'def test_ok():\n    assert True\n')
+        cfg_path = self.root / '.workflow/config.toml'
+        cfg_path.write_text(cfg_path.read_text(encoding='utf-8').replace(self.base, 'main'), encoding='utf-8')
+        self.git('add', 'tests/acceptance/test_eol.py', '.workflow/config.toml')
+        self.git('commit', '-qm', 'commit LF acceptance test')
+
+        self.cli(
+            'contract', 'init',
+            '--output', '.workflow/plans/eol.json',
+            '--goal', 'Cross-platform EOL pinning',
+            '--scope', 'a.txt',
+            '--checked-acceptance', 'unit:passes',
+            '--locked-path', 'tests/acceptance',
+            '--integrator', 'maintainer',
+            '--apply',
+        )
+        self.git('add', '.workflow/plans/eol.json')
+        self.git('commit', '-qm', 'add multi-line contract')
+        self.cli('prepare', '--task', 'pr:3', '--contract', '.workflow/plans/eol.json', '--offline')
+        self.git('add', '.workflow/tasks/pr-3')
+        self.git('commit', '-qm', 'prepare locked task')
+
+        win_clone = Path(self.temp.name).resolve() / 'win-autocrlf-clone'
+        subprocess.check_call(['git', 'clone', '-q', '-c', 'core.autocrlf=true', str(self.root), str(win_clone)])
+        self.assertIn(b'\r\n', (win_clone / 'tests/acceptance/test_eol.py').read_bytes())
+        self.assertIn(b'\r\n', (win_clone / '.workflow/plans/eol.json').read_bytes())
+
+        proc = subprocess.run(
+            [sys.executable, '-B', str(RUNTIME / 'twc.py'), '--project', str(win_clone), 'resume', '--task', 'pr:3'],
+            capture_output=True, text=True, check=True,
+        )
+        view = json.loads(proc.stdout)
+        self.assertEqual(view['stale_locked'], [])
+        self.assertEqual(view['stale_sources'], [])
+
+        # Real edit inside the CRLF clone is still caught immediately.
+        (win_clone / 'tests/acceptance/test_eol.py').write_bytes(b'def test_ok():\r\n    assert 1 == 1\r\n')
+        proc_tampered = subprocess.run(
+            [sys.executable, '-B', str(RUNTIME / 'twc.py'), '--project', str(win_clone), 'resume', '--task', 'pr:3'],
+            capture_output=True, text=True, check=True,
+        )
+        self.assertEqual(json.loads(proc_tampered.stdout)['stale_locked'], ['tests/acceptance/test_eol.py'])
+
+    def test_redaction_covers_json_keys_jwt_upper_key_and_truncated_pem_tail_and_per_check_breaker(self):
+        from twc_lib.evidence import redact_failure_text
+
+        json_leak = '{"api_key": "supersecret123", "password": "hunter222", "access_token": "tok_abc123456"}'
+        redacted_json = redact_failure_text(json_leak)
+        for secret in ('supersecret123', 'hunter222', 'tok_abc123456'):
+            self.assertNotIn(secret, redacted_json)
+
+        key_and_jwt = (
+            'OPENAI_KEY=sk_custom_value_998877\n'
+            'jwt=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U\n'
+            'AssertionError: expected 200 got 500\n'
+            'primary_key = user_id\n'
+        )
+        redacted_kv = redact_failure_text(key_and_jwt)
+        self.assertNotIn('sk_custom_value_998877', redacted_kv)
+        self.assertNotIn('dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U', redacted_kv)
+        self.assertIn('AssertionError: expected 200 got 500', redacted_kv)
+        self.assertIn('primary_key = user_id', redacted_kv)
+
+        truncated_pem = 'MIIEpAIBAAKCAQEA_LEAKED_KEY_BODY\n-----END RSA PRIVATE KEY-----\nAssertionError: boom'
+        redacted_pem = redact_failure_text(truncated_pem)
+        self.assertNotIn('MIIEpAIBAAKCAQEA_LEAKED_KEY_BODY', redacted_pem)
+        self.assertIn('[REDACTED PRIVATE KEY]', redacted_pem)
+        self.assertIn('AssertionError: boom', redacted_pem)
+
+        # Per-check breaker: interleaved passing lint runs must NOT reset unit's 3-failure streak.
+        self.checks([
+            ('unit', 'import sys; print("unit fail"); sys.exit(1)', 15),
+            ('lint', 'print("lint ok")', 15),
+        ])
+        self.git('add', '.workflow/config.toml')
+        self.git('commit', '-qm', 'two checks for per-check breaker')
+        self.prepare()
+
+        first = self.verify(selected=['unit'])
+        self.assertNotIn('circuit_breaker', first)
+        self.assertEqual(self.verify(selected=['lint'])['status'], 'passed')
+        second = self.verify(selected=['unit'])
+        self.assertNotIn('circuit_breaker', second)
+        self.assertEqual(self.verify(selected=['lint'])['status'], 'passed')
+        third = self.verify(selected=['unit'])
+        self.assertTrue(third['circuit_breaker']['triggered'])
+        self.assertEqual(third['circuit_breaker']['consecutive_failures'], 3)
+        self.assertEqual(third['circuit_breaker']['failing_checks'], ['unit'])
+
+        # Updating contract resets the breaker streak for the new contract revision.
+        updated_contract = dict(self.contract, goal='Updated contract revision goal')
+        (self.root / 'contract.json').write_text(json.dumps(updated_contract), encoding='utf-8')
+        self.cli('prepare', '--task', 'pr:3', '--contract', 'contract.json', '--update-contract', '--offline')
+        after_update = self.verify(selected=['unit'])
+        self.assertNotIn('circuit_breaker', after_update)
+
+    def test_task_dependencies_independent_review_and_doctor_guardrail_advisories(self):
+        cfg_path = self.root / '.workflow/config.toml'
+        cfg_path.write_text(cfg_path.read_text(encoding='utf-8').replace(self.base, 'main'), encoding='utf-8')
+        self.git('add', '.workflow/config.toml')
+        self.git('commit', '-qm', 'use main base_ref')
+
+        # 1) Doctor reports read-only guardrail advisories without flipping status to attention_required.
+        doc_local = self.cli('doctor', '--local')
+        self.assertEqual(doc_local['status'], 'ok')
+        self.assertIn('no_protected_paths_configured', doc_local['guardrail_advisories'])
+        self.assertIn('codeowners_missing', doc_local['guardrail_advisories'])
+        self.assertIn('review_guidelines_missing', doc_local['guardrail_advisories'])
+
+        (self.root / '.github').mkdir(exist_ok=True)
+        (self.root / '.github/CODEOWNERS').write_text('* @team\n', encoding='utf-8')
+        (self.root / 'REVIEW.md').write_text('# Review\n- Cap nits at 5.\n', encoding='utf-8')
+        self.set_protected_paths(['.workflow/config.toml'])
+        self.git('add', '.github/CODEOWNERS', 'REVIEW.md', '.workflow/config.toml')
+        self.git('commit', '-qm', 'add guardrails and review guidelines')
+        doc_clean = self.cli('doctor')
+        self.assertEqual(doc_clean['status'], 'ok')
+        self.assertEqual(doc_clean['guardrail_advisories'], [])
+
+        # 2) Task dependency refs in contract.dependencies guide coordinator sequencing.
+        self.cli(
+            'contract', 'init',
+            '--output', '.workflow/plans/step1.json',
+            '--goal', 'Upstream schema step',
+            '--scope', 'a.txt',
+            '--checked-acceptance', 'unit:step1 passes',
+            '--integrator', 'maintainer',
+            '--apply',
+        )
+        self.cli(
+            'contract', 'init',
+            '--output', '.workflow/plans/step2.json',
+            '--goal', 'Downstream consumer step',
+            '--scope', 'b.txt',
+            '--dependency', 'pr:10',
+            '--checked-acceptance', 'unit:step2 passes',
+            '--integrator', 'maintainer',
+            '--apply',
+        )
+        self.git('add', '.workflow/plans/step1.json', '.workflow/plans/step2.json')
+        self.git('commit', '-qm', 'add sequenced contracts on main')
+
+        self.cli('--session', 's-1', 'task', 'create', '--task', 'pr:10', '--contract', '.workflow/plans/step1.json', '--offline')
+        created_2 = self.cli('--session', 's-2', 'task', 'create', '--task', 'pr:11', '--contract', '.workflow/plans/step2.json', '--offline')
+        self.assertEqual(created_2['blocked_by'], [dict(task='pr:10', status='planning')])
+        self.git('add', '.workflow/tasks/pr-10', '.workflow/tasks/pr-11')
+        self.git('commit', '-qm', 'commit planned tasks on main')
+
+        resumed_2 = self.cli('--session', 's-2', 'resume', '--task', 'pr:11')
+        self.assertTrue(any('wait_for_upstream_task_dependencies: pr:10' in a for a in resumed_2['next_actions']))
+
+        self.git('checkout', '-qb', 'feat/pr-10')
+        listed = {row['task']: row for row in self.cli('task', 'list')['tasks']}
+        self.assertTrue(listed['pr:10']['ready_to_start'])
+        self.assertFalse(listed['pr:11']['ready_to_start'])
+        self.assertEqual(listed['pr:11']['blocked_by'], [dict(task='pr:10', status='planning')])
+
+        # Complete pr:10 (with independent review metadata on handoff) -> pr:11 becomes unblocked & ready_to_start!
+        self.cli('--session', 's-1', 'task', 'finish')
+        self.cli('--session', 's-1', 'task', 'start', '--task', 'pr:10')
+        (self.root / 'docs').mkdir(exist_ok=True)
+        (self.root / 'docs/review-pr10.md').write_text('Fresh review: 0 blocking issues.\n', encoding='utf-8')
+        self.git('add', 'docs/review-pr10.md')
+        self.git('commit', '-qm', 'add independent review notes')
+        self.verify(session='s-1')
+
+        self_review = self.cli(
+            '--session', 's-1', 'handoff', '--draft',
+            '--done', 'Finished step 1', '--next', 'Merge PR',
+            '--review-by', 's-1',
+            expected=2,
+        )
+        self.assertIn('separate reviewer', self_review['message'])
+
+        good_handoff = self.cli(
+            '--session', 's-1', 'handoff', '--draft',
+            '--done', 'Finished step 1', '--next', 'Merge PR',
+            '--review-by', 'fresh-reviewer-9',
+            '--review-notes', 'docs/review-pr10.md',
+        )
+        self.assertEqual(good_handoff['independent_review']['reviewer'], 'fresh-reviewer-9')
+        self.assertEqual(good_handoff['independent_review']['authority'], 'local_review_record_not_merge_approval')
+        self.assertEqual(good_handoff['independent_review']['notes'][0]['path'], 'docs/review-pr10.md')
+        md_text = (self.root / good_handoff['markdown']).read_text(encoding='utf-8')
+        self.assertIn('## Independent Review', md_text)
+        self.assertIn('fresh-reviewer-9', md_text)
+
+        self.cli('--session', 's-1', 'task', 'complete')
+        listed_after = {row['task']: row for row in self.cli('task', 'list')['tasks']}
+        self.assertEqual(listed_after['pr:11']['blocked_by'], [])
+        self.assertTrue(listed_after['pr:11']['ready_to_start'])
+
+        self.git('add', '.workflow/tasks/pr-10')
+        self.git('commit', '-qm', 'commit pr-10 handoff and completion')
+        gated = self.cli('check', '--gate', '--task', 'pr:10', expected=0)
+        self.assertTrue(gated['gate']['passed'])
+
+        # 4) Cyclic task dependencies fail deterministic twc check.
+        cyc_a = dict(self.contract, goal='Cycle A', scope=['a.txt'], dependencies=['pr:21'])
+        cyc_b = dict(self.contract, goal='Cycle B', scope=['b.txt'], dependencies=['pr:20'])
+        (self.root / 'cyc-a.json').write_text(json.dumps(cyc_a), encoding='utf-8')
+        (self.root / 'cyc-b.json').write_text(json.dumps(cyc_b), encoding='utf-8')
+        self.cli('--session', 's-ca', 'task', 'create', '--task', 'pr:20', '--contract', 'cyc-a.json', '--offline')
+        self.cli('--session', 's-cb', 'task', 'create', '--task', 'pr:21', '--contract', 'cyc-b.json', '--offline')
+        checked_cycle = self.cli('check', expected=1)
+        self.assertTrue(any('task dependency cycle' in p for p in checked_cycle['problems']))
+
 
 if __name__ == '__main__':
     unittest.main()

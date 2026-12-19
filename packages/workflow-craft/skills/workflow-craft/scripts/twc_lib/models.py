@@ -8,6 +8,13 @@ import re
 import uuid
 
 
+TASK_DEPENDENCY_RE = re.compile(r'^(?:local:[a-z0-9][a-z0-9_-]{0,63}|(?:issue|pr):[1-9][0-9]*)$')
+
+
+def is_task_dependency_ref(value):
+    return isinstance(value, str) and bool(TASK_DEPENDENCY_RE.fullmatch(value))
+
+
 class WorkflowError(Exception):
     pass
 
@@ -159,8 +166,8 @@ def validate_contract(value, root, *, personal=False):
         raise WorkflowError('complexity must be L0/L1/L2')
     if value.get('risk') not in ('normal', 'elevated', 'critical'):
         raise WorkflowError('risk must be normal/elevated/critical')
-    if any(not x.startswith(('https://', 'http://')) for x in value['dependencies']):
-        raise WorkflowError('Dependencies must be authoritative task/spec URLs')
+    if any(not (x.startswith(('https://', 'http://')) or is_task_dependency_ref(x)) for x in value['dependencies']):
+        raise WorkflowError('Dependencies must be authoritative http(s) URLs or task refs (local:<slug>, issue:<N>, pr:<N>)')
     for path in value['contracts']:
         relative_path(root, path, must_exist=True)
     from . import gates

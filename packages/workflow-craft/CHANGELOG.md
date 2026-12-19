@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0 — 2026-12-19
+
+- **P0 基线权威门禁与自篡改防护**：`protected_paths` 改为取 `merge_base` 基线与当前分支配置并集，阻断 PR 通过删改自身 `.workflow/config.toml` 解除保护；`twc check --gate` 默认将 `merge_base` 上已存在的 `.workflow/config.toml`、`toolchain.lock.json` 与固定项目 Skill 目录纳入受保护门禁且不再由 `BOOTSTRAP_PATHS` 无条件豁免（仅对基线尚不存在的新建引导文件豁免）。同时理顺受保护验收目录（如 `tests/acceptance`）与分支先行新增 `--locked-path` 验收测试的协作：新增已锁定测试在本地 `handoff`/`task complete` 记为 `protected_gate_review_required`，在 CI `check --gate` 仍须显式 `--allow-protected` 审批放行；修改/删除基线已有测试或注入未锁定文件仍全链路硬阻断。
+- **P0 跨平台 EOL 锁定、失败脱敏与按检查熔断**：`locked_paths` 与 `sources` 改用与 Git clean filter 一致的规范化 SHA-256 摘要，消除 Windows `core.autocrlf=true` 检出下的假漂移同时保留对实质篡改与 `-text`/二进制文件的精确检测；`verify` 失败尾部脱敏补齐 JSON 引号键值、大写 `*_KEY`、独立 JWT 与跨 16 KiB 缓冲区截断的 PEM 私钥残段；`circuit_breaker` 改为按当前 `contract_sha256`、`policy_sha256` 与具体检查项统计连续失败（避免其他检查通过清零失败计数或跨修订串扰），并输出 `failing_checks`。
+- **P1 多会话依赖编排、独立审查记录与只读护栏体检**：`contract.dependencies` 支持仓内任务引用（`local:<slug>`、`issue:<N>`、`pr:<N>`），`task list` 输出 `blocked_by`/`ready_to_start`、`resume` 提示上游依赖等待、`twc check` 检测依赖环；`handoff --draft` 新增可选 `--review-by`（拒绝与当前作者 `--session` 相同）与 `--review-notes <repo-relative-file>`，在 `handoff.json/md` 绑定独立审查记录（`authority="local_review_record_not_merge_approval"`）并在 `check --gate` 纳入允许范围；`doctor` / `doctor --local` 增加纯只读、不改变退出码的 `guardrail_advisories`（提示缺 `protected_paths`、仅 `static/unit` 层、缺 `CODEOWNERS` 或 `REVIEW.md`）。同步补齐 `collaboration.md` / `verification.md` 的 CI `fetch-depth: 0`、`REVIEW.md` Nit 封顶与可选 Stop-Hook 桥接指引，更新 `README.md`、`docs/architecture.md`、`docs/verification-paths.md` 与 `task-contract.json` 模板。协议保持 3，交换 Schema 保持 v2 向后兼容；定向安全变异检查扩充至 26/26 全击杀。
+
 ## 0.10.1 — 2026-12-18
 
 - **Complexity debt elimination & instruction hygiene**: decompose all 7 remaining `contracts/guardrails.json` complexity debt functions (`twc.py:run`, `twc_lib/evidence.py:execute`, `twc_lib/modes.py:_change`, `twc_lib/policy.py:validate_config`, `twc_lib/records.py:validate`, `twc_lib/tasks.py:resume`, `twc_lib/tasks.py:check`) into single-responsibility helpers with cyclomatic complexity `<= 20`, clearing `workflow-craft`'s `debtExceptions` to `[]`, and prune duplicated/outdated prose in `packages/workflow-craft/AGENTS.md` while preserving protocol 3, schema v2, all 320 tests, and 22/22 L3 security mutants.

@@ -168,6 +168,16 @@ def _validate_handoff_record(value):
                      and _hash(artifact.get('sha256')), 'handoff.proof_artifacts[]')
     if 'proof_summary' in value:
         _require(isinstance(value['proof_summary'], dict), 'handoff.proof_summary')
+    if 'independent_review' in value:
+        review = value['independent_review']
+        _require(isinstance(review, dict), 'handoff.independent_review')
+        _require(isinstance(review.get('reviewer'), str) and bool(review['reviewer'].strip()), 'handoff.independent_review.reviewer')
+        _require(review.get('authority') == 'local_review_record_not_merge_approval', 'handoff.independent_review.authority')
+        notes = review.get('notes')
+        _require(isinstance(notes, list), 'handoff.independent_review.notes')
+        for note in notes:
+            _require(isinstance(note, dict) and _relative(note.get('path')) and _hash(note.get('sha256')),
+                     'handoff.independent_review.notes[]')
 
 
 def validate(value, ref, kind, *, portable=False):

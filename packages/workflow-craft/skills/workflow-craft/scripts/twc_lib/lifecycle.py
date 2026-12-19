@@ -202,9 +202,12 @@ def create(root, config, policy_hash, task, contract_path, parent=None, session=
     prepared = context.prepare(root, config, policy_hash, task, contract_path, offline=offline, session=session)
     row = tasks.load(root, ref)
     _save(root, row, 'planning', 'create', prepared['actor'], parent=parent_ref)
-    overlaps = gates.active_scope_overlaps(graph(root, config), task_label(ref))
+    updated_tree = graph(root, config)
+    label = task_label(ref)
+    overlaps = gates.active_scope_overlaps(updated_tree, label)
+    blocked_by = gates.task_dependency_blockers(updated_tree, label)
     return dict(status='ok', task_ref=ref, execution_state='planning', session=session,
-                scope_overlaps=overlaps, merge_authorized=False)
+                scope_overlaps=overlaps, blocked_by=blocked_by, merge_authorized=False)
 
 
 def _resolve_transition_target(root, config, action, task, bound, session, tree):
@@ -331,8 +334,36 @@ def listing(root, config, policy_hash):
     tree = graph(root, config)
     runtime = policy.runtime_identity()
     code = workspace.inspect(root, config['integration']['base_ref'])
-    return dict(status='ok',
-                tasks=[dict(task=label, goal=(row.get('contract') or {}).get('goal'),
-                            execution=view(root, config, policy_hash, runtime, row, code, tree))
-                       for label, row in tree.items()],
-                scope_overlaps=gates.active_scope_overlaps(tree))
+    overlaps = gates.active_scope_overlaps(tree)
+    in_progress_labels = {
+        label for label, row in tree.items()
+        if (row.get('execution') or {}).get('state') == 'in_progress'
+    }
+    overlapping_with_active = {
+        task
+        for item in overlaps
+        if any(other in in_progress_labels for other in item['tasks'])
+        for task in item['tasks']
+    }
+    items = []
+    for label, row in tree.items():
+        execution = view(root, config, policy_hash, runtime, row, code, tree)
+        blocked_by = (
+            gates.task_dependency_blockers(
+                tree, label, root=root, config=config, policy_hash=policy_hash, runtime=runtime, code=code,
+            )
+            if execution['state'] not in ('completed', 'archived') else []
+        )
+        ready = (
+            execution['state'] == 'planning'
+            and not blocked_by
+            and label not in overlapping_with_active
+        )
+        items.append(dict(
+            task=label,
+            goal=(row.get('contract') or {}).get('goal'),
+            execution=execution,
+            blocked_by=blocked_by,
+            ready_to_start=ready,
+        ))
+    return dict(status='ok', tasks=items, scope_overlaps=overlaps)
