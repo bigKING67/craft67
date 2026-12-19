@@ -7,7 +7,7 @@ import subprocess
 import threading
 import time
 
-from . import actors, tasks
+from . import actors, task_history, tasks
 from .context import binding
 from . import sessions
 from .models import WorkflowError, envelope, local_target, now, relative_path, save_local, task_ref, task_label
@@ -329,6 +329,8 @@ def _resolve_verify_context(root, config, before, task, session):
     if task and bound and bound.get('task_ref') != ref:
         raise WorkflowError('Requested task does not match the current workspace task binding')
     task_record = tasks.load(root, ref) if ref else None
+    if ref:
+        task_history.require_current(root, [(ref, task_record)])
     tasks.require_current_binding(bound, task_record)
     if task_record and task_record.get('execution'):
         sessions.require(session)

@@ -487,6 +487,27 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "pass",
         "test": "test_long_continuity.ContinuityTests.test_reverting_contract_text_cannot_restore_old_evidence_or_handoff"
     },
+    {
+        "id": "revision_ignore_ancestor",
+        "path": "skills/workflow-craft/scripts/twc_lib/task_history.py",
+        "target": "if current < highest:",
+        "replacement": "if False:",
+        "test": "test_long_continuity.ContinuityTests.test_discarded_merge_parent_and_unrelated_branch_are_distinct"
+    },
+    {
+        "id": "revision_ignore_merged_side",
+        "path": "skills/workflow-craft/scripts/twc_lib/task_history.py",
+        "target": "'--full-history', '-m', '--format=',",
+        "replacement": "'--first-parent', '--format=',",
+        "test": "test_long_continuity.ContinuityTests.test_discarded_merge_parent_and_unrelated_branch_are_distinct"
+    },
+    {
+        "id": "revision_accept_shallow",
+        "path": "skills/workflow-craft/scripts/twc_lib/task_history.py",
+        "target": "if workspace.git(root, 'rev-parse', '--is-shallow-repository').strip() != b'false':",
+        "replacement": "if False:",
+        "test": "test_long_continuity.ContinuityTests.test_shallow_task_branch_cannot_certify_complete_revision_history"
+    },
 )
 
 

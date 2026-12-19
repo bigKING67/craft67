@@ -72,6 +72,7 @@ class WorkflowGateTests(unittest.TestCase):
         self.assertIn('python3 -B packages/workflow-craft/scripts/eval_scale.py --samples 3', self.workflow)
         self.assertIn('python3 -B packages/workflow-craft/scripts/eval_repairs.py', self.workflow)
         self.assertIn('python3 -B packages/workflow-craft/scripts/eval_journey.py', self.workflow)
+        self.assertIn('python3 -B packages/workflow-craft/scripts/eval_cross_language.py', self.workflow)
         self.assertEqual({row['check'] for row in preview['steps']}, {'versions', 'layout', 'guardrails', 'root_tests'})
 
     def test_pr_without_task_uses_base_runtime_and_enforces_protections(self):

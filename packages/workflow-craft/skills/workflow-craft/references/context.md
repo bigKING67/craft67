@@ -25,6 +25,10 @@ python3 <skill>/scripts/twc.py --project <repo> --session <id> resume --brief --
 
 出现 `binding_drift` 表示本会话绑定的契约已变化。核对最新修订、来源与验收项，再按 `next_actions` 显式接手。即使需求从 A 改到 B 又改回 A，第一次的验证和交接也不能认证第三版。缺修订号的旧验证记录只能用于初始修订，原有证据文件保留。
 
+若 `resume` 返回 `reason=task_revision_rollback`，对照 `task`、`revision` 和 `highest_committed_revision` 查看该任务在当前 HEAD 各父分支中的历史，包括迁移前的目录。保留未提交的工作，核实并恢复最新有效记录。确需恢复旧需求时，用 `prepare --update-contract` 将其作为新修订，再重新验证。不要直接修改修订号或删除证据。
+
+接续只读取本地可见的祖先，不访问网络。若出现 `shallow_task_history`，浅克隆无法排除隐藏的修订回退。请在完整克隆中接续、写入和验收任务，或按授权补全历史后重新检查。其他分支尚未合入的改动、已改写掉的历史和未提交过的修订无法由这项检查证明。
+
 只有确认接手后才运行对应的 `task start`。已绑定另一任务时优先使用新的会话 ID，不覆盖原有绑定。启动后仍需检查 `blocked_by` 和重叠范围，启动本身不会解除上游阻塞。
 
 ## 从目标到最小可用交付

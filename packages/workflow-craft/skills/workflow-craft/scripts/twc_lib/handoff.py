@@ -1,5 +1,5 @@
 """Draft handoff material on the task branch. Readiness is advisory and never merge authorization."""
-from . import actors, gates, sessions, tasks
+from . import actors, gates, sessions, task_history, tasks
 from .context import binding, platform_snapshot
 from .models import WorkflowError, envelope, relative_path, task_ref, task_label
 from .policy import runtime_identity
@@ -44,6 +44,7 @@ def _resolve_handoff_target(root, config, task, session):
     record = tasks.load(root, ref)
     if not record:
         raise WorkflowError('Task record missing; run prepare for this task first')
+    task_history.require_current(root, [(ref, record)])
     tasks.require_current_binding(current_binding, record)
     if record.get('execution'):
         sessions.require(session)

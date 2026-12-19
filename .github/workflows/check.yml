@@ -147,6 +147,9 @@ jobs:
       - name: Exercise Workflow Craft revisions and Git conflict recovery
         if: matrix.package == 'workflow-craft'
         run: python3 -B packages/workflow-craft/scripts/eval_journey.py
+      - name: Replay Workflow Craft JavaScript and Python regressions
+        if: matrix.package == 'workflow-craft'
+        run: python3 -B packages/workflow-craft/scripts/eval_cross_language.py
       - name: Set up Python 3.11 for Workflow Craft
         if: matrix.package == 'workflow-craft'
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97

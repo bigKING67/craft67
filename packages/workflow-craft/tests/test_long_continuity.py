@@ -53,6 +53,76 @@ class ContinuityTests(TaskFixture):
         self.commit_task()
         self.assertTrue(self.cli('check', '--gate', '--require-task')['gate']['passed'])
 
+    def test_rollback_cannot_revive_prior_evidence_even_after_commit(self):
+        self.start()
+        path = self.root / '.workflow/tasks/pr-3/task.json'
+        first = path.read_bytes()
+        self.update(goal='Change scope of the goal')
+        self.update()
+        self.commit_task()
+        latest = path.read_bytes()
+        path.write_bytes(first)
+        self.assertEqual(self.cli('resume', '--brief')['reason'], 'task_revision_rollback')
+        self.commit_task()
+        for flag in ('--compact', '--brief'):
+            view = self.cli('resume', flag)
+            self.assertEqual((view['status'], view['revision'], view['highest_committed_revision']), ('blocked', 1, 3))
+            self.assertNotIn('checks', view)
+            self.assertFalse(view['merge_authorized'])
+        result = self.cli('check', '--gate', '--require-task', expected=1)
+        self.assertFalse(result['gate']['passed'])
+        self.assertTrue(any('Task revision rollback' in issue for issue in result['problems']))
+        for args in [('task', 'complete'), ('task', 'start', '--task', 'pr:3'),
+                     ('handoff', '--draft', '--done', 'Stale attempt', '--next', 'Review it')]:
+            self.assertIn('revision rollback', self.cli(*args, expected=2)['message'])
+        with patch.object(evidence, 'execute', side_effect=AssertionError('must not run')):
+            with self.assertRaisesRegex(WorkflowError, 'revision rollback'):
+                self.verify(session='author')
+        with self.assertRaisesRegex(WorkflowError, 'revision rollback'):
+            self.prepare(session='author', update_contract=True)
+        self.assertEqual(self.git('status', '--porcelain'), '')
+        path.write_bytes(latest)
+        self.assertEqual(self.cli('resume', '--brief')['checks']['unit']['status'], 'stale')
+        self.cli('task', 'start', '--task', 'pr:3')
+        self.verify(session='author')
+        self.cli('handoff', '--draft', '--done', 'Rechecked latest contract', '--next', 'Review report')
+        self.commit_task()
+        self.assertTrue(self.cli('check', '--gate', '--require-task')['gate']['passed'])
+
+    def test_discarded_merge_parent_and_unrelated_branch_are_distinct(self):
+        self.start()
+        self.git('switch', '-qc', 'alternate')
+        self.update(goal='Another requirement')
+        self.update()
+        self.commit_task()
+        self.git('switch', '-q', 'topic')
+        self.assertTrue(self.cli('check', '--gate', '--require-task')['gate']['passed'])
+        self.git('merge', '-q', '--no-edit', '--no-ff', '-s', 'ours', 'alternate')
+        self.assertEqual(self.cli('resume', '--brief')['reason'], 'task_revision_rollback')
+        self.assertFalse(self.cli('check', '--gate', '--require-task', expected=1)['gate']['passed'])
+
+    def test_shallow_task_branch_cannot_certify_complete_revision_history(self):
+        self.start()
+        clone = self.root.parent / 'shallow'
+        self.git('clone', '-q', '--depth=2', '--no-local', self.root.as_uri(), str(clone))
+        def run(*args, expected):
+            result = subprocess.run([sys.executable, '-B', str(RUNTIME / 'twc.py'), '--project', str(clone),
+                                     '--session', 'receiver', *args], capture_output=True, timeout=60)
+            self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+            return json.loads(result.stdout)
+        gate = run('check', '--gate', '--task', 'pr:3', '--base-ref', self.git('rev-parse', 'HEAD'), expected=1)
+        self.assertFalse(gate['gate']['passed'])
+        self.assertTrue(any('shallow repository' in issue for issue in gate['problems']))
+        self.git('-C', str(clone), 'fetch', '-q', '--depth=1', 'origin', self.base)
+        view = run('resume', '--task', 'pr:3', '--brief', expected=0)
+        self.assertEqual(view['reason'], 'shallow_task_history')
+        self.assertNotIn('checks', view)
+        denied = run('task', 'start', '--task', 'pr:3', expected=2)
+        self.assertIn('shallow repository', denied['message'])
+        self.git('-C', str(clone), 'fetch', '-q', '--unshallow', 'origin')
+        view = run('resume', '--task', 'pr:3', '--brief', expected=0)
+        self.assertEqual(view['checks']['unit']['status'], 'passed')
+
     def test_stale_session_cannot_run_checks_or_overwrite_newer_work(self):
         self.start()
         self.update(goal='New goal for another member')

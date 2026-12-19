@@ -1,5 +1,5 @@
 """Local execution progress; never platform assignment, approval, or merge authority."""
-from . import actors, context, gates, policy, records, sessions, tasks, workspace
+from . import actors, context, gates, policy, records, sessions, task_history, tasks, workspace
 from .models import WorkflowError, canonical, digest, now, relative_path, task_label, task_ref
 
 STATES = ('planning', 'in_progress', 'paused', 'completed', 'archived')
@@ -58,6 +58,7 @@ def graph(root, config):
         if row is None:
             raise WorkflowError('Task directory is missing task.json')
         result[task_label(ref)] = row
+    task_history.require_current(root, ((row['task_ref'], row) for row in result.values()))
     for label, row in result.items():
         chain, current = set(), label
         while current:

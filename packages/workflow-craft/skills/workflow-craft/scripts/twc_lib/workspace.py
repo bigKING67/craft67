@@ -13,7 +13,7 @@ from .models import WorkflowError, canonical, digest
 def git(root, *args, allowed=(0,), stdin=None):
     try:
         result = subprocess.run(['git', '-C', str(root), *args], capture_output=True, input=stdin,
-                                timeout=30, env=dict(os.environ, GIT_OPTIONAL_LOCKS='0'))
+                                timeout=30, env=dict(os.environ, GIT_OPTIONAL_LOCKS='0', GIT_NO_LAZY_FETCH='1'))
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise WorkflowError('Git unavailable or timed out') from exc
     if result.returncode not in allowed:
@@ -41,7 +41,7 @@ def resolve(root, ref):
     return value.decode().strip()
 
 
-def resolve_base(root, ref):
+def resolve_base(root, ref, *, remotes=None):
     """Resolve integration.base_ref; an absent local branch may use its only remote-tracking copy.
 
     A member who cloned a task branch has origin/main but no local main.
@@ -52,14 +52,19 @@ def resolve_base(root, ref):
     if resolved.strip():
         return resolved.decode().strip(), ref
     if ref and not ref.startswith(('-', 'refs/')) and succeeds(root, 'check-ref-format', f'refs/heads/{ref}'):
-        remotes = git(root, 'remote').decode().split()
+        if remotes is None:
+            remotes = git(root, 'remote').decode().split()
         # An explicit remote/name must not fall back to another remote's branch
         # named remote/name. Slashes in ordinary branch names remain valid.
         candidates = [] if '/' in ref and ref.split('/', 1)[0] in remotes else remotes
-        found = [f'{name}/{ref}' for name in candidates
-                 if succeeds(root, 'rev-parse', '--verify', '-q', f'refs/remotes/{name}/{ref}^{{commit}}')]
+        found = []
+        for name in candidates:
+            oid = git(root, 'rev-parse', '--verify', '-q', '--end-of-options', f'refs/remotes/{name}/{ref}^{{commit}}',
+                      allowed=(0, 1, 128)).decode().strip()
+            if oid:
+                found.append((oid, f'{name}/{ref}'))
         if len(found) == 1:
-            return resolve(root, 'refs/remotes/' + found[0]), found[0]
+            return found[0]
     raise WorkflowError(f'integration.base_ref "{ref}" does not resolve in this clone; fetch it, or set base_ref '
                         f'to a remote-tracking ref such as origin/{ref}')
 
@@ -205,7 +210,8 @@ def require_settled(root, snapshot=None):
 
 def inspect(root, base_ref, scope=()):
     head = resolve(root, 'HEAD')
-    base, resolved_ref = resolve_base(root, base_ref)
+    remote_names = git(root, 'remote').decode().splitlines()
+    base, resolved_ref = resolve_base(root, base_ref, remotes=remote_names)
     branch = git(root, 'symbolic-ref', '--short', '-q', 'HEAD', allowed=(0, 1)).decode().strip() or None
     status = ('status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=none')
     changes = paths_from_status(git(root, *status, *CODE_PATHS))
@@ -218,7 +224,7 @@ def inspect(root, base_ref, scope=()):
     staged_raw = git(root, 'diff', '--cached', '--no-renames', '--name-only', '-z', *CODE_PATHS)
     staged = [os.fsdecode(path) for path in staged_raw.split(b'\0') if path]
     remotes = {}
-    for name in git(root, 'remote').decode().splitlines():
+    for name in remote_names:
         url = git(root, 'remote', 'get-url', name).decode().strip()
         remotes[name] = safe_remote(url)
     merge_base = git(root, 'merge-base', base, head, allowed=(0, 1)).decode().strip() or None

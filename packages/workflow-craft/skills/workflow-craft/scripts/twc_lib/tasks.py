@@ -8,7 +8,7 @@ import os
 import re
 import uuid
 
-from . import actors, gates, layout, records, sessions
+from . import actors, gates, layout, records, sessions, task_history
 from .models import WorkflowError, acceptance_items, canonical, digest, now, read_json, relative_path, task_ref, task_label
 from .workspace import code_identity, git, inspect, portable, require_settled, scoped, succeeds
 
@@ -95,6 +95,7 @@ def require_unchanged(root, ref, expected):
 def upsert(root, ref, contract, sources, actor, update=False, locked=None, *, existing):
     """Record the contract once; later changes must be explicit and invalidate older evidence."""
     require_unchanged(root, ref, existing)
+    task_history.require_current(root, [(ref, existing)])
     if contract is None and update:
         raise WorkflowError('--update-contract requires --contract')
     if existing and contract is None:
@@ -516,14 +517,24 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
         return dict(status='no_task_record', task_ref=ref, resolved_by=resolved_by, member=member,
                     next_actions=member_actions + [f'prepare --task {task_label(ref)} --contract <path>'],
                     next_actions_note=NEXT_ACTIONS_NOTE)
+    from . import lifecycle
+    try:
+        tree = lifecycle.graph(root, config)
+    except task_history.ShallowHistory:
+        return dict(status='blocked', reason='shallow_task_history', task=task_label(ref),
+                    next_actions=['review_task_in_full_clone'], next_actions_note=NEXT_ACTIONS_NOTE,
+                    merge_authorized=False)
+    except task_history.RevisionRollback as exc:
+        return dict(status='blocked', reason='task_revision_rollback', task=exc.task,
+                    revision=exc.current, highest_committed_revision=exc.highest,
+                    next_actions=['review_task_history_and_restore_latest_revision'],
+                    next_actions_note=NEXT_ACTIONS_NOTE, merge_authorized=False)
     scope = (task.get('contract') or {}).get('scope', ())
     code = scoped(snapshot, scope)
     states = check_states(config, ref, task, evidence(root, ref), code, policy_hash, runtime)
     criteria = acceptance_states(task, states)
     handoff = latest_handoff(root, ref)
     stale = stale_sources(root, task)
-    from . import lifecycle
-    tree = lifecycle.graph(root, config)
     gate_view, gate_actions = gates.resume_gate_projection(
         root, config, task, code, scope, bound=bound, session=session,
         tree=tree, policy_hash=policy_hash, runtime=runtime, handoff=handoff,
