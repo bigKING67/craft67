@@ -76,17 +76,13 @@ def children(tree, ref):
 
 
 def review_sources(root, paths):
-    result = []
-    for relative in dict.fromkeys(paths):
-        path = relative_path(root, relative, must_exist=True)
-        if not path.is_file() or any(p.is_symlink() for p in (path, *path.parents) if root in p.parents):
-            raise WorkflowError('Review evidence must be a regular repository file without symlinks')
-        if workspace.git(root, 'check-ignore', '--no-index', relative, allowed=(0, 1)).strip():
-            raise WorkflowError('Review evidence must be committable, not ignored')
-        if path.stat().st_size > 4 * 1024 * 1024 or not path.stat().st_size:
-            raise WorkflowError('Review evidence must be nonempty and at most 4 MiB')
-        result.append(dict(path=relative, sha256=digest(path.read_bytes())))
-    return result
+    return [dict(path=path, sha256=gates.proof_digest(root, path)) for path in dict.fromkeys(paths)]
+
+
+def _review_sources_current(root, sources):
+    return len({row['path'] for row in sources}) == len(sources) and all(
+        gates.proof_digest(root, row['path'], legacy_sha=row['sha256']) == row['sha256'] for row in sources
+    )
 
 
 def blockers(root, config, policy_hash, runtime, row, code, reviewed=(), sources=()):
@@ -112,7 +108,7 @@ def blockers(root, config, policy_hash, runtime, row, code, reviewed=(), sources
         problems.append('acceptance_not_verified')
     if sources:
         try:
-            if review_sources(root, [source['path'] for source in sources]) != list(sources):
+            if not _review_sources_current(root, sources):
                 problems.append('review_evidence_changed')
         except WorkflowError:
             problems.append('review_evidence_unavailable')
@@ -144,13 +140,13 @@ def completion_problems(root, config, policy_hash, runtime, tree, row, code, cac
     return problems
 
 
-def view(root, config, policy_hash, runtime, row, code=None, tree=None):
+def view(root, config, policy_hash, runtime, row, code=None, tree=None, cache=None):
     execution = row.get('execution')
     if not execution:
         return dict(state='unmanaged', completion='not_recorded', authority='local_execution_only')
     tree = tree if tree is not None else graph(root, config)
     code = code or workspace.inspect(root, config['integration']['base_ref'])
-    problems = completion_problems(root, config, policy_hash, runtime, tree, row, code)
+    problems = completion_problems(root, config, policy_hash, runtime, tree, row, code, cache)
     return dict(state=execution['state'], parent=execution['parent'],
                 children=sorted(children(tree, row['task_ref'])),
                 completion=('stale' if problems else 'current') if execution['completion'] else 'not_recorded',
@@ -201,13 +197,18 @@ def create(root, config, policy_hash, task, contract_path, parent=None, session=
     # New creation does not steal another task's binding in this session.
     prepared = context.prepare(root, config, policy_hash, task, contract_path, offline=offline, session=session)
     row = tasks.load(root, ref)
-    _save(root, row, 'planning', 'create', prepared['actor'], parent=parent_ref)
-    updated_tree = graph(root, config)
-    label = task_label(ref)
-    overlaps = gates.active_scope_overlaps(updated_tree, label)
-    blocked_by = gates.task_dependency_blockers(updated_tree, label)
+    row = _save(root, row, 'planning', 'create', prepared['actor'], parent=parent_ref)
+    tree[task_label(ref)] = row
     return dict(status='ok', task_ref=ref, execution_state='planning', session=session,
-                scope_overlaps=overlaps, blocked_by=blocked_by, merge_authorized=False)
+                merge_authorized=False, **_coordination(root, config, policy_hash, tree, ref, prepared['code']))
+
+
+def _coordination(root, config, policy_hash, tree, ref, code):
+    label = task_label(ref)
+    blocked_by = gates.task_dependency_blockers(
+        tree, label, root=root, config=config, policy_hash=policy_hash, runtime=policy.runtime_identity(), code=code,
+    )
+    return dict(scope_overlaps=gates.active_scope_overlaps(tree, label), blocked_by=blocked_by)
 
 
 def _resolve_transition_target(root, config, action, task, bound, session, tree):
@@ -269,7 +270,7 @@ def _transition_finalize(root, config, policy_hash, action, ref, row, previous, 
             or graph(root, config) != tree
             or workspace.code_identity(workspace.inspect(root, config['integration']['base_ref'])) != workspace.code_identity(code)
             or context.binding(root, session) != bound
-            or review_sources(root, [source['path'] for source in completion['review_sources']]) != completion['review_sources']):
+            or not _review_sources_current(root, completion['review_sources'])):
         raise WorkflowError('Completion inputs changed during validation; no transition was written')
     row = _save(root, row, 'completed' if action == 'complete' else 'archived', action, actor, completion=completion)
     if action == 'archive':
@@ -327,7 +328,10 @@ def transition(root, config, policy_hash, action, task=None, session=None, revie
         raise WorkflowError('Unknown lifecycle transition')
     result = dict(status='ok', task_ref=ref, execution_state=row['execution']['state'], session=session,
                   authority='local_execution_only', merge_authorized=False)
-    return gates.attach_transition_overlaps(result, root, config, ref, action)
+    if action in ('start', 'reopen'):
+        tree[task_label(ref)] = row
+        result.update(_coordination(root, config, policy_hash, tree, ref, code))
+    return result
 
 
 def listing(root, config, policy_hash):
@@ -346,11 +350,13 @@ def listing(root, config, policy_hash):
         for task in item['tasks']
     }
     items = []
+    completion_cache = {}
     for label, row in tree.items():
-        execution = view(root, config, policy_hash, runtime, row, code, tree)
+        execution = view(root, config, policy_hash, runtime, row, code, tree, completion_cache)
         blocked_by = (
             gates.task_dependency_blockers(
                 tree, label, root=root, config=config, policy_hash=policy_hash, runtime=runtime, code=code,
+                cache=completion_cache,
             )
             if execution['state'] not in ('completed', 'archived') else []
         )

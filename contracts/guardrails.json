@@ -24,7 +24,8 @@
         "scripts/test_guardrails.py",
         "scripts/test_layout.py",
         "scripts/test_proof_report.py",
-        "scripts/test_versions.py"
+        "scripts/test_versions.py",
+        "scripts/test_workflow_gate.py"
       ],
       "importBoundaries": [
         {

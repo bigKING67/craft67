@@ -20,27 +20,33 @@ _TAIL_RING_CAP = 16384
 _TAIL_MAX_BYTES = 8192
 _TAIL_MAX_LINES = 80
 _CIRCUIT_BREAKER_THRESHOLD = 3
-_REDACT_PATTERNS = (
+# Consume whole quoted values including spaces, delimiters and escaped quotes.
+# For an unterminated quote, suppress the rest of the line.
+_SECRET_VALUE = r'''("(?:\\.|[^"\\\r\n])*"?|'(?:\\.|[^'\\\r\n])*'?|[^\s'",;{}()\[\]]+)'''
+_PEM_PATTERNS = (
     (re.compile(r'-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----'), '[REDACTED PRIVATE KEY]'),
     (re.compile(r'\A[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----'), '[REDACTED PRIVATE KEY]'),
     (re.compile(r'-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*\Z'), '[REDACTED PRIVATE KEY]'),
-    (re.compile(r'(?i)(["\']?Authorization["\']?\s*[:=]\s*["\']?(?:Bearer|Basic|Token)\s+)[^\s\'",;]+'), r'\1[REDACTED]'),
-    (re.compile(r'(?i)\b(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}'), r'\1[REDACTED]'),
-    (re.compile(r'([A-Za-z][A-Za-z0-9+.-]*://[^/\s:@]+:)([^@\s/]+)(@)'), r'\1[REDACTED]\3'),
+)
+# A capturing group identifies just the sensitive value. Without one, mask the whole match.
+_REDACT_PATTERNS = (
+    (re.compile(r'(?i)["\']?Authorization["\']?\s*[:=]\s*["\']?(?:Bearer|Basic|Token)\s+([^\s\'",;]+)'), '[REDACTED]'),
+    (re.compile(r'(?i)\bBearer\s+([A-Za-z0-9._~+/=-]{8,})'), '[REDACTED]'),
+    (re.compile(r'[A-Za-z][A-Za-z0-9+.-]*://[^/\s:@]+:([^@\s/]+)@'), '[REDACTED]'),
     (re.compile(r'\b(?:ghp|gho|ghu|ghs|ghr|glpat|xox[baprs])[A-Za-z0-9_-]{8,}\b'), '[REDACTED]'),
     (re.compile(r'\b(?:github_pat_[A-Za-z0-9_]{12,}|sk(?:_live|_test)?-[A-Za-z0-9_-]{12,}|sk_(?:live|test)_[A-Za-z0-9_-]{10,}|AIza[0-9A-Za-z_-]{20,}|A(?:KIA|SIA)[0-9A-Z]{12,})\b'), '[REDACTED]'),
     (re.compile(r'\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b'), '[REDACTED JWT]'),
     (
         re.compile(
-            r'(?i)(["\']?(?:[A-Za-z0-9_.-]*(?:token|secret|password|passwd|api[_-]?key|private[_-]?key|'
+            r'(?i)(?<![A-Za-z0-9_.-])["\']?(?:[A-Za-z0-9_.-]*(?:token|secret|password|passwd|api[_-]?key|private[_-]?key|'
             r'signing[_-]?key|encryption[_-]?key|access[_-]?key|ssh[_-]?key|credential|auth(?:_token)?|cookie|jwt))'
-            r'["\']?\s*[:=]\s*["\']?)([^\s\'",;{}()\[\]]+)'
+            r'["\']?\s*[:=]\s*' + _SECRET_VALUE
         ),
-        r'\1[REDACTED]',
+        '[REDACTED]',
     ),
     (
-        re.compile(r'(["\']?[A-Z][A-Z0-9_]*_KEY["\']?\s*[:=]\s*["\']?)([^\s\'",;{}()\[\]]+)'),
-        r'\1[REDACTED]',
+        re.compile(r'(?<![A-Z0-9_])["\']?[A-Z][A-Z0-9_]*_KEY["\']?\s*[:=]\s*' + _SECRET_VALUE),
+        '[REDACTED]',
     ),
 )
 
@@ -50,19 +56,31 @@ def _env_secret_values(environ):
     for key, val in environ.items():
         if not isinstance(val, str):
             continue
-        if (len(val) >= 6 and _SECRET_ENV_RE.search(key)) or (len(val) >= 8 and key.endswith('_KEY')):
+        if val and (_SECRET_ENV_RE.search(key) or key.upper().endswith('_KEY')):
             values.append(val)
     return sorted(set(values), key=len, reverse=True)
 
 
 def redact_failure_text(text, extra_secrets=()):
-    redacted = text
-    for secret in extra_secrets:
-        if secret and secret in redacted:
-            redacted = redacted.replace(secret, '[REDACTED]')
+    for pattern, replacement in _PEM_PATTERNS:
+        text = pattern.sub(replacement, text)
+    # Find spans on the same input. Replacing a short secret such as "ss" first
+    # would corrupt "password=" and hide it from the key/value recognizer.
+    spans = []
     for pattern, replacement in _REDACT_PATTERNS:
-        redacted = pattern.sub(replacement, redacted)
-    return redacted
+        for match in pattern.finditer(text):
+            spans.append((*match.span(pattern.groups), replacement))
+    for secret in filter(None, extra_secrets):
+        start = text.find(secret)
+        while start != -1:
+            spans.append((start, start + len(secret), '[REDACTED]'))
+            start = text.find(secret, start + 1)
+    parts, cursor = [], 0
+    for start, end, replacement in sorted(spans):
+        if start >= cursor:
+            parts.extend((text[cursor:start], replacement))
+        cursor = max(cursor, end)
+    return ''.join([*parts, text[cursor:]])
 
 
 class _EphemeralTailBuffer:
@@ -320,7 +338,7 @@ def _resolve_verify_context(root, config, before, task, session):
     return bound, ref, task_record
 
 
-def _run_verify_checks(root, config, policy_hash, checks, names, prior, record):
+def _run_verify_checks(root, config, checks, names, prior, record, observe_drift):
     source = config.get('coordination', {})
     token_env = source.get('token_env', f'TWC_{source.get("provider", "local").upper()}_TOKEN')
     identity_token_env = source.get('identity_token_env')
@@ -328,15 +346,10 @@ def _run_verify_checks(root, config, policy_hash, checks, names, prior, record):
         result = execute(root, name, checks[name], token_env, identity_token_env)
         result['supersedes'] = sorted(prior.get(name, {}))
         record['checks'].append(result)
-        if result['status'] != 'passed':
-            break
-        try:
-            _, latest_hash = load(root)
-            if latest_hash != policy_hash:
-                record['drift'].append('policy_changed_during_execution')
-                break
-        except WorkflowError:
-            record['drift'].append('policy_unreadable_after_execution')
+        # Bind each attempt to the original snapshot before another command can
+        # restore the tree and conceal that checks ran against different inputs.
+        observe_drift()
+        if result['status'] != 'passed' or record['drift']:
             break
     completed = {check['check'] for check in record['checks']}
     for name in names:
@@ -351,6 +364,7 @@ def _run_verify_checks(root, config, policy_hash, checks, names, prior, record):
 
 
 def _record_verify_drift(root, config, policy_hash, before, bound, ref, task_record, session, record):
+    record['after'] = None
     try:
         record['after'] = inspect(root, config['integration']['base_ref'])
         if code_identity(before) != code_identity(record['after']):
@@ -417,8 +431,7 @@ def _prior_check_failure_streak(prior_rows, check_name, contract_sha, policy_sha
         status = attempted[check_name]
         if status == 'passed' and not row.get('drift'):
             break
-        if status in ('failed', 'incomplete') or row.get('drift'):
-            streak += 1
+        streak += 1
     return streak
 
 
@@ -430,23 +443,14 @@ def _consecutive_failure_streak(prior_rows, record):
     attempted = _attempted_checks(record)
     failing = sorted(
         name for name, status in attempted.items()
-        if status in ('failed', 'incomplete') or record.get('drift')
+        if status != 'passed' or record.get('drift')
     )
-    if failing:
-        streaks = {
-            name: 1 + _prior_check_failure_streak(prior_rows, name, contract_sha, policy_sha)
-            for name in failing
-        }
-        return max(streaks.values()), [name for name, count in streaks.items() if count >= _CIRCUIT_BREAKER_THRESHOLD]
-    streak = 1
-    for _, row in reversed(prior_rows):
-        if row.get('contract_sha256') != contract_sha or row.get('policy_sha256') != policy_sha:
-            continue
-        if row.get('status') == 'passed':
-            break
-        if row.get('status') in ('failed', 'incomplete', 'not_run'):
-            streak += 1
-    return streak, []
+    streaks = {
+        name: 1 + _prior_check_failure_streak(prior_rows, name, contract_sha, policy_sha)
+        for name in failing
+    }
+    tripped = [name for name, count in streaks.items() if count >= _CIRCUIT_BREAKER_THRESHOLD]
+    return max(streaks.values(), default=0), tripped
 
 
 def _verify(root, config, policy_hash, checks, names, online, task, session):
@@ -469,8 +473,11 @@ def _verify(root, config, policy_hash, checks, names, online, task, session):
     target = local_target(root, 'evidence', record['run_id'] + '.json')
     if target.exists():
         raise WorkflowError('Evidence destination already exists')
-    _run_verify_checks(root, config, policy_hash, checks, names, prior, record)
-    _record_verify_drift(root, config, policy_hash, before, bound, ref, task_record, session, record)
+
+    def observe_drift():
+        _record_verify_drift(root, config, policy_hash, before, bound, ref, task_record, session, record)
+
+    _run_verify_checks(root, config, checks, names, prior, record, observe_drift)
     record['status'] = _overall_verify_status(record)
     ephemeral_tails = _pop_ephemeral_tails(record)
     path = save_local(root, 'evidence', record)

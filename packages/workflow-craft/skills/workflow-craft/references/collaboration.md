@@ -14,8 +14,20 @@ python3 <skill>/scripts/twc.py --project <repo> workspace create --path <new-sib
 - 多会话共用同一 clone 时，提交一律带 pathspec（`git add -- <paths>` 后 `git commit -m … -- <paths>`），提交前核对 `git diff --cached --name-only` 与 `staged_outside_scope`。
 - **worktree 不是服务沙箱**：不隔离端口、数据库、Redis、对象存储、Docker 项目与构建目录。并发测试前先分配独立命名空间与清理范围。
 - L2 修改前先定接口版本、分工路径、依赖顺序和集成负责人；同时改动质量门禁或根配置须独立审批，执行者不得自降门禁自证通过。可在 `.workflow/config.toml` 的 `[integration]` 配置 `protected_paths = ["scripts/check.sh", "tests/acceptance", ".workflow/config.toml"]` 保护门禁文件；多任务并行时 `task list`、`task create`、`task start` 与 `resume` 自动报告非父子活跃任务的 `scope_overlaps` 以及任务依赖阻塞（`blocked_by` / `ready_to_start`）。
-- **基线权威门禁与分支新验收测试**：`protected_paths` 始终取 `merge_base` 基线与当前分支并集（PR 不能通过删改自身 `config.toml` 解除保护）；且 `merge_base` 上已存在的 `.workflow/config.toml`、`toolchain.lock.json` 与固定项目 Skill 目录在 `check --gate` 中默认受保护。若在受保护目录（如 `tests/acceptance`）下为当前任务**新增**验收测试并用 `--locked-path` 锁定且未再篡改，本地 `handoff`/`task complete` 仅记为 `protected_gate_review_required`（不硬阻断），但 CI 仍须审阅后以 `--allow-protected` 放行；修改/删除基线已有测试或添加未锁定文件则全链路阻断。
-- **PR CI 与云端 Thread 兜底**：云端多会话 Thread 可能不加载仓库 `.claude/settings.json` 的 Hook/Deny 规则，因此 PR CI 须独立兜底。GitHub Actions 等 CI 须使用 `fetch-depth: 0`（拉取 `base_ref` 以便计算 `merge_base`），推荐从受信任基线或固定产物执行 `twc check --gate --base-ref origin/$GITHUB_BASE_REF --require-task --disallow-scope-overlap`（由 CI 传入受信任 `--base-ref` 防止 PR 篡改自身 `config.toml` 的 `base_ref`，并同步核查 `merge_base` 上原有任务的 `locked_paths` 未被移除或弱化），并配合 `CODEOWNERS` 保护 `.workflow/config.toml`、`scripts/check.sh` 与验收测试目录（授权门禁维护显式传 `--allow-protected`）。
+- **基线权威门禁与分支新验收测试**：`protected_paths` 始终取 `merge_base` 基线与当前分支并集（PR 不能通过删改自身 `config.toml` 解除保护）；且 `merge_base` 上已存在的 `.workflow/config.toml`、`toolchain.lock.json` 与固定项目 Skill 目录在 `check --gate` 中默认受保护。若在受保护目录（如 `tests/acceptance`）下为当前任务**新增**验收测试并用 `--locked-path` 锁定且未再篡改，本地 `handoff`/`task complete` 仅记为 `protected_gate_review_required`（不硬阻断），但 CI 仍须审阅后以 `--allow-protected` 放行。其他越出任务范围的受保护改动会阻断本地交接。任务范围内的门禁维护也需独立审阅。
+
+### CI 运行顺序
+
+云端会话可能不加载本地权限规则或 Hook。GitHub Actions 等 CI 须使用 `fetch-depth: 0`，确保可解析目标提交和共同基线。配合 `CODEOWNERS` 保护工作流、项目配置、检查脚本与验收测试。
+
+从目标提交或经核验的固定产物加载 CLI，在运行候选分支的项目脚本前，对完整检出的候选仓库执行以下命令。基线参数取自 CI 事件，项目中配置的基线必须解析到同一提交。
+
+```sh
+python3 -E -s -B "$TRUSTED_SKILL/scripts/twc.py" --project "$CANDIDATE" \
+  check --gate --base-ref "$BASE_SHA" --disallow-scope-overlap
+```
+
+即使没有任务目录变化也执行门禁。L0 可以没有任务，要求任务的仓库再加 `--require-task`。基线已有的目录锁包含新成员，不能只保留当前文件的哈希。受保护的维护变更须由可信审批流程决定是否传 `--allow-protected`，该参数不豁免当前证据过期、越界修改或工作区不干净等问题。保护 CI 定义与审批来源，另在受控环境实际运行项目检查。
 
 ## 审查与收敛
 

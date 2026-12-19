@@ -23,6 +23,9 @@ protected_paths = [
   "catalog.json",
   "contracts/guardrails.json",
   "scripts/guardrails.py",
+  "scripts/test_workflow_gate.py",
+  "scripts/test_versions.py",
+  "packages/workflow-craft/skills/workflow-craft",
 ]
 
 [permissions]

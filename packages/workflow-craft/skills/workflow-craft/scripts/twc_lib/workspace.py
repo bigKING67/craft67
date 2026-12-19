@@ -1,7 +1,7 @@
 """Read the entire Git root; create new worktrees only on explicit request."""
 import hashlib
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import subprocess
 from urllib.parse import urlsplit, urlunsplit
@@ -94,7 +94,13 @@ CODE_PATHS = ('--', '.', *(':(exclude)' + path for path in layout.TASK_PATHS))
 
 
 def in_scope(path, scope):
-    return any(path == item.rstrip('/') or path.startswith(item.rstrip('/') + '/') for item in scope)
+    # Git emits canonical POSIX paths. Keep the hashed contract bytes unchanged.
+    path = PurePosixPath(path).as_posix()
+    for item in scope:
+        prefix = PurePosixPath(item).as_posix()
+        if path == prefix or path.startswith(prefix + '/'):
+            return True
+    return False
 
 
 _in_scope = in_scope

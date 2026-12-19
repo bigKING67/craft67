@@ -154,7 +154,7 @@ MUTANTS: tuple[dict[str, str], ...] = (
     {
         "id": "gates_ignore_branch_scope_escape",
         "path": "skills/workflow-craft/scripts/twc_lib/gates.py",
-        "target": "gate_problems.append('branch changes outside task scope: ' + ', '.join(outside))",
+        "target": "problems.append('branch changes outside task scope: ' + ', '.join(outside))",
         "replacement": "pass",
         "test": "test_gates.GateAndLockTests.test_check_gate_enforces_fresh_evidence_scope_handoff_and_passes_clean_delivery",
     },
@@ -234,6 +234,48 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "target": "if any(_has_glob(item) for item in paths):",
         "replacement": "if False:",
         "test": "test_gates.GateAndLockTests.test_policy_and_contract_reject_invalid_protected_or_locked_paths",
+    },
+    {
+        "id": "gates_skip_other_baseline_locks",
+        "path": "skills/workflow-craft/scripts/twc_lib/gates.py",
+        "target": "problems.extend(_other_task_lock_issues(root, code, tree, touched, gate_names, changed))",
+        "replacement": "pass",
+        "test": "test_gates.GateAndLockTests.test_branch_gate_checks_untouched_task_locks_and_directory_additions"
+    },
+    {
+        "id": "gates_allow_directory_lock_narrowing",
+        "path": "skills/workflow-craft/scripts/twc_lib/gates.py",
+        "target": "if narrowed:",
+        "replacement": "if False:",
+        "test": "test_gates.GateAndLockTests.test_directory_lock_cannot_be_narrowed_to_current_files"
+    },
+    {
+        "id": "gates_skip_review_proof_validation",
+        "path": "skills/workflow-craft/scripts/twc_lib/gates.py",
+        "target": "if stale_artifacts:",
+        "replacement": "if False:",
+        "test": "test_gates.GateAndLockTests.test_gate_rechecks_review_notes_in_excluded_metadata"
+    },
+    {
+        "id": "evidence_continue_after_drift",
+        "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+        "target": "if result['status'] != 'passed' or record['drift']:",
+        "replacement": "if result['status'] != 'passed':",
+        "test": "test_gates.GateAndLockTests.test_verification_stops_before_another_check_can_restore_code"
+    },
+    {
+        "id": "evidence_allow_short_secrets",
+        "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+        "target": "if val and (_SECRET_ENV_RE.search(key) or key.upper().endswith('_KEY')):",
+        "replacement": "if len(val) >= 6 and (_SECRET_ENV_RE.search(key) or key.upper().endswith('_KEY')):",
+        "test": "test_gates.GateAndLockTests.test_short_secrets_and_quoted_multivalue_failures_are_redacted"
+    },
+    {
+        "id": "gates_accept_stale_dependencies",
+        "path": "skills/workflow-craft/scripts/twc_lib/gates.py",
+        "target": "if lifecycle.completion_problems(root, config, policy_hash, runtime, tree, upstream, code, cache):",
+        "replacement": "if False:",
+        "test": "test_gates.GateAndLockTests.test_dependency_receipts_match_resume_after_upstream_goes_stale"
     },
 )
 

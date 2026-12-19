@@ -1,9 +1,9 @@
 """Draft handoff material on the task branch. Readiness is advisory and never merge authorization."""
 from . import actors, gates, sessions, tasks
 from .context import binding, platform_snapshot
-from .models import WorkflowError, digest, envelope, relative_path, task_ref, task_label
+from .models import WorkflowError, envelope, relative_path, task_ref, task_label
 from .policy import runtime_identity
-from .workspace import git, inspect, portable, repository_identity
+from .workspace import inspect, portable, repository_identity
 
 
 def _proof_artifacts(root, ref, paths):
@@ -13,13 +13,7 @@ def _proof_artifacts(root, ref, paths):
         path = relative_path(root, relative, must_exist=True)
         if path in handoff_files:
             raise WorkflowError('The handoff being drafted cannot serve as its own proof artifact')
-        if not path.is_file() or any(p.is_symlink() for p in (path, *path.parents) if root in p.parents):
-            raise WorkflowError('Proof artifact must be a regular repository file without symlinks')
-        if git(root, 'check-ignore', '--no-index', relative, allowed=(0, 1)).strip():
-            raise WorkflowError('Proof artifact must be committable, not Git-ignored')
-        if path.stat().st_size > 4 * 1024 * 1024 or not path.stat().st_size:
-            raise WorkflowError('Proof artifact must be nonempty and at most 4 MiB')
-        result.append(dict(path=relative, sha256=digest(path.read_bytes())))
+        result.append(dict(path=relative, sha256=gates.proof_digest(root, relative)))
     return result
 
 

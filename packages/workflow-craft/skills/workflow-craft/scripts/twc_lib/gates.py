@@ -79,7 +79,24 @@ def _check_no_symlinks_along(root, rel_posix):
 
 
 def _is_git_ignored(root, rel_posix):
-    return bool(git(root, 'check-ignore', '--no-index', rel_posix, allowed=(0, 1)).strip())
+    # A tracked test remains part of a directory lock even if it matches an ignore rule.
+    return bool(git(root, 'check-ignore', '--', rel_posix, allowed=(0, 1)).strip())
+
+
+def proof_digest(root, relative, *, legacy_sha=None):
+    """Bind only portable, committable proof files. Older v2 records hashed raw bytes."""
+    path = relative_path(root, relative, must_exist=True)
+    rel = path.relative_to(root).as_posix()
+    _check_no_symlinks_along(root, rel)
+    if not path.is_file():
+        raise WorkflowError('Proof artifact must be a regular repository file without symlinks')
+    if git(root, 'check-ignore', '--no-index', '--', rel, allowed=(0, 1)).strip():
+        raise WorkflowError('Proof artifact must be committable, not Git-ignored')
+    if not 0 < path.stat().st_size <= 4 * 1024 * 1024:
+        raise WorkflowError('Proof artifact must be nonempty and at most 4 MiB')
+    if legacy_sha and digest(path.read_bytes()) == legacy_sha:
+        return legacy_sha
+    return canonical_file_digest(root, relative, path)
 
 
 _GLOB_CHARS = ('*', '?', '[', ']')
@@ -104,24 +121,24 @@ def check_protected_paths_escape(root, config):
         relative_path(root, item)
 
 
-def _collect_locked_dir_files(root, target_dir, dir_rel):
+def _collect_locked_dir_files(root, dir_rel):
+    # Query membership in one pass, without walking ignored cache directories
+    # or starting one Git process per file. Retain both staged and new files.
+    members = git(root, '--literal-pathspecs', 'ls-files', '-z', '--cached', '--others',
+                  '--exclude-standard', '--', dir_rel)
     collected = []
-    for entry in sorted(target_dir.rglob('*')):
-        rel = entry.relative_to(root).as_posix()
-        if entry.is_symlink() or layout.unsafe(entry):
-            if not _is_git_ignored(root, rel):
-                raise WorkflowError('Locked directory cannot contain a symlink: ' + rel)
-            continue
-        if entry.is_dir():
-            continue
-        if _is_git_ignored(root, rel):
-            continue
-        if not entry.is_file():
+    for rel in sorted({os.fsdecode(raw) for raw in members.split(b'\0') if raw}):
+        _check_no_symlinks_along(root, rel)
+        if not (root / rel).is_file():
             raise WorkflowError('Locked path must contain regular files only: ' + rel)
         collected.append(rel)
     if not collected:
         raise WorkflowError('Locked directory contains no committable non-ignored files: ' + dir_rel)
     return collected
+
+
+def _lock_paths(locked_paths):
+    return [raw.strip().rstrip('/') for raw in locked_paths]
 
 
 def snapshot_locked_paths(root, locked_paths):
@@ -130,8 +147,7 @@ def snapshot_locked_paths(root, locked_paths):
         return []
     files = {}
     alg = _git_object_format(root)
-    for raw in locked_paths:
-        cleaned = raw.strip().rstrip('/')
+    for cleaned in _lock_paths(locked_paths):
         if not _valid_rel_syntax(cleaned):
             raise WorkflowError('Contract locked_paths entries must be repository-relative paths')
         target = relative_path(root, cleaned, must_exist=True)
@@ -144,7 +160,7 @@ def snapshot_locked_paths(root, locked_paths):
                 raise WorkflowError('Locked file cannot be Git-ignored: ' + rel)
             files[rel] = canonical_file_digest(root, rel, target, algorithm=alg)
         elif target.is_dir():
-            for child_rel in _collect_locked_dir_files(root, target, rel):
+            for child_rel in _collect_locked_dir_files(root, rel):
                 files[child_rel] = canonical_file_digest(root, child_rel, root / child_rel, algorithm=alg)
         else:
             raise WorkflowError('Locked path must be a regular file or directory: ' + rel)
@@ -163,8 +179,7 @@ def validate_contract_locked_paths(value, root):
 def _current_locked_file_set(root, locked_paths):
     discovered = set()
     drifted = set()
-    for raw in locked_paths:
-        cleaned = raw.strip().rstrip('/')
+    for cleaned in _lock_paths(locked_paths):
         try:
             target = relative_path(root, cleaned)
         except WorkflowError:
@@ -183,7 +198,7 @@ def _current_locked_file_set(root, locked_paths):
                 discovered.add(rel)
         elif target.is_dir():
             try:
-                discovered.update(_collect_locked_dir_files(root, target, rel))
+                discovered.update(_collect_locked_dir_files(root, rel))
             except WorkflowError:
                 drifted.add(rel)
         else:
@@ -209,7 +224,7 @@ def stale_locked_paths(root, task):
         except WorkflowError:
             stale.add(rel)
             continue
-        if not path.is_file() or _is_git_ignored(root, rel) or canonical_file_digest(root, rel, path, algorithm=alg) != row['sha256']:
+        if not path.is_file() or canonical_file_digest(root, rel, path, algorithm=alg) != row['sha256']:
             stale.add(rel)
     if declared:
         discovered, dir_drifted = _current_locked_file_set(root, declared)
@@ -221,7 +236,7 @@ def stale_locked_paths(root, task):
 def _paths_in_commit(root, commit, paths):
     if not commit or not paths:
         return set()
-    raw = git(root, 'ls-tree', '-r', '--name-only', '-z', commit, '--', *paths, allowed=(0, 128))
+    raw = git(root, '--literal-pathspecs', 'ls-tree', '-r', '--name-only', '-z', commit, '--', *paths)
     return {os.fsdecode(item) for item in raw.split(b'\0') if item}
 
 
@@ -347,7 +362,7 @@ def active_scope_overlaps(tree, focus_label=None):
     return overlaps
 
 
-def task_dependency_blockers(tree, label, *, root=None, config=None, policy_hash=None, runtime=None, code=None):
+def task_dependency_blockers(tree, label, *, root, config, policy_hash, runtime, code, cache=None):
     """Return unsatisfied workflow task dependencies declared in contract.dependencies."""
     row = tree.get(label)
     deps = ((row or {}).get('contract') or {}).get('dependencies') or ()
@@ -362,38 +377,45 @@ def task_dependency_blockers(tree, label, *, root=None, config=None, policy_hash
             continue
         state = (upstream.get('execution') or {}).get('state') or 'unmanaged'
         if state in ('completed', 'archived'):
-            if root is not None and config is not None and policy_hash is not None and runtime is not None and code is not None:
-                from . import lifecycle
-                if lifecycle.completion_problems(root, config, policy_hash, runtime, tree, upstream, code):
-                    blockers.append(dict(task=dep, status='stale_completion'))
+            from . import lifecycle
+            if lifecycle.completion_problems(root, config, policy_hash, runtime, tree, upstream, code, cache):
+                blockers.append(dict(task=dep, status='stale_completion'))
             continue
         blockers.append(dict(task=dep, status=state))
     return blockers
 
 
 def dependency_cycle_problems(tree):
-    """Detect self-dependencies and cyclic contract.dependencies across task records."""
-    problems = []
+    """Visit each dependency edge once and give a concrete witness for each cyclic DFS tree."""
     edges = {
-        label: [d for d in ((row.get('contract') or {}).get('dependencies') or ()) if is_task_dependency_ref(d)]
+        label: tuple(dict.fromkeys(dep for dep in (row.get('contract') or {}).get('dependencies', ())
+                                   if is_task_dependency_ref(dep) and dep in tree))
         for label, row in tree.items()
     }
-    reported = set()
-    for start in sorted(edges):
-        if start in edges[start]:
-            problems.append(f'task dependency is self-referential: {start}')
+    problems = [f'task dependency is self-referential: {node}' for node in edges if node in edges[node]]
+    visited = set()
+    for start in edges:
+        if start in visited:
             continue
-        stack = [(start, [start])]
+        visited.add(start)
+        path = [start]
+        active = {start: 0}
+        stack = [iter(edges[start])]
+        reported = False
         while stack:
-            node, path = stack.pop()
-            for nxt in edges.get(node, ()):
-                if nxt == start:
-                    key = tuple(sorted(path))
-                    if key not in reported:
-                        reported.add(key)
-                        problems.append('task dependency cycle: ' + ' -> '.join([*path, start]))
-                elif nxt in edges and nxt not in path:
-                    stack.append((nxt, [*path, nxt]))
+            child = next(stack[-1], None)
+            if child is None:
+                stack.pop()
+                del active[path.pop()]
+            elif child not in visited:
+                visited.add(child)
+                active[child] = len(path)
+                path.append(child)
+                stack.append(iter(edges[child]))
+            elif not reported and child in active and child != path[-1]:
+                cycle = path[active[child]:] + [child]
+                problems.append('task dependency cycle: ' + ' -> '.join(cycle))
+                reported = True
     return problems
 
 
@@ -416,28 +438,6 @@ def guardrail_advisories(root, config):
     return advisories
 
 
-def _safe_tree(root, config):
-    from . import lifecycle
-    try:
-        return lifecycle.graph(root, config)
-    except WorkflowError:
-        return {}
-
-
-def _safe_tree_overlaps(root, config, focus_label=None):
-    tree = _safe_tree(root, config)
-    return active_scope_overlaps(tree, focus_label=focus_label) if tree else []
-
-
-def attach_transition_overlaps(result, root, config, ref, action):
-    if action in ('start', 'reopen') and result.get('status') == 'ok':
-        label = task_label(ref)
-        tree = _safe_tree(root, config)
-        result['scope_overlaps'] = active_scope_overlaps(tree, focus_label=label) if tree else []
-        result['blocked_by'] = task_dependency_blockers(tree, label) if tree else []
-    return result
-
-
 def _unbound_lifecycle_start_action(task, bound, session):
     state = ((task or {}).get('execution') or {}).get('state')
     if state not in ('planning', 'in_progress', 'paused'):
@@ -449,8 +449,7 @@ def _unbound_lifecycle_start_action(task, bound, session):
     return f'task start --session {sid} --task {task_label(task["task_ref"])}'
 
 
-def resume_gate_projection(root, config, task, code, scope, *, bound=None, session=None,
-                           policy_hash=None, runtime=None):
+def resume_gate_projection(root, config, task, code, scope, *, tree, policy_hash, runtime, bound=None, session=None):
     stale_locked = stale_locked_paths(root, task)
     protected_modified = protected_branch_changes(root, config, code)
     outside_protected, inside_protected = classify_protected_changes(
@@ -458,7 +457,6 @@ def resume_gate_projection(root, config, task, code, scope, *, bound=None, sessi
     )
     state = ((task or {}).get('execution') or {}).get('state')
     label = task_label(task['task_ref'])
-    tree = _safe_tree(root, config)
     overlaps = (
         active_scope_overlaps(tree, focus_label=label)
         if tree and state in ('planning', 'in_progress') else []
@@ -517,17 +515,33 @@ def lifecycle_gate_blockers(root, config, row, code, problems):
         problems.append('protected_path_modified')
 
 
+def _proof_bindings(task, handoff):
+    completion = (task.get('execution') or {}).get('completion') or {}
+    yield from completion.get('review_sources', ())
+    yield from (handoff or {}).get('proof_artifacts', ())
+    yield from ((handoff or {}).get('independent_review') or {}).get('notes', ())
+
+
+def stale_proofs(root, task, handoff):
+    stale = set()
+    for row in _proof_bindings(task, handoff):
+        try:
+            if proof_digest(root, row['path'], legacy_sha=row['sha256']) == row['sha256']:
+                continue
+        except (WorkflowError, OSError):
+            pass
+        stale.add(row['path'])
+    return sorted(stale)
+
+
 def _allowed_task_paths(task, handoff):
     contract = task.get('contract') or {}
     allowed = list(contract.get('scope', ()))
     allowed.extend(contract.get('contracts', ()))
-    allowed.extend(contract.get('locked_paths', ()))
+    allowed.extend(_lock_paths(contract.get('locked_paths', ())))
     allowed.extend(row['path'] for row in task.get('sources', ()))
     allowed.extend(row['path'] for row in task.get('locked', ()))
-    allowed.extend(row['path'] for row in (handoff or {}).get('proof_artifacts', ()))
-    allowed.extend(row['path'] for row in ((handoff or {}).get('independent_review') or {}).get('notes', ()))
-    completion = ((task.get('execution') or {}).get('completion') or {})
-    allowed.extend(row['path'] for row in completion.get('review_sources', ()))
+    allowed.extend(row['path'] for row in _proof_bindings(task, handoff))
     return allowed
 
 
@@ -569,6 +583,33 @@ def _baseline_locked_issues(root, merge_base, name, task):
     )
     if dropped:
         issues.append('baseline locked acceptance paths removed or weakened in task contract: ' + ', '.join(dropped))
+    # Equal hashes for today's files do not preserve a directory's membership lock.
+    old_paths = _lock_paths((base_task.get('contract') or {}).get('locked_paths', ()))
+    new_paths = _lock_paths((task.get('contract') or {}).get('locked_paths', ()))
+    narrowed = sorted(path for path in old_paths if not in_scope(path, new_paths))
+    if narrowed:
+        issues.append('baseline locked path declarations removed or weakened: ' + ', '.join(narrowed))
+    return issues
+
+
+def _other_task_lock_issues(root, code, tree, touched, selected, changed):
+    """Enforce baseline locks independently of PR task selection, including L0 changes."""
+    issues = []
+    selected = set(selected)
+    by_name = {label.replace(':', '-', 1): row for label, row in tree.items()}
+    for name in sorted(touched - selected):
+        # An explicit --task must not hide a change to another task's contract.
+        issues.extend(_baseline_locked_issues(root, code['merge_base'], name, by_name.get(name, {})))
+    for name, row in by_name.items():
+        if name in selected or name in touched or not row.get('locked'):
+            continue
+        # Untouched metadata is byte-identical to the baseline. Only compare this
+        # branch's delta, without re-hashing historical tasks or their old evidence.
+        paths = _lock_paths((row.get('contract') or {}).get('locked_paths', ()))
+        pinned = {item['path'] for item in row['locked']}
+        hits = [path for path in changed if path in pinned or in_scope(path, paths)]
+        if hits:
+            issues.append(f'baseline locked acceptance paths modified ({task_label(row["task_ref"])}): ' + ', '.join(hits))
     return issues
 
 
@@ -599,6 +640,9 @@ def _evaluate_one_task_gate(root, config, policy_hash, runtime, code, name, *, a
     if bad_ac:
         issues.append('automated acceptance criteria not verified: ' + ', '.join(bad_ac))
     handoff = tasks.latest_handoff(root, ref)
+    stale_artifacts = stale_proofs(root, task, handoff)
+    if stale_artifacts:
+        issues.append('proof or review artifacts changed or unavailable: ' + ', '.join(stale_artifacts))
     if not handoff:
         issues.append('handoff.json missing')
     else:
@@ -609,11 +653,16 @@ def _evaluate_one_task_gate(root, config, policy_hash, runtime, code, name, *, a
     return issues, _allowed_task_paths(task, handoff)
 
 
-def _resolve_gate_task_names(root, config, code, explicit):
-    from . import tasks
-    if explicit:
-        return [tasks.key(task_ref(config, explicit))]
-    return tasks.touched(root, code)
+def _check_branch_scope(root, code, tree, touched, gate_names, allowed_paths, allow_protected):
+    problems = []
+    changed = branch_changes(root, code.get('merge_base'), code.get('changes', ()))
+    if not allow_protected:
+        problems.extend(_other_task_lock_issues(root, code, tree, touched, gate_names, changed))
+    if gate_names:
+        outside = [path for path in changed if not in_scope(path, allowed_paths)]
+        if outside:
+            problems.append('branch changes outside task scope: ' + ', '.join(outside))
+    return problems
 
 
 def _safe_gate_label(config, name):
@@ -677,13 +726,13 @@ def _evaluate_gate_tasks(result, root, config, policy_hash, runtime, code, gate_
     return allowed_paths
 
 
-def evaluate_gate(result, root, config, policy_hash, *, explicit=None, gate=False,
+def evaluate_gate(result, root, config, policy_hash, tree, *, explicit=None, gate=False,
                   require_task=False, allow_protected=False, disallow_scope_overlap=False, base_ref=None):
     if not gate:
         if require_task or allow_protected or disallow_scope_overlap or base_ref:
             raise WorkflowError('--require-task, --allow-protected, --disallow-scope-overlap, and --base-ref require --gate')
         return result
-    from . import policy as policy_mod
+    from . import policy as policy_mod, tasks
     if policy_hash is None:
         _, policy_hash = policy_mod.load(root)
     effective_base_ref = policy_mod.validate_base_ref(base_ref) if base_ref is not None else config['integration']['base_ref']
@@ -693,20 +742,16 @@ def evaluate_gate(result, root, config, policy_hash, *, explicit=None, gate=Fals
         root, config, code, allow_protected, trusted_base_ref=base_ref,
     )
 
-    gate_names = _resolve_gate_task_names(root, config, code, explicit)
-    if require_task and not gate_names:
+    touched = set(tasks.touched(root, code))
+    gate_names = [tasks.key(task_ref(config, explicit))] if explicit else sorted(touched)
+    if require_task and not touched.intersection(gate_names):
         gate_problems.append('no task record touched on this branch (--require-task)')
 
     allowed_paths = _evaluate_gate_tasks(
         result, root, config, policy_hash, runtime, code, gate_names, allow_protected=allow_protected,
     )
-    if gate_names:
-        changed = branch_changes(root, code.get('merge_base'), code.get('changes', ()))
-        outside = [path for path in changed if not in_scope(path, allowed_paths)]
-        if outside:
-            gate_problems.append('branch changes outside task scope: ' + ', '.join(outside))
-
-    overlaps = _safe_tree_overlaps(root, config)
+    gate_problems.extend(_check_branch_scope(root, code, tree, touched, gate_names, allowed_paths, allow_protected))
+    overlaps = active_scope_overlaps(tree)
     _check_gate_overlaps(overlaps, disallow_scope_overlap, gate_problems)
 
     result['problems'].extend(gate_problems)

@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from test_tasks import TaskFixture
 from test_workflow import RUNTIME
-from twc_lib import context, lifecycle, policy
+from twc_lib import context, gates, lifecycle, policy
 
 
 class GateAndLockTests(TaskFixture):
@@ -799,6 +799,213 @@ class GateAndLockTests(TaskFixture):
         # Explicit maintainer override with --allow-protected is still permitted when authorized.
         allowed = self.cli('check', '--gate', '--base-ref', 'main', '--require-task', '--allow-protected', expected=0)
         self.assertTrue(allowed['gate']['passed'])
+
+
+    def test_dependency_graph_handles_dense_dags_deep_chains_and_disjoint_cycles(self):
+        def row(*refs):
+            return dict(contract=dict(dependencies=list(refs)))
+
+        graph = {f'pr:{i}': row(*(f'pr:{j}' for j in range(i + 1, 25))) for i in range(1, 25)}
+        graph.update({f'issue:{i}': row(f'issue:{i + 1}') for i in range(1, 1500)})
+        self.assertEqual(gates.dependency_cycle_problems(graph), [])
+        graph['pr:24'] = row('pr:23')
+        graph['issue:1500'] = row('issue:1499')
+        graph['local:loop'] = row('local:loop')
+        problems = gates.dependency_cycle_problems(graph)
+        self.assertEqual(len(problems), 3)
+        self.assertIn('task dependency is self-referential: local:loop', problems)
+        self.assertIn('task dependency cycle: pr:23 -> pr:24 -> pr:23', problems)
+        self.assertIn('task dependency cycle: issue:1499 -> issue:1500 -> issue:1499', problems)
+
+    def test_tracked_ignored_member_is_not_an_ignored_cache(self):
+        folder = self.root / 'fixtures'
+        folder.mkdir()
+        (folder / 'test.py').write_text('assert True\n')
+        (self.root / '.gitignore').write_text('*.cache\n')
+        self.git('add', 'fixtures', '.gitignore')
+        self.contract_file('locked.json', locked_paths=['fixtures'])
+        self.cli('prepare', '--task', 'pr:3', '--contract', 'locked.json', '--offline')
+        (folder / 'input.cache').write_text('untracked\n')
+        self.assertEqual(self.resume()['stale_locked'], [])
+        self.git('add', '-f', '--', 'fixtures/input.cache')
+        self.assertEqual(self.resume()['stale_locked'], ['fixtures/input.cache'])
+
+    def _start_delivery(self, protected=()):
+        config = self.root / '.workflow/config.toml'
+        config.write_text(config.read_text().replace(self.base, 'main'))
+        self.set_protected_paths(protected)
+        self.git('add', '.workflow/config.toml')
+        self.git('commit', '-qm', 'fix integration branch')
+
+    def test_literal_prefixes_guard_l0_and_accept_equivalent_scope(self):
+        self._start_delivery(['./scripts//ci/'])
+        self.git('checkout', '-qb', 'topic')
+        script = self.root / 'scripts/ci/run.py'
+        script.parent.mkdir(parents=True)
+        script.write_text('print(1)\n')
+        self.git('add', 'scripts')
+        self.git('commit', '-qm', 'edit gate without task metadata')
+        gate = self.cli('check', '--gate', '--base-ref', 'main', expected=1)
+        self.assertEqual(gate['gate']['evaluated_tasks'], [])
+        self.assertEqual(gate['gate']['protected_changes'], ['scripts/ci/run.py'])
+        self.cli('check', '--gate', '--allow-protected')
+        self.contract_file('plan.json', scope=['./scripts/./ci/'])
+        self.cli('prepare', '--task', 'pr:3', '--contract', 'plan.json', '--offline')
+        self.verify()
+        self.draft()
+        self.commit_task()
+        self.cli('check', '--gate', '--allow-protected', '--require-task')
+
+    def test_branch_gate_checks_untouched_task_locks_and_directory_additions(self):
+        self._start_delivery()
+        folder = self.root / 'acceptance'
+        folder.mkdir()
+        original = folder / 'case.py'
+        original.write_text('assert True\n')
+        self.git('add', 'acceptance')
+        self.contract_file('locked.json', locked_paths=[' ./acceptance/ '])
+        self.cli('prepare', '--task', 'pr:3', '--contract', 'locked.json', '--offline')
+        self.commit_task()
+        self.git('checkout', '-qb', 'l0')
+        (self.root / 'a.txt').write_text('legitimate L0 change\n')
+        self.git('commit', '-qam', 'unrelated')
+        self.cli('check', '--gate', '--base-ref', 'main')
+        (folder / 'extra.py').write_text('print(1)\n')
+        self.git('add', 'acceptance')
+        self.git('commit', '-qm', 'inject directory member')
+        gated = self.cli('check', '--gate', '--base-ref', 'main', expected=1)
+        self.assertEqual(gated['gate']['evaluated_tasks'], [])
+        self.assertTrue(any('pr:3' in p and 'acceptance/extra.py' in p for p in gated['problems']))
+        self.cli('check', '--gate', '--allow-protected')
+        self.git('mv', 'acceptance/case.py', 'elsewhere.py')
+        self.git('commit', '-qm', 'rename original')
+        gated = self.cli('check', '--gate', expected=1)
+        self.assertTrue(any('acceptance/case.py' in p for p in gated['problems']))
+
+    def test_directory_lock_cannot_be_narrowed_to_current_files(self):
+        self._start_delivery()
+        (self.root / 'cases').mkdir()
+        (self.root / 'cases/original').write_text('fixture\n')
+        self.git('add', 'cases')
+        self.contract_file('locked.json', locked_paths=['cases'])
+        self.cli('prepare', '--task', 'pr:3', '--contract', 'locked.json', '--offline')
+        self.commit_task()
+        self.git('checkout', '-qb', 'narrow')
+        self.contract_file('locked.json', locked_paths=['cases/original'])
+        self.cli('prepare', '--task', 'pr:3', '--contract', 'locked.json', '--offline',
+                 '--rebind', '--update-contract')
+        self.verify()
+        self.draft()
+        self.commit_task()
+        blocked = self.cli('check', '--gate', expected=1)
+        self.assertTrue(any('weakened' in p and 'cases' in p for p in blocked['tasks'][0]['problems']))
+        self.cli('check', '--gate', '--allow-protected')
+
+    def test_gate_rechecks_review_notes_in_excluded_metadata(self):
+        self._start_delivery()
+        self.git('checkout', '-qb', 'topic')
+        self.prepare()
+        notes = self.root / '.workflow/tasks/pr-3/review.md'
+        notes.write_text('Independent review\n')
+        self.verify()
+        self.cli('handoff', '--draft', '--done', 'feature implemented', '--next', 'integrate changes',
+                 '--review-by', 'reviewer', '--review-notes', '.workflow/tasks/pr-3/review.md')
+        self.commit_task()
+        self.cli('check', '--gate')
+        notes.write_text('Changed after handoff\n')
+        self.commit_task()
+        self.assertEqual(self.resume()['stale_proofs'], ['.workflow/tasks/pr-3/review.md'])
+        gate = self.cli('check', '--gate', '--allow-protected', expected=1)
+        self.assertTrue(any('review.md' in p for p in gate['tasks'][0]['problems']))
+
+    def test_manual_review_digest_survives_clean_lf_clone_and_archive(self):
+        self._start_delivery()
+        (self.root / '.gitattributes').write_bytes(b'*.md text eol=lf\n')
+        self.git('add', '.gitattributes')
+        self.contract_file('manual.json', acceptance=['Copy reviewed'])
+        self.git('checkout', '-qb', 'review')
+        self.cli('--session', 'writer', 'task', 'create', '--task', 'pr:3',
+                 '--contract', 'manual.json', '--offline')
+        self.cli('--session', 'writer', 'task', 'start', '--task', 'pr:3')
+        proof = '.workflow/tasks/pr-3/manual.md'
+        (self.root / proof).write_bytes(b'Reviewed copy\r\n')
+        self.verify(session='writer')
+        self.cli('--session', 'writer', 'handoff', '--draft', '--done', 'Reviewed wording',
+                 '--next', 'Integrate the change', '--proof', proof)
+        self.cli('--session', 'writer', 'task', 'complete', '--reviewed', 'AC-1', '--review-evidence', proof)
+        self.commit_task()
+        clone = self.root.parent / 'lf-clone'
+        self.git('clone', '-q', '--no-local', str(self.root), str(clone))
+        self.root = clone
+        self.git('config', 'user.name', 'Fixture')
+        self.git('config', 'user.email', 'fixture@example.invalid')
+        self.assertEqual((clone / proof).read_bytes(), b'Reviewed copy\n')
+        self.assertEqual(self.cli('resume', '--task', 'pr:3')['execution']['completion'], 'current')
+        self.cli('check', '--gate', '--require-task')
+        self.cli('--session', 'reader', 'task', 'archive', '--task', 'pr:3')
+
+    def test_verification_stops_before_another_check_can_restore_code(self):
+        self.checks([('change', "from pathlib import Path; Path('a.txt').write_text('modified')", 5),
+                     ('undo', "from pathlib import Path; Path('a.txt').write_text('initial\\n')", 5)])
+        self.git('commit', '-qam', 'set up multi-check policy')
+        self.prepare()
+        result = self.verify()
+        self.assertEqual(result['status'], 'incomplete')
+        self.assertIn('code_changed_during_execution', result['drift'])
+        self.assertEqual(result['checks'][1]['status'], 'not_run')
+        self.assertEqual((self.root / 'a.txt').read_text(), 'modified')
+        self.assertEqual(self.resume()['checks']['change']['status'], 'incomplete')
+
+    def test_short_secrets_and_quoted_multivalue_failures_are_redacted(self):
+        from twc_lib.evidence import redact_failure_text
+        overlap = redact_failure_text('password=bravo token=value,tail test=ababa', ['ss', 'value,tail', 'aba'])
+        for fragment in ('bravo', 'tail', 'aba', 'ba'):
+            self.assertNotIn(fragment, overlap)
+        self.checks([('unit', 'import os, sys; print(os.environ["APP_PASSWORD"]); '
+                      'print(\'{"password":"two words, still private"}\'); sys.exit(7)', 5)])
+        self.git('commit', '-qam', 'set up failing check')
+        self.prepare()
+        with patch.dict(os.environ, APP_PASSWORD='p4!q'):
+            record = self.verify()
+        tail = record['ephemeral_failure_tails']['unit']['redacted_tail']
+        self.assertNotIn('p4!q', tail)
+        self.assertNotIn('still private', tail)
+        self.assertIn('[REDACTED]', tail)
+        for key in ('evidence', 'task_evidence'):
+            self.assertNotIn('redacted_tail', (self.root / record[key]).read_text())
+
+    def test_missing_executables_count_only_against_the_attempted_check(self):
+        self.checks([(name, 'pass', 5) for name in ('a', 'b', 'c')])
+        cfg = self.root / '.workflow/config.toml'
+        cfg.write_text(cfg.read_text().replace(json.dumps(sys.executable), '"twc-nonexistent-test-command"'))
+        self.git('commit', '-qam', 'checks need missing executable')
+        self.prepare()
+        for name in ('a', 'b', 'c', 'a'):
+            result = self.verify(selected=[name])
+            self.assertEqual(result['status'], 'not_run')
+            self.assertNotIn('circuit_breaker', result)
+        third = self.verify(selected=['a', 'b'])
+        self.assertEqual(third['circuit_breaker']['failing_checks'], ['a'])
+        self.assertEqual(third['circuit_breaker']['consecutive_failures'], 3)
+        self.assertNotIn('circuit_breaker', self.verify(selected=['b']))
+
+    def test_dependency_receipts_match_resume_after_upstream_goes_stale(self):
+        self.contract_file('down.json', dependencies=['pr:3'], scope=['downstream'])
+        self.cli('--session', 'up', 'task', 'create', '--task', 'pr:3', '--contract', 'contract.json', '--offline')
+        self.cli('--session', 'up', 'task', 'start', '--task', 'pr:3')
+        self.verify(session='up')
+        self.cli('--session', 'up', 'task', 'complete')
+        self.cli('--session', 'up', 'task', 'archive')
+        (self.root / 'a.txt').write_text('changed after completion\n')
+        expected = [dict(task='pr:3', status='stale_completion')]
+        created = self.cli('--session', 'down', 'task', 'create', '--task', 'pr:4',
+                           '--contract', 'down.json', '--offline')
+        started = self.cli('--session', 'down', 'task', 'start', '--task', 'pr:4')
+        resumed = self.cli('--session', 'down', 'resume')
+        listed = {row['task']: row for row in self.cli('task', 'list')['tasks']}
+        for result in (listed['pr:4'], resumed, created, started):
+            self.assertEqual(result['blocked_by'], expected)
+        self.assertFalse(listed['pr:4']['ready_to_start'])
 
 
 if __name__ == '__main__':

@@ -2,6 +2,7 @@ name: Package checks
 on:
   push:
   pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,9 +21,29 @@ jobs:
           fetch-depth: 0
           submodules: recursive
           fetch-tags: true
+          persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.12'
+      - name: Enforce Workflow Craft PR delivery gate
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          ALLOW_PROTECTED: ${{ contains(github.event.pull_request.labels.*.name, 'allow-protected') && 'true' || 'false' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Use the event's immutable base before running any candidate scripts.
+          # L0 changes need no task, but still go through branch-wide protections.
+          trusted="$(mktemp -d "$RUNNER_TEMP/workflow-gate.XXXXXXXX")"
+          package=packages/workflow-craft
+          git archive "$BASE_SHA" -- "$package/VERSION" "$package/skills/workflow-craft" | tar -x -C "$trusted"
+          gate_args=(check --gate --base-ref "$BASE_SHA" --disallow-scope-overlap)
+          if [ "$ALLOW_PROTECTED" = "true" ]; then
+            gate_args+=(--allow-protected)
+          fi
+          python3 -E -s -B "$trusted/$package/skills/workflow-craft/scripts/twc.py" \
+            --project . "${gate_args[@]}"
       - name: Check root contracts and package metadata
         run: |
           python3 -m unittest discover -s scripts -p 'test_*.py'
@@ -30,24 +51,6 @@ jobs:
           python3 scripts/verify-layout.py --check-checkouts
           python3 scripts/guardrails.py
           python3 -B packages/workflow-craft/skills/workflow-craft/scripts/twc.py --project . check
-      - name: Enforce Workflow Craft PR delivery gate
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_REF: ${{ github.base_ref }}
-          ALLOW_PROTECTED: ${{ contains(github.event.pull_request.labels.*.name, 'allow-protected') && 'true' || 'false' }}
-        run: |
-          git fetch --no-tags origin "${BASE_REF}:refs/remotes/origin/${BASE_REF}"
-          task_changes="$(git diff --name-only "origin/${BASE_REF}...HEAD" -- .workflow/tasks/ .team-workflow/tasks/)"
-          if [ -n "$task_changes" ]; then
-            extra_args=()
-            if [ "$ALLOW_PROTECTED" = "true" ]; then
-              extra_args+=(--allow-protected)
-            fi
-            python3 -B packages/workflow-craft/skills/workflow-craft/scripts/twc.py \
-              --project . check --gate --base-ref "origin/${BASE_REF}" --disallow-scope-overlap "${extra_args[@]}"
-          else
-            echo "No .workflow/tasks/* changes in PR (L0 / non-task change); structure lint passed."
-          fi
       - name: Publish Review Proof summary
         if: always()
         run: |

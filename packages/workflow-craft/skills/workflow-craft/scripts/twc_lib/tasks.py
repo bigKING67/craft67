@@ -320,7 +320,7 @@ def touched(root, code):
     """Task directories changed on this branch since it left the integration base."""
     names = set()
     if code.get('merge_base'):
-        raw = git(root, 'diff', '--name-only', '-z', code['merge_base'], 'HEAD', '--', *layout.TASK_PATHS)
+        raw = git(root, 'diff', '--no-renames', '--name-only', '-z', code['merge_base'], 'HEAD', '--', *layout.TASK_PATHS)
         names.update(os.fsdecode(path) for path in raw.split(b'\0') if path)
     names.update(code.get('task_metadata_changes', []))
     return sorted({name[len(prefix) + 1:].split('/', 1)[0]
@@ -429,13 +429,17 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
     handoff = latest_handoff(root, ref)
     since = _commits_since_handoff(root, handoff)
     stale = stale_sources(root, task)
+    from . import lifecycle
+    tree = lifecycle.graph(root, config)
     gate_view, gate_actions = gates.resume_gate_projection(
         root, config, task, code, scope, bound=bound, session=session,
-        policy_hash=policy_hash, runtime=runtime,
+        tree=tree, policy_hash=policy_hash, runtime=runtime,
     )
+    gate_view['stale_proofs'] = gates.stale_proofs(root, task, handoff)
+    if gate_view['stale_proofs']:
+        gate_actions.append('review_changed_proof_or_review_artifacts')
     actions = _collect_resume_actions(root, ref, code, stale, gate_actions, states, criteria)
-    from . import lifecycle
-    execution = lifecycle.view(root, config, policy_hash, runtime, task, code)
+    execution = lifecycle.view(root, config, policy_hash, runtime, task, code, tree)
     return dict(status='ok', task_ref=ref, resolved_by=resolved_by, revision=task['revision'], execution=execution,
                 session=sessions.selected(session),
                 goal=(task.get('contract') or {}).get('goal'), integrator=(task.get('contract') or {}).get('integrator'),
@@ -498,6 +502,7 @@ def check(root, config, explicit=None, *, gate=False, require_task=False, allow_
     names = [key(task_ref(config, explicit))] if explicit else sorted(
         path.name for path in base.iterdir() if path.is_dir()) if base.is_dir() else []
     reports = [_check_single_task_dir(root, config, name) for name in names]
+    tree = {}
     try:
         from . import lifecycle
         tree = lifecycle.graph(root, config)
@@ -507,7 +512,7 @@ def check(root, config, explicit=None, *, gate=False, require_task=False, allow_
     status = 'attention_required' if problems or any(row['problems'] for row in reports) else 'ok'
     return gates.evaluate_gate(
         dict(status=status, tasks=reports, problems=problems),
-        root, config, policy_hash,
+        root, config, policy_hash, tree,
         explicit=explicit, gate=gate, require_task=require_task,
         allow_protected=allow_protected, disallow_scope_overlap=disallow_scope_overlap,
         base_ref=base_ref,
