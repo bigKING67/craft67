@@ -853,7 +853,10 @@ test("regression: NaN/Infinity bounds, JobStore rebuild lock serialization, and 
   }
 });
 
-test("property: browser_wait timeout headroom and output_mode=compact preserve structured wait outcomes", async () => {
+test("property: browser_wait timeout headroom and output_mode=compact preserve structured wait outcomes", async (t) => {
+  // The transport subtracts elapsed time. Keep this zero-latency fixture on one tick.
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now);
   const rng = mulberry32(0x20261209);
   const boundaryInputs = [
     undefined,
