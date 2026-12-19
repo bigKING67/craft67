@@ -486,7 +486,7 @@ def _check_single_task_dir(root, config, name):
 
 
 def check(root, config, explicit=None, *, gate=False, require_task=False, allow_protected=False,
-          disallow_scope_overlap=False, policy_hash=None):
+          disallow_scope_overlap=False, base_ref=None, policy_hash=None):
     """Deterministic structure lint of committed task metadata; safe to run in CI."""
     problems = []
     local = layout.relative(root, 'local')
@@ -510,4 +510,5 @@ def check(root, config, explicit=None, *, gate=False, require_task=False, allow_
         root, config, policy_hash,
         explicit=explicit, gate=gate, require_task=require_task,
         allow_protected=allow_protected, disallow_scope_overlap=disallow_scope_overlap,
+        base_ref=base_ref,
     )

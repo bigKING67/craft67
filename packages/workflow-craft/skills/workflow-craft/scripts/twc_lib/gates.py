@@ -1,12 +1,13 @@
 """Immutable acceptance pinning, protected gate checks, and deterministic PR CI gate."""
 import hashlib
+import json
 import os
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import tomllib
 
 from . import layout, sessions
 from .models import WorkflowError, digest, is_task_dependency_ref, relative_path, task_label, task_ref
-from .workspace import branch_changes, code_identity, git, in_scope, inspect
+from .workspace import branch_changes, code_identity, git, in_scope, inspect, resolve_base
 
 DEFAULT_GATE_PATHS = (
     '.workflow/config.toml',
@@ -519,7 +520,48 @@ def _allowed_task_paths(task, handoff):
     return allowed
 
 
-def _evaluate_one_task_gate(root, config, policy_hash, runtime, code, name):
+def _baseline_task_record(root, merge_base, name):
+    if not merge_base:
+        return None, None
+    for folder in layout.NAMES:
+        rel = f'{folder}/tasks/{name}/task.json'
+        if rel not in _paths_in_commit(root, merge_base, (rel,)):
+            continue
+        try:
+            raw = git(root, 'show', f'{merge_base}:{rel}')
+            parsed = json.loads(raw.decode('utf-8'))
+        except (WorkflowError, OSError, ValueError):
+            return None, f'baseline task.json at merge_base could not be parsed: {rel}'
+        if isinstance(parsed, dict):
+            return parsed, None
+        return None, f'baseline task.json at merge_base is invalid: {rel}'
+    return None, None
+
+
+def _baseline_locked_issues(root, merge_base, name, task):
+    base_task, err = _baseline_task_record(root, merge_base, name)
+    if err:
+        return [err]
+    if not isinstance(base_task, dict):
+        return []
+    base_locked = base_task.get('locked') or []
+    if not base_locked:
+        return []
+    issues = []
+    stale_base = stale_locked_paths(root, base_task)
+    if stale_base:
+        issues.append('baseline locked acceptance paths modified since merge_base: ' + ', '.join(stale_base))
+    current_map = {row['path']: row['sha256'] for row in (task.get('locked') or ()) if isinstance(row, dict) and 'path' in row}
+    dropped = sorted(
+        row['path'] for row in base_locked
+        if isinstance(row, dict) and current_map.get(row.get('path')) != row.get('sha256')
+    )
+    if dropped:
+        issues.append('baseline locked acceptance paths removed or weakened in task contract: ' + ', '.join(dropped))
+    return issues
+
+
+def _evaluate_one_task_gate(root, config, policy_hash, runtime, code, name, *, allow_protected=False):
     from . import tasks
     ref = task_ref(config, name.replace('-', ':', 1))
     task = tasks.load(root, ref)
@@ -532,6 +574,8 @@ def _evaluate_one_task_gate(root, config, policy_hash, runtime, code, name):
     stale_lock = stale_locked_paths(root, task)
     if stale_lock:
         issues.append('locked acceptance paths modified since prepare: ' + ', '.join(stale_lock))
+    if not allow_protected:
+        issues.extend(_baseline_locked_issues(root, code.get('merge_base'), name, task))
     states = tasks.check_states(config, ref, task, tasks.evidence(root, ref), code, policy_hash, runtime)
     if not states:
         issues.append('no verification checks configured')
@@ -578,11 +622,18 @@ def _check_gate_overlaps(overlaps, disallow_scope_overlap, gate_problems):
             gate_problems.append(f'concurrent in_progress tasks have overlapping scope ({pair}: {paths})')
 
 
-def _collect_workspace_gate_problems(root, config, code, allow_protected):
+def _collect_workspace_gate_problems(root, config, code, allow_protected, trusted_base_ref=None):
     problems = []
     _, baseline_error = _baseline_config(root, code.get('merge_base'))
     if baseline_error:
         problems.append(baseline_error)
+    if trusted_base_ref:
+        try:
+            configured_base = resolve_base(root, config['integration']['base_ref'])[0]
+        except WorkflowError:
+            configured_base = None
+        if configured_base != code['base']:
+            problems.append('configured integration.base_ref does not match trusted --base-ref')
     protected_modified = protected_branch_changes(root, config, code, include_baseline_gates=True)
     if protected_modified and not allow_protected:
         problems.append('protected paths modified without --allow-protected: ' + ', '.join(protected_modified))
@@ -595,12 +646,14 @@ def _collect_workspace_gate_problems(root, config, code, allow_protected):
     return problems, protected_modified
 
 
-def _evaluate_gate_tasks(result, root, config, policy_hash, runtime, code, gate_names):
+def _evaluate_gate_tasks(result, root, config, policy_hash, runtime, code, gate_names, *, allow_protected=False):
     report_map = {row['task']: row for row in result['tasks']}
     allowed_paths = _bootstrap_allowed_paths(root, code.get('merge_base'))
     for name in gate_names:
         try:
-            task_issues, task_allowed = _evaluate_one_task_gate(root, config, policy_hash, runtime, code, name)
+            task_issues, task_allowed = _evaluate_one_task_gate(
+                root, config, policy_hash, runtime, code, name, allow_protected=allow_protected,
+            )
         except WorkflowError as exc:
             task_issues, task_allowed = [str(exc)], []
         allowed_paths.extend(task_allowed)
@@ -614,23 +667,28 @@ def _evaluate_gate_tasks(result, root, config, policy_hash, runtime, code, gate_
 
 
 def evaluate_gate(result, root, config, policy_hash, *, explicit=None, gate=False,
-                  require_task=False, allow_protected=False, disallow_scope_overlap=False):
+                  require_task=False, allow_protected=False, disallow_scope_overlap=False, base_ref=None):
     if not gate:
-        if require_task or allow_protected or disallow_scope_overlap:
-            raise WorkflowError('--require-task, --allow-protected, and --disallow-scope-overlap require --gate')
+        if require_task or allow_protected or disallow_scope_overlap or base_ref:
+            raise WorkflowError('--require-task, --allow-protected, --disallow-scope-overlap, and --base-ref require --gate')
         return result
     from . import policy as policy_mod
     if policy_hash is None:
         _, policy_hash = policy_mod.load(root)
+    effective_base_ref = policy_mod.validate_base_ref(base_ref) if base_ref is not None else config['integration']['base_ref']
     runtime = policy_mod.runtime_identity()
-    code = inspect(root, config['integration']['base_ref'])
-    gate_problems, protected_modified = _collect_workspace_gate_problems(root, config, code, allow_protected)
+    code = inspect(root, effective_base_ref)
+    gate_problems, protected_modified = _collect_workspace_gate_problems(
+        root, config, code, allow_protected, trusted_base_ref=base_ref,
+    )
 
     gate_names = _resolve_gate_task_names(root, config, code, explicit)
     if require_task and not gate_names:
         gate_problems.append('no task record touched on this branch (--require-task)')
 
-    allowed_paths = _evaluate_gate_tasks(result, root, config, policy_hash, runtime, code, gate_names)
+    allowed_paths = _evaluate_gate_tasks(
+        result, root, config, policy_hash, runtime, code, gate_names, allow_protected=allow_protected,
+    )
     if gate_names:
         changed = branch_changes(root, code.get('merge_base'), code.get('changes', ()))
         outside = [path for path in changed if not in_scope(path, allowed_paths)]
@@ -646,6 +704,7 @@ def evaluate_gate(result, root, config, policy_hash, *, explicit=None, gate=Fals
     result['gate'] = dict(
         enabled=True,
         passed=not has_any_problem,
+        base_ref=effective_base_ref,
         evaluated_tasks=[_safe_gate_label(config, name) for name in gate_names],
         protected_changes=protected_modified,
         scope_overlaps=overlaps,

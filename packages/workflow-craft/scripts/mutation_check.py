@@ -207,6 +207,27 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "(re.compile(r'(?!x)x'), '[REDACTED PRIVATE KEY]'),",
         "test": "test_gates.GateAndLockTests.test_redaction_covers_json_keys_jwt_upper_key_and_truncated_pem_tail_and_per_check_breaker",
     },
+    {
+        "id": "policy_allow_relative_head_base_ref",
+        "path": "skills/workflow-craft/scripts/twc_lib/policy.py",
+        "target": "if value.upper() in _UNSAFE_BASE_REFS or any(token in value for token in _UNSAFE_BASE_CHARS):",
+        "replacement": "if False:",
+        "test": "test_gates.GateAndLockTests.test_base_ref_rejects_relative_refs_and_check_gate_base_ref_defeats_commit_sha_hijack",
+    },
+    {
+        "id": "gates_ignore_trusted_base_ref_override",
+        "path": "skills/workflow-craft/scripts/twc_lib/gates.py",
+        "target": "effective_base_ref = policy_mod.validate_base_ref(base_ref) if base_ref is not None else config['integration']['base_ref']",
+        "replacement": "effective_base_ref = config['integration']['base_ref']",
+        "test": "test_gates.GateAndLockTests.test_base_ref_rejects_relative_refs_and_check_gate_base_ref_defeats_commit_sha_hijack",
+    },
+    {
+        "id": "gates_ignore_baseline_task_locked_drop",
+        "path": "skills/workflow-craft/scripts/twc_lib/gates.py",
+        "target": "issues.extend(_baseline_locked_issues(root, code.get('merge_base'), name, task))",
+        "replacement": "pass",
+        "test": "test_gates.GateAndLockTests.test_check_gate_blocks_dropping_or_weakening_baseline_task_locked_paths",
+    },
 )
 
 

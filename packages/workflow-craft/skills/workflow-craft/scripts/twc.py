@@ -96,6 +96,8 @@ def parser():
                       help='With --gate, explicitly permit changes to [integration].protected_paths')
     lint.add_argument('--disallow-scope-overlap', action='store_true',
                       help='With --gate, fail if concurrent in_progress non-ancestor tasks share overlapping scope')
+    lint.add_argument('--base-ref',
+                      help='With --gate, trusted integration base ref from CI (overrides config.toml integration.base_ref)')
     task = commands.add_parser('task', help='Explicit local execution lifecycle; never platform approval or assignment')
     task_commands = task.add_subparsers(dest='task_command', required=True)
     task_commands.add_parser('list', help='Read task relationships and recorded/current completion separately')
@@ -336,7 +338,8 @@ def _run_configured(root, config, policy_hash, args, session):
     if args.command == 'check':
         return tasks.check(root, config, args.task, gate=args.gate, require_task=args.require_task,
                            allow_protected=args.allow_protected,
-                           disallow_scope_overlap=args.disallow_scope_overlap, policy_hash=policy_hash)
+                           disallow_scope_overlap=args.disallow_scope_overlap,
+                           base_ref=args.base_ref, policy_hash=policy_hash)
     if args.command == 'verify':
         return evidence.verify(root, config, policy_hash, args.check, args.execute, args.approved_policy, args.online,
                                args.task, session, tier=args.tier, layers=args.layers)
@@ -364,7 +367,11 @@ def run(args):
         if args.mode is None:
             return dict(status='attention_required', development_mode=modes.describe(), applied=False,
                         next_steps=['choose_development_mode'])
-        base_ref = args.base_ref or ('origin/main' if args.base_url else workspace.resolve(root, 'HEAD'))
+        if args.base_ref == 'HEAD':
+            base_ref = workspace.resolve(root, 'HEAD')
+        else:
+            base_ref = args.base_ref or ('origin/main' if args.base_url else workspace.resolve(root, 'HEAD'))
+        policy.validate_base_ref(base_ref)
         workspace.resolve_base(root, base_ref)
         return policy.init(root, args.base_url, args.repository, base_ref, args.workflow_owner,
                            args.apply, args.provider, args.mode)

@@ -695,6 +695,103 @@ class GateAndLockTests(TaskFixture):
         checked_cycle = self.cli('check', expected=1)
         self.assertTrue(any('task dependency cycle' in p for p in checked_cycle['problems']))
 
+    def test_base_ref_rejects_relative_refs_and_check_gate_base_ref_defeats_commit_sha_hijack(self):
+        for bad_ref in ('HEAD', 'HEAD~1', 'HEAD^', '@~1', 'main~1', 'FETCH_HEAD', 'main:file'):
+            with self.subTest(bad_ref=bad_ref):
+                with self.assertRaises(policy.WorkflowError):
+                    policy.validate_base_ref(bad_ref)
+
+        err = self.cli('check', '--base-ref', 'main', expected=2)
+        self.assertIn('require --gate', err['message'])
+
+        gate_script = self.root / 'scripts/check.sh'
+        gate_script.parent.mkdir(parents=True)
+        gate_script.write_text('#!/bin/sh\nexit 1\n', encoding='utf-8')
+        cfg_path = self.root / '.workflow/config.toml'
+        cfg_path.write_text(cfg_path.read_text(encoding='utf-8').replace(self.base, 'main'), encoding='utf-8')
+        self.set_protected_paths(['scripts/check.sh', '.workflow/config.toml'])
+        self.git('add', 'scripts/check.sh', '.workflow/config.toml')
+        self.git('commit', '-qm', 'establish strict baseline on main')
+
+        # Rogue PR tries to hijack base_ref to an attacker commit SHA so diff(attacker_sha, HEAD) hides all tampering.
+        self.git('checkout', '-qb', 'feat/sha-hijack')
+        gate_script.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
+        (self.root / 'unscoped_evil.py').write_text('pwned = True\n', encoding='utf-8')
+        tampered = cfg_path.read_text(encoding='utf-8').replace('protected_paths = ["scripts/check.sh", ".workflow/config.toml"]\n', '')
+        cfg_path.write_text(tampered, encoding='utf-8')
+        self.git('add', 'scripts/check.sh', 'unscoped_evil.py', '.workflow/config.toml')
+        self.git('commit', '-qm', 'evil commit 1')
+        attacker_sha = self.git('rev-parse', 'HEAD')
+        cfg_path.write_text(cfg_path.read_text(encoding='utf-8').replace('base_ref = "main"', f'base_ref = "{attacker_sha}"'), encoding='utf-8')
+        self.git('add', '.workflow/config.toml')
+        self.git('commit', '-qm', 'evil commit 2: point base_ref to attacker commit 1')
+        self.prepare()
+        self.verify()
+        self.draft()
+        self.git('add', '.workflow/tasks/pr-3')
+        self.git('commit', '-qm', 'commit hijacked task metadata')
+
+        # Trusted CI passes --base-ref main and catches every single bypass attempt.
+        gated = self.cli('check', '--gate', '--base-ref', 'main', '--require-task', expected=1)
+        self.assertFalse(gated['gate']['passed'])
+        self.assertEqual(gated['gate']['base_ref'], 'main')
+        self.assertTrue(any('configured integration.base_ref does not match trusted --base-ref' in p for p in gated['problems']))
+        self.assertIn('scripts/check.sh', gated['gate']['protected_changes'])
+        self.assertIn('.workflow/config.toml', gated['gate']['protected_changes'])
+        self.assertTrue(any('unscoped_evil.py' in p for p in gated['problems']))
+
+    def test_check_gate_blocks_dropping_or_weakening_baseline_task_locked_paths(self):
+        acc_dir = self.root / 'tests/acceptance'
+        acc_dir.mkdir(parents=True)
+        locked_test = acc_dir / 'test_base_lock.py'
+        locked_test.write_text('assert 1 + 1 == 2\n', encoding='utf-8')
+        cfg_path = self.root / '.workflow/config.toml'
+        cfg_path.write_text(cfg_path.read_text(encoding='utf-8').replace(self.base, 'main'), encoding='utf-8')
+        self.git('add', 'tests/acceptance/test_base_lock.py', '.workflow/config.toml')
+        self.git('commit', '-qm', 'add acceptance test without protected_paths')
+
+        # Baseline main already carries the prepared task with locked_paths (even without protected_paths in config.toml).
+        self.cli(
+            'contract', 'init',
+            '--output', '.workflow/plans/base-lock.json',
+            '--goal', 'Preserve baseline locked acceptance test',
+            '--scope', 'a.txt',
+            '--checked-acceptance', 'unit:passes',
+            '--locked-path', 'tests/acceptance/test_base_lock.py',
+            '--integrator', 'maintainer',
+            '--apply',
+        )
+        self.git('add', '.workflow/plans/base-lock.json')
+        self.git('commit', '-qm', 'commit contract with locked_path on main')
+        self.cli('prepare', '--task', 'pr:3', '--contract', '.workflow/plans/base-lock.json', '--offline')
+        self.git('add', '.workflow/tasks/pr-3')
+        self.git('commit', '-qm', 'commit prepared task with locked_paths on main')
+
+        # Rogue PR edits the locked test, drops locked_paths from contract, adds test to scope, and re-prepares!
+        self.git('checkout', '-qb', 'feat/drop-baseline-lock')
+        locked_test.write_text('assert True  # weakened\n', encoding='utf-8')
+        plan_path = self.root / '.workflow/plans/base-lock.json'
+        weakened_plan = json.loads(plan_path.read_text(encoding='utf-8'))
+        weakened_plan.pop('locked_paths', None)
+        weakened_plan['scope'] = ['a.txt', 'tests/acceptance/test_base_lock.py']
+        plan_path.write_text(json.dumps(weakened_plan, indent=2) + '\n', encoding='utf-8')
+        self.git('add', 'tests/acceptance/test_base_lock.py', '.workflow/plans/base-lock.json')
+        self.git('commit', '-qm', 'weaken test and drop locked_paths')
+        self.cli('prepare', '--task', 'pr:3', '--contract', '.workflow/plans/base-lock.json', '--rebind', '--update-contract', '--offline')
+        self.verify()
+        self.draft()
+        self.git('add', '.workflow/tasks/pr-3')
+        self.git('commit', '-qm', 're-handoff without locked_paths')
+
+        blocked = self.cli('check', '--gate', '--base-ref', 'main', '--require-task', expected=1)
+        task_problems = blocked['tasks'][0]['problems']
+        self.assertTrue(any('baseline locked acceptance paths modified since merge_base' in p for p in task_problems))
+        self.assertTrue(any('baseline locked acceptance paths removed or weakened in task contract' in p for p in task_problems))
+
+        # Explicit maintainer override with --allow-protected is still permitted when authorized.
+        allowed = self.cli('check', '--gate', '--base-ref', 'main', '--require-task', '--allow-protected', expected=0)
+        self.assertTrue(allowed['gate']['passed'])
+
 
 if __name__ == '__main__':
     unittest.main()

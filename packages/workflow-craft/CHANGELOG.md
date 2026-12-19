@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.1 — 2026-12-19
+
+- **封堵 `base_ref` 自指劫持与基线任务锁定移除**：`policy.validate_base_ref` 拒绝 `HEAD`、`HEAD~*`/`^`、`@`、`FETCH_HEAD`/`ORIG_HEAD` 及含 `~`/`^`/`:`/`@{` 的相对引用；`twc check --gate` 新增受信任基线参数 `--base-ref <ref>`（供 CI 传入 `origin/$GITHUB_BASE_REF` 等目标基线，不信任 PR 自身 `config.toml` 的 `base_ref`，且二者解析不一致时直接报错）；同时在 `check --gate` 回查 `merge_base` 上已存在的任务 `task.json` 的 `locked` 清单，未经 `--allow-protected` 拦截 PR 通过 `prepare --update-contract` 删减或弱化基线已锁定验收测试。协议保持 3，交换 Schema 保持 v2，定向安全变异检查扩充至 29/29 全击杀。
+
 ## 0.11.0 — 2026-12-19
 
 - **P0 基线权威门禁与自篡改防护**：`protected_paths` 改为取 `merge_base` 基线与当前分支配置并集，阻断 PR 通过删改自身 `.workflow/config.toml` 解除保护；`twc check --gate` 默认将 `merge_base` 上已存在的 `.workflow/config.toml`、`toolchain.lock.json` 与固定项目 Skill 目录纳入受保护门禁且不再由 `BOOTSTRAP_PATHS` 无条件豁免（仅对基线尚不存在的新建引导文件豁免）。同时理顺受保护验收目录（如 `tests/acceptance`）与分支先行新增 `--locked-path` 验收测试的协作：新增已锁定测试在本地 `handoff`/`task complete` 记为 `protected_gate_review_required`，在 CI `check --gate` 仍须显式 `--allow-protected` 审批放行；修改/删除基线已有测试或注入未锁定文件仍全链路硬阻断。

@@ -14,6 +14,16 @@ CHECK_LAYERS = ('static', 'unit', 'integration', 'e2e', 'runtime', 'eval')
 CHECK_TIERS = ('fast', 'full')
 _ENV_NAME_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 _SECRET_ENV_RE = re.compile(r'(TOKEN|SECRET|PASSWORD|PASSWD|API_KEY|APIKEY|PRIVATE_KEY|CREDENTIAL|AUTH)', re.I)
+_UNSAFE_BASE_REFS = frozenset(('HEAD', '@', 'FETCH_HEAD', 'ORIG_HEAD', 'MERGE_HEAD', 'CHERRY_PICK_HEAD'))
+_UNSAFE_BASE_CHARS = ('~', '^', ':', '@{', ' ', '\t', '\r', '\n', '\0')
+
+
+def validate_base_ref(value):
+    if not isinstance(value, str) or not value or value.startswith('-'):
+        raise WorkflowError('integration.base_ref is required')
+    if value.upper() in _UNSAFE_BASE_REFS or any(token in value for token in _UNSAFE_BASE_CHARS):
+        raise WorkflowError('integration.base_ref must be a branch, tag, remote-tracking ref, or commit SHA, not a relative/HEAD ref')
+    return value
 
 
 def runtime_identity(skill_root=None):
@@ -95,8 +105,7 @@ def _validate_integration_and_permissions(config):
     if integration.get('mode') != 'human-serialized' or integration.get('require_fresh_base') is not True:
         raise WorkflowError('This local checker supports only human-serialized with require_fresh_base=true; '
                             'this does not set the project merge strategy or certify merge queues')
-    if not isinstance(integration.get('base_ref'), str) or not integration['base_ref'] or integration['base_ref'].startswith('-'):
-        raise WorkflowError('integration.base_ref is required')
+    validate_base_ref(integration.get('base_ref'))
     permissions = config.get('permissions', {})
     strict_keys(permissions, ('auto_commit', 'auto_push', 'auto_publish_handoff', 'auto_merge'), 'permissions')
     if any(permissions.get(key) is not False for key in ('auto_commit', 'auto_push', 'auto_publish_handoff', 'auto_merge')):
@@ -202,6 +211,7 @@ def require_lock(root):
 
 
 def init(root, base_url, repository, base_ref, owner='workflow-craft', apply=False, provider='gitea', mode=None):
+    validate_base_ref(base_ref)
     if mode not in ('personal', 'team'):
         raise WorkflowError('Choose development mode explicitly: personal or team')
     if bool(base_url) != bool(repository):
