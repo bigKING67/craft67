@@ -22,9 +22,9 @@ class LocalHTTPS(urllib.request.HTTPSHandler):
         return self.do_open(lambda *args, **kwargs:
             http.client.HTTPConnection("127.0.0.1", port, timeout=3), req)
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), LocalHTTPS())
-import twc
+import wc
 with patch("twc_lib.providers.http.request.build_opener", return_value=opener):
-    raise SystemExit(twc.main())
+    raise SystemExit(wc.main())
 '''
 
 

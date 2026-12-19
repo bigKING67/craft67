@@ -21,7 +21,7 @@ python3 tests/live/gitea_policy_probe.py \
 
 ## 验收内容与已知语义
 
-覆盖开发者 main 直推/非快进强推/删除拒绝、任务分支和 PR、作者自批拒绝、缺审批时 owner 普通/force merge 拒绝、非名单成员合并拒绝、代码变化后旧审批失效、基线落后拦截、请求修改拦截，以及重新验证/确认后的串行合并。TWC 以只读权限真实读取 task/change/reviews/statuses，并验证写入拒绝；空 statuses 记为未运行，不是通过。
+覆盖开发者 main 直推/非快进强推/删除拒绝、任务分支和 PR、作者自批拒绝、缺审批时 owner 普通/force merge 拒绝、非名单成员合并拒绝、代码变化后旧审批失效、基线落后拦截、请求修改拦截，以及重新验证/确认后的串行合并。Workflow Craft 以只读权限真实读取 task/change/reviews/statuses，并验证写入拒绝；空 statuses 记为未运行，不是通过。
 
 首次样本曾假定“只更新基线也必须由服务器撤销审批”，该断言失败，样本保留为 incomplete。现场观察与 [Gitea 官方语义](https://docs.gitea.com/usage/access-control/protected-branches/) 一致：PR 内容不变时可保留原审批。因此测试明确检查这一行为，再由审查者针对新 head 确认后合并。团队合同仍要求 head/base 变化后重新验证组合，不声称平台独立强制了全部流程。
 

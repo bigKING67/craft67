@@ -1,11 +1,11 @@
 # 项目配置与 Gitea
 
 ```sh
-python3 <skill>/scripts/twc.py --project <repo> init --mode team --dry-run \
+python3 <skill>/scripts/wc.py --project <repo> init --mode team --dry-run \
   --provider gitea --base-url https://git.company.example \
   --repository company/product --base-ref origin/main
 # 核对预览后换 --apply；平台读取获准后执行：
-python3 <skill>/scripts/twc.py --project <repo> doctor --online
+python3 <skill>/scripts/wc.py --project <repo> doctor --online
 ```
 
 - 将示例 URL/仓库替换为已批准的 HTTPS 实例；已有 Trellis 流程加 `--workflow-owner trellis`。

@@ -132,7 +132,7 @@ Pi 1.4.0 / DeepSeek Flash / high 的两份全新本地合成仓库分别检查�
 
 | 项目 | 本包离线门禁 | 公司试点所需证据 |
 | --- | --- | --- |
-| 小任务轻量 | Skill 独立场景评估；CLI 无 claim/spawn/merge/deploy | 同任务对比原生/Trellis 精简/TWC；模型测评另行授权 |
+| 小任务轻量 | Skill 独立场景评估；CLI 无 claim/spawn/merge/deploy | 同任务对比原生/Trellis 精简/Workflow Craft；模型测评另行授权 |
 | 任务读取 | 模拟 CNB/Gitea 权限/分页/网络/畸形响应 | 实例版本/OpenAPI、真实账户权限、Issue/PR/review/status 读取 |
 | WIP 保护 | 临时仓库 dirty、跨目录、路径保护 | 实际产品 worktree 与服务资源隔离 |
 | 验证真实性 | 未运行/失败/超时/漂移不能通过 | 受控 CI、身份与必要独立审查 |
@@ -160,7 +160,7 @@ python3 -m unittest discover -s tests -p test_handoff_acceptance.py -v
 - 主分支和功能分支分别通过测试，合并后因公共协议变更而失败；失败证据阻止就绪。修复组合行为并重验后，才由 sixseven 的独立 clone 再次验证并串行集成到本地测试远端。
 - Alice 原工作区里的无关 WIP 和提交位置保持不变。全程不把离线身份当成平台认证；最终交接仍为 `unknown`，`merge_authorized=false`。
 
-这是确定性工具与真实 Git 的组合验收。测试脚本执行本地 Git 提交/推送/合并，TWC 本身没有获得这些权限；它也不证明三种 Agent 执行了 Skill 正文、不同机器环境一致或 CNB 保护规则生效。
+这是确定性工具与真实 Git 的组合验收。测试脚本执行本地 Git 提交/推送/合并，Workflow Craft 本身没有获得这些权限；它也不证明三种 Agent 执行了 Skill 正文、不同机器环境一致或 CNB 保护规则生效。
 
 ## 平台与 CI
 
@@ -170,7 +170,7 @@ Runner 执行待审查代码，隔离于平台 DB、备份及生产权限。Acti
 
 CNB 的权限和合并预览差异见 [CNB 接入](../skills/workflow-craft/references/cnb.md)；仅管理员批准并不直接证明普通开发者无法点击合并。
 
-代码托管和云模型的数据边界独立。模型账号、端点、网络与政策由公司管理，TWC 不新增模型连接，也不承诺仅靠 Skill 阻止宿主发送上下文。
+代码托管和云模型的数据边界独立。模型账号、端点、网络与政策由公司管理，Workflow Craft 不新增模型连接，也不承诺仅靠 Skill 阻止宿主发送上下文。
 
 ## 后续版本
 

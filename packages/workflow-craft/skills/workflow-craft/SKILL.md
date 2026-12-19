@@ -9,6 +9,8 @@ description: 组织个人或团队跨会话的软件任务、验证证据与接�
 
 ## 选定执行副本
 
+本版入口为 `python3 <skill>/scripts/wc.py`，POSIX 也可用 `<skill>/wc`。文中的 `wc` 代指已选副本，勿误调用系统同名的字数统计工具或覆盖全局 PATH。
+
 - 已从项目固定 Skill 加载时，直接使用该副本，不再执行全局选择。
 - 从全局入口加载且需启用或接续持久任务时，先用当前副本执行只读 `entry --host codex|claude|pi`。返回项目 `skill` / `cli` 后，后续仅使用该固定副本。
 - 返回 `pin_project_runtime` 时，先读本副本[完整规则](references/workflow.md)；模式已选定且授权覆盖后执行 `entry --host ... --apply`，再用返回的项目 CLI 初始化。缺模式或名字时按完整规则询问，不代选、不索要邮箱、不重复问已有授权。

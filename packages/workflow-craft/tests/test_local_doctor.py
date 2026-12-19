@@ -14,9 +14,9 @@ from unittest.mock import patch
 PACKAGE = Path(__file__).resolve().parents[1]
 SCRIPTS = PACKAGE / 'skills/workflow-craft/scripts'
 sys.path.insert(0, str(SCRIPTS))
-SPEC = importlib.util.spec_from_file_location('twc_local_doctor_test', SCRIPTS / 'twc.py')
-twc = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(twc)
+SPEC = importlib.util.spec_from_file_location('twc_local_doctor_test', SCRIPTS / 'wc.py')
+wc = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(wc)
 
 
 class LocalDoctorTests(unittest.TestCase):
@@ -46,13 +46,13 @@ class LocalDoctorTests(unittest.TestCase):
                        capture_output=True, timeout=15)
 
     def cli(self, *args, expected=0):
-        result = subprocess.run([sys.executable, str(SCRIPTS / 'twc.py'), '--project', str(self.project), *args],
+        result = subprocess.run([sys.executable, str(SCRIPTS / 'wc.py'), '--project', str(self.project), *args],
                                 env=self.env, capture_output=True, text=True, timeout=15)
         self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
         return json.loads(result.stdout)
 
     def configure(self):
-        twc.policy.init(self.project, 'https://cnb.cool', 'fixture/project', 'main', apply=True, provider='cnb', mode='team')
+        wc.policy.init(self.project, 'https://cnb.cool', 'fixture/project', 'main', apply=True, provider='cnb', mode='team')
 
     def snapshot(self):
         return {str(path.relative_to(self.project)): hashlib.sha256(path.read_bytes()).hexdigest()
@@ -81,7 +81,7 @@ class LocalDoctorTests(unittest.TestCase):
             return real_run(argv, *args, **kwargs)
 
         with patch('subprocess.run', side_effect=git_only):
-            report = twc.local_doctor(self.project)
+            report = wc.local_doctor(self.project)
         self.assertEqual(report['status'], 'ok')
         self.assertEqual(report['project_config'], 'valid')
         self.assertEqual(report['toolchain']['status'], 'matched')
@@ -209,14 +209,14 @@ class LocalDoctorTests(unittest.TestCase):
         (outside_skill / 'VERSION').write_text('9.9.9\n')
         (outside_skill / 'SKILL.md').write_text('External profile must not be scanned\n')
         (self.project / '.agents').symlink_to(external, target_is_directory=True)
-        original = twc.policy.runtime_identity
+        original = wc.policy.runtime_identity
 
         def local_identity(path=None):
             self.assertIsNone(path, 'must not hash a linked project entry')
             return original()
 
-        with patch.object(twc.policy, 'runtime_identity', side_effect=local_identity):
-            report = twc.local_doctor(self.project)
+        with patch.object(wc.policy, 'runtime_identity', side_effect=local_identity):
+            report = wc.local_doctor(self.project)
         self.assertEqual(report['status'], 'attention_required')
         self.assertTrue(report['project_entries'][0]['symlink'])
         report = self.cli('doctor', expected=1)
@@ -232,8 +232,8 @@ class LocalDoctorTests(unittest.TestCase):
 
     def test_windows_backend_is_reported_without_claiming_host_loading(self):
         self.configure()
-        with patch.object(twc, 'os', SimpleNamespace(name='nt')):
-            report = twc.local_doctor(self.project)
+        with patch.object(wc, 'os', SimpleNamespace(name='nt')):
+            report = wc.local_doctor(self.project)
         self.assertEqual(report['status'], 'ok')
         self.assertEqual(report['verification']['implementation'], 'windows_job_object')
         self.assertEqual(report['host_loading'], 'unverified')
@@ -248,7 +248,7 @@ class LocalDoctorTests(unittest.TestCase):
         self.assertEqual(report['member']['name'], '小王')
 
     def test_local_and_online_diagnosis_are_mutually_exclusive(self):
-        result = subprocess.run([sys.executable, str(SCRIPTS / 'twc.py'), '--project', str(self.project),
+        result = subprocess.run([sys.executable, str(SCRIPTS / 'wc.py'), '--project', str(self.project),
                                  'doctor', '--local', '--online'], env=self.env,
                                 capture_output=True, text=True, timeout=15)
         self.assertEqual(result.returncode, 2)

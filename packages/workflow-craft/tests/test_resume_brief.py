@@ -14,8 +14,8 @@ class ResumeBriefTests(TaskFixture):
     def test_unicode_resume_preserves_single_line_and_legacy_pipes(self):
         self.contract_file('contract.json', goal='检查路径 🚀\u2028保留\u0085原文\u2029')
         self.prepare()
-        for flag in ('--compact', '--brief'):
-            cmd = [sys.executable, '-B', str(RUNTIME / 'twc.py'), '--project', str(self.root), 'resume', flag]
+        for flag in ('--compact', '--brief', '--focus'):
+            cmd = [sys.executable, '-B', str(RUNTIME / 'wc.py'), '--project', str(self.root), 'resume', flag]
             legacy = subprocess.check_output(cmd, env=dict(os.environ, PYTHONIOENCODING='cp1252'))
             native = subprocess.check_output(cmd, env=dict(os.environ, PYTHONIOENCODING='utf-8'))
             self.assertTrue(legacy.isascii())
@@ -23,6 +23,34 @@ class ResumeBriefTests(TaskFixture):
             self.assertEqual(json.loads(legacy), json.loads(native))
             self.assertEqual(len(native.decode('utf-8').splitlines()), 1)
             self.assertLess(len(native), len(legacy))
+
+    def test_focus_retains_blockers_and_quarantines_obsolete_directions(self):
+        self.prepare()
+        self.verify()
+        self.cli('handoff', '--draft', '--done', 'Tested', '--next', 'Obsolete directions',
+                 '--guardrail', 'Keep existing behavior')
+        self.commit_task()
+        clean = self.cli('resume', '--focus')
+        self.assertFalse(clean['code']['dirty'])
+        self.assertNotIn('branch_outside_scope', clean)
+        self.assertIn('Obsolete directions', clean['last_handoff']['next_steps'])
+        self.assertLess(len(json.dumps(clean)), len(json.dumps(self.cli('resume', '--brief'))))
+        (self.root / 'contract.json').write_text('changed')
+        (self.root / 'unrelated.py').write_text('changed')
+        short = self.cli('resume', '--brief')
+        focused = self.cli('resume', '--focus')
+        self.assertNotIn('Obsolete directions', json.dumps(focused))
+        self.assertIn('Obsolete directions', short['last_handoff']['next_steps'])
+        self.assertTrue(focused['last_handoff']['instructions_omitted'])
+        self.assertEqual(focused['last_handoff']['freshness'], 'stale')
+        self.assertTrue(focused['stale_sources'])
+        self.assertIn('unrelated.py', focused['code']['outside_scope'])
+        self.assertFalse(focused['merge_authorized'])
+        for key in ('bounds', 'next_actions', 'next_actions_note', 'stale_sources', 'goal', 'checks',
+                    'acceptance', 'revision', 'detail'):
+            self.assertEqual(focused[key], short[key])
+        for key in ('guardrails_added', 'stale_reasons'):
+            self.assertEqual(focused['last_handoff'][key], short['last_handoff'][key])
 
     def test_existing_file_cannot_be_reclassified_as_proof(self):
         self.contract_file('contract.json', scope=['feature.py'])
@@ -92,6 +120,7 @@ class ResumeBriefTests(TaskFixture):
             self.assertEqual(view['bounds']['non_goals'], ['deployment'])
             self.assertEqual(view['bounds']['sources'], ['contract.json'])
             self.assertEqual(view['last_handoff']['guardrails_added'], ['Preserve the public CLI'])
+        self.assertEqual(self.cli('resume', '--task', 'pr:3', '--focus')['branch_outside_scope'], ['unowned.py'])
         self.assertIn('branch changes outside task scope: unowned.py',
                       self.cli('check', '--gate', '--task', 'pr:3', expected=1)['problems'])
 
@@ -114,7 +143,7 @@ class ResumeBriefTests(TaskFixture):
         self.assertEqual(self.cli('resume', '--brief')['branch_outside_scope'], ['notes.md'])
 
     def cli(self, *args, expected=0):
-        result = subprocess.run([sys.executable, '-B', str(RUNTIME / 'twc.py'), '--project', str(self.root), *args],
+        result = subprocess.run([sys.executable, '-B', str(RUNTIME / 'wc.py'), '--project', str(self.root), *args],
                                 capture_output=True, timeout=60)
         self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
         return json.loads(result.stdout)

@@ -1,13 +1,13 @@
 # 交接
 
 ```sh
-python3 <skill>/scripts/twc.py --project <repo> handoff --draft --online \
+python3 <skill>/scripts/wc.py --project <repo> handoff --draft --online \
   --done "完成接口和错误分支" --next "负责人核对组合测试和审批" \
   --guardrail "tests/test_refund_idempotency.py 覆盖重试幂等" \
   --proof docs/proofs/pr-8-summary.md \
   --review-by fresh-reviewer-1 --review-notes docs/reviews/pr-8.md
 git add -- .workflow/tasks/pr-8
-git commit -m "twc: hand off pr-8" -- .workflow/tasks/pr-8
+git commit -m "wc: hand off pr-8" -- .workflow/tasks/pr-8
 ```
 
 `handoff --draft` 将最新交接写入任务目录的 `handoff.json/md`（历史由 Git 保存），并在开头生成 `Proof Summary`（按 `layer` 汇总通过率、总耗时、非 hermetic 检查与“仅静态/单测通过”提示）；平台任务刷新 PR 与身份时加 `--online`，本地任务无需平台。缺陷修复或多轮审查后可用 `--guardrail` 记录本次沉淀的永久检查，用 `--proof` 绑定仓库内可提交的去敏证明文件哈希，用 `--review-by` / `--review-notes` 记录独立审查者（不得与当前作者 `--session` 相同）与可提交审查记录哈希（均拒绝软链接、Git 忽略文件及交接自身，且本地审查记录不等同于合并审批）。

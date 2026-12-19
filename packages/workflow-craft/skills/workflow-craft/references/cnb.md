@@ -3,7 +3,7 @@
 适用于 CNB SaaS（`base_url` 固定 `https://cnb.cool`，仅只读请求官方 `https://api.cnb.cool`，不支持未验证私有化端点）：
 
 ```sh
-python3 <skill>/scripts/twc.py --project <repo> init --mode team --dry-run \
+python3 <skill>/scripts/wc.py --project <repo> init --mode team --dry-run \
   --provider cnb --base-url https://cnb.cool \
   --repository organization/product --base-ref origin/main
 ```
@@ -28,4 +28,4 @@ python3 <skill>/scripts/twc.py --project <repo> init --mode team --dry-run \
 
 - `get_checks` 只读取 head SHA 的 commit statuses（空列表非通过），不覆盖合并预览构建或分支保护；验收 CNB `pull_request` 构建须另核对构建 SHA 与当前 base/head（见 [构建触发规则](https://docs.cnb.cool/zh/build/trigger-rule.html)）。
 - **开发者角色默认具备合并权限**：契约填 `integrator` 不能限制合并。必须在仓库实配分支保护并用不同账号验证直推/强推/自批/普通成员合并，未经实测记 `unverified`（见 [角色权限](https://docs.cnb.cool/zh/guide/role-permissions.html)）。
-- CNB 无公开服务器版本端点，`doctor --online` 中 `version` 为 `unsupported` 属正常。TWC 不创建 Token、不发评论、不推送或合并。
+- CNB 无公开服务器版本端点，`doctor --online` 中 `version` 为 `unsupported` 属正常。Workflow Craft 不创建 Token、不发评论、不推送或合并。

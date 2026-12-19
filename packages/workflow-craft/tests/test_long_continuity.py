@@ -12,7 +12,7 @@ from twc_lib.models import WorkflowError
 
 class ContinuityTests(TaskFixture):
     def cli(self, *args, session='author', expected=0):
-        result = subprocess.run([sys.executable, '-B', str(RUNTIME / 'twc.py'), '--project', str(self.root),
+        result = subprocess.run([sys.executable, '-B', str(RUNTIME / 'wc.py'), '--project', str(self.root),
                                  '--session', session, *args], capture_output=True, timeout=60)
         self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
         return json.loads(result.stdout)
@@ -106,7 +106,7 @@ class ContinuityTests(TaskFixture):
         clone = self.root.parent / 'shallow'
         self.git('clone', '-q', '--depth=2', '--no-local', self.root.as_uri(), str(clone))
         def run(*args, expected):
-            result = subprocess.run([sys.executable, '-B', str(RUNTIME / 'twc.py'), '--project', str(clone),
+            result = subprocess.run([sys.executable, '-B', str(RUNTIME / 'wc.py'), '--project', str(clone),
                                      '--session', 'receiver', *args], capture_output=True, timeout=60)
             self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
             return json.loads(result.stdout)

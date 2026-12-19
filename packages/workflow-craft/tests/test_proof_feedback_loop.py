@@ -197,12 +197,12 @@ class ProofFeedbackLoopTests(unittest.TestCase):
                 f'timeout_seconds = 10\nlayer = "unit"\ntier = "fast"\n'
             )
             self._setup_repo(root, checks_toml)
-            twc = [sys.executable, str(RUNTIME / 'twc.py'), '--project', str(root)]
-            res = subprocess.run(twc + ['verify', '--tier', 'fast'], capture_output=True, text=True, check=True)
+            wc = [sys.executable, str(RUNTIME / 'wc.py'), '--project', str(root)]
+            res = subprocess.run(wc + ['verify', '--tier', 'fast'], capture_output=True, text=True, check=True)
             data = json.loads(res.stdout)
             self.assertEqual(list(data['checks']), ['unit'])
             self.assertEqual(data['selected_tier'], 'fast')
-            res_layer = subprocess.run(twc + ['verify', '--layer', 'unit'], capture_output=True, text=True, check=True)
+            res_layer = subprocess.run(wc + ['verify', '--layer', 'unit'], capture_output=True, text=True, check=True)
             data_layer = json.loads(res_layer.stdout)
             self.assertEqual(list(data_layer['checks']), ['unit'])
             self.assertEqual(data_layer['selected_layers'], ['unit'])

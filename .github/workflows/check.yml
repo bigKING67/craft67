@@ -38,57 +38,62 @@ jobs:
           # L0 changes need no task, but still go through branch-wide protections.
           trusted="$(mktemp -d "$RUNNER_TEMP/workflow-gate.XXXXXXXX")"
           package=packages/workflow-craft
-          git archive "$BASE_SHA" -- "$package/VERSION" "$package/skills/workflow-craft" | tar -x -C "$trusted"
+          git archive --format=tar --output="$trusted/base.tar" "$BASE_SHA" -- "$package/VERSION" "$package/skills/workflow-craft"
+          tar -xf "$trusted/base.tar" -C "$trusted"
           gate_args=(check --gate --base-ref "$BASE_SHA" --disallow-scope-overlap)
           if [ "$ALLOW_PROTECTED" = "true" ]; then
             gate_args+=(--allow-protected)
           fi
-          python3 -E -s -B "$trusted/$package/skills/workflow-craft/scripts/twc.py" \
+          cli="$trusted/$package/skills/workflow-craft/scripts/wc.py"
+          if [[ ! -f "$cli" && "$(cat "$trusted/$package/VERSION")" =~ ^0\.([0-9]|1[0-9])\. ]]; then
+            cli="$trusted/$package/skills/workflow-craft/scripts/twc.py"
+          fi
+          python3 -E -s -B "$cli" \
             --project . "${gate_args[@]}"
-      - name: twc-guardrails-0f211f4a4dd30e95b9c3ac8a1da4ca168534d8608ddf1a07794f82581f966f7e
+      - name: wc-guardrails-0f211f4a4dd30e95b9c3ac8a1da4ca168534d8608ddf1a07794f82581f966f7e
         shell: bash
         env:
-          TWC_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          WC_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$TWC_HEAD"
+          test "$(git rev-parse HEAD)" = "$WC_HEAD"
           changes="$(git status --porcelain --untracked-files=all --ignore-submodules=none)"
           test -z "$changes"
           timeout --kill-after=5s -- 120s python3 -B scripts/guardrails.py
-      - name: twc-layout-c48eb0d5e35326cb082cfea54a33662964c4f1886731e8adfe7fac83a70b5ffd
+      - name: wc-layout-c48eb0d5e35326cb082cfea54a33662964c4f1886731e8adfe7fac83a70b5ffd
         shell: bash
         env:
-          TWC_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          WC_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$TWC_HEAD"
+          test "$(git rev-parse HEAD)" = "$WC_HEAD"
           changes="$(git status --porcelain --untracked-files=all --ignore-submodules=none)"
           test -z "$changes"
           timeout --kill-after=5s -- 60s python3 -B scripts/verify-layout.py
-      - name: twc-root_tests-5b784b6b01d4411a5d8b8d15af8f57b118f0e95e4109f7ace7d87472eebdbc4a
+      - name: wc-root_tests-5b784b6b01d4411a5d8b8d15af8f57b118f0e95e4109f7ace7d87472eebdbc4a
         shell: bash
         env:
-          TWC_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          WC_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$TWC_HEAD"
+          test "$(git rev-parse HEAD)" = "$WC_HEAD"
           changes="$(git status --porcelain --untracked-files=all --ignore-submodules=none)"
           test -z "$changes"
           timeout --kill-after=5s -- 180s python3 -B -m unittest discover -s scripts -p 'test_*.py'
-      - name: twc-versions-d3c7b84336d95432660e7560bf5565b5e6f9cf95ddf556fde80c869a0276f87e
+      - name: wc-versions-d3c7b84336d95432660e7560bf5565b5e6f9cf95ddf556fde80c869a0276f87e
         shell: bash
         env:
-          TWC_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          WC_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$TWC_HEAD"
+          test "$(git rev-parse HEAD)" = "$WC_HEAD"
           changes="$(git status --porcelain --untracked-files=all --ignore-submodules=none)"
           test -z "$changes"
           timeout --kill-after=5s -- 60s python3 -B scripts/versions.py --check
       - name: Check submodule checkouts and Workflow Craft records
         run: |
           python3 -B scripts/verify-layout.py --check-checkouts
-          python3 -B packages/workflow-craft/skills/workflow-craft/scripts/twc.py --project . check
+          python3 -B packages/workflow-craft/skills/workflow-craft/scripts/wc.py --project . check
       - name: Publish Review Proof summary
         if: always()
         run: |

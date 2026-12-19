@@ -27,7 +27,7 @@ class EvidenceOrderingTests(TaskFixture):
                                    approved_policy=sha, session='one')
 
     def cli(self, *args, root=None, expected=0):
-        result = subprocess.run([sys.executable, str(RUNTIME / 'twc.py'), '--project', str(root or self.root),
+        result = subprocess.run([sys.executable, str(RUNTIME / 'wc.py'), '--project', str(root or self.root),
                                  '--session', 'one', *args], capture_output=True, text=True)
         self.assertEqual(result.returncode, expected, result.stderr or result.stdout)
         self.assertNotIn('Traceback', result.stderr)

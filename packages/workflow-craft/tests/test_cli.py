@@ -15,9 +15,9 @@ class RuntimeVersionTests(unittest.TestCase):
     def test_unsupported_python_reports_json_before_loading_runtime(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            cli = root / 'twc.py'
+            cli = root / 'wc.py'
             # No runtime libraries are present: the version error must precede imports.
-            shutil.copyfile(PACKAGE / 'skills/workflow-craft/scripts/twc.py', cli)
+            shutil.copyfile(PACKAGE / 'skills/workflow-craft/scripts/wc.py', cli)
             project = root / 'project'
             for version in ((3, 9, 6), (3, 10, 99)):
                 with self.subTest(version=version):
@@ -76,7 +76,7 @@ class InstalledProductTests(unittest.TestCase):
                 self.assertFalse((project / relative).exists())
                 installed = json.loads(run(command + ['--apply']))
                 self.assertEqual(installed['status'], 'install')
-                projects[host] = (project, project / relative / 'skills/workflow-craft/scripts/twc.py')
+                projects[host] = (project, project / relative / 'skills/workflow-craft/scripts/wc.py')
             # All subsequent invocations run from the installed bundle, with no source copy available.
             shutil.rmtree(source)
             for host, (project, cli) in projects.items():
@@ -88,7 +88,10 @@ class InstalledProductTests(unittest.TestCase):
                                      'Workflow: 未配置')
                     self.assertTrue((cli.parent.parent / 'assets/adapters/pi-status.ts').is_file())
                     run(git + ['config', 'core.hooksPath', str(project / 'no-hooks')])
-                    self.assertIn('prepare', run([sys.executable, str(cli), '--help'], project))
+                    help_text = run([sys.executable, str(cli), '--help'], project)
+                    self.assertIn('prepare', help_text)
+                    self.assertIn('usage: wc ', help_text.lower())
+                    self.assertEqual(run([sys.executable, str(cli.with_name('twc.py')), '--help'], project), help_text)
                     self.assertEqual(run([sys.executable, str(cli), '--version'], project).strip(),
                                      (PACKAGE / 'VERSION').read_text().strip())
                     preflight = json.loads(run([sys.executable, str(cli), 'doctor', '--local'], project, expected=1))

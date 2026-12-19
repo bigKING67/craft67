@@ -186,7 +186,7 @@ class TaskBoundaryTests(TaskFixture):
                     with self.assertRaises(WorkflowError):
                         operation()
         path.write_text(json.dumps(dict(original, checks=[42])))
-        cli = Path(__file__).resolve().parents[1] / 'skills/workflow-craft/scripts/twc.py'
+        cli = Path(__file__).resolve().parents[1] / 'skills/workflow-craft/scripts/wc.py'
         result = subprocess.run([sys.executable, str(cli), '--project', str(self.root), 'resume'], capture_output=True, text=True)
         self.assertEqual(result.returncode, 2)
         self.assertEqual(json.loads(result.stdout)['error'], 'workflow_error')
@@ -211,7 +211,7 @@ class TaskBoundaryTests(TaskFixture):
         self.prepare()
         run = self.verify()
         self.draft()
-        cli = Path(__file__).resolve().parents[1] / 'skills/workflow-craft/scripts/twc.py'
+        cli = Path(__file__).resolve().parents[1] / 'skills/workflow-craft/scripts/wc.py'
         payload = ('[' * 2000 + '"private_marker_do_not_echo"' + ']' * 2000).encode()
         cases = [
             ('contract.json', ['prepare', '--task', 'pr:3', '--contract', 'contract.json', '--offline']),

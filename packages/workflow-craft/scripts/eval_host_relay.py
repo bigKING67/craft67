@@ -41,7 +41,7 @@ def prepare_install(root, env):
             json_command(install + ['--apply'], env)
         elif preview['action'] != 'already_installed':
             raise RuntimeError('Pi did not discover the shared entry')
-        entries[host] = target / 'scripts/twc.py'
+        entries[host] = target / 'scripts/wc.py'
     return entries
 
 
@@ -101,7 +101,7 @@ def check_host(project, clone, global_cli, host, env):
     run(['git', '-C', str(clone), 'config', 'user.email', 'host@example.invalid'], env)
     prefix = [sys.executable, '-B', str(global_cli), '--project', str(clone)]
     _, selected = json_command(prefix + ['entry', '--host', host], env)
-    project_cli = clone / '.agents/skills/workflow-craft/scripts/twc.py'
+    project_cli = clone / '.agents/skills/workflow-craft/scripts/wc.py'
     if selected.get('action') != 'use_project_runtime' or Path(selected['cli']) != project_cli:
         raise RuntimeError('host did not select project pin')
     local = [sys.executable, '-B', str(project_cli), '--project', str(clone)]

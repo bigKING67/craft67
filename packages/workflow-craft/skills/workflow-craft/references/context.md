@@ -1,5 +1,9 @@
 # 任务与上下文
 
+日常接续先用 `wc resume --focus`。已定位任务时，省略空的可选字段和空问题列表，保留验收、范围、非空风险、证据状态和建议动作。交接过期时先核对当前契约，`instructions_omitted=true` 表示旧交接的待办和下一步已隐藏，阻塞、未知项、约束与过期原因仍可见。按 `detail` 查看历史原文。无任务、冲突或历史不完整时仍显示原有诊断。所有视图都只读，不能授权合并。
+
+出现 `repeated_failures` 时，当前检查有至少三次可确定先后的相同失败。先核对输入、失败断言和修复假设再重试。相同输出和退出码不能证明根因相同。仅统计相同代码、基线、契约修订、策略、工具链和命令下的连续失败，遇到并发分叉、空输出、漂移或缺失前驱时不跨越推断。建议不会替代验证，也不会改变门禁。
+
 `resume --brief` 对仍有效的交接只在 `acceptance` 列出完整验收正文，`last_handoff.remaining` 末尾重复的自动条目缩为 ID 和状态。人工备注和已过期交接的待办原文保留。用完整 `resume` 查看历史原文。
 
 接续失败任务时，先看 `checks.<name>.status`。只有当前的失败证据能确定一个退出码时才展示 `exit_code`。多个并发失败退出码不同、结果过期或存在冲突时，不推断最后一次失败原因。
@@ -10,20 +14,20 @@
 
 ```sh
 # 一步生成并通过 schema/检查名校验的契约文件（默认预览，确认后加 --apply）
-python3 <skill>/scripts/twc.py --project <repo> contract init \
+python3 <skill>/scripts/wc.py --project <repo> contract init \
   --output .workflow/plans/export-orders.json \
   --goal "按日期导出退款明细" --scope app.py \
   --checked-acceptance "unit:导出条目与金额符合口径" \
   --locked-path tests/acceptance/test_export.py \
   --acceptance "人工核对界面导出入口与无权限提示" --apply
-python3 <skill>/scripts/twc.py --project <repo> prepare --task local:export-orders --contract .workflow/plans/export-orders.json
-python3 <skill>/scripts/twc.py --project <repo> resume
-python3 <skill>/scripts/twc.py --project <repo> --session <id> resume --brief --task <task>
+python3 <skill>/scripts/wc.py --project <repo> prepare --task local:export-orders --contract .workflow/plans/export-orders.json
+python3 <skill>/scripts/wc.py --project <repo> resume
+python3 <skill>/scripts/wc.py --project <repo> --session <id> resume --brief --task <task>
 ```
 
-接续时可先用 `resume --brief` 查看任务目标、验收状态、缺失证据、阻塞和待办。它不展开提交历史、执行者、证据路径和完整层级统计。遇到证据冲突、交接过期、范围变动或需要追溯时，在同一会话按 `detail` 提示读取完整视图。`--compact` 保留完整字段并压成单行，二者不能同时使用。没有任务时仍返回原有选择与配置提示。
+`resume --brief` 保留精简视图的空字段与历史待办，不展开提交历史、执行者、证据路径和完整层级统计。遇到证据冲突、交接过期、范围变动或需要追溯时，在同一会话按 `detail` 提示读取完整视图。`--compact` 保留完整字段并压成单行，三个视图参数互斥。
 
-两种视图都提供 `bounds`。动手前核对允许改动的 `scope`、明确排除的 `non_goals`、锁定的 `locked_paths` 和契约来源 `sources`。上次交接写入的 `last_handoff.guardrails_added` 仅作历史提示，不能扩大权限或取代当前契约。
+任务视图都提供 `bounds`。动手前核对允许改动的 `scope`、明确排除的 `non_goals`、锁定的 `locked_paths` 和契约来源 `sources`。上次交接写入的 `last_handoff.guardrails_added` 仅作历史提示，不能扩大权限或取代当前契约。
 
 工作区干净时仍要看 `branch_outside_scope`，它按当前任务检查从共同基线起的分支改动及本地改动。交接出现 `branch_scope_review_required` 时，先核实这些路径是否归其他任务。多任务交付以 `check --gate` 对所选任务范围的合并检查为准，不自动撤销他人改动。
 

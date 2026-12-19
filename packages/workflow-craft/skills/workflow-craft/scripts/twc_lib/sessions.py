@@ -19,7 +19,7 @@ class _MutexPermissionError(WorkflowError):
 
 
 def selected(session=None):
-    value = session if session is not None else os.environ.get('TWC_SESSION_ID')
+    value = session if session is not None else os.environ.get('WC_SESSION_ID', os.environ.get('TWC_SESSION_ID'))
     if value is not None and (not isinstance(value, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,127}', value)):
         raise WorkflowError('Session must be a stable short identifier, not a path')
     return value
@@ -28,7 +28,7 @@ def selected(session=None):
 def require(session=None):
     value = selected(session)
     if value is None:
-        raise WorkflowError('Task lifecycle requires --session or TWC_SESSION_ID; reuse it within this host session')
+        raise WorkflowError('Task lifecycle requires --session or WC_SESSION_ID; reuse it within this host session')
     return value
 
 

@@ -11,9 +11,21 @@ from unittest.mock import patch
 
 from test_tasks import TaskFixture
 from test_workflow import RUNTIME
-import twc
+import wc
 from twc_lib import context, evidence, lifecycle, policy, sessions, tasks
 from twc_lib.models import WorkflowError, task_ref
+
+
+class SessionNameTests(TaskFixture):
+    def test_explicit_session_then_wc_then_legacy(self):
+        with patch.dict(os.environ, {'TWC_SESSION_ID': 'legacy'}, clear=True):
+            self.assertEqual(sessions.selected(), 'legacy')
+            os.environ['WC_SESSION_ID'] = 'current'
+            self.assertEqual(sessions.selected(), 'current')
+            self.assertEqual(sessions.selected('explicit'), 'explicit')
+            os.environ['WC_SESSION_ID'] = ''
+            with self.assertRaises(WorkflowError):
+                sessions.selected()
 
 
 class LifecycleTests(TaskFixture):
@@ -155,7 +167,7 @@ class LifecycleTests(TaskFixture):
         self.assertEqual(context.binding(self.root, 'one')['branch'], 'other-branch')
 
     def test_trellis_owner_and_missing_session_refuse_lifecycle_mutation(self):
-        with patch.dict(os.environ, {k: v for k, v in os.environ.items() if k != 'TWC_SESSION_ID'}, clear=True):
+        with patch.dict(os.environ, {k: v for k, v in os.environ.items() if k not in ('WC_SESSION_ID', 'TWC_SESSION_ID')}, clear=True):
             with self.assertRaisesRegex(WorkflowError, 'session'):
                 self.create(session=None)
         path = self.root / '.workflow/config.toml'
@@ -177,14 +189,14 @@ class LifecycleTests(TaskFixture):
         self.move('start')
         with self.assertRaisesRegex(WorkflowError, 'session'):
             self.verify_session('other', task='local:one')
-        with patch.dict(os.environ, {k: v for k, v in os.environ.items() if k != 'TWC_SESSION_ID'}, clear=True):
+        with patch.dict(os.environ, {k: v for k, v in os.environ.items() if k not in ('WC_SESSION_ID', 'TWC_SESSION_ID')}, clear=True):
             with self.assertRaisesRegex(WorkflowError, 'session'):
                 self.verify(task='local:one')
 
     def test_lock_prevents_a_second_process_mutating_same_worktree(self):
         self.create()
         with sessions.workspace_lock(self.root):
-            run = subprocess.run([sys.executable, '-B', str(RUNTIME / 'twc.py'), '--project', str(self.root),
+            run = subprocess.run([sys.executable, '-B', str(RUNTIME / 'wc.py'), '--project', str(self.root),
                                   '--session', 'two', 'task', 'start', '--task', 'local:one'],
                                  text=True, capture_output=True)
         self.assertEqual(run.returncode, 2)
@@ -201,10 +213,10 @@ class LifecycleTests(TaskFixture):
             return original_open(path, *args, **kwargs)
 
         output = StringIO()
-        args = ['twc.py', '--project', str(self.root), '--session', 'one', 'task',
+        args = ['wc.py', '--project', str(self.root), '--session', 'one', 'task',
                 'create', '--task', 'local:one', '--contract', 'contract.json']
         with patch.object(sys, 'argv', args), patch.object(Path, 'open', deny_git_mutex), redirect_stdout(output):
-            self.assertEqual(twc.main(), 0, output.getvalue())
+            self.assertEqual(wc.main(), 0, output.getvalue())
         self.assertEqual(json.loads(output.getvalue())['execution_state'], 'planning')
         self.assertFalse(git_mutex.exists())
         self.assertTrue((self.root / '.workflow/local/mutation.lock').is_file())
@@ -221,10 +233,10 @@ class LifecycleTests(TaskFixture):
             return open_with_denial
 
         output = StringIO()
-        args = ['twc.py', '--project', str(self.root), '--session', 'one', 'task',
+        args = ['wc.py', '--project', str(self.root), '--session', 'one', 'task',
                 'create', '--task', 'local:one', '--contract', 'contract.json']
         with patch.object(sys, 'argv', args), patch.object(Path, 'open', deny(local_mutex)), redirect_stdout(output):
-            self.assertEqual(twc.main(), 2)
+            self.assertEqual(wc.main(), 2)
         error = json.loads(output.getvalue())
         self.assertEqual(error['error'], 'invalid_input_or_state')
         self.assertIn('Permission denied', error['message'])
@@ -239,7 +251,7 @@ class LifecycleTests(TaskFixture):
         git_mutex = self.root / self.git('rev-parse', '--git-path', 'workflow-craft-mutation.lock')
         legacy_out = StringIO()
         with patch.object(sys, 'argv', args), patch.object(Path, 'open', deny(git_mutex)), redirect_stdout(legacy_out):
-            self.assertEqual(twc.main(), 2)
+            self.assertEqual(wc.main(), 2)
         legacy_error = json.loads(legacy_out.getvalue())
         self.assertEqual(legacy_error['error'], 'invalid_input_or_state')
         self.assertIn(git_mutex.name, legacy_error['message'])
@@ -289,7 +301,7 @@ class LifecycleTests(TaskFixture):
     def test_read_only_cli_list_does_not_create_local_state(self):
         local = self.root / '.workflow/local'
         self.assertFalse(local.exists())
-        run = subprocess.run([sys.executable, '-B', str(RUNTIME / 'twc.py'), '--project', str(self.root), 'task', 'list'],
+        run = subprocess.run([sys.executable, '-B', str(RUNTIME / 'wc.py'), '--project', str(self.root), 'task', 'list'],
                              text=True, capture_output=True)
         self.assertEqual(run.returncode, 0, run.stdout)
         self.assertEqual(json.loads(run.stdout)['tasks'], [])

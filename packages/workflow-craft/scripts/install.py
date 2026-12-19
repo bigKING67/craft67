@@ -159,14 +159,14 @@ def plan_install(target: Path, files: dict[str, bytes], marker: bytes, version: 
         return "already_installed"
     marker_path = target / INSTALL_MARKER
     if not marker_path.is_file() or marker_path.is_symlink():
-        raise PackagingError("refusing to overwrite a directory without a trusted TWC installation marker")
+        raise PackagingError("refusing to overwrite a directory without a trusted Workflow Craft installation marker")
     try:
         prior = json.loads(marker_path.read_text(encoding="utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise PackagingError("refusing to overwrite an unreadable TWC installation marker") from error
+        raise PackagingError("refusing to overwrite an unreadable Workflow Craft installation marker") from error
     if (prior.get("schema"), prior.get("skill")) not in (
             (INSTALL_SCHEMA, SKILL_NAME), ("team-workflow-craft.install.v1", LEGACY_SKILL_NAME)):
-        raise PackagingError("refusing to overwrite an unknown TWC installation marker")
+        raise PackagingError("refusing to overwrite an unknown Workflow Craft installation marker")
     if not _matches_prior_installation(target, prior):
         raise PackagingError("known installation has drifted; refusing to overwrite it")
     if not allow_upgrade:

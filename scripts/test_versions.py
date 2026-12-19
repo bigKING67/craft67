@@ -52,9 +52,9 @@ class VersionTests(unittest.TestCase):
     def test_root_workflow_toolchain_lock_matches_in_repo_workflow_craft(self):
         lock_path = ROOT / '.workflow/toolchain.lock.json'
         self.assertTrue(lock_path.is_file(), 'missing root .workflow/toolchain.lock.json')
-        twc_cli = ROOT / 'packages/workflow-craft/skills/workflow-craft/scripts/twc.py'
+        wc_cli = ROOT / 'packages/workflow-craft/skills/workflow-craft/scripts/wc.py'
         proc = subprocess.run(
-            [sys.executable, '-B', str(twc_cli), '--project', str(ROOT), 'doctor'],
+            [sys.executable, '-B', str(wc_cli), '--project', str(ROOT), 'doctor'],
             capture_output=True,
             text=True,
             check=False,
@@ -63,7 +63,7 @@ class VersionTests(unittest.TestCase):
         payload = json.loads(proc.stdout)
         self.assertEqual(payload['toolchain']['status'], 'matched', payload['toolchain'])
         check_proc = subprocess.run(
-            [sys.executable, '-B', str(twc_cli), '--project', str(ROOT), 'check'],
+            [sys.executable, '-B', str(wc_cli), '--project', str(ROOT), 'check'],
             capture_output=True,
             text=True,
             check=False,

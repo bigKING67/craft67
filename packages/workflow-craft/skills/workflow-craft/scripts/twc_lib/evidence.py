@@ -169,7 +169,8 @@ def _group_alive(process, job=None):
 def _build_check_env(check, token_env, identity_token_env):
     env = dict(os.environ)
     stripped = {token_env, identity_token_env, 'TWC_CNB_TOKEN', 'TWC_GITEA_TOKEN',
-                'TWC_CNB_IDENTITY_TOKEN', 'TWC_GITHUB_TOKEN'}
+                'TWC_CNB_IDENTITY_TOKEN', 'TWC_GITHUB_TOKEN', 'WC_CNB_TOKEN', 'WC_GITEA_TOKEN',
+                'WC_CNB_IDENTITY_TOKEN', 'WC_GITHUB_TOKEN'}
     for name_to_remove in stripped:
         env.pop(name_to_remove, None)  # Platform credentials are not needed by project tests.
     for env_key, env_val in (check.get('env') or {}).items():

@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 PACKAGE = Path(__file__).resolve().parents[1]
-CLI = PACKAGE / 'skills/workflow-craft/scripts/twc.py'
+CLI = PACKAGE / 'skills/workflow-craft/scripts/wc.py'
 SOURCE = PACKAGE / 'skills/workflow-craft/scripts/twc_lib/workspace.py'
 
 

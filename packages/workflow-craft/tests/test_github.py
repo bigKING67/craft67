@@ -182,7 +182,7 @@ class GitHubCLIIntegrationTests(TaskFixture):
                      ('commit', '--allow-empty', '-qm', 'base')]:
             subprocess.run(['git', '-C', str(repo), *args], check=True, capture_output=True)
         run = subprocess.run(
-            [sys.executable, '-B', str(RUNTIME / 'twc.py'), '--project', str(repo),
+            [sys.executable, '-B', str(RUNTIME / 'wc.py'), '--project', str(repo),
              'init', '--mode', 'team', '--provider', 'github',
              '--base-url', 'https://github.com', '--repository', 'octo-org/product',
              '--base-ref', 'HEAD', '--apply'],
@@ -193,14 +193,14 @@ class GitHubCLIIntegrationTests(TaskFixture):
         self.assertEqual(config['coordination']['provider'], 'github')
         self.assertEqual(config['coordination']['token_env'], 'TWC_GITHUB_TOKEN')
 
-        # Verify TWC_GITHUB_TOKEN is stripped from project check subprocesses
-        self.checks([('envcheck', 'import os,sys; sys.exit(0 if "TWC_GITHUB_TOKEN" not in os.environ else 1)', 10)])
-        with patch.dict(os.environ, TWC_GITHUB_TOKEN='super-secret-gh-token'):
+        # Strip both generations of token names from project check subprocesses.
+        self.checks([('envcheck', 'import os,sys; sys.exit(0 if not {"TWC_GITHUB_TOKEN","WC_GITHUB_TOKEN"} & os.environ.keys() else 1)', 10)])
+        with patch.dict(os.environ, TWC_GITHUB_TOKEN='super-secret-gh-token', WC_GITHUB_TOKEN='new-test-token'):
             res = self.verify()
         self.assertEqual(res['status'], 'passed')
 
         # Verify doctor --online treats GitHub unsupported version as ok and prepare rejects PR-as-issue
-        import twc
+        import wc
         from twc_lib.models import WorkflowError
         class _StubGitHub:
             def get_identity(self): return dict(id=42, login='octocat', full_name='The Octocat')
@@ -211,7 +211,7 @@ class GitHubCLIIntegrationTests(TaskFixture):
         cfg, sha = policy.load(repo)
         stub = _StubGitHub()
         with patch.object(context, 'provider', return_value=stub), patch.object(actors, 'from_config', return_value=stub):
-            doc = twc.doctor(repo, cfg, sha, online=True)
+            doc = wc.doctor(repo, cfg, sha, online=True)
             self.assertEqual(doc['status'], 'ok')
             self.assertEqual(doc['platform']['version']['status'], 'unsupported')
             self.assertEqual(doc['platform']['identity']['data']['login'], 'octocat')

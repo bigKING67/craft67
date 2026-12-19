@@ -8,7 +8,7 @@ import os
 import re
 import uuid
 
-from . import acceptance, actors, gates, layout, records, sessions, task_history
+from . import acceptance, actors, failure_signals, gates, layout, records, sessions, task_history
 from .models import WorkflowError, acceptance_items, canonical, digest, now, read_json, relative_path, task_ref, task_label
 from .workspace import code_identity, git, inspect, portable, require_settled, scoped, succeeds
 
@@ -203,8 +203,8 @@ def fresh(row, ref, task, code, policy_hash, runtime):
     return same_context(row, ref, task, code, policy_hash, runtime) and not row.get('drift')
 
 
-def check_observations(config, ref, task, rows, code, policy_hash, runtime):
-    """Unsuperseded observations per check, addressed by the complete shared record's hash.
+def _observation_graph(config, ref, task, rows, code, policy_hash, runtime):
+    """Observations per check, addressed by the complete shared record's hash.
 
     Each actual attempt names the heads it observed before execution. Links are
     check-specific: an unattempted or independently selected check cannot supersede
@@ -220,10 +220,19 @@ def check_observations(config, ref, task, rows, code, policy_hash, runtime):
                                                      and check.get('reason') == 'earlier_check_did_not_complete'):
                 continue
             observations[check['check']][sha] = (path, row, check)
-    for name, candidates in observations.items():
+    return observations
+
+
+def _heads(graph):
+    observations = {}
+    for name, candidates in graph.items():
         superseded = {sha for _, _, check in candidates.values() for sha in check.get('supersedes', [])}
         observations[name] = {sha: value for sha, value in candidates.items() if sha not in superseded}
     return observations
+
+
+def check_observations(config, ref, task, rows, code, policy_hash, runtime):
+    return _heads(_observation_graph(config, ref, task, rows, code, policy_hash, runtime))
 
 
 def _check_meta(expected):
@@ -264,13 +273,7 @@ def _attempt_summary(config, task, rows, code, policy_hash, runtime):
     return counts
 
 
-def check_states(config, ref, task, rows, code, policy_hash, runtime):
-    """Observed successors win; incomparable conflicting results cannot certify completion."""
-    checks_cfg = config.get('checks', {})
-    states = {
-        name: dict(status='missing', evidence=None, actor=None, **_check_meta(cfg))
-        for name, cfg in checks_cfg.items()
-    }
+def _mark_stale(states, ref, task, rows, code, policy_hash, runtime):
     for path, row in rows:
         if not same_context(row, ref, task, code, policy_hash, runtime):
             # Recorded, but for other code, contract, policy or toolchain: rerun, not "never ran".
@@ -278,7 +281,19 @@ def check_states(config, ref, task, rows, code, policy_hash, runtime):
                 state = states.get(check.get('check'))
                 if state and state['status'] == 'missing' and check.get('status') != 'not_run':
                     state.update(status='stale', evidence=path, actor=row.get('actor'))
-    for name, candidates in check_observations(config, ref, task, rows, code, policy_hash, runtime).items():
+
+
+def check_states(config, ref, task, rows, code, policy_hash, runtime, *, heads=None):
+    """Observed successors win; incomparable conflicting results cannot certify completion."""
+    checks_cfg = config.get('checks', {})
+    states = {
+        name: dict(status='missing', evidence=None, actor=None, **_check_meta(cfg))
+        for name, cfg in checks_cfg.items()
+    }
+    _mark_stale(states, ref, task, rows, code, policy_hash, runtime)
+    if heads is None:
+        heads = check_observations(config, ref, task, rows, code, policy_hash, runtime)
+    for name, candidates in heads.items():
         options = []
         expected = checks_cfg[name]
         meta = _check_meta(expected)
@@ -442,7 +457,7 @@ def placeholder(text):
 
 def commit_hint(root, ref):
     folder = directory(root, ref).relative_to(root).as_posix()
-    return f'git add -- {folder} && git commit -m "twc: update {key(ref)}" -- {folder}'
+    return f'git add -- {folder} && git commit -m "wc: update {key(ref)}" -- {folder}'
 
 
 def _resume_no_task(resolved_by, candidates, member, member_actions, session):
@@ -468,7 +483,7 @@ def _commits_since_handoff(root, handoff):
     return []
 
 
-def _collect_resume_actions(root, ref, code, stale, gate_actions, states, criteria):
+def _collect_resume_actions(root, ref, code, stale, gate_actions, states, criteria, repeated):
     actions = []
     if not code['base_is_ancestor']:
         actions.append('integrate_latest_base')
@@ -477,7 +492,9 @@ def _collect_resume_actions(root, ref, code, stale, gate_actions, states, criter
     actions.extend(gate_actions)
     if code['staged_outside_scope']:
         actions.append('review_staged_files_outside_scope_before_commit')
-    rerun = sorted(name for name, row in states.items() if row['status'] != 'passed')
+    if repeated:
+        actions.append('diagnose_same_failure_before_retry: ' + ', '.join(sorted(repeated)))
+    rerun = sorted(name for name, row in states.items() if row['status'] != 'passed' and name not in repeated)
     if rerun:
         actions.append('verify: ' + ', '.join(rerun))
     actions += [f'review {row["id"]}: {row["text"]}' for row in criteria if row['status'] == 'needs_review']
@@ -556,6 +573,8 @@ def _brief(view):
                if row['failed'] or row['incomplete'] or row['attempts'] > 1}
     if history:
         result['verification_attempts'] = history
+    if 'repeated_failures' in view:
+        result['repeated_failures'] = view['repeated_failures']
     result['execution'] = {key: value for key, value in view['execution'].items()
                            if key in ('state', 'completion', 'completion_problems', 'parent', 'children')}
     result['code'] = {key: value for key, value in view['code'].items()
@@ -569,7 +588,26 @@ def _brief(view):
     return result
 
 
-def resume(root, config, policy_hash, runtime, bound, explicit=None, session=None, *, brief=False):
+def _focus(brief):
+    """Elide optional empty sections, never false, zero, or unknown check state."""
+    result = brief.copy()
+    for key in ('integrator', 'session', 'stale_sources', 'stale_locked', 'stale_proofs', 'blocked_by',
+                'scope_overlaps', 'protected_changes', 'branch_outside_scope', 'proof_warnings', 'last_handoff'):
+        if result[key] in (None, '', [], {}):
+            del result[key]
+    for key in ('execution', 'code', 'last_handoff'):
+        if key in result:
+            result[key] = {k: v for k, v in result[key].items() if v not in (None, [], {})}
+    last = result.get('last_handoff')
+    if last and last['freshness'] == 'stale':
+        # Superseded directions remain available in detail, never in the active plan.
+        last.pop('remaining', None)
+        last.pop('next_steps', None)
+        last['instructions_omitted'] = True
+    return result
+
+
+def resume(root, config, policy_hash, runtime, bound, explicit=None, session=None, *, brief=False, focus=False):
     """Read-only start-of-session view of where the task stands."""
     member = actors.member_name(root)
     member_actions = []
@@ -604,7 +642,10 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
     scope = (task.get('contract') or {}).get('scope', ())
     code = scoped(snapshot, scope)
     rows = evidence(root, ref)
-    states = check_states(config, ref, task, rows, code, policy_hash, runtime)
+    graph = _observation_graph(config, ref, task, rows, code, policy_hash, runtime)
+    heads = _heads(graph)
+    states = check_states(config, ref, task, rows, code, policy_hash, runtime, heads=heads)
+    repeated = failure_signals.repeated_failures(config, graph, heads)
     criteria = acceptance_states(task, states)
     handoff = latest_handoff(root, ref)
     stale = stale_sources(root, task)
@@ -623,7 +664,7 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
         for row in criteria:
             if row['status'] == 'needs_review' and row['id'] in execution['reviewed_acceptance']:
                 row['status'] = 'locally_reviewed'
-    actions = _collect_resume_actions(root, ref, code, stale, gate_actions, states, criteria)
+    actions = _collect_resume_actions(root, ref, code, stale, gate_actions, states, criteria, repeated)
     view = dict(status='ok', task_ref=ref, resolved_by=resolved_by, revision=task['revision'], execution=execution,
                 session=sessions.selected(session), bounds=_bounds(task),
                 goal=(task.get('contract') or {}).get('goal'), integrator=(task.get('contract') or {}).get('integrator'),
@@ -635,9 +676,13 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
                           outside_scope=code['outside_scope'], task_metadata_changes=code['task_metadata_changes']),
                 last_handoff=last, member=member, next_actions=member_actions + actions,
                 next_actions_note=NEXT_ACTIONS_NOTE)
+    if repeated:
+        view['repeated_failures'] = repeated
     if binding_changed(bound, task):
         view['binding_drift'] = dict(previous_revision=bound.get('task_revision'), current_revision=task['revision'])
         view['next_actions'] = member_actions + _refresh_actions(task, session)
+    if focus:
+        return _focus(_brief(view))
     if brief:
         return _brief(view)
     return dict(view, handed_off_by=None if not handoff else handoff.get('actor'),

@@ -129,7 +129,7 @@ def _blob_id(algorithm, data):
 
 
 def _tree(root, changes, algorithm):
-    """Content identity of the working tree, excluding TWC task metadata.
+    """Content identity of the working tree, excluding Workflow Craft task metadata.
 
     Equal content gives an equal hash whether it is committed, staged or only in the
     working tree, so committing task evidence does not invalidate the evidence itself.

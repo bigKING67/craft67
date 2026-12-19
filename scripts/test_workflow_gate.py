@@ -28,7 +28,7 @@ class WorkflowGateTests(unittest.TestCase):
         skill = package / 'skills/workflow-craft'
         shutil.copytree(ROOT / skill, self.repo / skill, ignore=shutil.ignore_patterns('__pycache__'))
         shutil.copyfile(ROOT / package / 'VERSION', self.repo / package / 'VERSION')
-        self.candidate = self.repo / skill / 'scripts/twc.py'
+        self.candidate = self.repo / skill / 'scripts/wc.py'
         (self.repo / '.workflow').mkdir()
         shutil.copyfile(ROOT / '.workflow/config.toml', self.repo / '.workflow/config.toml')
         self.git('init', '-q', '-b', 'main')
@@ -76,6 +76,22 @@ class WorkflowGateTests(unittest.TestCase):
         self.assertIn('python3 -B packages/workflow-craft/scripts/eval_acceptance.py', self.workflow)
         self.assertIn('python3 -B packages/workflow-craft/scripts/eval_blind.py controls', self.workflow)
         self.assertEqual({row['check'] for row in preview['steps']}, {'versions', 'layout', 'guardrails', 'root_tests'})
+
+    def test_pre_rename_base_uses_only_its_own_legacy_entry(self):
+        package = self.repo / 'packages/workflow-craft'
+        legacy = self.candidate.with_name('twc.py')
+        self.candidate.replace(legacy)
+        (package / 'VERSION').write_text('0.19.0\n')
+        self.git('commit', '-qam', 'old base with one CLI')
+        self.base = self.git('rev-parse', 'HEAD')
+        self.git('update-ref', 'refs/remotes/origin/main', self.base)
+        self.candidate.write_text('raise SystemExit(42)\n')
+        self.git('add', '--', str(self.candidate))
+        self.git('commit', '-qm', 'untrusted new CLI')
+        blocked = self.run_gate(1)
+        self.assertEqual(blocked['base_ref'], self.base)
+        self.assertEqual(blocked['protected_changes'], [self.candidate.relative_to(self.repo).as_posix()])
+        self.assertTrue(self.run_gate(0, allow='true')['passed'])
 
     def test_pr_without_task_uses_base_runtime_and_enforces_protections(self):
         (self.repo / 'notes.md').write_text('ordinary change\n')

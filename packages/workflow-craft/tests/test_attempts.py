@@ -31,6 +31,14 @@ class AttemptTests(TaskFixture):
         self.assertEqual(view['checks']['unit'], dict(status='failed', exit_code=17))
         self.assertNotIn('not for the handoff', json.dumps(view))
         self.assertEqual(self.verify()['circuit_breaker']['consecutive_failures'], 3)
+        for recovery in (self.brief(), self.resume()):
+            self.assertEqual(recovery['repeated_failures'], {'unit': dict(count=3, exit_code=17,
+                                                                         reason='same_exit_and_output')})
+            self.assertIn('diagnose_same_failure_before_retry: unit', recovery['next_actions'])
+            self.assertIn('verify: later', recovery['next_actions'])
+            self.assertNotIn('not for the handoff', json.dumps(recovery))
+        (self.root / 'a.txt').write_text('new input')
+        self.assertNotIn('repeated_failures', self.brief())
 
     def test_conflicting_id_blocks_check_and_verification_before_execution(self):
         first = self.setup_failure()

@@ -13,7 +13,7 @@ class SessionJourneyTests(TaskFixture):
     def cli(self, root, *args, expected=0):
         env = dict(os.environ, JOURNEY_PASSWORD='synthetic-secret-value')
         proc = subprocess.run(
-            [sys.executable, '-B', str(RUNTIME / 'twc.py'), '--project', str(root), *args],
+            [sys.executable, '-B', str(RUNTIME / 'wc.py'), '--project', str(root), *args],
             capture_output=True, text=True, env=env, timeout=45, check=False,
         )
         self.assertEqual(proc.returncode, expected, proc.stdout + proc.stderr)

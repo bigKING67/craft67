@@ -167,7 +167,7 @@ class LayoutTests(TaskFixture):
         observations = []
 
         def contender():
-            run = subprocess.run([sys.executable, '-B', str(RUNTIME / 'twc.py'), '--project', str(self.root),
+            run = subprocess.run([sys.executable, '-B', str(RUNTIME / 'wc.py'), '--project', str(self.root),
                                   'prepare', '--task', 'pr:3', '--contract', 'contract.json', '--offline'],
                                  capture_output=True, text=True)
             observations.append((run.returncode, json.loads(run.stdout)))
@@ -191,7 +191,7 @@ class LayoutTests(TaskFixture):
         self.legacy()
         config, sha = self.configuration()
         with sessions.workspace_lock(self.root, relocating=True):
-            run = subprocess.run([sys.executable, '-B', str(RUNTIME / 'twc.py'), '--project', str(self.root),
+            run = subprocess.run([sys.executable, '-B', str(RUNTIME / 'wc.py'), '--project', str(self.root),
                                   'mode', '--set', 'personal', '--apply', '--approved-policy', sha],
                                  capture_output=True, text=True)
         self.assertEqual(run.returncode, 2)

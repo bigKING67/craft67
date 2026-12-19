@@ -15,7 +15,7 @@ from time import perf_counter
 
 PACKAGE = Path(__file__).resolve().parents[1]
 REPO = PACKAGE.parents[1]
-CLI = PACKAGE / 'skills/workflow-craft/scripts/twc.py'
+CLI = PACKAGE / 'skills/workflow-craft/scripts/wc.py'
 SOURCE = 'snapshot/packages/workflow-craft/skills/workflow-craft/scripts/twc_lib/workspace.py'
 
 
@@ -126,6 +126,7 @@ def measure(repo, env, samples, expected, tokenizer, flag):
 def compare(repo, env, samples, expected, tokenizer):
     full, normal = measure(repo, env, samples, expected, tokenizer, '--compact')
     brief, short = measure(repo, env, samples, expected, tokenizer, '--brief')
+    focus, active = measure(repo, env, samples, expected, tokenizer, '--focus')
     for key in ('acceptance', 'blocked_by', 'stale_locked', 'stale_proofs', 'stale_sources',
                 'protected_changes', 'scope_overlaps', 'next_actions'):
         require(short[key] == normal[key], 'recovery state differs')
@@ -133,9 +134,14 @@ def compare(repo, env, samples, expected, tokenizer):
     require(short['last_handoff']['freshness'] == freshness and not short['merge_authorized'], 'handoff state')
     require(normal['acceptance_coverage']['gaps'] == short['proof_warnings']['independent_gaps']
             == {'missing_eval': ['AC-1']}, 'independent gap missing in recovery')
-    require(brief['output_bytes'] < full['output_bytes'], 'brief view did not reduce bytes')
-    require(full['git_ls_files'] == brief['git_ls_files'] == 1, 'unexpected index scan count')
-    return dict(compact=full, brief=brief)
+    for key in ('task', 'revision', 'goal', 'bounds', 'acceptance', 'checks', 'next_actions',
+                'next_actions_note', 'proof_warnings', 'merge_authorized'):
+        require(active[key] == short[key], 'lost focus field: ' + key)
+    require(active['last_handoff']['freshness'] == freshness, 'focus handoff status')
+    require(('next_steps' in active['last_handoff']) == (freshness == 'current'), 'focus handoff directions')
+    require(focus['output_bytes'] < brief['output_bytes'] < full['output_bytes'], 'view did not reduce bytes')
+    require(full['git_ls_files'] == brief['git_ls_files'] == focus['git_ls_files'] == 1, 'unexpected index scan count')
+    return dict(compact=full, brief=brief, focus=focus)
 
 
 def evaluate(revision, samples, tokenizer=None):

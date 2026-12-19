@@ -7,7 +7,7 @@
 
 ```sh
 git config --local user.name "67"
-python3 <skill>/scripts/twc.py --project <repo> doctor --local
+python3 <skill>/scripts/wc.py --project <repo> doctor --local
 ```
 
 - 本地任务凭称呼即可接续；实际 Git 提交或平台正式交接时再核对完整身份（只读查询用 `git config --get user.name` 与 `git config --get user.email`），不编造邮箱。
@@ -23,7 +23,7 @@ python3 <skill>/scripts/twc.py --project <repo> doctor --local
 
 ## 命令副作用与准备示例
 
-| 命令 | 本地写入 | TWC 平台请求 |
+| 命令 | 本地写入 | Workflow Craft 平台请求 |
 | --- | --- | --- |
 | `resume`、`check`、`doctor --local`、`task list` | 无 | 无 |
 | `doctor --online` | 无 | 只读平台身份与仓库诊断 |
@@ -41,9 +41,9 @@ python3 <skill>/scripts/twc.py --project <repo> doctor --local
 
 ```sh
 # 仅本地重绑，不联网
-python3 <skill>/scripts/twc.py --project <repo> prepare --task pr:N --contract <path> --rebind --offline
+python3 <skill>/scripts/wc.py --project <repo> prepare --task pr:N --contract <path> --rebind --offline
 # 已获平台读取及准备授权（默认联网，不要加 --online）
-python3 <skill>/scripts/twc.py --project <repo> prepare --task pr:N --contract <path>
+python3 <skill>/scripts/wc.py --project <repo> prepare --task pr:N --contract <path>
 ```
 
 ## 归属与协作边界

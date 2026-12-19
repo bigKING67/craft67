@@ -14,7 +14,7 @@ from twc_lib import context, policy
 class ContractInitTests(TaskFixture):
     def run_cli(self, *args, expected=0):
         run = subprocess.run(
-            [sys.executable, '-B', str(RUNTIME / 'twc.py'), '--project', str(self.root), *args],
+            [sys.executable, '-B', str(RUNTIME / 'wc.py'), '--project', str(self.root), *args],
             capture_output=True, text=True,
         )
         self.assertEqual(run.returncode, expected, run.stdout + run.stderr)

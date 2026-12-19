@@ -175,6 +175,7 @@
         "skills/workflow-craft/scripts"
       ],
       "entrypoints": [
+        "skills/workflow-craft/scripts/wc.py",
         "skills/workflow-craft/scripts/twc.py",
         "skills/workflow-craft/scripts/workflow_status.py"
       ],

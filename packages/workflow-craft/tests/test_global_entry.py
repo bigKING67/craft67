@@ -85,7 +85,7 @@ class GlobalEntryTests(unittest.TestCase):
             shutil.rmtree(alias)
 
     def test_new_projects_choose_mode_then_pin_without_touching_rules(self):
-        global_cli = Path(self.install_global()['target']) / 'scripts/twc.py'
+        global_cli = Path(self.install_global()['target']) / 'scripts/wc.py'
         for host, mode in (('codex', 'personal'), ('claude', 'team'), ('pi', 'personal')):
             project = self.project(host)
             child = project / 'src'
@@ -100,6 +100,7 @@ class GlobalEntryTests(unittest.TestCase):
             self.assertFalse((project / '.workflow').exists())
             pinned = self.cli(global_cli, child, 'entry', '--host', host, '--apply')
             local_cli = Path(pinned['cli'])
+            self.assertEqual(local_cli.name, 'wc.py')
             self.assertTrue(pinned['applied'])
             # Pinning itself cannot silently choose a mode.
             self.assertFalse((project / '.workflow').exists())
@@ -119,7 +120,7 @@ class GlobalEntryTests(unittest.TestCase):
             self.assertEqual(self.cli(local_cli, child, 'mode')['development_mode']['current'], other)
 
     def test_global_upgrade_preserves_project_pin_and_lock(self):
-        global_cli = Path(self.install_global()['target']) / 'scripts/twc.py'
+        global_cli = Path(self.install_global()['target']) / 'scripts/wc.py'
         project = self.project()
         pinned = self.cli(global_cli, project, 'entry', '--host', 'codex', '--apply')
         self.cli(pinned['cli'], project, 'init', '--mode', 'team', '--apply')
@@ -137,7 +138,7 @@ class GlobalEntryTests(unittest.TestCase):
         self.assertFalse((project / '.claude').exists())
 
     def test_drift_missing_runtime_and_conflicting_entries_never_fall_back(self):
-        global_cli = Path(self.install_global()['target']) / 'scripts/twc.py'
+        global_cli = Path(self.install_global()['target']) / 'scripts/wc.py'
         for scenario in ('drift', 'missing', 'lock', 'legacy', 'conflict'):
             with self.subTest(scenario=scenario):
                 project = self.project(scenario)
@@ -167,7 +168,7 @@ class GlobalEntryTests(unittest.TestCase):
                 self.assertEqual(before, {p.relative_to(state): p.read_bytes() for p in state.rglob('*') if p.is_file()})
 
     def test_parent_symlink_cannot_write_outside_project(self):
-        global_cli = Path(self.install_global()['target']) / 'scripts/twc.py'
+        global_cli = Path(self.install_global()['target']) / 'scripts/wc.py'
         project = self.project()
         outside = self.root / 'outside'
         outside.mkdir()
@@ -178,8 +179,52 @@ class GlobalEntryTests(unittest.TestCase):
         self.cli(global_cli, project, 'entry', '--host', 'codex', '--apply', expected=2)
         self.assertEqual(list(outside.iterdir()), [])
 
+    def test_legacy_only_pin_must_be_intact_and_predate_the_rename(self):
+        global_cli = Path(self.install_global()['target']) / 'scripts/wc.py'
+        project = self.project()
+        pin = self.cli(global_cli, project, 'entry', '--host', 'codex', '--apply')
+        local = Path(pin['cli']).parent.parent
+        marker_path = local / packaging.INSTALL_MARKER
+        marker = json.loads(marker_path.read_bytes())
+        (local / 'scripts/wc.py').unlink()
+        self.cli(global_cli, project, 'entry', '--host', 'codex', expected=2)
+        marker['files'] = [row for row in marker['files'] if row['path'] != 'scripts/wc.py']
+        marker_path.write_bytes(packaging.canonical_json(marker))
+        blocked = self.cli(global_cli, project, 'entry', '--host', 'codex', expected=2)
+        self.assertIn('no CLI', blocked['message'])
+        old = b'0.19.0\n'
+        (local / 'VERSION').write_bytes(old)
+        marker['version'] = '0.19.0'
+        for row in marker['files']:
+            if row['path'] == 'VERSION':
+                row.update(sha256=packaging.sha256_bytes(old), size=len(old))
+        marker_path.write_bytes(packaging.canonical_json(marker))
+        selected = self.cli(global_cli, project, 'entry', '--host', 'codex')
+        self.assertEqual(Path(selected['cli']), local / 'scripts/twc.py')
+
+    @unittest.skipUnless(os.name == 'posix', 'POSIX launcher')
+    def test_wc_in_space_path_preserves_cwd_and_system_wc(self):
+        global_skill = Path(self.install_global()['target'])
+        project = self.project('repo with spaces')
+        selected = self.cli(global_skill / 'scripts/wc.py', project, 'entry', '--host', 'codex', '--apply')
+        cli = Path(selected['cli'])
+        self.cli(cli, project, 'init', '--mode', 'personal', '--apply')
+        for skill in (global_skill, cli.parent.parent):
+            self.assertTrue(os.access(skill / 'wc', os.X_OK))
+        shell = 'before=$(command -v wc); (wc() { "$WC_SKILL/wc" "$@"; }; wc mode) && test "$before" = "$(command -v wc)"'
+        actual = subprocess.check_output(['sh', '-ec', shell], cwd=project,
+                                         env=dict(self.env, WC_SKILL=str(cli.parent.parent)))
+        self.assertEqual(json.loads(actual)['development_mode']['current'], 'personal')
+        report = self.cli(cli, project, 'doctor', '--local')
+        self.assertEqual(report['installation_integrity'], 'matched')
+        self.assertEqual(report['launcher'], dict(status='executable', entry='wc'))
+        (cli.parent.parent / 'wc').chmod(0o644)
+        report = self.cli(cli, project, 'doctor', '--local')
+        self.assertEqual(report['installation_integrity'], 'matched')
+        self.assertEqual(report['launcher'], dict(status='not_executable', entry='scripts/wc.py'))
+
     def test_older_protocol_is_selected_by_its_own_content_not_global_constant(self):
-        global_cli = Path(self.install_global()['target']) / 'scripts/twc.py'
+        global_cli = Path(self.install_global()['target']) / 'scripts/wc.py'
         project = self.project()
         pin = self.cli(global_cli, project, 'entry', '--host', 'codex', '--apply')
         local = Path(pin['cli']).parent.parent

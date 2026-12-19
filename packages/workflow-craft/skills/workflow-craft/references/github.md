@@ -3,16 +3,16 @@
 适用于 `github.com` 仓库（`base_url` 固定 `https://github.com`，仅向官方 `https://api.github.com` 发送只读请求，不支持未验证私有端点）：
 
 ```sh
-python3 <skill>/scripts/twc.py --project <repo> init --mode team --dry-run \
+python3 <skill>/scripts/wc.py --project <repo> init --mode team --dry-run \
   --provider github --base-url https://github.com \
   --repository owner/product --base-ref origin/main
 # 核对预览后换 --apply；平台读取获准后执行：
-python3 <skill>/scripts/twc.py --project <repo> doctor --online
+python3 <skill>/scripts/wc.py --project <repo> doctor --online
 ```
 
 - 个人只读 Token 仅通过 `TWC_GITHUB_TOKEN`（或 `coordination.token_env`）环境变量提供，按仓库最小只读权限申请（Fine-grained PAT：`Metadata: Read`、`Issues: Read`、`Pull requests: Read`、`Commit statuses: Read`），不写入配置、URL 或日志；Git push 凭据另配。
 - `get_checks` 只读取 commit statuses（空列表非通过），不覆盖 GitHub Actions check-runs、Merge Queue 或分支保护规则；正式合并门禁以 GitHub 服务端检查与分支保护为准。
-- GitHub.com 无公开服务器版本端点，`doctor --online` 中 `version` 为 `unsupported` 属正常。TWC 不发评论、不推送、不合并。
+- GitHub.com 无公开服务器版本端点，`doctor --online` 中 `version` 为 `unsupported` 属正常。Workflow Craft 不发评论、不推送、不合并。
 
 ## 在 CI 完成后核对 Actions
 
@@ -20,12 +20,12 @@ python3 <skill>/scripts/twc.py --project <repo> doctor --online
 
 ```sh
 # 主分支推送后，在干净的目标提交上运行
-python3 "$TWC" --project "$REPO" check --gate --online --public \
+python3 "$WC_CLI" --project "$REPO" check --gate --online --public \
   --github-push owner/product@main \
   --require-workflow check.yml --require-workflow platform.yml
 
 # 同仓库 PR，检出实际源提交，BASE_SHA 取自可信事件的目标提交
-python3 "$TWC" --project "$REPO" check --gate --online \
+python3 "$WC_CLI" --project "$REPO" check --gate --online \
   --github-pr 'owner/product#27' --base-ref "$BASE_SHA" \
   --require-workflow check.yml
 ```
@@ -41,7 +41,7 @@ python3 "$TWC" --project "$REPO" check --gate --online \
 若需要区分作业成功与具体检查成功，使用 `ci-plan` 和 `--require-ci-checks`。支持 GitHub 托管的 Ubuntu、Bash、GNU timeout 和单个静态作业。选择器冒号后填写 GitHub 显示的唯一作业名称，有空格时引用整个参数。该模式核对配置中的全部检查，拒绝内联 `env`、多行参数及 GitHub 表达式。仍可用 `--require-workflow` 附加其他工作流。
 
 ```sh
-python3 "$TWC" --project "$REPO" ci-plan 'check.yml:metadata'
+python3 "$WC_CLI" --project "$REPO" ci-plan 'check.yml:metadata'
 ```
 
 1. 在可信副本中预览。把 JSON 的 `steps_yaml` 原样放到目标作业的 `steps` 下。该命令不写文件，不执行项目命令。首次接入时步骤尚未提交会退出 1，并返回预览。步骤按检查名排序，要求检出事件对应的源 HEAD，工作区干净，且先执行适用的 PR 基线门禁。步骤会执行真实项目代码，须先审阅命令、权限、依赖及副作用。
@@ -49,7 +49,7 @@ python3 "$TWC" --project "$REPO" ci-plan 'check.yml:metadata'
 3. 工作流完成后从可信 CLI 调用下面的命令。相同选项可以配合同仓库 PR 的 `--github-pr` 与 `--base-ref`。本地门禁、指纹、工作流、作业和步骤均匹配才通过。
 
 ```sh
-python3 "$TWC" --project "$REPO" check --gate --online --public \
+python3 "$WC_CLI" --project "$REPO" check --gate --online --public \
   --github-push owner/product@main \
   --require-ci-checks 'check.yml:metadata' --approved-ci "$REVIEWED_CI_SHA256"
 ```

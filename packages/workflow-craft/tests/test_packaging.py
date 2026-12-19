@@ -27,7 +27,7 @@ def fixture_package(root: Path) -> Path:
     (runtime / "SKILL.md").write_text(
         "---\nname: workflow-craft\ndescription: test fixture\n---\n# Fixture\n", encoding="utf-8"
     )
-    (runtime / "scripts" / "twc.py").write_text(
+    (runtime / "scripts" / "wc.py").write_text(
         "import argparse\nparser = argparse.ArgumentParser()\nparser.parse_args()\n", encoding="utf-8"
     )
     (package / "VERSION").write_text("0.1.0\n", encoding="utf-8")
@@ -161,7 +161,7 @@ class PackagingTests(unittest.TestCase):
                         "workflow-craft/LICENSE",
                         "workflow-craft/SKILL.md",
                         "workflow-craft/VERSION",
-                        "workflow-craft/scripts/twc.py",
+                        "workflow-craft/scripts/wc.py",
                     ],
                 )
 
@@ -327,7 +327,7 @@ class PackagingTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             shutil.rmtree(root / "source")
             runtime = subprocess.run(
-                [sys.executable, str(target / "scripts" / "twc.py"), "--help"], text=True, capture_output=True, check=False
+                [sys.executable, str(target / "scripts" / "wc.py"), "--help"], text=True, capture_output=True, check=False
             )
             self.assertEqual(runtime.returncode, 0, runtime.stderr)
 

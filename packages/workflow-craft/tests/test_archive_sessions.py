@@ -43,7 +43,7 @@ class ArchiveSessionTests(TaskFixture):
                 if path.is_file() and path.name != 'task.json'}
 
     def cli(self, *args, session='fresh', root=None, expected=0):
-        run = subprocess.run([sys.executable, '-B', str(RUNTIME / 'twc.py'), '--project', str(root or self.root),
+        run = subprocess.run([sys.executable, '-B', str(RUNTIME / 'wc.py'), '--project', str(root or self.root),
                               '--session', session, *args], text=True, capture_output=True)
         self.assertEqual(run.returncode, expected, run.stdout + run.stderr)
         self.assertEqual(run.stderr, '')

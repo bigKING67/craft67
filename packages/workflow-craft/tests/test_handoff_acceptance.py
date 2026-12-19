@@ -44,23 +44,23 @@ class CrossCloneAcceptanceTests(unittest.TestCase):
                 run([sys.executable, str(PACKAGE / 'scripts/install.py'), '--artifact', artifact,
                      '--project', str(project), '--host', host, '--apply'])
                 directory = '.claude' if host == 'claude' else '.agents'
-                return project / directory / 'skills/workflow-craft/scripts/twc.py'
+                return project / directory / 'skills/workflow-craft/scripts/wc.py'
 
-            def twc(project, cli, *args, expected=0):
+            def wc(project, cli, *args, expected=0):
                 return json.loads(run([sys.executable, str(cli), '--project', str(project), *args],
                                       cwd=project, expected=expected))
 
             def prepare(project, cli, *extra):
-                return twc(project, cli, 'prepare', '--task', 'pr:8', '--contract', 'contract.json', '--offline', *extra)
+                return wc(project, cli, 'prepare', '--task', 'pr:8', '--contract', 'contract.json', '--offline', *extra)
 
             def verify(project, cli, expected=0):
-                plan = twc(project, cli, 'verify')
+                plan = wc(project, cli, 'verify')
                 self.assertEqual(plan['status'], 'not_run')
-                return twc(project, cli, 'verify', '--execute', '--approved-policy', plan['policy_sha256'],
+                return wc(project, cli, 'verify', '--execute', '--approved-policy', plan['policy_sha256'],
                            expected=expected)
 
             def draft(project, cli):
-                result = twc(project, cli, 'handoff', '--draft',
+                result = wc(project, cli, 'handoff', '--draft',
                              '--done', 'Implemented the agreed renderer', '--next', 'sixseven reviews integration')
                 self.assertFalse(result['merge_authorized'])
                 self.assertFalse(result['published'])
@@ -94,7 +94,7 @@ class CrossCloneAcceptanceTests(unittest.TestCase):
             run(['git', 'init', '--bare', '-q', '-b', 'main', str(remote)])
             git(alice, 'remote', 'add', 'origin', str(remote))
             git(alice, 'push', '-q', '-u', 'origin', 'main')
-            twc(alice, cli_a, 'init', '--mode', 'team', '--provider', 'cnb', '--base-url', 'https://cnb.cool',
+            wc(alice, cli_a, 'init', '--mode', 'team', '--provider', 'cnb', '--base-url', 'https://cnb.cool',
                 '--repository', 'fixture/product', '--base-ref', 'origin/main', '--apply')
             config = alice / '.workflow/config.toml'
             with config.open('a') as stream:
@@ -113,13 +113,13 @@ class CrossCloneAcceptanceTests(unittest.TestCase):
                 run(['git', '-c', 'core.hooksPath=' + str(root / 'no-hooks'), 'clone', '-q', str(remote), str(project)])
                 identity(project, name)
             # Codex and Pi share the committed .agents copy.
-            cli_b, cli_c = (project / '.agents/skills/workflow-craft/scripts/twc.py' for project in (bob, integrator))
+            cli_b, cli_c = (project / '.agents/skills/workflow-craft/scripts/wc.py' for project in (bob, integrator))
             for project, cli in ((alice, cli_a), (bob, cli_b), (integrator, cli_c)):
-                diagnosis = twc(project, cli, 'doctor')
+                diagnosis = wc(project, cli, 'doctor')
                 self.assertEqual(diagnosis['toolchain']['status'], 'matched')
                 self.assertEqual(diagnosis['installation_integrity'], 'matched')
                 self.assertEqual(diagnosis['host_loading'], 'unverified')
-                self.assertFalse(twc(project, cli, 'workspace', 'inspect')['dirty'])
+                self.assertFalse(wc(project, cli, 'workspace', 'inspect')['dirty'])
 
             git(alice, 'switch', '-qc', 'alice/renderer')
             prepare(alice, cli_a)
@@ -132,18 +132,18 @@ class CrossCloneAcceptanceTests(unittest.TestCase):
             record_a = verify(alice, cli_a)
             self.assertEqual(record_a['status'], 'passed')
             self.assertEqual(draft(alice, cli_a)['readiness'], 'unknown')
-            share(alice, 'twc: Alice hands off pr-8')
+            share(alice, 'wc: Alice hands off pr-8')
             git(alice, 'push', '-q', '-u', 'origin', 'alice/renderer')
             alice_head = git(alice, 'rev-parse', 'HEAD')
             (alice / 'unrelated-wip.txt').write_text('Keep the original developer work intact.\n')
-            inspected = twc(alice, cli_a, 'workspace', 'inspect', '--scope', 'renderer.py')
+            inspected = wc(alice, cli_a, 'workspace', 'inspect', '--scope', 'renderer.py')
             self.assertIn('unrelated-wip.txt', inspected['outside_scope'])
 
             # Bob continues from the pushed branch alone: no copied files, packet or binding.
             git(bob, 'fetch', '-q', 'origin')
             git(bob, 'switch', '-qc', 'bob/renderer', 'origin/alice/renderer')
             self.assertFalse((bob / '.workflow/local').exists())
-            view = twc(bob, cli_b, 'resume')
+            view = wc(bob, cli_b, 'resume')
             self.assertEqual(view['resolved_by'], 'branch_changes')
             self.assertEqual(view['last_handoff']['next_steps'], ['sixseven reviews integration'])
             self.assertEqual(view['acceptance'][0]['status'], 'verified')
@@ -159,7 +159,7 @@ class CrossCloneAcceptanceTests(unittest.TestCase):
             commit(bob, 'Add empty input acceptance', 'tests/test_empty.py')
             stale = draft(bob, cli_b)
             self.assertIn('stale_or_unrelated_evidence', stale['blockers'])
-            self.assertIn('verify: unit', twc(bob, cli_b, 'resume')['next_actions'])
+            self.assertIn('verify: unit', wc(bob, cli_b, 'resume')['next_actions'])
             record_b = verify(bob, cli_b)
             self.assertEqual(record_b['status'], 'passed')
             self.assertEqual(record_b['actor']['git']['author']['name'], 'Bob')
@@ -177,7 +177,7 @@ class CrossCloneAcceptanceTests(unittest.TestCase):
             git(bob, 'merge', '--no-edit', 'origin/main')
             changed_contract = draft(bob, cli_b)
             self.assertIn('task_or_interface_contract_changed', changed_contract['blockers'])
-            twc(bob, cli_b, 'prepare', '--task', 'pr:8', '--contract', 'contract.json', '--offline', expected=2)
+            wc(bob, cli_b, 'prepare', '--task', 'pr:8', '--contract', 'contract.json', '--offline', expected=2)
             self.assertEqual(prepare(bob, cli_b, '--update-contract')['revision'], 2)
             combined = verify(bob, cli_b, expected=1)
             self.assertEqual(combined['status'], 'failed')
@@ -187,16 +187,16 @@ class CrossCloneAcceptanceTests(unittest.TestCase):
             fixed = verify(bob, cli_b)
             self.assertEqual(fixed['status'], 'passed')
             self.assertEqual(draft(bob, cli_b)['readiness'], 'unknown')
-            share(bob, 'twc: Bob hands off pr-8')
+            share(bob, 'wc: Bob hands off pr-8')
             git(bob, 'push', '-q', '-u', 'origin', 'bob/renderer')
 
             git(integrator, 'fetch', '-q', 'origin')
             git(integrator, 'switch', '-qc', 'integration/renderer', 'origin/bob/renderer')
-            view = twc(integrator, cli_c, 'resume')
+            view = wc(integrator, cli_c, 'resume')
             self.assertEqual(view['revision'], 2)
             self.assertEqual(view['handed_off_by']['git']['author']['name'], 'Bob')
             self.assertEqual(view['acceptance'][0]['status'], 'verified')
-            self.assertEqual(twc(integrator, cli_c, 'check')['status'], 'ok')
+            self.assertEqual(wc(integrator, cli_c, 'check')['status'], 'ok')
             prepare(integrator, cli_c)
             record_c = verify(integrator, cli_c)
             final = draft(integrator, cli_c)
@@ -205,12 +205,12 @@ class CrossCloneAcceptanceTests(unittest.TestCase):
             self.assertEqual(final['integrator'], 'sixseven')
             self.assertEqual(final['readiness'], 'unknown')
             self.assertIn('platform_not_current', final['unknowns'])
-            share(integrator, 'twc: integration evidence for pr-8')
+            share(integrator, 'wc: integration evidence for pr-8')
             git(integrator, 'switch', '-q', 'main')
             git(integrator, 'merge', '--ff-only', 'integration/renderer')
             git(integrator, 'push', '-q', 'origin', 'main')
             # Committing task records does not change the verified code content.
-            merged = twc(integrator, cli_c, 'workspace', 'inspect')
+            merged = wc(integrator, cli_c, 'workspace', 'inspect')
             self.assertEqual(merged['tree_sha256'], record_c['after']['tree_sha256'])
             self.assertEqual(git(remote, 'rev-parse', 'refs/heads/main'), merged['head'])
             self.assertEqual(git(alice, 'rev-parse', 'HEAD'), alice_head)

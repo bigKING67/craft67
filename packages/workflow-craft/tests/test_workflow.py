@@ -15,7 +15,7 @@ from twc_lib import actors, context, evidence, handoff, policy, workspace
 from twc_lib.models import WorkflowError
 from twc_lib.providers.gitea import Gitea, ProviderError
 from twc_lib.providers import CNB
-import twc
+import wc
 
 
 class Fixture(unittest.TestCase):
@@ -85,7 +85,7 @@ class WorkflowTests(Fixture):
         identity = dict(id='18446744073709551616', login='sixseven', full_name='成员')
         with patch.object(CNB, 'get_identity', return_value=identity) as who:
             with patch.object(CNB, 'get_repository', return_value=dict(path='team/product', visibility_level='private')):
-                report = twc.doctor(self.root, config, sha, online=True)
+                report = wc.doctor(self.root, config, sha, online=True)
         self.assertEqual(who.call_count, 1)
         self.assertEqual(report['status'], 'ok')
         self.assertEqual(report['platform']['version']['status'], 'unsupported')
@@ -491,7 +491,7 @@ class WorkflowTests(Fixture):
         with patch.object(Gitea, 'get_identity', return_value=dict(id=1, login='sixseven')) as who:
             with patch.object(Gitea, 'get_repository', return_value=dict(full_name='team/product')):
                 with patch.object(Gitea, 'get_version', return_value=dict(version='fixture')):
-                    report = twc.doctor(self.root, config, sha, online=True)
+                    report = wc.doctor(self.root, config, sha, online=True)
         self.assertEqual(report['status'], 'ok')
         self.assertEqual(who.call_count, 1)
         self.assertEqual(report['platform']['identity'], report['actor']['platform'])

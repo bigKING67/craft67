@@ -516,7 +516,7 @@ class HistoricalBugPropertyTests(unittest.TestCase):
             runtime = source / 'skills' / 'workflow-craft'
             (runtime / 'scripts').mkdir(parents=True)
             (runtime / 'SKILL.md').write_text('---\nname: workflow-craft\ndescription: x\n---\n', encoding='utf-8')
-            (runtime / 'scripts' / 'twc.py').write_text('print("ok")\n', encoding='utf-8')
+            (runtime / 'scripts' / 'wc.py').write_text('print("ok")\n', encoding='utf-8')
             (source / 'LICENSE').write_text('MIT\n', encoding='utf-8')
 
             (source / 'VERSION').write_text('0.2.0\n', encoding='utf-8')

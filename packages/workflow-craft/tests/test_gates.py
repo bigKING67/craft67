@@ -1,4 +1,4 @@
-"""Tests for immutable acceptance pinning (locked_paths), protected_paths, and twc check --gate."""
+"""Tests for immutable acceptance pinning (locked_paths), protected_paths, and wc check --gate."""
 import json
 import os
 from pathlib import Path
@@ -15,7 +15,7 @@ from twc_lib import context, gates, lifecycle, policy
 class GateAndLockTests(TaskFixture):
     def cli(self, *args, expected=0):
         proc = subprocess.run(
-            [sys.executable, '-B', str(RUNTIME / 'twc.py'), '--project', str(self.root), *args],
+            [sys.executable, '-B', str(RUNTIME / 'wc.py'), '--project', str(self.root), *args],
             capture_output=True,
             text=True,
             check=False,
@@ -166,7 +166,7 @@ class GateAndLockTests(TaskFixture):
         self.assertEqual(draft['blockers'], [])
         self.assertNotEqual(draft['readiness'], 'not_ready')
         self.git('add', '.workflow/tasks/pr-3')
-        self.git('commit', '-qm', 'twc: hand off pr-3')
+        self.git('commit', '-qm', 'wc: hand off pr-3')
 
         # Clean branch with fresh evidence, clean handoff, in-scope changes, and untouched protected_paths passes!
         passed = self.cli('check', '--gate', '--require-task', expected=0)
@@ -335,7 +335,7 @@ class GateAndLockTests(TaskFixture):
 
         def cloud_cli(*args, expected=0):
             proc = subprocess.run(
-                [sys.executable, '-B', str(RUNTIME / 'twc.py'), '--project', str(cloud_clone), *args],
+                [sys.executable, '-B', str(RUNTIME / 'wc.py'), '--project', str(cloud_clone), *args],
                 capture_output=True,
                 text=True,
                 check=False,
@@ -524,7 +524,7 @@ class GateAndLockTests(TaskFixture):
         self.assertIn(b'\r\n', (win_clone / '.workflow/plans/eol.json').read_bytes())
 
         proc = subprocess.run(
-            [sys.executable, '-B', str(RUNTIME / 'twc.py'), '--project', str(win_clone), 'resume', '--task', 'pr:3'],
+            [sys.executable, '-B', str(RUNTIME / 'wc.py'), '--project', str(win_clone), 'resume', '--task', 'pr:3'],
             capture_output=True, text=True, check=True,
         )
         view = json.loads(proc.stdout)
@@ -534,7 +534,7 @@ class GateAndLockTests(TaskFixture):
         # Real edit inside the CRLF clone is still caught immediately.
         (win_clone / 'tests/acceptance/test_eol.py').write_bytes(b'def test_ok():\r\n    assert 1 == 1\r\n')
         proc_tampered = subprocess.run(
-            [sys.executable, '-B', str(RUNTIME / 'twc.py'), '--project', str(win_clone), 'resume', '--task', 'pr:3'],
+            [sys.executable, '-B', str(RUNTIME / 'wc.py'), '--project', str(win_clone), 'resume', '--task', 'pr:3'],
             capture_output=True, text=True, check=True,
         )
         self.assertEqual(json.loads(proc_tampered.stdout)['stale_locked'], ['tests/acceptance/test_eol.py'])
@@ -693,7 +693,7 @@ class GateAndLockTests(TaskFixture):
         gated = self.cli('check', '--gate', '--task', 'pr:10', expected=0)
         self.assertTrue(gated['gate']['passed'])
 
-        # 4) Cyclic task dependencies fail deterministic twc check.
+        # 4) Cyclic task dependencies fail deterministic wc check.
         cyc_a = dict(self.contract, goal='Cycle A', scope=['a.txt'], dependencies=['pr:21'])
         cyc_b = dict(self.contract, goal='Cycle B', scope=['b.txt'], dependencies=['pr:20'])
         (self.root / 'cyc-a.json').write_text(json.dumps(cyc_a), encoding='utf-8')

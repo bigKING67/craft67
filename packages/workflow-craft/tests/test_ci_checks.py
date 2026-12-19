@@ -7,7 +7,7 @@ from textwrap import dedent
 import unittest
 
 from test_actions_gate import GitHubFixture
-from test_workflow import twc
+from test_workflow import wc
 from twc_lib import ci_checks
 from twc_lib.models import WorkflowError
 from twc_lib.providers import ProviderError
@@ -15,7 +15,7 @@ from twc_lib.providers import ProviderError
 
 class BoundCheckTests(GitHubFixture):
     def preview(self):
-        return twc.run(twc.parser().parse_args(['--project', str(self.root), 'ci-plan', 'ci.yml:metadata']))
+        return wc.run(wc.parser().parse_args(['--project', str(self.root), 'ci-plan', 'ci.yml:metadata']))
 
     def setUp(self):
         super().setUp()
@@ -45,6 +45,23 @@ class BoundCheckTests(GitHubFixture):
         self.api.get_branch_head.return_value = self.head
         self.run_row.update(head_sha=self.head)
         self.job.update(head_sha=self.head)
+
+    def test_legacy_block_must_be_complete_and_unambiguous(self):
+        current = self.plan['steps_yaml']
+        self.assertIn('name: wc-unit-', current)
+        legacy = current.replace('name: wc-', 'name: twc-').replace('WC_HEAD', 'TWC_HEAD')
+        header = self.path.read_text().split(current)[0]
+        def replace(block):
+            self.path.write_text(header + block, newline='\n')
+            self.git('commit', '-qam', 'update reviewed steps')
+            return self.preview()
+        previous = replace(legacy)
+        self.assertEqual(previous['status'], 'ok')
+        self.assertEqual(previous['steps_yaml'], legacy)
+        self.assertNotEqual(self.plan['approval_sha256'], previous['approval_sha256'])
+        self.assertEqual(replace(legacy.replace('name: twc-', 'name: wc-', 1))['reason'], 'ci_steps_not_committed')
+        with self.assertRaisesRegex(WorkflowError, 'Ambiguous CI blocks'):
+            replace(legacy + current)
 
     def test_bound_ci_checks_link_automated_criteria_without_promoting_local_evidence(self):
         self.git('checkout', '-qb', 'feature')
@@ -134,7 +151,7 @@ class BoundCheckTests(GitHubFixture):
         _, snippet = ci_checks._step(self.root, 'unit', check)
         body = dedent(snippet.split('run: |\n')[1])
         def execute(head):
-            return subprocess.run(['bash', '-c', body], cwd=self.root, env=dict(os.environ, TWC_HEAD=head),
+            return subprocess.run(['bash', '-c', body], cwd=self.root, env=dict(os.environ, WC_HEAD=head),
                                   capture_output=True, timeout=15).returncode
         self.assertEqual(execute(self.head), 0)
         self.assertNotEqual(execute(self.base), 0)

@@ -7,13 +7,13 @@
 全局 Skill 只做发现与路由，任务与证据始终走项目固定副本；全局升级不自动升级项目：
 
 ```sh
-python3 <global-skill>/scripts/twc.py --project <repo-or-child> entry --host codex
+python3 <global-skill>/scripts/wc.py --project <repo-or-child> entry --host codex
 ```
 
 Claude 用 `--host claude`，Pi 用 `--host pi`。返回 `use_project_runtime` 时后续只用返回的 `cli` 与 `skill`；返回 `pin_project_runtime` 时，先按“首次选择”确认模式并在授权内固定副本，再由项目 CLI 初始化：
 
 ```sh
-python3 <global-skill>/scripts/twc.py --project <repo> entry --host codex --apply
+python3 <global-skill>/scripts/wc.py --project <repo> entry --host codex --apply
 python3 <returned-project-cli> --project <repo> init --mode personal --apply
 ```
 
@@ -24,8 +24,8 @@ python3 <returned-project-cli> --project <repo> init --mode personal --apply
 未初始化项目返回 `selection_required` 时询问个人（推荐）或团队，未答复不运行 `init`。个人模式确认后预览并应用（默认以当前提交为本地基线，长期集成分支传 `--base-ref main`）：
 
 ```sh
-python3 <skill>/scripts/twc.py --project <repo> init --mode personal
-python3 <skill>/scripts/twc.py --project <repo> init --mode personal --apply
+python3 <skill>/scripts/wc.py --project <repo> init --mode personal
+python3 <skill>/scripts/wc.py --project <repo> init --mode personal --apply
 ```
 
 个人任务使用 `local:<slug>`（无需 remote、平台或 Token，契约可省略 `integrator`），按 [任务循环](task-loop.md) 使用 `prepare` / `verify` / `handoff --draft`。
@@ -35,7 +35,7 @@ python3 <skill>/scripts/twc.py --project <repo> init --mode personal --apply
 团队模式使用 `init --mode team`（无平台也可建 `local:<slug>`，但契约须填 `integrator`）。接入 CNB/Gitea/GitHub 须显式传入连接参数，并按 provider 读取 [CNB](cnb.md)、[Gitea](gitea.md) 或 [GitHub](github.md)；已有 Trellis 流程加 `--workflow-owner trellis`：
 
 ```sh
-python3 <skill>/scripts/twc.py --project <repo> init --mode team \
+python3 <skill>/scripts/wc.py --project <repo> init --mode team \
   --provider cnb --base-url https://cnb.cool --repository company/product --base-ref origin/main
 ```
 
@@ -48,9 +48,9 @@ python3 <skill>/scripts/twc.py --project <repo> init --mode team \
 ## 后续切换
 
 ```sh
-python3 <skill>/scripts/twc.py --project <repo> mode
-python3 <skill>/scripts/twc.py --project <repo> mode --set team
-python3 <skill>/scripts/twc.py --project <repo> mode --set team --apply --approved-policy <policy_sha256>
+python3 <skill>/scripts/wc.py --project <repo> mode
+python3 <skill>/scripts/wc.py --project <repo> mode --set team
+python3 <skill>/scripts/wc.py --project <repo> mode --set team --apply --approved-policy <policy_sha256>
 ```
 
 先预览确认对当前任务和旧验证失效的影响；授权覆盖时带预览的 `policy_sha256` 应用（首次补接平台可同时传 `--provider`/`--base-url`/`--repository`）。切换保留全部历史记录、署名与旧任务集成要求，策略变更后旧验证失效须重验。

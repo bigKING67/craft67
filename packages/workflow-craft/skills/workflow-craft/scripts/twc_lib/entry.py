@@ -4,6 +4,7 @@ import ctypes
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import stat
 import uuid
@@ -31,6 +32,16 @@ def safe_path(root, path):
             raise WorkflowError('Workflow entry contains a symlink or non-directory: ' + str(current))
 
 
+def _project_cli(path, version):
+    cli = path / 'scripts/wc.py'
+    if cli.is_file():
+        return cli
+    legacy = path / 'scripts/twc.py'
+    if re.fullmatch(r'0\.(?:[0-9]|1[0-9])\.[0-9]+(?:[-+].*)?', version) and legacy.is_file():
+        return legacy
+    raise WorkflowError('Project installation has no CLI for its version')
+
+
 def _discover_candidates(root):
     candidates = []
     for relative in dict.fromkeys(HOST_PATHS.values()):
@@ -42,27 +53,25 @@ def _discover_candidates(root):
         if path.exists():
             if policy.installation_integrity(path) != 'matched':
                 raise WorkflowError('Project installation is unknown or drifted; restore its approved artifact')
-            if not (path / 'scripts/twc.py').is_file():
-                raise WorkflowError('Project installation has no CLI')
             identity = policy.runtime_identity(path)
             # The code-tree digest binds the candidate implementation. Do not
             # attribute this global process's protocol constant to older code.
             identity.pop("protocol_version")
-            candidates.append((path, identity))
+            candidates.append((path, identity, _project_cli(path, identity['version'])))
     return candidates
 
 
 def _select_existing_candidate(root, host, candidates, lock_path):
     preferred = root / HOST_PATHS[host]
-    path, identity = next((row for row in candidates if row[0] == preferred), candidates[0])
-    if any(other != identity for _, other in candidates):
+    path, identity, cli = next((row for row in candidates if row[0] == preferred), candidates[0])
+    if any(other != identity for _, other, _ in candidates):
         raise WorkflowError('Project host installations disagree; review the fixed project version')
     if lock_path.exists():
         lock = read_json(lock_path)
         if not isinstance(lock, dict) or any(lock.get(k) != v for k, v in identity.items()):
             raise WorkflowError('Project runtime does not match its toolchain lock; no global fallback')
     return dict(status='ok', action='use_project_runtime', applied=False,
-                skill=str(path / 'SKILL.md'), cli=str(path / 'scripts/twc.py'), runtime=identity,
+                skill=str(path / 'SKILL.md'), cli=str(cli), runtime=identity,
                 host_loading='unverified')
 
 
@@ -180,7 +189,8 @@ def write_at(parent, files):
                     pass
                 directory = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
                 descriptors.append(directory)
-            fd = os.open(Path(name).name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644, dir_fd=directory)
+            mode = 0o755 if name == 'wc' else 0o644
+            fd = os.open(Path(name).name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode, dir_fd=directory)
             with os.fdopen(fd, 'wb') as stream:
                 stream.write(data)
         finally:

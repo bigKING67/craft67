@@ -1,6 +1,6 @@
 # Workflow Craft
 
-个人或团队共用的任务、验证与接续流程。正式包名和 Skill 调用名为 `workflow-craft`（原 `team-workflow-craft`）。已有 `.team-workflow/` 数据、`TWC_*` 环境变量和 `twc.py` 命令路径保留兼容。
+个人或团队共用的任务、验证与接续流程。命令名为 `wc`，包名和 Skill 调用名仍为 `workflow-craft`（原 `team-workflow-craft`）。
 
 面向个人或团队、Claude Code / Codex / Pi 混用的软件工作流 Skill：统一任务契约、验证证据与交接，让任务换人、换 Agent 后仍能接续。
 
@@ -20,7 +20,7 @@
 
 这些事实保存在随任务分支提交的 `.workflow/tasks/<task>/` 目录：契约、本地执行进度、证据摘要和最新交接都在里面。平台任务的分配、评审、合并留在 CNB/Gitea/GitHub 和 Git；模型、Agent 进程和聊天上下文留在各宿主。并行尝试使用普通分支、独立 clone 或 `git worktree`，工具检查整个 Git 根并保留 WIP 边界。
 
-**当前源码版本为 v0.19.0（源码、本地构建产物与远端 GitHub Release 分别核对，见 [版本变更](CHANGELOG.md)）。** 新项目使用 `.workflow/` 存放配置、任务与证据；已有 `.team-workflow/` 继续可用，可预览并显式迁移，历史文件保持原字节，见 [目录迁移](skills/workflow-craft/references/project-directory.md)。模式按项目首次明确选择，后续复用并可显式切换，见 [开发模式](skills/workflow-craft/references/development-modes.md)。协议保持 3，写入锁和验证进程管理支持 POSIX 与原生 Windows；标准 `.workflow/` 的日常写入使用工作区内 `.workflow/local/mutation.lock`。
+**当前源码版本为 v0.20.0（源码、本地构建产物与远端 GitHub Release 分别核对，见 [版本变更](CHANGELOG.md)）。** 新项目使用 `.workflow/` 存放配置、任务与证据；已有 `.team-workflow/` 继续可用，可预览并显式迁移，历史文件保持原字节，见 [目录迁移](skills/workflow-craft/references/project-directory.md)。模式按项目首次明确选择，后续复用并可显式切换，见 [开发模式](skills/workflow-craft/references/development-modes.md)。协议保持 3，写入锁和验证进程管理支持 POSIX 与原生 Windows；标准 `.workflow/` 的日常写入使用工作区内 `.workflow/local/mutation.lock`。
 
 历史各版本的宿主实测、Windows/POSIX 矩阵、CNB/Gitea 试点与验收范围均按版本和日期分别记录，见 [版本变更](CHANGELOG.md)、[CNB 首轮演练](docs/cnb-pilot.md) 与 [分支保护验收](docs/gitea-policy-probe.md)。历史候选的结果不自动代表当前版本的宿主加载或线上平台已验收。
 
@@ -29,7 +29,7 @@
 - 是否建立任务取决于持久接续/交接需求；当次可完成的多文件修改也可直接按项目规范完成，不要求新 Issue、文档、子 Agent 或 CLI。
 - 复用项目已有目标、范围、验收与接手信息，只补接续缺口；多人改变接口时才增加分工、共享契约和集成负责人。
 - 风险与人数分开。一个人修鉴权仍需高强度验证；多人改普通界面不自动启动完整审计。
-- 不需要 Trellis，默认就是独立模式。项目已经在用 Trellis 时只选一个流程控制者：TWC 只提供检查、证据和交接，不维护另一套任务状态；团队里没装 Trellis 的成员照样可以用 TWC。
+- 不需要 Trellis，默认就是独立模式。项目已经在用 Trellis 时只选一个流程控制者：Workflow Craft 只提供检查、证据和交接，不维护另一套任务状态；团队里没装 Trellis 的成员照样可以用 Workflow Craft。
 - 不调用模型、不管理模型 Key/Agent 进程、不启动常驻服务、不自动提交/推送/合并/部署。
 
 ## 长会话的验收
@@ -39,33 +39,58 @@
 - 开发中按需用 `verify --tier fast` 预览。执行需核对授权和策略摘要。任一命令结束时发现代码或运行条件漂移，后续命令不会继续，修正原因后再验。
 - 换会话时用 `resume` 核对上游任务的 `blocked_by` 和证明文件的 `stale_proofs`。先核实过期记录背后的变化，再决定重验或更新交接。
 - PR 使用受信任基线上的 CLI 执行 `check --gate --base-ref <目标提交>`。无持久任务的改动照常检查受保护路径和基线验收锁。仅在项目要求每个 PR 都有任务时加 `--require-task`。门禁检查已有记录，受控 CI 仍要实际执行项目测试。
-- 需要额外验证时，按[逐项检查独立验收](skills/workflow-craft/references/verification.md#逐项检查独立验收)配置锁定的主回归与边界检查，再选用 `check --gate --require-independent`。普通门禁也会核验 Workflow Craft 托管任务的人工验收材料。
+- 需要额外验证时，按[逐项检查独立验收](skills/workflow-craft/references/verification.md#逐项检查独立验收)配置锁定的主回归与边界检查，再选用 `wc check --gate --require-independent`。普通门禁也会核验 Workflow Craft 托管任务的人工验收材料。
 - GitHub 工作流完成后，可在独立步骤中用 `check --gate --online` [核对指定工作流和全部作业](skills/workflow-craft/references/github.md#在-ci-完成后核对-actions)。本地记录不能自行声明已通过平台验证。
 - 需要核对具体命令时，先用 `ci-plan check.yml:metadata` 生成可审阅的步骤，在外部固定审核过的指纹，再对照 [GitHub 作业步骤和任务验收项](skills/workflow-craft/references/github.md#核对每条检查命令)。机器接续使用 `resume --compact` 可获得相同字段与值的单行 JSON。
 
-可用 `resume --brief` 核对失败退出码和历史尝试。评估新接续策略时，按[修复交接盲测](docs/repair-trials.md)冻结输入、封存首次提交，并将首次通过与补交结果分开统计。
+日常接手先用 `wc resume --focus`。交接过期时，它保留阻塞与过期原因，隐藏旧待办和下一步。发现连续三次同输入、同退出码和同非空输出的失败时，先按 `repeated_failures` 排查，再决定何时复验。用 `wc resume` 追溯原文和证据。评估接续效果时，按[修复交接盲测](docs/repair-trials.md)冻结输入、封存首次提交，并将首次通过与补交结果分开统计。
 
 ## 快速开始
 
-依赖 Python 3.11+、Git；无 Python 第三方运行依赖。以下从本包目录执行。源码入口是 `skills/workflow-craft/scripts/twc.py`；独立安装后替换成实际安装路径。
+依赖 Python 3.11+、Git，无 Python 第三方运行依赖。POSIX 可从本包目录运行 `./skills/workflow-craft/wc --help`。跨平台入口为 `python3 skills/workflow-craft/scripts/wc.py`。独立安装后使用已核验的项目副本。
+
+### 在项目里用 wc
+
+macOS 和 Linux 的 `wc` 通常用于统计字数。安装器不改 PATH 或 shell 配置。在已固定本版的项目根目录，用下面的子 shell 运行同名命令，退出括号后恢复系统工具。Claude 独立固定时，把目录换成 `.claude/skills/workflow-craft`。只核对交付时可省略接续命令。
+
+```sh
+(
+  WC_SKILL="$PWD/.agents/skills/workflow-craft"
+  wc() { python3 -B "$WC_SKILL/scripts/wc.py" "$@"; }
+  wc resume --focus
+  wc check --gate --require-independent
+)
+```
+
+单次调用也可直接运行 `./.agents/skills/workflow-craft/wc check --gate --require-independent`。Windows 用 `py -3 .agents/skills/workflow-craft/scripts/wc.py check --gate --require-independent`。独立验收还需有效任务和已锁定的两组检查。
+
+Windows 或忽略文件权限的仓库提交项目副本时，在明确要提交的文件中用 `git add --chmod=+x -- .agents/skills/workflow-craft/wc` 注册执行位。POSIX 的 `doctor --local` 会报告启动器可用性。无执行位时仍可用上面的 Python 入口。
+
+### 从旧入口迁移
+
+- 新调用统一用 `wc`。旧 `scripts/twc.py` 仅转发并保持 JSON、退出码兼容。升级全局入口后，`entry` 仍按清单和工具链锁选择旧项目原有的 CLI，不自动升级项目。已有 `.team-workflow/` 数据继续可读。
+- 会话选择顺序为 `--session`、`WC_SESSION_ID`、旧 `TWC_SESSION_ID`。平台令牌沿用原 `TWC_*` 变量，按项目 `coordination.token_env` 和 `identity_token_env` 读取。只将凭据注入需要的进程。旧版检查工具无法过滤新变量，新版同时剥离两种前缀的标准令牌，不跨变量尝试凭据。
+- 新的 `ci-plan` 步骤使用 `wc-`。已批准的旧步骤仍须整块精确匹配。迁移工作流时整组替换，复核完整工作流并重新固定审批指纹。
+
+### 从源码运行
 
 成员拿到安装副本后，先做只读的本机预检。它在 `init` 之前也可运行，不联网、不执行项目检查，缺项时退出 1 并给出 `next_steps`：
 
 ```sh
-python3 skills/workflow-craft/scripts/twc.py --project /path/to/product doctor --local
+python3 skills/workflow-craft/scripts/wc.py --project /path/to/product doctor --local
 ```
 
 项目尚未配置时，Agent 先询问个人或团队；推荐个人不等于自动选择。个人模式在已有提交的 Git 仓库中直接预览并应用：
 
 ```sh
-python3 skills/workflow-craft/scripts/twc.py --project /path/to/product init --mode personal
-python3 skills/workflow-craft/scripts/twc.py --project /path/to/product init --mode personal --apply
+python3 skills/workflow-craft/scripts/wc.py --project /path/to/product init --mode personal
+python3 skills/workflow-craft/scripts/wc.py --project /path/to/product init --mode personal --apply
 ```
 
 个人任务使用 `local:export-orders` 这样的标识，无需 remote、Issue 或 Token。后续可用 `mode --set team` 预览切换，按用户授权及返回策略哈希应用。团队如需平台，预览最小配置：
 
 ```sh
-python3 skills/workflow-craft/scripts/twc.py --project /path/to/product init --mode team --dry-run \
+python3 skills/workflow-craft/scripts/wc.py --project /path/to/product init --mode team --dry-run \
   --provider cnb --base-url https://cnb.cool --repository company/product --base-ref origin/main
 ```
 
@@ -81,20 +106,20 @@ timeout_seconds = 300
 ```
 
 ```sh
-python3 skills/workflow-craft/scripts/twc.py --project /path/to/product doctor
-python3 skills/workflow-craft/scripts/twc.py --project /path/to/product prepare --task local:export-orders --contract docs/export-orders.json
-python3 skills/workflow-craft/scripts/twc.py --project /path/to/product resume
-python3 skills/workflow-craft/scripts/twc.py --project /path/to/product verify
+python3 skills/workflow-craft/scripts/wc.py --project /path/to/product doctor
+python3 skills/workflow-craft/scripts/wc.py --project /path/to/product prepare --task local:export-orders --contract docs/export-orders.json
+python3 skills/workflow-craft/scripts/wc.py --project /path/to/product resume
+python3 skills/workflow-craft/scripts/wc.py --project /path/to/product verify
 ```
 
-`prepare` 把契约记到 `.workflow/tasks/issue-42/task.json`，验收条件自动编号为 AC-1、AC-2…。这个目录随任务分支提交，之后的证据摘要和交接也写在这里。`resume` 是接续已有 TWC 任务时的开场命令：只读，列出每条验收条件的状态、证据是否仍对应当前代码、上次交接的下一步和 `next_actions`。
+`prepare` 把契约记到 `.workflow/tasks/issue-42/task.json`，验收条件自动编号为 AC-1、AC-2…。这个目录随任务分支提交，之后的证据摘要和交接也写在这里。`resume` 是接续已有 Workflow Craft 任务时的开场命令：只读，列出每条验收条件的状态、证据是否仍对应当前代码、上次交接的下一步和 `next_actions`。
 
 联网时通过公司批准的秘密管理工具提供 `TWC_CNB_TOKEN` 和 `TWC_CNB_IDENTITY_TOKEN`（Gitea 使用 `TWC_GITEA_TOKEN`，GitHub 使用 `TWC_GITHUB_TOKEN`），只使用所需的只读权限。平台端点、权限与检查边界见 [CNB 接入](skills/workflow-craft/references/cnb.md)、[Gitea 接入](skills/workflow-craft/references/gitea.md) 与 [GitHub 接入](skills/workflow-craft/references/github.md)。不要把 Token 放命令行、配置或 URL。`doctor --online` 检查身份、仓库及可用版本信息；CNB/GitHub SaaS 版本为 unsupported；`prepare --offline` 可在网络不可用时保留未知状态。
 
 `verify` 默认仅预览。已有授权覆盖当前检查和副作用后，用预览的策略哈希执行：
 
 ```sh
-python3 skills/workflow-craft/scripts/twc.py --project /path/to/product verify \
+python3 skills/workflow-craft/scripts/wc.py --project /path/to/product verify \
   --execute --approved-policy <policy_sha256> --online
 ```
 
@@ -105,10 +130,10 @@ python3 skills/workflow-craft/scripts/twc.py --project /path/to/product verify \
 契约按 [任务模板](skills/workflow-craft/assets/templates/task-contract.json) 填写，`prepare --contract <repo-relative.json>` 引用；已有规格（包括 Trellis 的 prd.md）放进 `contracts` 引用，不复制。验收条件写成 `{"text": "…", "checks": ["unit"]}` 时，所列检查在当前代码上都通过才算 verified；纯文字的验收条件留给人判断。不要填第二份 owner/status。
 
 ```sh
-python3 skills/workflow-craft/scripts/twc.py --project /path/to/product handoff --draft --online \
+python3 skills/workflow-craft/scripts/wc.py --project /path/to/product handoff --draft --online \
   --done "已实现并验证接口" --next "集成负责人核对组合测试和审批"
 git add -- .workflow/tasks/issue-42
-git commit -m "twc: hand off issue-42" -- .workflow/tasks/issue-42
+git commit -m "wc: hand off issue-42" -- .workflow/tasks/issue-42
 ```
 
 交接写入任务目录的 `handoff.json/md`，未验证的验收条件自动列入 remaining，占位文本会被拒绝。平台交接未刷新时 `unknown`，本地任务不要求平台刷新；未提交工作、陈旧证据等为 `not_ready`；`--online` 可重新读 PR。`advisory_ready` 只表示对应 `readiness_scope` 的材料可供本地接续或平台人工审查，永远不是合并授权。提交任务目录并推送分支后，接手者 clone、切到该分支、运行 `resume` 即可继续，不需要对方的任何本地文件。提交一律带 pathspec，避免把别的会话暂存的文件带进来。
@@ -124,7 +149,7 @@ git commit -m "twc: hand off issue-42" -- .workflow/tasks/issue-42
 | `init [--dry-run/--apply]` | 预览或创建最小配置，不覆盖已有配置 |
 | `contract init [--dry-run/--apply]` | 校验并预览/生成符合契约 Schema、已登记检查名、任务依赖引用与可选 `--locked-path` 验收锁定的 JSON 文件，拒绝写入 `.workflow/tasks/` 或覆盖已有文件 |
 | `prepare --task local:<slug>/issue:N/pr:N` | 记录契约和绑定；本地任务不读平台，平台任务获取快照；契约变化需 `--update-contract`；不认领/回写任务 |
-| `resume [--brief 或 --compact]` | 只读查看任务范围、分支越界路径、验收、证据、阻塞与交接。默认包含提交和证据细节，`--compact` 只改变排版，`--brief` 返回保留阻塞与后续动作的摘要 |
+| `resume [--focus 或 --brief 或 --compact]` | 只读查看任务范围、分支越界路径、验收、证据、阻塞与交接。默认包含提交和证据细节，`--compact` 只改变排版，`--brief` 返回摘要，`--focus` 进一步省略空的可选字段和已失效的待办指令 |
 | `workspace inspect/audit/create` | 全根 WIP 检查；只读分类所有 worktree 合并/WIP/活跃会话状态；并行尝试时预览并创建指定路径/分支的 worktree |
 | `verify` | 默认计划；显式执行项目已批准命令，产出绑定代码内容的证据（失败时仅瞬时返回内存去敏尾部输出与按检查项统计的连续失败熔断提示，零日志落盘），并在任务目录写可提交摘要 |
 | `handoff --draft` | 在任务目录写交接、Proof Packet 与可选独立审查记录（`--review-by` / `--review-notes`）；`--publish` 不支持 |
@@ -136,7 +161,7 @@ git commit -m "twc: hand off issue-42" -- .workflow/tasks/issue-42
 
 ```sh
 python3 scripts/build.py --output-dir /path/to/approved-artifacts
-python3 scripts/install.py --artifact /path/to/approved-artifacts/workflow-craft-0.19.0.zip \
+python3 scripts/install.py --artifact /path/to/approved-artifacts/workflow-craft-0.20.0.zip \
   --project /path/to/product --host codex
 # 核对目标、产物和来源后加 --apply；Claude 用 --host claude，Pi 用 --host pi。
 ```
@@ -146,7 +171,7 @@ python3 scripts/install.py --artifact /path/to/approved-artifacts/workflow-craft
 全局启用用同一固定产物，先预览，再在授权范围内加 `--apply`：
 
 ```sh
-python3 scripts/install.py --artifact /path/to/approved-artifacts/workflow-craft-0.19.0.zip --global --host codex
+python3 scripts/install.py --artifact /path/to/approved-artifacts/workflow-craft-0.20.0.zip --global --host codex
 ```
 
 Codex 与 Pi 共用 `~/.agents/skills/workflow-craft/`，Claude 写入 `~/.claude/skills/workflow-craft/`。检测到已知 Codex/Pi 另一条全局发现路径中的同名或旧名副本时，先核对迁移，不再增加重复安装。只安装选定入口，不改全局 AGENTS、CLAUDE、宿主配置或状态栏。已有同名未知/漂移安装拒绝覆盖；固定版本升级仍需 `--allow-upgrade`。宿主需重新发现 Skill，新会话可显式调用。进入具体项目后按 [全局入口与项目固定版本](skills/workflow-craft/references/development-modes.md#全局入口与项目固定版本) 选择副本，不用全局运行时直接管理项目任务。
@@ -166,7 +191,7 @@ Codex/Pi 使用 `.agents/skills/workflow-craft/`；Claude 使用 `.claude/skills
 
 从旧名迁移时仍使用新包安装器的 `--project ... --host ... --allow-upgrade` 先预览，再按授权加 `--apply`。它验证同目录旧安装清单和全部文件，迁移到新名称，并移除已核验的旧 Skill 副本，避免双重加载；漂移、未知副本、符号链接或新旧名称并存会拒绝。项目 `.workflow/`、AGENTS.md、CLAUDE.md 和其他 Skill 不变；旧锁需按上文另行核对升级，`skill` 标识可同步更新为 `workflow-craft`。现有用户安装不会随源码改名自动迁移。
 
-**推荐：负责人装一次，提交进仓库。** 负责人分别用 `--host codex` 和 `--host claude` 安装，然后把这两个目录和 `.workflow/` 一起提交。成员 clone 后即可使用，只需要 Python 3.11+ 和 Git，不用另装 TWC，也不需要 Trellis。`doctor --local` 会核对 clone 下来的副本是否与安装清单一致。升级时由负责人完成上述安装、工具链锁核对与更新后提交，成员 pull 后再做本地预检。项目若忽略了 `.claude/`，需要为 `.claude/skills/workflow-craft/` 加一条例外规则。宿主规则尽量共用 AGENTS.md，Claude 如需 `CLAUDE.md` 导入由项目显式配置。工具不修改它们。三宿主发现路径与验证边界见 [本包验证索引](docs/verification-paths.md) 与 [版本变更](CHANGELOG.md)。
+**推荐：负责人装一次，提交进仓库。** 负责人分别用 `--host codex` 和 `--host claude` 安装，然后把这两个目录和 `.workflow/` 一起提交。成员 clone 后即可使用，只需要 Python 3.11+ 和 Git，不用另装 Workflow Craft，也不需要 Trellis。`doctor --local` 会核对 clone 下来的副本是否与安装清单一致。升级时由负责人完成上述安装、工具链锁核对与更新后提交，成员 pull 后再做本地预检。项目若忽略了 `.claude/`，需要为 `.claude/skills/workflow-craft/` 加一条例外规则。宿主规则尽量共用 AGENTS.md，Claude 如需 `CLAUDE.md` 导入由项目显式配置。工具不修改它们。三宿主发现路径与验证边界见 [本包验证索引](docs/verification-paths.md) 与 [版本变更](CHANGELOG.md)。
 
 ## 开发与验收
 

@@ -32,7 +32,7 @@ def requested(args):
     return Binding(path, job, args.approved_ci)
 
 
-def _step(root, name, check):
+def _step(root, name, check, *, legacy=False):
     argv, cwd = check['argv'], check.get('cwd', '.')
     if check.get('env') or len(name) > 80:
         raise WorkflowError('CI steps require checks without inline env and names up to 80 characters')
@@ -40,15 +40,17 @@ def _step(root, name, check):
         if not token.isprintable() or '${{' in token:
             raise WorkflowError('CI steps reject control characters and GitHub expressions')
     command = records.command_hash(argv, cwd)
-    title = f'twc-{name}-{command}'
+    prefix = 'twc' if legacy else 'wc'
+    title = f'{prefix}-{name}-{command}'
+    head_var = prefix.upper() + '_HEAD'
     lines = [
         f'      - name: {title}',
         '        shell: bash',
         '        env:',
-        '          TWC_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}',
+        '          ' + head_var + ': ${{ github.event.pull_request.head.sha || github.sha }}',
         '        run: |',
         '          set -euo pipefail',
-        '          test "$(git rev-parse HEAD)" = "$TWC_HEAD"',
+        f'          test "$(git rev-parse HEAD)" = "${head_var}"',
         '          changes="$(git status --porcelain --untracked-files=all --ignore-submodules=none)"',
         '          test -z "$changes"',
     ]
@@ -68,13 +70,29 @@ def _blob(root, head, path):
     return workspace.git(root, '--no-replace-objects', 'cat-file', 'blob', f'{head}:{path}')
 
 
+def _committed_steps(root, checks, definition):
+    # A previously approved workflow must match the whole old block byte for
+    # byte. Never rewrite arbitrary argv or combine steps across generations.
+    def render(legacy):
+        steps, snippets = zip(*(_step(root, name, check, legacy=legacy) for name, check in sorted(checks.items())))
+        return steps, ''.join(snippets)
+
+    current = render(False)
+    if definition and b'\n      - name: twc-' in definition:
+        previous = render(True)
+        if ('\n' + previous[1]).encode() in definition:
+            if ('\n' + current[1]).encode() in definition:
+                raise WorkflowError('Ambiguous CI blocks: retain only the reviewed set of checks')
+            return previous
+    return current
+
+
 def plan(root, config, policy_hash, path, job, head):
     checks = config.get('checks', {})
     if not checks:
         raise WorkflowError('CI binding requires at least one configured check')
-    steps, snippets = zip(*(_step(root, name, check) for name, check in sorted(checks.items())))
-    block = ''.join(snippets)
     definition = _blob(root, head, path)
+    steps, block = _committed_steps(root, checks, definition)
     policy_bytes = _blob(root, head, layout.relative(root, 'config.toml'))
     report = dict(head=head, workflow=path, job=job, policy_sha256=policy_hash,
                   steps=steps, steps_yaml=block, approval_sha256=None)

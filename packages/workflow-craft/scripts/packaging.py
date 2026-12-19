@@ -141,8 +141,8 @@ def runtime_files(package_root: Path) -> dict[str, bytes]:
 
     if "SKILL.md" not in files:
         raise PackagingError("runtime skill must contain SKILL.md")
-    if "scripts/twc.py" not in files:
-        raise PackagingError("runtime skill must contain scripts/twc.py")
+    if "scripts/wc.py" not in files:
+        raise PackagingError("runtime skill must contain scripts/wc.py")
 
     license_file = package_root / "LICENSE"
     _regular_file(license_file, "package LICENSE")
@@ -178,7 +178,7 @@ def _zip_bytes(files: dict[str, bytes]) -> bytes:
                 info = zipfile.ZipInfo(member, date_time=FIXED_ZIP_TIME)
                 info.compress_type = zipfile.ZIP_DEFLATED
                 info.create_system = 3
-                info.external_attr = (stat.S_IFREG | 0o644) << 16
+                info.external_attr = (stat.S_IFREG | (0o755 if relative == "wc" else 0o644)) << 16
                 info.flag_bits |= 0x800
                 archive.writestr(info, contents, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
         stream.seek(0)
@@ -305,7 +305,9 @@ def read_artifact(artifact: Path, manifest_path: Path) -> tuple[dict[str, Any], 
     if set(files) != set(expected):
         missing = sorted(set(expected) - set(files))
         raise PackagingError(f"artifact is missing manifest files: {', '.join(missing)}")
-    if "SKILL.md" not in files or "scripts/twc.py" not in files or "VERSION" not in files or "LICENSE" not in files:
+    # Only releases from before the CLI rename may have a legacy entry alone.
+    legacy = parse_semver(manifest["version"])[0] < (0, 20, 0) and "scripts/twc.py" in files
+    if not {"SKILL.md", "VERSION", "LICENSE"} <= files.keys() or ("scripts/wc.py" not in files and not legacy):
         raise PackagingError("artifact lacks a required independent runtime file")
     if files["VERSION"].decode("utf-8").strip() != manifest["version"]:
         raise PackagingError("artifact VERSION does not match manifest version")
@@ -370,6 +372,8 @@ def write_staging(parent: Path, target_name: str, files: dict[str, bytes], marke
             destination = staging.joinpath(*_safe_relative(relative).parts)
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(contents)
+            if relative == "wc" and os.name == "posix":
+                destination.chmod(destination.stat().st_mode | stat.S_IXUSR)
         (staging / INSTALL_MARKER).write_bytes(marker)
         return staging
     except BaseException:

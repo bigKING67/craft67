@@ -18,7 +18,7 @@ class TaskFixture(Fixture):
         config, _ = self.configuration()
         return tasks.check(self.root, config)
 
-    def commit_task(self, message='twc: task metadata'):
+    def commit_task(self, message='wc: task metadata'):
         self.git('add', '--', '.workflow/tasks')
         self.git('commit', '-qm', message, '--', '.workflow/tasks')
 
@@ -108,7 +108,7 @@ class TaskRecordTests(TaskFixture):
         self.prepare()
         self.verify()
         self.draft()
-        self.commit_task('twc: hand off pr-3')
+        self.commit_task('wc: hand off pr-3')
         clone = self.root.parent / 'bob'
         subprocess.run(['git', 'clone', '-q', str(self.root), str(clone)], check=True)
         bob = ['git', '-C', str(clone)]

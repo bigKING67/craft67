@@ -5,9 +5,9 @@
 不同成员各自 clone；同机并行任务或多方案尝试使用独立 `git worktree` 与分支（已独立的工作区不再套层）。`workspace create` 默认预览，授权覆盖后加 `--apply`，使用本地 `base_ref` 且不自动 fetch：
 
 ```sh
-python3 <skill>/scripts/twc.py --project <repo> workspace inspect --scope packages/example
-python3 <skill>/scripts/twc.py --project <repo> workspace audit
-python3 <skill>/scripts/twc.py --project <repo> workspace create --path <new-sibling-dir> --branch task/42
+python3 <skill>/scripts/wc.py --project <repo> workspace inspect --scope packages/example
+python3 <skill>/scripts/wc.py --project <repo> workspace audit
+python3 <skill>/scripts/wc.py --project <repo> workspace create --path <new-sibling-dir> --branch task/42
 ```
 
 - 清理旧工作树前先跑只读 `workspace audit` 按合并状态、未提交 WIP、未跟踪文件与活跃会话绑定分类；结果仅为建议，删除前须核对活跃宿主会话并避免误删 `wip_uncommitted`。
@@ -27,7 +27,7 @@ python3 <skill>/scripts/twc.py --project <repo> workspace create --path <new-sib
 从目标提交或经核验的固定产物加载 CLI，在运行候选分支的项目脚本前，对完整检出的候选仓库执行以下命令。基线参数取自 CI 事件，项目中配置的基线必须解析到同一提交。
 
 ```sh
-python3 -E -s -B "$TRUSTED_SKILL/scripts/twc.py" --project "$CANDIDATE" \
+python3 -E -s -B "$TRUSTED_SKILL/scripts/wc.py" --project "$CANDIDATE" \
   check --gate --base-ref "$BASE_SHA" --disallow-scope-overlap
 ```
 

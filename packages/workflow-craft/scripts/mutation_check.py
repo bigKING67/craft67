@@ -564,6 +564,27 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "count['current'] += 1",
         "test": "test_attempts.AttemptTests.test_changed_code_is_history_and_changed_contract_is_separate"
     },
+    {
+        "id": "merge_unrelated_failures",
+        "path": "skills/workflow-craft/scripts/twc_lib/failure_signals.py",
+        "target": "if _signature(row, check, command) != signature:",
+        "replacement": "if False:",
+        "test": "test_failure_signals.FailureSignalsTests.test_changed_failure_and_empty_output"
+    },
+    {
+        "id": "reuse_superseded_directions",
+        "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+        "target": "last.pop('next_steps', None)",
+        "replacement": "pass",
+        "test": "test_resume_brief.ResumeBriefTests.test_focus_retains_blockers_and_quarantines_obsolete_directions"
+    },
+    {
+        "id": "allow_legacy_cli_in_new_pin",
+        "path": "skills/workflow-craft/scripts/twc_lib/entry.py",
+        "target": "version) and legacy.is_file():",
+        "replacement": "version) or legacy.is_file():",
+        "test": "test_global_entry.GlobalEntryTests.test_legacy_only_pin_must_be_intact_and_predate_the_rename"
+    },
 )
 
 
@@ -584,6 +605,7 @@ def run_mutant(package_root: Path, mutant: dict[str, str], timeout_seconds: int 
         sandbox = Path(td) / "pkg"
         sandbox.mkdir()
         shutil.copy2(package_root / "VERSION", sandbox / "VERSION")
+        shutil.copy2(package_root / "LICENSE", sandbox / "LICENSE")
         shutil.copytree(package_root / "skills", sandbox / "skills", ignore=_ignore_copy)
         shutil.copytree(package_root / "scripts", sandbox / "scripts", ignore=_ignore_copy)
         shutil.copytree(package_root / "tests", sandbox / "tests", ignore=_ignore_copy)

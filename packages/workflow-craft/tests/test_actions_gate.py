@@ -3,7 +3,7 @@ import json
 from unittest.mock import Mock, patch
 
 from test_tasks import TaskFixture
-from test_workflow import twc
+from test_workflow import wc
 from twc_lib import actions
 from twc_lib.models import WorkflowError
 from twc_lib.providers import ProviderError
@@ -35,9 +35,9 @@ class GitHubFixture(TaskFixture):
         self.gate = dict(head=self.head, base=self.head, base_ref='main', passed=True)
 
     def cli(self, *options):
-        args = twc.parser().parse_args(['--project', str(self.root), 'check', *options])
+        args = wc.parser().parse_args(['--project', str(self.root), 'check', *options])
         with patch.object(actions.providers, 'from_config', return_value=self.api):
-            return twc.run(args)
+            return wc.run(args)
 
     def observation(self):
         return actions._workflows(self.api, self.target, self.gate, ('main', None))

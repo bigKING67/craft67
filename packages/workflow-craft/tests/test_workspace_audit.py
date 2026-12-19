@@ -91,7 +91,7 @@ class WorkspaceAuditTests(TaskFixture):
         (sessions_dir / 'corrupt.json').write_text('{not valid json')
 
         run = subprocess.run(
-            [sys.executable, '-B', str(RUNTIME / 'twc.py'), '--project', str(self.root),
+            [sys.executable, '-B', str(RUNTIME / 'wc.py'), '--project', str(self.root),
              'workspace', 'audit', '--base-ref', self.base],
             capture_output=True, text=True, check=True,
         )

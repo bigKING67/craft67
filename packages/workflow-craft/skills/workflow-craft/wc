@@ -1,0 +1,3 @@
+#!/bin/sh
+# Resolve relative to the selected Skill. Keep the caller's working directory and PATH.
+exec python3 -B "$(dirname "$0")/scripts/wc.py" "$@"

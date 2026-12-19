@@ -11,7 +11,7 @@ from unittest.mock import patch
 from test_workflow import Fixture
 from twc_lib import actors, context, modes, policy
 from twc_lib.models import WorkflowError, task_ref
-import twc
+import wc
 
 
 class PersonalProject(unittest.TestCase):
@@ -35,7 +35,7 @@ class PersonalProject(unittest.TestCase):
         self.git('-c', 'user.email=fixture@example.invalid', 'commit', '-qm', message)
 
     def cli(self, *args, root=None):
-        return twc.run(twc.parser().parse_args(['--project', str(root or self.root), *args]))
+        return wc.run(wc.parser().parse_args(['--project', str(root or self.root), *args]))
 
     def setup_project(self, mode='personal'):
         self.cli('init', '--mode', mode, '--apply')
@@ -241,7 +241,7 @@ class ExistingTeamModes(Fixture):
         config.pop('project_id')
         path.write_text(modes.config_text(config))
         before = path.read_bytes()
-        self.assertEqual(twc.local_doctor(self.root)['development_mode']['source'], 'legacy_team_config')
+        self.assertEqual(wc.local_doctor(self.root)['development_mode']['source'], 'legacy_team_config')
         self.assertEqual(path.read_bytes(), before)
         _, sha = self.configuration()
         modes.change(self.root, 'personal', apply=True, approved_policy=sha)
