@@ -73,7 +73,6 @@ def _collect_workspace_readiness(root, config, ref, record, contract, code, done
         unknowns.append('task_integrator_review_required')
     if tasks.stale_sources(root, record):
         blockers.append('task_or_interface_contract_changed')
-    gates.handoff_gate_checks(root, config, record, contract, code, blockers, unknowns)
     if not done or not next_steps:
         blockers.append('completion_or_next_step_missing')
     if remaining:
@@ -197,6 +196,10 @@ def draft(root, config, policy_hash, task=None, done=(), remaining=(), next_step
     actor, blockers, unknowns = _collect_workspace_readiness(
         root, config, ref, record, contract, code, done, remaining, next_steps, online,
     )
+    proof_artifacts = _proof_artifacts(root, ref, proof_files)
+    independent_review = _independent_review(root, ref, review_by, review_notes, session)
+    gates.handoff_gate_checks(root, config, record, contract, code, blockers, unknowns,
+                              dict(proof_artifacts=proof_artifacts, independent_review=independent_review))
     states, criteria = _collect_verification_readiness(
         root, config, ref, record, code, policy_hash, local, blockers, unknowns,
     )
@@ -204,8 +207,6 @@ def draft(root, config, policy_hash, task=None, done=(), remaining=(), next_step
     readiness = 'not_ready' if blockers else 'unknown' if unknowns else 'advisory_ready'
     open_criteria = [f'{row["id"]} ({row["status"]}): {row["text"]}' for row in criteria if row['status'] != 'verified']
     proof_summary = tasks.proof_summary(config, states)
-    proof_artifacts = _proof_artifacts(root, ref, proof_files)
-    independent_review = _independent_review(root, ref, review_by, review_notes, session)
     guardrails_added = [item.strip() for item in dict.fromkeys(guardrails)]
     extra = dict(independent_review=independent_review) if independent_review is not None else {}
     handoff = envelope('Handoff', task_ref=ref, task_revision=record['revision'],

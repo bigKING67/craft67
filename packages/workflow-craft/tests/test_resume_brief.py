@@ -1,5 +1,6 @@
 """Recovery projections must preserve blockers and never imply authorization."""
 import json
+import os
 import subprocess
 import sys
 from unittest.mock import patch
@@ -10,6 +11,108 @@ from twc_lib import context, policy, tasks, workspace
 
 
 class ResumeBriefTests(TaskFixture):
+    def test_unicode_resume_preserves_single_line_and_legacy_pipes(self):
+        self.contract_file('contract.json', goal='检查路径 🚀\u2028保留\u0085原文\u2029')
+        self.prepare()
+        for flag in ('--compact', '--brief'):
+            cmd = [sys.executable, '-B', str(RUNTIME / 'twc.py'), '--project', str(self.root), 'resume', flag]
+            legacy = subprocess.check_output(cmd, env=dict(os.environ, PYTHONIOENCODING='cp1252'))
+            native = subprocess.check_output(cmd, env=dict(os.environ, PYTHONIOENCODING='utf-8'))
+            self.assertTrue(legacy.isascii())
+            self.assertIn('检查路径 🚀', native.decode('utf-8'))
+            self.assertEqual(json.loads(legacy), json.loads(native))
+            self.assertEqual(len(native.decode('utf-8').splitlines()), 1)
+            self.assertLess(len(native), len(legacy))
+
+    def test_existing_file_cannot_be_reclassified_as_proof(self):
+        self.contract_file('contract.json', scope=['feature.py'])
+        self.git('checkout', '-qb', 'feature/attachments')
+        self.prepare()
+        (self.root / 'a.txt').write_text('outside change\n')
+        self.git('commit', '-qm', 'edit baseline file', '--', 'a.txt')
+        self.verify()
+        for flags in (('--proof', './a.txt'), ('--review-notes', 'a.txt')):
+            draft = self.cli('handoff', '--draft', '--done', 'Checked feature', '--next', 'Review scope', *flags)
+            self.commit_task()
+            self.assertEqual(self.cli('resume', '--brief')['branch_outside_scope'], ['a.txt'])
+            self.assertIn('branch_scope_review_required', draft['unknowns'])
+            gate = self.cli('check', '--gate', '--allow-protected', expected=1)
+            self.assertIn('branch changes outside task scope: a.txt', gate['problems'])
+
+    def test_joint_protected_scope_requires_covered_and_verified_owner(self):
+        path = self.root / '.workflow/config.toml'
+        path.write_text(path.read_text().replace(self.base, 'main').replace(
+            'require_fresh_base = true', 'require_fresh_base = true\nprotected_paths = ["b.txt"]'))
+        self.git('add', '.workflow/config.toml')
+        self.contract_file('peer.json', scope=['b.txt'])
+        self.git('checkout', '-qb', 'joint')
+        self.prepare()
+        config, sha = self.configuration()
+        context.prepare(self.root, config, sha, 'pr:4', 'peer.json', offline=True, session='peer')
+        (self.root / 'b.txt').write_text('protected edit\n')
+        self.git('add', 'b.txt')
+        self.git('commit', '-qm', 'protected work')
+        self.verify()
+        self.assertIn('protected_peer_scope_review_required', self.draft()['unknowns'])
+        self.commit_task()
+        view = self.cli('resume', '--brief')
+        self.assertNotIn('revert_protected_paths_outside_scope', view['next_actions'])
+        self.assertIn('review_protected_changes_with_other_tasks', view['next_actions'])
+        self.assertFalse(self.cli('check', '--gate', '--allow-protected', expected=1)['gate']['passed'])
+        self.verify(session='peer')
+        self.cli('--session', 'peer', 'handoff', '--draft', '--done', 'Checked protected work', '--next', 'Review')
+        self.commit_task()
+        self.assertFalse(self.cli('check', '--gate', expected=1)['gate']['passed'])
+        single = self.cli('check', '--gate', '--task', 'pr:3', '--allow-protected', expected=1)
+        self.assertIn('protected changes outside selected task scopes: b.txt', single['problems'])
+        combined = self.cli('check', '--gate', '--allow-protected')
+        self.assertTrue(combined['gate']['passed'])
+        self.assertEqual(combined['gate']['evaluated_tasks'], ['pr:3', 'pr:4'])
+
+    def test_committed_scope_survives_clean_checkout_and_handoff(self):
+        self.prepare()
+        self.git('checkout', '-qb', 'feature/unrelated')
+        (self.root / 'unowned.py').write_text('print(1)\n')
+        self.git('add', 'unowned.py')
+        self.git('commit', '-qm', 'committed unrelated change')
+        self.prepare(rebind=True)
+        self.verify()
+        draft = self.cli('handoff', '--draft', '--done', 'Validated feature', '--next', 'Review scope',
+                         '--guardrail', 'Preserve the public CLI')
+        self.commit_task()
+        self.assertIn('branch_scope_review_required', draft['unknowns'])
+        self.assertNotIn('unowned.py', (self.root / draft['handoff']).read_text())
+        for flag in ('--brief', '--compact'):
+            view = self.cli('resume', '--task', 'pr:3', flag)
+            self.assertFalse(view['code']['dirty'])
+            self.assertEqual(view['code']['outside_scope'], [])
+            self.assertEqual(view['branch_outside_scope'], ['unowned.py'])
+            self.assertIn('review_branch_changes_outside_task_scope', view['next_actions'])
+            self.assertEqual(view['bounds']['scope'], ['a.txt'])
+            self.assertEqual(view['bounds']['non_goals'], ['deployment'])
+            self.assertEqual(view['bounds']['sources'], ['contract.json'])
+            self.assertEqual(view['last_handoff']['guardrails_added'], ['Preserve the public CLI'])
+        self.assertIn('branch changes outside task scope: unowned.py',
+                      self.cli('check', '--gate', '--task', 'pr:3', expected=1)['problems'])
+
+    def test_bound_proof_and_locked_paths_are_not_unrelated_edits(self):
+        self.contract_file('contract.json', locked_paths=['a.txt'], scope=['feature.py'])
+        self.prepare()
+        (self.root / 'notes.md').write_text('Review complete\n')
+        self.git('add', 'notes.md')
+        self.git('commit', '-qm', 'review artifact')
+        self.verify()
+        draft = self.cli('handoff', '--draft', '--done', 'Validated feature', '--next', 'Confirm review',
+                         '--proof', 'notes.md')
+        self.assertNotIn('branch_scope_review_required', draft['unknowns'])
+        view = self.cli('resume', '--brief')
+        self.assertEqual(view['branch_outside_scope'], [])
+        self.assertEqual(view['bounds']['locked_paths'], ['a.txt'])
+        self.assertNotIn('review_branch_changes_outside_task_scope', view['next_actions'])
+        replacement = self.draft()
+        self.assertIn('branch_scope_review_required', replacement['unknowns'])
+        self.assertEqual(self.cli('resume', '--brief')['branch_outside_scope'], ['notes.md'])
+
     def cli(self, *args, expected=0):
         result = subprocess.run([sys.executable, '-B', str(RUNTIME / 'twc.py'), '--project', str(self.root), *args],
                                 capture_output=True, timeout=60)

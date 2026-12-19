@@ -277,13 +277,14 @@ def _effective_protected_paths(root, config, merge_base, *, include_baseline_gat
     return sorted(effective)
 
 
-def protected_branch_changes(root, config, code, *, include_baseline_gates=False):
+def protected_branch_changes(root, config, code, *, include_baseline_gates=False, changed=None):
     protected = _effective_protected_paths(
         root, config, code.get('merge_base'), include_baseline_gates=include_baseline_gates,
     )
     if not protected:
         return []
-    changed = branch_changes(root, code.get('merge_base'), code.get('changes', ()))
+    if changed is None:
+        changed = branch_changes(root, code.get('merge_base'), code.get('changes', ()))
     return [path for path in changed if in_scope(path, protected)]
 
 
@@ -452,9 +453,28 @@ def _unbound_lifecycle_start_action(task, bound, session):
     return f'task start --session {sid} --task {task_label(task["task_ref"])}'
 
 
-def resume_gate_projection(root, config, task, code, scope, *, tree, policy_hash, runtime, bound=None, session=None):
+def _task_branch_review(root, config, task, code, handoff):
+    changed = branch_changes(root, code.get('merge_base'), code.get('changes', ()))
+    protected = protected_branch_changes(root, config, code, changed=changed)
+    outside = _outside_scope(root, code, changed, _allowed_task_paths(root, code, task, handoff))
+    return protected, outside
+
+
+def _covered_by_peers(root, config, code, task, paths, *, tree=None):
+    """Peer scopes explain ownership, never evidence or approval. Only count delivery participants."""
+    from . import lifecycle, tasks
+    selected = tasks.touched(root, code)
+    if tree is None:
+        tree = lifecycle.graph(root, config)
+    peers = [path for name in selected if name != tasks.key(task['task_ref'])
+             for path in ((tree.get(name.replace('-', ':', 1)) or {}).get('contract') or {}).get('scope', ())]
+    return bool(paths) and all(in_scope(path, peers) for path in paths)
+
+
+def resume_gate_projection(root, config, task, code, scope, *, tree, policy_hash, runtime,
+                           bound=None, session=None, handoff=None):
     stale_locked = stale_locked_paths(root, task)
-    protected_modified = protected_branch_changes(root, config, code)
+    protected_modified, outside = _task_branch_review(root, config, task, code, handoff)
     outside_protected, inside_protected = classify_protected_changes(
         protected_modified, scope, root=root, task=task, merge_base=code.get('merge_base'),
     )
@@ -478,30 +498,42 @@ def resume_gate_projection(root, config, task, code, scope, *, tree, policy_hash
         actions.append('wait_for_upstream_task_dependencies: ' + ', '.join(row['task'] for row in blocked_by))
     if stale_locked:
         actions.append('restore_locked_paths_or_review_contract_update')
+    if outside:
+        actions.append('review_branch_changes_outside_task_scope')
     if outside_protected:
-        actions.append('revert_protected_paths_outside_scope')
+        actions.append('review_protected_changes_with_other_tasks'
+                       if _covered_by_peers(root, config, code, task, outside_protected, tree=tree)
+                       else 'revert_protected_paths_outside_scope')
     elif inside_protected:
         actions.append('request_integrator_review_for_protected_paths')
     if any(item['concurrent_in_progress'] for item in overlaps):
         actions.append('resolve_concurrent_in_progress_scope_overlap')
     return dict(
         stale_locked=stale_locked,
+        branch_outside_scope=outside,
         protected_changes=protected_modified,
         scope_overlaps=overlaps,
         blocked_by=blocked_by,
     ), actions
 
 
-def handoff_gate_checks(root, config, record, contract, code, blockers, unknowns):
+def handoff_gate_checks(root, config, record, contract, code, blockers, unknowns, proofs):
     if stale_locked_paths(root, record):
         blockers.append('locked_acceptance_modified')
     scope = contract.get('scope', ()) if contract else ()
+    protected, outside = _task_branch_review(root, config, record, code, proofs)
+    if outside:
+        # Other task contracts may cover these paths in a combined delivery.
+        unknowns.append('branch_scope_review_required')
     outside_protected, inside_protected = classify_protected_changes(
-        protected_branch_changes(root, config, code), scope,
+        protected, scope,
         root=root, task=record, merge_base=code.get('merge_base'),
     )
     if outside_protected:
-        blockers.append('protected_path_modified')
+        if _covered_by_peers(root, config, code, record, outside_protected):
+            unknowns.append('protected_peer_scope_review_required')
+        else:
+            blockers.append('protected_path_modified')
     elif inside_protected:
         unknowns.append('protected_gate_review_required')
 
@@ -559,14 +591,18 @@ def handoff_drift(config, task, handoff, code, states):
     return reasons
 
 
-def _allowed_task_paths(task, handoff):
+def _allowed_task_paths(root, code, task, handoff):
     contract = task.get('contract') or {}
     allowed = list(contract.get('scope', ()))
     allowed.extend(contract.get('contracts', ()))
     allowed.extend(_lock_paths(contract.get('locked_paths', ())))
     allowed.extend(row['path'] for row in task.get('sources', ()))
     allowed.extend(row['path'] for row in task.get('locked', ()))
-    allowed.extend(row['path'] for row in _proof_bindings(task, handoff))
+    # Attaching a pre-existing file documents it, but cannot expand the edit scope.
+    proofs = {PurePosixPath(row['path']).as_posix() for row in _proof_bindings(task, handoff)}
+    if proofs and code.get('merge_base'):
+        existing = _paths_in_commit(root, code['merge_base'], sorted(proofs))
+        allowed.extend(sorted(proofs - existing))
     return allowed
 
 
@@ -638,6 +674,19 @@ def _other_task_lock_issues(root, code, tree, touched, selected, changed):
     return issues
 
 
+def _unowned_protected(root, code, tree, selected, protected):
+    """Recompute joint ownership from current contracts, independently of advisory handoff text."""
+    outside = protected
+    for name in selected:
+        task = tree.get(name.replace('-', ':', 1)) or {}
+        scope = (task.get('contract') or {}).get('scope', ())
+        outside, _ = classify_protected_changes(outside, scope, root=root, task=task,
+                                                 merge_base=code.get('merge_base'))
+        if not outside:
+            break
+    return outside
+
+
 def _evaluate_one_task_gate(root, config, policy_hash, runtime, code, name, *, allow_protected=False):
     from . import tasks
     ref = task_ref(config, name.replace('-', ':', 1))
@@ -676,7 +725,15 @@ def _evaluate_one_task_gate(root, config, policy_hash, runtime, code, name, *, a
             issues.append('handoff is stale: ' + ', '.join(drift))
         if handoff.get('readiness') == 'not_ready' or handoff.get('blockers'):
             issues.append('handoff is not_ready: ' + ', '.join(handoff.get('blockers') or ['readiness=not_ready']))
-    return issues, _allowed_task_paths(task, handoff)
+    return issues, _allowed_task_paths(root, code, task, handoff)
+
+
+def _outside_scope(root, code, changed, allowed_paths):
+    # Only query the baseline for bootstrap paths that actually changed.
+    outside = [path for path in changed if not in_scope(path, allowed_paths)]
+    bootstrap = (_bootstrap_allowed_paths(root, code.get('merge_base'))
+                 if any(in_scope(path, DEFAULT_GATE_PATHS) for path in outside) else BOOTSTRAP_METADATA_PATHS)
+    return [path for path in outside if not in_scope(path, bootstrap)]
 
 
 def _check_branch_scope(root, code, tree, touched, gate_names, allowed_paths, allow_protected):
@@ -685,7 +742,7 @@ def _check_branch_scope(root, code, tree, touched, gate_names, allowed_paths, al
     if not allow_protected:
         problems.extend(_other_task_lock_issues(root, code, tree, touched, gate_names, changed))
     if gate_names:
-        outside = [path for path in changed if not in_scope(path, allowed_paths)]
+        outside = _outside_scope(root, code, changed, allowed_paths)
         if outside:
             problems.append('branch changes outside task scope: ' + ', '.join(outside))
     return problems
@@ -734,7 +791,7 @@ def _collect_workspace_gate_problems(root, config, code, allow_protected, truste
 
 def _evaluate_gate_tasks(result, root, config, policy_hash, runtime, code, gate_names, *, allow_protected=False):
     report_map = {row['task']: row for row in result['tasks']}
-    allowed_paths = _bootstrap_allowed_paths(root, code.get('merge_base'))
+    allowed_paths = []
     for name in gate_names:
         try:
             task_issues, task_allowed = _evaluate_one_task_gate(
@@ -776,6 +833,10 @@ def evaluate_gate(result, root, config, policy_hash, tree, *, explicit=None, gat
     allowed_paths = _evaluate_gate_tasks(
         result, root, config, policy_hash, runtime, code, gate_names, allow_protected=allow_protected,
     )
+    if gate_names and allow_protected and protected_modified:
+        unowned = _unowned_protected(root, code, tree, gate_names, protected_modified)
+        if unowned:
+            gate_problems.append('protected changes outside selected task scopes: ' + ', '.join(unowned))
     gate_problems.extend(_check_branch_scope(root, code, tree, touched, gate_names, allowed_paths, allow_protected))
     overlaps = active_scope_overlaps(tree)
     _check_gate_overlaps(overlaps, disallow_scope_overlap, gate_problems)

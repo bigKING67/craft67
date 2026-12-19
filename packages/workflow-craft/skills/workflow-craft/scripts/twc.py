@@ -412,14 +412,21 @@ def run(args):
     return _run_configured(root, config, policy_hash, args, session)
 
 
+def _resume_line(result):
+    # UTF-8 pipes can carry the original text. Keep JSONL delimiters and
+    # surrogate-escaped Git filenames representable even on strict streams.
+    encoding = (getattr(sys.stdout, 'encoding', None) or '').lower().replace('-', '').replace('_', '')
+    line = json.dumps(result, ensure_ascii=encoding != 'utf8', separators=(',', ':'))
+    line = line.translate({0x85: '\\u0085', 0x2028: '\\u2028', 0x2029: '\\u2029'})
+    return line.encode('utf-8', 'backslashreplace').decode('utf-8')
+
+
 def main():
     try:
         args = parser().parse_args()
         result = run(args)
-        # JSON escapes preserve Unicode names/prompts even on a legacy Windows
-        # pipe encoding. Consumers recover the original text with json.loads.
         if args.command == 'resume' and (args.compact or args.brief):
-            print(json.dumps(result, ensure_ascii=True, separators=(',', ':')))
+            print(_resume_line(result))
         else:
             print(json.dumps(result, ensure_ascii=True, indent=2))
         if result.get('kind') == 'VerificationEvidence' and result['status'] != 'passed':

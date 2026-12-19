@@ -410,6 +410,41 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "sid = active_session",
         "test": "test_resume_brief.ResumeBriefTests.test_planning_hint_can_be_executed_and_cannot_steal_a_session"
     },
+    {
+        "id": "handoff_hide_committed_scope",
+        "path": "skills/workflow-craft/scripts/twc_lib/gates.py",
+        "target": "unknowns.append('branch_scope_review_required')",
+        "replacement": "pass",
+        "test": "test_resume_brief.ResumeBriefTests.test_committed_scope_survives_clean_checkout_and_handoff"
+    },
+    {
+        "id": "resume_discard_guardrails",
+        "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+        "target": "result['guardrails_added'] = handoff['guardrails_added']",
+        "replacement": "pass",
+        "test": "test_resume_brief.ResumeBriefTests.test_committed_scope_survives_clean_checkout_and_handoff"
+    },
+    {
+        "id": "proof_expand_existing_file_scope",
+        "path": "skills/workflow-craft/scripts/twc_lib/gates.py",
+        "target": "allowed.extend(sorted(proofs - existing))",
+        "replacement": "allowed.extend(sorted(proofs))",
+        "test": "test_resume_brief.ResumeBriefTests.test_existing_file_cannot_be_reclassified_as_proof"
+    },
+    {
+        "id": "handoff_drop_proof_exemption",
+        "path": "skills/workflow-craft/scripts/twc_lib/gates.py",
+        "target": "allowed.extend(sorted(proofs - existing))",
+        "replacement": "pass",
+        "test": "test_resume_brief.ResumeBriefTests.test_bound_proof_and_locked_paths_are_not_unrelated_edits"
+    },
+    {
+        "id": "joint_skip_protected_ownership",
+        "path": "skills/workflow-craft/scripts/twc_lib/gates.py",
+        "target": "unowned = _unowned_protected(root, code, tree, gate_names, protected_modified)",
+        "replacement": "unowned = []",
+        "test": "test_resume_brief.ResumeBriefTests.test_joint_protected_scope_requires_covered_and_verified_owner"
+    },
 )
 
 

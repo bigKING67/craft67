@@ -420,7 +420,15 @@ def _handoff_view(config, handoff, task, code, states, stale, gate_view):
         reasons.append('proof_changed')
     result = {name: handoff.get(name) for name in (
         'created_at', 'readiness', 'done', 'remaining', 'next_steps', 'blockers', 'unknowns')}
+    if handoff.get('guardrails_added'):
+        result['guardrails_added'] = handoff['guardrails_added']
     return dict(result, freshness='stale' if reasons else 'current', stale_reasons=reasons)
+
+
+def _bounds(task):
+    contract = task.get('contract') or {}
+    return dict(scope=contract.get('scope', []), non_goals=contract.get('non_goals', []),
+                locked_paths=contract.get('locked_paths', []), sources=[row['path'] for row in task['sources']])
 
 
 def _brief(view):
@@ -428,7 +436,7 @@ def _brief(view):
     result = {key: view[key] for key in (
         'status', 'resolved_by', 'session', 'goal', 'integrator', 'revision', 'acceptance', 'stale_sources',
         'stale_locked', 'stale_proofs', 'blocked_by', 'scope_overlaps', 'protected_changes',
-        'next_actions', 'next_actions_note')}
+        'next_actions', 'next_actions_note', 'bounds', 'branch_outside_scope')}
     label = task_label(view['task_ref'])
     result.update(task=label, detail='resume --task ' + label, merge_authorized=False)
     result['checks'] = {name: {k: row[k] for k in ('status', 'reason') if k in row}
@@ -472,7 +480,7 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
     tree = lifecycle.graph(root, config)
     gate_view, gate_actions = gates.resume_gate_projection(
         root, config, task, code, scope, bound=bound, session=session,
-        tree=tree, policy_hash=policy_hash, runtime=runtime,
+        tree=tree, policy_hash=policy_hash, runtime=runtime, handoff=handoff,
     )
     gate_view['stale_proofs'] = gates.stale_proofs(root, task, handoff)
     if gate_view['stale_proofs']:
@@ -483,7 +491,7 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
     actions = _collect_resume_actions(root, ref, code, stale, gate_actions, states, criteria)
     execution = lifecycle.view(root, config, policy_hash, runtime, task, code, tree)
     view = dict(status='ok', task_ref=ref, resolved_by=resolved_by, revision=task['revision'], execution=execution,
-                session=sessions.selected(session),
+                session=sessions.selected(session), bounds=_bounds(task),
                 goal=(task.get('contract') or {}).get('goal'), integrator=(task.get('contract') or {}).get('integrator'),
                 acceptance=criteria, checks=states, proof_summary=proof_summary(config, states), stale_sources=stale,
                 **gate_view,

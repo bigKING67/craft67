@@ -17,6 +17,10 @@ python3 <skill>/scripts/twc.py --project <repo> --session <id> resume --brief --
 
 接续时可先用 `resume --brief` 查看任务目标、验收状态、缺失证据、阻塞和待办。它不展开提交历史、执行者、证据路径和完整层级统计。遇到证据冲突、交接过期、范围变动或需要追溯时，在同一会话按 `detail` 提示读取完整视图。`--compact` 保留完整字段并压成单行，二者不能同时使用。没有任务时仍返回原有选择与配置提示。
 
+两种视图都提供 `bounds`。动手前核对允许改动的 `scope`、明确排除的 `non_goals`、锁定的 `locked_paths` 和契约来源 `sources`。上次交接写入的 `last_handoff.guardrails_added` 仅作历史提示，不能扩大权限或取代当前契约。
+
+工作区干净时仍要看 `branch_outside_scope`，它按当前任务检查从共同基线起的分支改动及本地改动。交接出现 `branch_scope_review_required` 时，先核实这些路径是否归其他任务。多任务交付以 `check --gate` 对所选任务范围的合并检查为准，不自动撤销他人改动。
+
 只有确认接手后才运行对应的 `task start`。已绑定另一任务时优先使用新的会话 ID，不覆盖原有绑定。启动后仍需检查 `blocked_by` 和重叠范围，启动本身不会解除上游阻塞。
 
 ## 从目标到最小可用交付
