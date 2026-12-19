@@ -14,7 +14,8 @@ if sys.version_info < (3, 11):
                           message='Python 3.11+ is required; select a supported interpreter.')))
     raise SystemExit(2)
 
-from twc_lib import actions, layout, migration, entry, actors, context, evidence, gates, handoff, lifecycle, modes, policy, sessions, tasks, workspace
+from twc_lib import actions, ci_checks, layout, migration, entry, actors, context, evidence, gates, handoff
+from twc_lib import lifecycle, modes, policy, sessions, tasks, workspace
 from twc_lib.models import WorkflowError
 from twc_lib.providers import ProviderError
 
@@ -86,7 +87,10 @@ def parser():
                          help='Record a reviewed contract change; older evidence becomes stale')
     resume = commands.add_parser('resume', help='Read-only start-of-session view: contract, acceptance, evidence, last handoff')
     resume.add_argument('--task', help='local:slug, issue:N or pr:N; default is the binding or the task this branch changed')
-    lint = commands.add_parser('check', help='Lint committed task records; deterministic and safe for CI')
+    resume.add_argument('--compact', action='store_true', help='One-line JSON with the same fields and values')
+    ci = commands.add_parser('ci-plan', help='Preview Linux Actions steps and a review fingerprint for committed inputs')
+    ci.add_argument('selector', metavar='WORKFLOW.yml:JOB')
+    lint = commands.add_parser('check', help='Lint committed task records; offline unless explicitly requested')
     lint.add_argument('--task')
     lint.add_argument('--gate', action='store_true',
                       help='Enforce PR/CI delivery gate: fresh evidence, scope, readiness, and protected/locked paths')
@@ -105,6 +109,9 @@ def parser():
     lint.add_argument('--require-workflow', action='append', metavar='FILE.yml',
                       help='Required workflow filename under .github/workflows (repeatable)')
     lint.add_argument('--public', action='store_true', help='Explicit anonymous GitHub Actions GETs without a token')
+    lint.add_argument('--require-ci-checks', metavar='WORKFLOW.yml:JOB',
+                      help='Require a successful GitHub step for each configured check')
+    lint.add_argument('--approved-ci', metavar='SHA256', help='Externally reviewed ci-plan fingerprint')
     task = commands.add_parser('task', help='Explicit local execution lifecycle; never platform approval or assignment')
     task_commands = task.add_subparsers(dest='task_command', required=True)
     task_commands.add_parser('list', help='Read task relationships and recorded/current completion separately')
@@ -342,13 +349,18 @@ def _run_configured(root, config, policy_hash, args, session):
         return dict(tasks.resume(root, config, policy_hash, policy.runtime_identity(),
                                  context.binding(root, session), args.task, session),
                     development_mode=modes.describe(config))
+    if args.command == 'ci-plan':
+        if config.get('coordination', {}).get('provider') != 'github':
+            raise WorkflowError('ci-plan requires GitHub coordination')
+        return ci_checks.plan(root, config, policy_hash, *ci_checks.selector(args.selector),
+                              workspace.resolve(root, 'HEAD'))
     if args.command == 'check':
         target = actions.requested(config, args)
         result = tasks.check(root, config, args.task, gate=args.gate, require_task=args.require_task,
                            allow_protected=args.allow_protected,
                            disallow_scope_overlap=args.disallow_scope_overlap,
                            base_ref=args.base_ref, policy_hash=policy_hash)
-        return actions.enforce(root, config, target, result) if target else result
+        return actions.enforce(root, config, target, result, policy_hash) if target else result
     if args.command == 'verify':
         return evidence.verify(root, config, policy_hash, args.check, args.execute, args.approved_policy, args.online,
                                args.task, session, tier=args.tier, layers=args.layers)
@@ -395,10 +407,14 @@ def run(args):
 
 def main():
     try:
-        result = run(parser().parse_args())
+        args = parser().parse_args()
+        result = run(args)
         # JSON escapes preserve Unicode names/prompts even on a legacy Windows
         # pipe encoding. Consumers recover the original text with json.loads.
-        print(json.dumps(result, ensure_ascii=True, indent=2))
+        if args.command == 'resume' and args.compact:
+            print(json.dumps(result, ensure_ascii=True, separators=(',', ':')))
+        else:
+            print(json.dumps(result, ensure_ascii=True, indent=2))
         if result.get('kind') == 'VerificationEvidence' and result['status'] != 'passed':
             return 1
         if result.get('status') == 'attention_required':

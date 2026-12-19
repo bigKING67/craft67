@@ -9,7 +9,7 @@ from twc_lib.models import WorkflowError
 from twc_lib.providers import ProviderError
 
 
-class ActionsTests(TaskFixture):
+class GitHubFixture(TaskFixture):
     def setUp(self):
         super().setUp()
         path = self.root / '.workflow/config.toml'
@@ -42,6 +42,8 @@ class ActionsTests(TaskFixture):
     def observation(self):
         return actions._workflows(self.api, self.target, self.gate, ('main', None))
 
+
+class ActionsTests(GitHubFixture):
     def test_gate_observes_exact_head_twice_and_requires_every_workflow(self):
         report = self.cli(*self.flags, *self.push, '--public')
         gate = report['gate']

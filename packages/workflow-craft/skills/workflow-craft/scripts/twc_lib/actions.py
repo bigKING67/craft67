@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 import re
 
-from . import providers, workspace
+from . import ci_checks, providers, workspace
 from .models import WorkflowError, now
 from .providers import ProviderError
 
@@ -14,6 +14,7 @@ class Target:
     pr: int | None
     paths: tuple[str, ...]
     anonymous: bool
+    binding: ci_checks.Binding | None = None
 
     @property
     def event(self):
@@ -38,11 +39,12 @@ def _branch(value):
 
 
 def requested(config, args):
-    if not (args.online or args.public or args.require_workflow or
+    binding = ci_checks.requested(args)
+    if not (args.online or args.public or args.require_workflow or binding or
             args.github_push is not None or args.github_pr is not None):
         return None
-    if not args.gate or not args.online or not args.require_workflow:
-        raise WorkflowError('Actions requires --gate --online, a GitHub target and --require-workflow')
+    if not args.gate or not args.online or not (args.require_workflow or binding):
+        raise WorkflowError('Actions requires --gate --online, a GitHub target and a required workflow or CI binding')
     if args.github_push is not None:
         repo, _, branch = args.github_push.partition('@')
         branch, pr = _branch(branch), None
@@ -58,13 +60,15 @@ def requested(config, args):
     source = config.get('coordination', {})
     if source.get('provider') != 'github' or source['repository'].lower() != repo.lower():
         raise WorkflowError('Expected GitHub repository does not match configured coordination')
-    names = args.require_workflow
+    names = list(args.require_workflow or ())
+    if binding and binding.path.split('/')[-1] not in names:
+        names.append(binding.path.split('/')[-1])
     if len(names) > 10 or len(set(names)) != len(names):
         raise WorkflowError('Specify up to ten distinct workflows')
     for name in names:
         if not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9._-]*\.ya?ml', name):
             raise WorkflowError('Expected a workflow filename such as check.yml')
-    return Target(repo, branch, pr, tuple('.github/workflows/' + name for name in names), args.public)
+    return Target(repo, branch, pr, tuple('.github/workflows/' + name for name in names), args.public, binding)
 
 
 def _require(condition, code='invalid_response'):
@@ -167,35 +171,39 @@ def _workflows(api, target, gate, branches):
     return selected
 
 
-def _jobs(api, target, gate, run):
+def _jobs(api, target, gate, run, contract=None):
     jobs = api.get_workflow_jobs(run['run_id'], anonymous=target.anonymous)
     _require(jobs, 'jobs_missing')
     for job in jobs:
         _require(_positive(job.get('run_id')) == run['run_id'] and job.get('head_sha') == gate['head']
                  and _positive(job.get('run_attempt')) == run['run_attempt'], 'job_revision_mismatch')
         _require(job.get('status') == 'completed' and job.get('conclusion') == 'success', 'job_not_successful')
-    return len(jobs)
+    summary = dict(successful_jobs=len(jobs))
+    if contract and run['path'] == contract['workflow']:
+        summary['ci_checks'] = ci_checks.observe(contract, jobs)
+    return summary
 
 
-def _observe(root, config, target, gate):
+def _observe(root, config, target, gate, policy_hash):
     _local(root, config, target, gate)
+    contract = ci_checks.approved(root, config, policy_hash, target.binding, gate)
     api = providers.from_config(config)
     branches = _live_target(api, target, gate)
     selected = _workflows(api, target, gate, branches)
     jobs = []
     for run in selected:
         try:
-            jobs.append(_jobs(api, target, gate, run))
+            jobs.append(_jobs(api, target, gate, run, contract))
         except ProviderError as exc:
             raise WorkflowFailure(run['path'], exc) from None
     # A rerun may replace a green attempt while its jobs are being read.
     _require(_workflows(api, target, gate, branches) == selected, 'runs_changed')
     _require(_live_target(api, target, gate) == branches, 'target_changed')
     _local(root, config, target, gate)
-    return [dict(run, successful_jobs=count) for run, count in zip(selected, jobs)]
+    return [dict(run, **summary) for run, summary in zip(selected, jobs)]
 
 
-def enforce(root, config, target, result):
+def enforce(root, config, target, result, policy_hash):
     gate = result.setdefault('gate', dict(enabled=True, passed=False))
     report = gate['github_actions'] = dict(status='not_run', merge_authorized=False,
                                            repository=target.repository, event=target.event,
@@ -204,7 +212,7 @@ def enforce(root, config, target, result):
         report['reason'] = 'local_gate_failed'
         return result
     try:
-        report['workflows'] = _observe(root, config, target, gate)
+        report['workflows'] = _observe(root, config, target, gate, policy_hash)
         report.update(status='passed', observed_at=now())
     except (ProviderError, WorkflowError) as exc:
         reason = exc.code if isinstance(exc, ProviderError) else 'workspace_unavailable'

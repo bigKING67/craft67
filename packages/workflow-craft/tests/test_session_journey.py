@@ -50,6 +50,7 @@ class SessionJourneyTests(TaskFixture):
         self.git_at(clone, 'config', 'user.name', 'SecondSession')
         self.git_at(clone, 'config', 'user.email', 'second@example.invalid')
         view = self.cli(clone, '--session', 'cloud', 'resume', '--task', 'pr:3')
+        self.assertEqual(view, self.cli(clone, '--session', 'cloud', 'resume', '--task', 'pr:3', '--compact'))
         self.assertEqual(view['checks']['unit']['status'], 'failed')
         self.assertEqual(view['next_actions'][0], 'task start --session cloud --task pr:3')
         self.cli(clone, '--session', 'cloud', 'task', 'start', '--task', 'pr:3')

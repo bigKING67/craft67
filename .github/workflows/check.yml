@@ -18,6 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           submodules: recursive
           fetch-tags: true
@@ -44,12 +45,49 @@ jobs:
           fi
           python3 -E -s -B "$trusted/$package/skills/workflow-craft/scripts/twc.py" \
             --project . "${gate_args[@]}"
-      - name: Check root contracts and package metadata
+      - name: twc-guardrails-0f211f4a4dd30e95b9c3ac8a1da4ca168534d8608ddf1a07794f82581f966f7e
+        shell: bash
+        env:
+          TWC_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          python3 -m unittest discover -s scripts -p 'test_*.py'
-          python3 scripts/versions.py --check
-          python3 scripts/verify-layout.py --check-checkouts
-          python3 scripts/guardrails.py
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TWC_HEAD"
+          changes="$(git status --porcelain --untracked-files=all --ignore-submodules=none)"
+          test -z "$changes"
+          timeout --kill-after=5s -- 120s python3 -B scripts/guardrails.py
+      - name: twc-layout-c48eb0d5e35326cb082cfea54a33662964c4f1886731e8adfe7fac83a70b5ffd
+        shell: bash
+        env:
+          TWC_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TWC_HEAD"
+          changes="$(git status --porcelain --untracked-files=all --ignore-submodules=none)"
+          test -z "$changes"
+          timeout --kill-after=5s -- 60s python3 -B scripts/verify-layout.py
+      - name: twc-root_tests-5b784b6b01d4411a5d8b8d15af8f57b118f0e95e4109f7ace7d87472eebdbc4a
+        shell: bash
+        env:
+          TWC_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TWC_HEAD"
+          changes="$(git status --porcelain --untracked-files=all --ignore-submodules=none)"
+          test -z "$changes"
+          timeout --kill-after=5s -- 180s python3 -B -m unittest discover -s scripts -p 'test_*.py'
+      - name: twc-versions-d3c7b84336d95432660e7560bf5565b5e6f9cf95ddf556fde80c869a0276f87e
+        shell: bash
+        env:
+          TWC_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TWC_HEAD"
+          changes="$(git status --porcelain --untracked-files=all --ignore-submodules=none)"
+          test -z "$changes"
+          timeout --kill-after=5s -- 60s python3 -B scripts/versions.py --check
+      - name: Check submodule checkouts and Workflow Craft records
+        run: |
+          python3 -B scripts/verify-layout.py --check-checkouts
           python3 -B packages/workflow-craft/skills/workflow-craft/scripts/twc.py --project . check
       - name: Publish Review Proof summary
         if: always()
@@ -97,6 +135,9 @@ jobs:
         env:
           PACKAGE: ${{ matrix.package }}
         run: python3 scripts/check.py --package "$PACKAGE"
+      - name: Evaluate Workflow Craft recovery across clones
+        if: matrix.package == 'workflow-craft'
+        run: python3 -B packages/workflow-craft/scripts/eval_recovery.py
       - name: Set up Python 3.11 for Workflow Craft
         if: matrix.package == 'workflow-craft'
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97

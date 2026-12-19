@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 from textwrap import dedent
 import unittest
@@ -17,7 +18,7 @@ class WorkflowGateTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.repo = Path(temp.name) / 'checkout'
         self.repo.mkdir()
-        workflow = (ROOT / '.github/workflows/check.yml').read_text()
+        self.workflow = workflow = (ROOT / '.github/workflows/check.yml').read_text()
         step = workflow.split('      - name: Enforce Workflow Craft PR delivery gate\n', 1)[1]
         settings, script = step.split('\n      - ', 1)[0].split('        run: |\n', 1)
         self.assertIn('BASE_SHA: ${{ github.event.pull_request.base.sha }}', settings)
@@ -50,6 +51,25 @@ class WorkflowGateTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, expected, result.stderr or result.stdout)
         return json.loads(result.stdout)['gate']
+
+    def test_metadata_uses_the_approved_steps_after_the_base_gate(self):
+        workflow = self.repo / '.github/workflows/check.yml'
+        workflow.parent.mkdir(parents=True)
+        workflow.write_text(self.workflow, encoding='utf-8', newline='\n')
+        self.git('add', '.github')
+        self.git('commit', '-qm', 'CI binding')
+        preview = json.loads(subprocess.check_output(
+            [sys.executable, '-B', str(self.candidate), '--project', str(self.repo), 'ci-plan', 'check.yml:metadata'],
+            cwd=self.repo, text=True))
+        self.assertEqual(preview['status'], 'ok')
+        self.assertRegex(preview['approval_sha256'], '^[a-f0-9]{64}$')
+        metadata = self.workflow.split('  metadata:\n', 1)[1].split('\n  packages:', 1)[0]
+        before, after = metadata.split(preview['steps_yaml'])
+        self.assertIn('ref: ${{ github.event.pull_request.head.sha || github.sha }}', before)
+        self.assertIn('Enforce Workflow Craft PR delivery gate', before)
+        self.assertIn('scripts/verify-layout.py --check-checkouts', after)
+        self.assertIn('python3 -B packages/workflow-craft/scripts/eval_recovery.py', self.workflow)
+        self.assertEqual({row['check'] for row in preview['steps']}, {'versions', 'layout', 'guardrails', 'root_tests'})
 
     def test_pr_without_task_uses_base_runtime_and_enforces_protections(self):
         (self.repo / 'notes.md').write_text('ordinary change\n')

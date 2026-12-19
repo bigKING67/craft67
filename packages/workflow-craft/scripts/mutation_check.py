@@ -326,6 +326,48 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "True",
         "test": "test_actions_gate.ActionsTests.test_provider_failure_attempt_change_and_branch_advance_fail_closed"
     },
+    {
+        "id": "ci_skip_external_pin",
+        "path": "skills/workflow-craft/scripts/twc_lib/ci_checks.py",
+        "target": "preview['approval_sha256'] == binding.approval",
+        "replacement": "True",
+        "test": "test_ci_checks.BoundCheckTests.test_unapproved_workflow_change_outside_steps_prevents_network"
+    },
+    {
+        "id": "ci_ignore_script_replacement",
+        "path": "skills/workflow-craft/scripts/twc_lib/ci_checks.py",
+        "target": "definition.count(('\\n' + block).encode()) != 1",
+        "replacement": "False",
+        "test": "test_ci_checks.BoundCheckTests.test_command_replacement_under_original_step_name_is_rejected"
+    },
+    {
+        "id": "ci_trust_green_job",
+        "path": "skills/workflow-craft/scripts/twc_lib/ci_checks.py",
+        "target": "and step.get('conclusion') == 'success'",
+        "replacement": "and True",
+        "test": "test_ci_checks.BoundCheckTests.test_ambiguous_missing_or_unsuccessful_step_blocks_green_job"
+    },
+    {
+        "id": "ci_ignore_step_order",
+        "path": "skills/workflow-craft/scripts/twc_lib/ci_checks.py",
+        "target": "[row['number'] for row in observed] == list(range(first, first + len(observed)))",
+        "replacement": "True",
+        "test": "test_ci_checks.BoundCheckTests.test_ambiguous_missing_or_unsuccessful_step_blocks_green_job"
+    },
+    {
+        "id": "ci_trust_arbitrary_job",
+        "path": "skills/workflow-craft/scripts/twc_lib/ci_checks.py",
+        "target": "if job.get('name') == contract['job']",
+        "replacement": "if True",
+        "test": "test_ci_checks.BoundCheckTests.test_ambiguous_or_wrong_job_and_unpaired_flags"
+    },
+    {
+        "id": "ci_ignore_policy_change",
+        "path": "skills/workflow-craft/scripts/twc_lib/ci_checks.py",
+        "target": "policy_sha256=policy_hash)\n    return dict(report, status='ok'",
+        "replacement": "policy_sha256=None)\n    return dict(report, status='ok'",
+        "test": "test_ci_checks.BoundCheckTests.test_policy_and_job_are_bound_even_when_the_command_does_not_change"
+    },
 )
 
 
