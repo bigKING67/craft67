@@ -4,6 +4,8 @@
 
 | 路径 | 操作与可观察结果 | 自动证据与容易误判之处 |
 | --- | --- | --- |
+| 人工验收与独立证据 | 只有交接或缺少当前人工材料时，普通门禁拒绝 Workflow Craft 托管任务。完成后允许交付，材料变化时重新阻断。严格门禁要求同一自动验收项使用不同内容的两份锁定脚本 | `test_gates.py`、`test_acceptance.py` 覆盖未接管、已启动、完成和跨克隆复验、遗漏任务、脚本别名及过期证据。结构匹配只说明配置与已有证据满足条件 |
+| 误放行对照 | 在完整仓库使用 Node 和 Python 运行 `python3 -B scripts/eval_acceptance.py`。每个历史缺陷的两份部分修复均须通过公开检查并被独立评测拒绝，真实修复须跨克隆通过严格门禁 | `test_acceptance_cases.py` 和 CI 固定四组历史输入、八个负例及断言分母。报告两种策略的误放行数、正确修复通过数、检查次数与耗时。样本刻意选取，不能外推模型首轮成功率、真实任务成本或总体误放行率 |
 | 历史修订回退 | 在任务第 3 版恢复并提交第 1 版记录，或合并时丢弃另一父分支上的新修订。检查 `resume`、`verify`、`handoff`、`task complete` 和 `check --gate`，按最新有效记录重新接手 | `test_long_continuity.py` 同时覆盖工作区回退、未合并分支互不影响和浅克隆门禁。仅能检查 Git 可见的历史 |
 | 跨语言历史缺陷 | 在完整的 craft67 仓库和可用的 Node 环境下运行 `python3 -B scripts/eval_cross_language.py`。按 SHA 固定同一主仓两个包的历史文件，分别在临时 Git 仓库复现公开回归、暂停、克隆、接手和交付，独立进程补测 | 截图参数 6/14 → 14/14，文档标题 4/8 → 8/8。仅处理 null 的候选修复得分 8/14，快速检查通过，完整检查和交付门禁必须拒绝。保留合法零值、数值字符串和真正的碎片化标题警告。脚本应用已知修复，不调用模型。指标只表示回放与补充断言结果 |
 | 跨阶段任务 | `python3 -B scripts/eval_journey.py` 合并折扣与运费两个开发分支，故意漏掉一项规则后修复，变更门槛、恢复旧需求、再次更新，在新克隆中接手第四版，重新验收并独立复读 | 脚本以特定退出码确认两次真实断言失败，检查冲突、旧会话及过期通过记录的拒绝。每种规则各起一个进程，分别检查 0–259 的折扣、运费、合计和配置读取次数。三种规则共 780 个输入，修复前应为 0 个通过，修复后全部通过且每个进程只读一次。配合 `test_long_continuity.py` 覆盖可解析和不可解析的任务冲突、已暂存但未完成的合并、旧格式兼容。模拟会话中断，不计作真实长期模型成功率 |
@@ -33,7 +35,7 @@
 | 固定产物安装 | 构建 → 三类宿主项目安装目录 → 删除临时源码 → 执行安装副本；旧名迁移/漂移拒绝 | `test_cli.py`、`test_packaging.py`：自包含、幂等、受控升级；安装文件存在不是宿主自动发现 |
 | Trellis 只读盘点 | 读取任务/计划/spec → 核对目录引用、来源哈希和扫描漂移 → 输出待核对项 | `test_trellis_inventory.py`：重复标识、归档差异、坏数据、符号链接和并发变化；退出 0 仍为 migration_ready=false，不代表完整备份或迁移成功 |
 | 分层验证与 Proof Packet | 配置 `layer/tier/hermetic/env` → `verify --tier fast` 与 `--layer` → `resume`/`handoff` 汇总 `proof_summary` 并绑定 `--guardrail`/`--proof` | `test_proof_feedback_loop.py`：拒绝凭据 env 与占位 guardrail/忽略 proof；仅 static/unit 通过时触发 `unit_only_warning` |
-| 基线门禁与验收锁定 | `contract init --locked-path` → `prepare` → Windows `core.autocrlf=true` clone 无假漂移 → 篡改测试/删 `protected_paths`/改 `config.toml`/劫持 `base_ref`/移基线 `locked_paths`/通配符路径被拦截 | `test_gates.py` + `mutation_check.py`（全包 69 个定向变异），覆盖相对 `base_ref` 与 glob 拒绝、受信任 `--base-ref` 覆盖防劫持、基线 `config.toml` 与 `task.json` 锁定防绕过、分支新增锁定验收与 CI 审批边界、JSON/JWT/截断 PEM 脱敏与按检查项熔断 |
+| 基线门禁与验收锁定 | `contract init --locked-path` → `prepare` → Windows `core.autocrlf=true` clone 无假漂移 → 篡改测试/删 `protected_paths`/改 `config.toml`/劫持 `base_ref`/移基线 `locked_paths`/通配符路径被拦截 | `test_gates.py` + `mutation_check.py`（全包 73 个定向变异），覆盖相对 `base_ref` 与 glob 拒绝、受信任 `--base-ref` 覆盖防劫持、基线 `config.toml` 与 `task.json` 锁定防绕过、分支新增锁定验收与 CI 审批边界、JSON/JWT/截断 PEM 脱敏与按检查项熔断 |
 | 无任务 PR 与锁定目录 | 临时仓库改动检查器、受保护文件、未触碰任务的目录成员或锁定声明 | craft67 根 `scripts/test_workflow_gate.py` 执行 CI 实际脚本，包内 `test_gates.py` 覆盖普通 L0、基线锁、已跟踪的忽略文件与授权维护边界 |
 | 多条验证与反馈 | 第一条命令改动输入，后一条原本会还原 → 漂移后停止；不同检查缺依赖不累计误报 | `test_gates.py` 覆盖逐条漂移、短密码与带空格的引号值、按实际尝试熔断 |
 | 多会话依赖与独立审查 | 声明兄弟任务 `dependencies` → `task list` 报告 `blocked_by`/`ready_to_start` → 完成上游解锁 → `handoff --review-by/--review-notes` 拒绝自审并通过 `check --gate` | `test_gates.py`：覆盖 `scope_overlaps`、密集无环图与深链、过期上游、任务目录内附件漂移、自审拒绝、独立审查记录校验与 `doctor` 只读 `guardrail_advisories` |

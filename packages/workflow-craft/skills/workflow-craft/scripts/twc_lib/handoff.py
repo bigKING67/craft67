@@ -1,5 +1,5 @@
 """Draft handoff material on the task branch. Readiness is advisory and never merge authorization."""
-from . import actors, gates, sessions, task_history, tasks
+from . import acceptance, actors, gates, sessions, task_history, tasks
 from .context import binding, platform_snapshot
 from .models import WorkflowError, envelope, relative_path, task_ref, task_label
 from .policy import runtime_identity
@@ -159,6 +159,8 @@ def _render_handoff_markdown(
         proof_lines.append('Non-hermetic checks (external env/services): ' + ', '.join(proof_summary['non_hermetic_checks']))
     if proof_summary['unit_only_warning']:
         proof_lines.append('Warning: only static/unit layers passed; integration/e2e/runtime behavior not yet proven')
+    for reason, ids in proof_summary['acceptance_coverage']['gaps'].items():
+        proof_lines.append(f'Independent check gap ({reason}) for ' + ', '.join(ids))
     sections = [
         ('Proof Summary', proof_lines),
         ('Completed', done),
@@ -201,8 +203,8 @@ def draft(root, config, policy_hash, task=None, done=(), remaining=(), next_step
     )
     proof_artifacts = _proof_artifacts(root, ref, proof_files)
     independent_review = _independent_review(root, ref, review_by, review_notes, session)
-    gates.handoff_gate_checks(root, config, record, contract, code, blockers, unknowns,
-                              dict(proof_artifacts=proof_artifacts, independent_review=independent_review))
+    stale_locked = gates.handoff_gate_checks(root, config, record, contract, code, blockers, unknowns,
+                                            dict(proof_artifacts=proof_artifacts, independent_review=independent_review))
     states, criteria = _collect_verification_readiness(
         root, config, ref, record, code, policy_hash, local, blockers, unknowns,
     )
@@ -210,6 +212,7 @@ def draft(root, config, policy_hash, task=None, done=(), remaining=(), next_step
     readiness = 'not_ready' if blockers else 'unknown' if unknowns else 'advisory_ready'
     open_criteria = [f'{row["id"]} ({row["status"]}): {row["text"]}' for row in criteria if row['status'] != 'verified']
     proof_summary = tasks.proof_summary(config, states)
+    proof_summary['acceptance_coverage'] = acceptance.coverage(config, record, criteria, stale_locked)
     guardrails_added = [item.strip() for item in dict.fromkeys(guardrails)]
     extra = dict(independent_review=independent_review) if independent_review is not None else {}
     handoff = envelope('Handoff', task_ref=ref, task_revision=record['revision'],

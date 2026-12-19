@@ -98,6 +98,8 @@ def parser():
                       help='Enforce PR/CI delivery gate: fresh evidence, scope, readiness, and protected/locked paths')
     lint.add_argument('--require-task', action='store_true',
                       help='With --gate, fail if no workflow task directory was changed on this branch')
+    lint.add_argument('--require-independent', action='store_true',
+                      help='With --gate, require a touched task and distinct pinned primary and eval scripts per automated criterion')
     lint.add_argument('--allow-protected', action='store_true',
                       help='With --gate, explicitly permit changes to [integration].protected_paths')
     lint.add_argument('--disallow-scope-overlap', action='store_true',
@@ -361,6 +363,7 @@ def _run_configured(root, config, policy_hash, args, session):
     if args.command == 'check':
         target = actions.requested(config, args)
         result = tasks.check(root, config, args.task, gate=args.gate, require_task=args.require_task,
+                           require_independent=args.require_independent,
                            allow_protected=args.allow_protected,
                            disallow_scope_overlap=args.disallow_scope_overlap,
                            base_ref=args.base_ref, policy_hash=policy_hash)

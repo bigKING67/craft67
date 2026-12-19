@@ -78,7 +78,8 @@ cases = [
     ('## 单一标题\n这是完整的段落。\n', False),
     (('## 说明\n' + long + '\n') * 4, False),
 ]
-print(sum(flagged(text) == expected for text, expected in cases), len(cases))
+scores = [flagged(text) == expected for text, expected in cases]
+print(sum(scores), len(scores))
 '''
 
 

@@ -837,6 +837,109 @@ class GateAndLockTests(TaskFixture):
         self.git('add', '.workflow/config.toml')
         self.git('commit', '-qm', 'fix integration branch')
 
+    def test_independent_requires_all_touched_tasks_and_per_criterion_mapping(self):
+        self._start_delivery()
+        flag = '--require-independent'
+        self.assertIn('require --gate', self.cli('check', flag, expected=2)['message'])
+        self.git('checkout', '-qb', 'topic')
+        empty = self.cli('check', '--gate', flag, expected=1)
+        self.assertTrue(empty['gate']['require_task'])
+        self.assertIn('no task record touched', str(empty['problems']))
+        self.prepare()
+        self.verify()
+        draft = self.draft()
+        self.commit_task()
+        expected = {'missing_eval': ['AC-1']}
+        self.assertEqual(draft['proof_summary']['acceptance_coverage']['gaps'], expected)
+        self.assertEqual(self.cli('resume', '--brief')['proof_warnings']['independent_gaps'], expected)
+        ordinary = self.cli('check', '--gate')
+        self.assertEqual(ordinary['tasks'][0]['acceptance_coverage']['gaps'], expected)
+        strict = self.cli('check', '--gate', flag, expected=1)
+        self.assertEqual(strict['tasks'][0]['problems'], ['independent acceptance missing_eval: AC-1'])
+        self.prepare(task='pr:4', rebind=True)
+        self.commit_task()
+        omitted = self.cli('check', '--gate', flag, '--task', 'pr:3', expected=1)
+        self.assertIn('must evaluate all touched tasks', str(omitted['problems']))
+
+    def test_manual_gate_requires_current_local_review_even_for_unmanaged_task(self):
+        self._start_delivery()
+        self.contract_file('contract.json', acceptance=[*self.contract['acceptance'], 'Copy reviewed'])
+        self.git('checkout', '-qb', 'topic')
+        self.prepare()
+        self.verify()
+        self.draft()
+        self.commit_task()
+
+        def blocked():
+            result = self.cli('check', '--gate', '--require-task', expected=1)
+            self.assertIn('manual acceptance requires current task completion and review evidence: AC-2',
+                          result['tasks'][0]['problems'])
+
+        blocked()
+        self.cli('--session', 'writer', 'task', 'start', '--task', 'pr:3')
+        self.commit_task()
+        blocked()
+        proof = '.workflow/tasks/pr-3/manual.md'
+        (self.root / proof).write_bytes(b'Reviewed the copy against the approved brief.\n')
+        self.cli('--session', 'writer', 'task', 'complete', '--reviewed', 'AC-2', '--review-evidence', proof)
+        self.commit_task()
+        self.cli('check', '--gate', '--require-task')
+        view = self.cli('resume', '--brief', '--task', 'pr:3')
+        self.assertEqual(view['acceptance'][1]['status'], 'locally_reviewed')
+        self.assertNotIn('review AC-2', str(view['next_actions']))
+        (self.root / proof).write_bytes(b'Different notes\n')
+        self.commit_task()
+        blocked()
+        self.assertEqual(self.resume(task='pr:3')['acceptance'][1]['status'], 'needs_review')
+
+    def test_external_owner_does_not_silently_gain_local_execution(self):
+        config = self.root / '.workflow/config.toml'
+        config.write_text(config.read_text().replace('workflow_owner = "workflow-craft"', 'workflow_owner = "trellis"'))
+        self._start_delivery()
+        self.contract_file('contract.json', acceptance=['Project lead approves'])
+        self.git('checkout', '-qb', 'external')
+        self.prepare()
+        self.verify()
+        self.draft()
+        self.commit_task()
+        self.assertTrue(self.cli('check', '--gate')['gate']['passed'])
+        strict = self.cli('check', '--gate', '--require-independent', expected=1)
+        self.assertIn('manual acceptance requires current task completion', str(strict['tasks'][0]['problems']))
+        self.assertEqual(self.resume()['execution']['state'], 'unmanaged')
+        self.assertFalse((self.root / '.trellis').exists())
+
+    def test_strict_gate_recomputes_proof_and_does_not_run_checks(self):
+        self._start_delivery()
+        (self.root / 'public.py').write_text('print("primary")\n')
+        (self.root / 'extra.py').write_text('from pathlib import Path\n'
+                                             'Path(".workflow/local/observed").touch()\n')
+        cfg = self.root / '.workflow/config.toml'
+        settings = cfg.read_text().split('[checks.')[0]
+        for key, layer in (('public', 'unit'), ('extra', 'eval')):
+            command = json.dumps([sys.executable, '-B', key + '.py'])
+            settings += f'\n[checks.{key}]\nlayer = "{layer}"\nargv = {command}\n'
+        cfg.write_text(settings)
+        self.git('add', 'public.py', 'extra.py', '.workflow/config.toml')
+        self.contract_file('contract.json', acceptance=[dict(text='both', checks=['public', 'extra'])],
+                           locked_paths=['public.py', 'extra.py'])
+        self.git('checkout', '-qb', 'pair')
+        self.prepare()
+        self.verify()
+        self.draft()
+        self.commit_task()
+        observed = self.root / '.workflow/local/observed'
+        self.assertTrue(observed.is_file())
+        observed.unlink()
+        strict = ('check', '--gate', '--require-independent')
+        self.assertTrue(self.cli(*strict)['gate']['passed'])
+        self.assertNotIn('independent_gaps', self.cli('resume', '--brief')['proof_warnings'])
+        self.assertFalse(observed.exists())
+        (self.root / 'extra.py').write_text('print("primary")\n')
+        self.git('commit', '-qm', 'replace the independent script', '--', 'extra.py')
+        blocked = self.cli(*strict, '--allow-protected', expected=1)
+        self.assertEqual(blocked['tasks'][0]['acceptance_coverage']['gaps'], {'stale_lock': ['AC-1']})
+        self.assertFalse(observed.exists())
+
     def test_literal_prefixes_guard_l0_and_accept_equivalent_scope(self):
         self._start_delivery(['./scripts//ci/'])
         self.git('checkout', '-qb', 'topic')
@@ -942,6 +1045,8 @@ class GateAndLockTests(TaskFixture):
         self.assertEqual((clone / proof).read_bytes(), b'Reviewed copy\n')
         self.assertEqual(self.cli('resume', '--task', 'pr:3')['execution']['completion'], 'current')
         self.cli('check', '--gate', '--require-task')
+        strict = self.cli('check', '--gate', '--require-independent', expected=1)
+        self.assertIn('independent acceptance requires an automated criterion', strict['tasks'][0]['problems'])
         self.cli('--session', 'reader', 'task', 'archive', '--task', 'pr:3')
 
     def test_verification_stops_before_another_check_can_restore_code(self):

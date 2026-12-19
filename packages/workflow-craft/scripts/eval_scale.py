@@ -127,6 +127,8 @@ def compare(repo, env, samples, expected, tokenizer):
         require(short[key] == normal[key], 'recovery state differs')
     freshness = 'current' if expected == 'passed' else 'stale'
     require(short['last_handoff']['freshness'] == freshness and not short['merge_authorized'], 'handoff state')
+    require(normal['acceptance_coverage']['gaps'] == short['proof_warnings']['independent_gaps']
+            == {'missing_eval': ['AC-1']}, 'independent gap missing in recovery')
     require(brief['output_bytes'] < full['output_bytes'], 'brief view did not reduce bytes')
     require(full['git_ls_files'] == brief['git_ls_files'] == 1, 'unexpected index scan count')
     return dict(compact=full, brief=brief)

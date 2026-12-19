@@ -6,6 +6,29 @@
 - 开工前仅在诊断或建基线确有需要时运行相关检查，否则完成改动后再验；避免先裸跑同一命令又立刻通过 `twc verify` 重复跑一遍。
 - 用 `verify --check <name>` 按需选择检查（可重复），或按层级/快慢环选 `verify --tier fast|full`、`verify --layer static|unit|integration|e2e|runtime|eval`（与 `--check` 互斥）；省略选择会运行全部登记检查。部分检查通过不掩盖其余 `stale`/`missing` 检查；验收前须满足全部必要门禁，不得通过删契约或删检查规避失败。
 
+## 逐项检查独立验收
+
+先写能抓住不完整修复的边界样例。把主回归和边界检查作为两个脚本分别登记，评测脚本指定 `layer = "eval"`。例如：
+
+```toml
+[checks.public]
+argv = ["python3", "-I", "-B", "tests/public.py"]
+layer = "unit"
+tier = "fast"
+
+[checks.boundary]
+argv = ["python3", "-I", "-B", "tests/boundary.py"]
+layer = "eval"
+tier = "full"
+```
+
+在契约的同一验收项中写入 `"checks": ["public", "boundary"]`，将两个文件或其目录列入 `locked_paths`。准备任务时固定脚本，快检后按授权运行完整验证。不要用改名或复制脚本凑数。审核评测本身是否真的区分正确和错误实现。
+
+- `resume --brief` 的 `proof_warnings.independent_gaps` 按原因列出验收项 ID。完整 `resume` 和门禁任务行给出 `acceptance_coverage`，交接时写入 `proof_summary`。门禁重算覆盖，不采信历史摘要。普通门禁兼容单检查项目。
+- 需要强制时，可信 CI 可选择 `check --gate --require-independent`。分支须改动至少一个任务，不能通过 `--task` 省略其他改动的任务。每个任务至少有一项自动验收，每项同时映射非 eval 主检查和 eval 检查，当前证据均通过。
+- 严格门禁只识别从 `cwd` 直接执行的仓库相对脚本，支持 Python 的 `.py`（可带单独的 `-I -B -s -E -S`）及 Node 的 `.js .mjs .cjs`。包装命令、内联代码、模块启动、空文件、未锁定或漂移的输入、主检查与评测脚本摘要相同均不满足。评测依赖也应纳入锁定和独立审阅。不同文件摘要不能证明行为覆盖或审阅人独立。
+- 人工验收项需要在 `task complete` 时逐项 `--reviewed <ID>`，并用 `--review-evidence <path>` 绑定材料。仅准备过的任务可显式 `task start` 后完成。普通门禁也会核验完成记录是否仍有效，接续时以 `locally_reviewed` 表示当前本地声明，不代表平台审批。Trellis 托管项目普通门禁保留外部流程，严格门禁不以外部状态替代本地证明。不要为通过门禁擅自切换项目归属。
+
 ## 配置与批准执行
 
 在 `.workflow/config.toml` 登记项目已批准的命令（`argv` 数组不经 shell 展开，禁止写入凭据）；可选声明 `layer`（验证层）、`tier`（`fast`/`full` 快慢反馈环）、`hermetic`（是否自包含可复现）及无凭据确定性 `env`（如 `TZ`/`LC_ALL`，拒绝含 `TOKEN/SECRET/PASSWORD/API_KEY/AUTH` 等变量名）：

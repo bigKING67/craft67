@@ -508,6 +508,34 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "if False:",
         "test": "test_long_continuity.ContinuityTests.test_shallow_task_branch_cannot_certify_complete_revision_history"
     },
+    {
+        "id": "gate_ignore_manual_review",
+        "path": "skills/workflow-craft/scripts/twc_lib/gates.py",
+        "target": "if coverage['manual'] and (strict or config['workflow_owner'] != 'trellis'):",
+        "replacement": "if False:",
+        "test": "test_gates.GateAndLockTests.test_manual_gate_requires_current_local_review_even_for_unmanaged_task"
+    },
+    {
+        "id": "gate_ignore_independent_gaps",
+        "path": "skills/workflow-craft/scripts/twc_lib/gates.py",
+        "target": "for reason, ids in coverage['gaps'].items():",
+        "replacement": "for reason, ids in ():",
+        "test": "test_gates.GateAndLockTests.test_independent_requires_all_touched_tasks_and_per_criterion_mapping"
+    },
+    {
+        "id": "acceptance_count_copied_script",
+        "path": "skills/workflow-craft/scripts/twc_lib/acceptance.py",
+        "target": "if any(locked[inputs[name]] in originals for name in evaluation):",
+        "replacement": "if False:",
+        "test": "test_acceptance.CoverageTests.test_same_path_or_renamed_copy_cannot_count_twice"
+    },
+    {
+        "id": "acceptance_count_old_evidence",
+        "path": "skills/workflow-craft/scripts/twc_lib/acceptance.py",
+        "target": "elif row['status'] != 'verified':",
+        "replacement": "elif False:",
+        "test": "test_acceptance.CoverageTests.test_current_pair_and_current_evidence_are_both_needed"
+    },
 )
 
 

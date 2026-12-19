@@ -5,7 +5,7 @@ import os
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import tomllib
 
-from . import layout, records, sessions
+from . import acceptance, layout, records, sessions
 from .models import WorkflowError, digest, is_task_dependency_ref, relative_path, task_label, task_ref
 from .workspace import branch_changes, code_identity, git, in_scope, inspect, repository_identity, resolve_base
 
@@ -518,7 +518,8 @@ def resume_gate_projection(root, config, task, code, scope, *, tree, policy_hash
 
 
 def handoff_gate_checks(root, config, record, contract, code, blockers, unknowns, proofs):
-    if stale_locked_paths(root, record):
+    stale_locked = stale_locked_paths(root, record)
+    if stale_locked:
         blockers.append('locked_acceptance_modified')
     scope = contract.get('scope', ()) if contract else ()
     protected, outside = _task_branch_review(root, config, record, code, proofs)
@@ -536,6 +537,7 @@ def handoff_gate_checks(root, config, record, contract, code, blockers, unknowns
             blockers.append('protected_path_modified')
     elif inside_protected:
         unknowns.append('protected_gate_review_required')
+    return stale_locked
 
 
 def lifecycle_gate_blockers(root, config, row, code, problems):
@@ -689,12 +691,27 @@ def _unowned_protected(root, code, tree, selected, protected):
     return outside
 
 
-def _evaluate_one_task_gate(root, config, policy_hash, runtime, code, name, *, allow_protected=False):
+def _acceptance_issues(root, config, policy_hash, runtime, code, tree, task, coverage, strict):
+    from . import lifecycle
+    issues = []
+    if coverage['manual'] and (strict or config['workflow_owner'] != 'trellis'):
+        if lifecycle.completion_problems(root, config, policy_hash, runtime, tree, task, code):
+            issues.append('manual acceptance requires current task completion and review evidence: '
+                          + ', '.join(coverage['manual']))
+    if strict:
+        if not coverage['pairs'] and not coverage['gaps']:
+            issues.append('independent acceptance requires an automated criterion')
+        for reason, ids in coverage['gaps'].items():
+            issues.append(f'independent acceptance {reason}: ' + ', '.join(ids))
+    return issues
+
+
+def _evaluate_one_task_gate(root, config, policy_hash, runtime, code, name, tree, *, allow_protected, require_independent):
     from . import tasks
     ref = task_ref(config, name.replace('-', ':', 1))
     task = tasks.load(root, ref)
     if not task or not task.get('contract'):
-        return ['task contract missing'], []
+        return ['task contract missing'], [], None
     issues = []
     stale_src = tasks.stale_sources(root, task)
     if stale_src:
@@ -712,6 +729,8 @@ def _evaluate_one_task_gate(root, config, policy_hash, runtime, code, name, *, a
         if bad_checks:
             issues.append('checks not passed for current code: ' + ', '.join(bad_checks))
     criteria = tasks.acceptance_states(task, states)
+    coverage = acceptance.coverage(config, task, criteria, stale_lock)
+    issues.extend(_acceptance_issues(root, config, policy_hash, runtime, code, tree, task, coverage, require_independent))
     bad_ac = [row['id'] for row in criteria if row['status'] in ('pending', 'failed', 'unknown_check')]
     if bad_ac:
         issues.append('automated acceptance criteria not verified: ' + ', '.join(bad_ac))
@@ -727,7 +746,7 @@ def _evaluate_one_task_gate(root, config, policy_hash, runtime, code, name, *, a
             issues.append('handoff is stale: ' + ', '.join(drift))
         if handoff.get('readiness') == 'not_ready' or handoff.get('blockers'):
             issues.append('handoff is not_ready: ' + ', '.join(handoff.get('blockers') or ['readiness=not_ready']))
-    return issues, _allowed_task_paths(root, code, task, handoff)
+    return issues, _allowed_task_paths(root, code, task, handoff), coverage
 
 
 def _outside_scope(root, code, changed, allowed_paths):
@@ -795,16 +814,18 @@ def _collect_workspace_gate_problems(root, config, code, allow_protected, truste
     return problems, protected_modified
 
 
-def _evaluate_gate_tasks(result, root, config, policy_hash, runtime, code, gate_names, *, allow_protected=False):
+def _evaluate_gate_tasks(result, root, config, policy_hash, runtime, code, gate_names, tree, *,
+                         allow_protected, require_independent):
     report_map = {row['task']: row for row in result['tasks']}
     allowed_paths = []
     for name in gate_names:
         try:
-            task_issues, task_allowed = _evaluate_one_task_gate(
-                root, config, policy_hash, runtime, code, name, allow_protected=allow_protected,
+            task_issues, task_allowed, coverage = _evaluate_one_task_gate(
+                root, config, policy_hash, runtime, code, name, tree, allow_protected=allow_protected,
+                require_independent=require_independent,
             )
         except WorkflowError as exc:
-            task_issues, task_allowed = [str(exc)], []
+            task_issues, task_allowed, coverage = [str(exc)], [], None
         allowed_paths.extend(task_allowed)
         if name in report_map:
             report_map[name]['problems'].extend(task_issues)
@@ -812,14 +833,18 @@ def _evaluate_gate_tasks(result, root, config, policy_hash, runtime, code, gate_
             row = dict(task=name, problems=list(task_issues))
             result['tasks'].append(row)
             report_map[name] = row
+        if coverage is not None:
+            report_map[name]['acceptance_coverage'] = coverage
     return allowed_paths
 
 
 def evaluate_gate(result, root, config, policy_hash, tree, *, explicit=None, gate=False,
-                  require_task=False, allow_protected=False, disallow_scope_overlap=False, base_ref=None):
+                  require_task=False, require_independent=False, allow_protected=False,
+                  disallow_scope_overlap=False, base_ref=None):
+    require_task = require_task or require_independent
     if not gate:
         if require_task or allow_protected or disallow_scope_overlap or base_ref:
-            raise WorkflowError('--require-task, --allow-protected, --disallow-scope-overlap, and --base-ref require --gate')
+            raise WorkflowError('--require-task, --require-independent, --allow-protected, --disallow-scope-overlap, and --base-ref require --gate')
         return result
     from . import policy as policy_mod, tasks
     if policy_hash is None:
@@ -835,9 +860,12 @@ def evaluate_gate(result, root, config, policy_hash, tree, *, explicit=None, gat
     gate_names = [tasks.key(task_ref(config, explicit))] if explicit else sorted(touched)
     if require_task and not touched.intersection(gate_names):
         gate_problems.append('no task record touched on this branch (--require-task)')
+    if require_independent and touched.difference(gate_names):
+        gate_problems.append('--require-independent must evaluate all touched tasks')
 
     allowed_paths = _evaluate_gate_tasks(
-        result, root, config, policy_hash, runtime, code, gate_names, allow_protected=allow_protected,
+        result, root, config, policy_hash, runtime, code, gate_names, tree, allow_protected=allow_protected,
+        require_independent=require_independent,
     )
     if gate_names and allow_protected and protected_modified:
         unowned = _unowned_protected(root, code, tree, gate_names, protected_modified)
@@ -862,6 +890,7 @@ def evaluate_gate(result, root, config, policy_hash, tree, *, explicit=None, gat
         scope_overlaps=overlaps,
         allow_protected=bool(allow_protected),
         require_task=bool(require_task),
+        require_independent=bool(require_independent),
         disallow_scope_overlap=bool(disallow_scope_overlap),
     )
     return result

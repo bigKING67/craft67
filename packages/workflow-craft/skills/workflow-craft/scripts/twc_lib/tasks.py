@@ -8,7 +8,7 @@ import os
 import re
 import uuid
 
-from . import actors, gates, layout, records, sessions, task_history
+from . import acceptance, actors, gates, layout, records, sessions, task_history
 from .models import WorkflowError, acceptance_items, canonical, digest, now, read_json, relative_path, task_ref, task_label
 from .workspace import code_identity, git, inspect, portable, require_settled, scoped, succeeds
 
@@ -492,6 +492,9 @@ def _brief(view):
                       if key not in ('tree_sha256', 'base', 'base_ref')}
     result['proof_warnings'] = {key: view['proof_summary'][key] for key in ('unit_only_warning', 'non_hermetic_checks')
                                 if view['proof_summary'].get(key)}
+    gaps = view['acceptance_coverage']['gaps']
+    if gaps:
+        result['proof_warnings']['independent_gaps'] = gaps
     last = view['last_handoff']
     result['last_handoff'] = None if not last else {k: v for k, v in last.items() if k not in ('created_at', 'done')}
     return result
@@ -545,12 +548,17 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
     last = _handoff_view(config, handoff, task, code, states, stale, gate_view)
     if last and last['freshness'] == 'stale':
         gate_actions.append('review_stale_handoff_before_reuse')
-    actions = _collect_resume_actions(root, ref, code, stale, gate_actions, states, criteria)
     execution = lifecycle.view(root, config, policy_hash, runtime, task, code, tree)
+    if execution['completion'] == 'current':
+        for row in criteria:
+            if row['status'] == 'needs_review' and row['id'] in execution['reviewed_acceptance']:
+                row['status'] = 'locally_reviewed'
+    actions = _collect_resume_actions(root, ref, code, stale, gate_actions, states, criteria)
     view = dict(status='ok', task_ref=ref, resolved_by=resolved_by, revision=task['revision'], execution=execution,
                 session=sessions.selected(session), bounds=_bounds(task),
                 goal=(task.get('contract') or {}).get('goal'), integrator=(task.get('contract') or {}).get('integrator'),
                 acceptance=criteria, checks=states, proof_summary=proof_summary(config, states), stale_sources=stale,
+                acceptance_coverage=acceptance.coverage(config, task, criteria, gate_view['stale_locked']),
                 **gate_view,
                 code=dict(portable(code), staged_outside_scope=code['staged_outside_scope'],
                           outside_scope=code['outside_scope'], task_metadata_changes=code['task_metadata_changes']),
@@ -600,7 +608,7 @@ def _check_single_task_dir(root, config, name):
     return dict(task=name, problems=rows)
 
 
-def check(root, config, explicit=None, *, gate=False, require_task=False, allow_protected=False,
+def check(root, config, explicit=None, *, gate=False, require_task=False, require_independent=False, allow_protected=False,
           disallow_scope_overlap=False, base_ref=None, policy_hash=None):
     """Deterministic structure lint of committed task metadata; safe to run in CI."""
     problems = []
@@ -624,7 +632,7 @@ def check(root, config, explicit=None, *, gate=False, require_task=False, allow_
     return gates.evaluate_gate(
         dict(status=status, tasks=reports, problems=problems),
         root, config, policy_hash, tree,
-        explicit=explicit, gate=gate, require_task=require_task,
+        explicit=explicit, gate=gate, require_task=require_task, require_independent=require_independent,
         allow_protected=allow_protected, disallow_scope_overlap=disallow_scope_overlap,
         base_ref=base_ref,
     )

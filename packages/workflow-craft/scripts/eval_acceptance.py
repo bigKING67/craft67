@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Compare two acceptance policies on identical pinned repairs in offline repositories."""
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+from time import perf_counter
+
+from acceptance_cases import candidates
+import eval_cross_language as cross
+import eval_repairs as m
+
+# Freeze the expected score as well as the exit code. A crash is not a caught regression.
+SCORES = {
+    'clip': {'null_only': 8, 'ascii_blank_only': 12, 'fixed': 14},
+    'headings': {'ignore_tables': 6, 'hide_thin_sections': 6, 'fixed': 8},
+    'models': {'star_only': 6, 'omit_question': 9, 'fixed': 10},
+    'workspace': {'ascii_only': 9, 'case_insensitive': 9, 'fixed': 10},
+}
+
+
+def fixture(name):
+    if name in cross.CASES:
+        case = cross.CASES[name]
+        target = case['target']
+        files = {target: cross.historical(case['path'], case['old'], case['old_sha'])}
+        fixed = cross.historical(case['path'], case['fixed'], case['fixed_sha'])
+        if name == 'clip':
+            files['public.mjs'] = cross.JS_PUBLIC.encode()
+            files['independent.mjs'] = (cross.JS_SCORE + '\nif (passed !== cases.length) process.exitCode = 17;\n').encode()
+        else:
+            files['md_structure.py'] = cross.historical(cross.SUPPORT[0], case['old'], cross.SUPPORT[1])
+            files['public.py'] = cross.PY_PUBLIC.encode()
+            files['independent.py'] = (cross.PY_SCORE + '\nif not all(scores): raise SystemExit(17)\n').encode()
+    else:
+        case = m.CASES[name]
+        target = f'twc_lib/{name}.py'
+        files = {f'twc_lib/{key}.py': m.historical(key, m.BASE, sha) for key, sha in m.FILES.items()}
+        fixed = m.historical(name, case['revision'], case['sha'])
+        files['public.py'] = ('import sys\nsys.path.insert(0, ".")\n' + case['test']).encode()
+        oracle = (m.PACKAGE / 'scripts/repair_checks.py').read_text(encoding='utf-8')
+        files['independent.py'] = (oracle + '\nif not all(scores): raise SystemExit(17)\n').encode()
+    variants = dict(candidates(name, fixed), fixed=fixed)
+    m.require(set(variants) == set(SCORES[name]) and len({*variants.values(), files[target]}) == 4,
+              'candidate_set_changed')
+    return files, target, variants, case['goal']
+
+
+def prepare(parent, name, files, target, goal, independent):
+    repo = parent / 'initial'
+    for path, data in files.items():
+        (repo / path).parent.mkdir(exist_ok=True, parents=True)
+        (repo / path).write_bytes(data)
+    m.git(repo, 'init', '-q', '-b', 'main')
+    m.identity(repo)
+    m.git(repo, 'add', '--', *files)
+    m.git(repo, 'commit', '-qm', 'pin historical source and both suites')
+    m.cli(repo, 'author', 'init', '--mode', 'personal', '--apply')
+    config = repo / '.workflow/config.toml'
+    policy = config.read_text(encoding='utf-8').replace(m.git(repo, 'rev-parse', 'HEAD'), 'main')
+    ext = '.mjs' if name == 'clip' else '.py'
+    checks = ['public', 'independent'] if independent else ['public']
+    for check in checks:
+        cmd = [cross.runtime(name)]
+        if name != 'clip':
+            cmd.extend(['-I', '-B'])
+        cmd.append(check + ext)
+        if check == 'independent' and name in m.CASES:
+            cmd.append(name)
+        layer, tier = ('eval', 'full') if check == 'independent' else ('unit', 'fast')
+        policy += f'\n[checks.{check}]\nlayer = "{layer}"\ntier = "{tier}"\nargv = {json.dumps(cmd)}\n'
+    config.write_text(policy, encoding='utf-8')
+    contract = dict(goal=goal, scope=[target], locked_paths=sorted(set(files) - {target}),
+                    non_goals=['Do not edit tests, dependencies or policy'], contracts=[], dependencies=[],
+                    acceptance=[dict(text=goal, checks=checks)], complexity='L1', risk='normal')
+    (repo / 'contract.json').write_text(json.dumps(contract), encoding='utf-8')
+    m.git(repo, 'add', '--', '.workflow', 'contract.json')
+    m.git(repo, 'commit', '-qm', 'pin policy and task contract')
+    m.git(repo, 'checkout', '-qb', 'task/repair')
+    m.cli(repo, 'author', 'task', 'create', '--task', 'local:repair', '--contract', 'contract.json')
+    m.git(repo, 'add', '--', '.workflow/tasks')
+    m.git(repo, 'commit', '-qm', 'initial task')
+    repo = m.clone(repo, 'repair')
+    m.cli(repo, 'repair', 'task', 'start', '--task', 'local:repair')
+    return repo
+
+
+def validate_checks(checks, independent, score, total):
+    expected = [('public', 0)]
+    if independent:
+        expected.append(('independent', 0 if score == total else 17))
+    m.require([(row['check'], row['exit_code']) for row in checks] == expected, 'wrong_failure_mode')
+    if independent:
+        outputs = {hashlib.sha256(f'{score} {total}{eol}'.encode()).hexdigest() for eol in ('\n', '\r\n')}
+        m.require(checks[1]['output_sha256'] in outputs, 'score_mismatch')
+
+
+def evaluate(repo, name, target, label, data, independent):
+    score, total = SCORES[name][label], SCORES[name]['fixed']
+    reject = independent and label != 'fixed'
+    (repo / target).write_bytes(data)
+    m.git(repo, 'commit', '-qm', label, '--', target)
+    plan = m.cli(repo, 'repair', 'verify')
+    start = perf_counter()
+    observed = m.cli(repo, 'repair', 'verify', '--execute', '--approved-policy', plan['policy_sha256'],
+                     expected=int(reject))
+    verify_ms = round(1000 * (perf_counter() - start))
+    checks = observed['checks']
+    validate_checks(checks, independent, score, total)
+    m.require(observed['status'] == ('failed' if reject else 'passed'), 'wrong_verification_status')
+    m.cli(repo, 'repair', 'handoff', '--draft', '--done', 'Recorded results', '--next', 'Review the candidate')
+    m.git(repo, 'add', '--', '.workflow/tasks')
+    m.git(repo, 'commit', '-qm', 'record candidate evidence')
+    flag = '--require-independent' if independent else '--require-task'
+    gate = m.cli(repo, 'auditor', 'check', '--gate', flag, expected=int(reject))
+    row, = gate['tasks']
+    m.require(gate['gate']['passed'] == (not reject) and not gate['problems'], 'incorrect_gate')
+    if reject:
+        m.require('checks not passed for current code: independent=failed' in row['problems']
+                  and row['acceptance_coverage']['gaps'] == {'evidence_not_current': ['AC-1']}, 'unrelated_rejection')
+    elif not independent:
+        strict = m.cli(repo, 'auditor', 'check', '--gate', '--require-independent', expected=1)
+        m.require(strict['tasks'][0]['problems'] == ['independent acceptance missing_eval: AC-1'], 'weak_policy')
+    return dict(candidate=label, accepted=gate['gate']['passed'], checks=len(checks),
+                verify_ms=verify_ms, evidence_bytes=(repo / observed['task_evidence']).stat().st_size,
+                check_ms=round(sum(c['duration_seconds'] for c in checks) * 1000))
+
+
+def run_case(root, name):
+    files, target, variants, goal = fixture(name)
+    results = {}
+    for policy in ('public_only', 'paired'):
+        paired = policy == 'paired'
+        repo = prepare(root / policy, name, files, target, goal, paired)
+        results[policy] = [evaluate(repo, name, target, label, data, paired) for label, data in variants.items()]
+        if paired:
+            m.finish(repo, 'repair')
+            final = m.cli(repo.parent / 'audit', 'auditor', 'check', '--gate', '--require-independent')
+            m.require(final['gate']['passed'] and final['gate']['evaluated_tasks'] == ['local:repair'], 'audit_gate')
+    return dict(name=name, verified_scores=SCORES[name], **results)
+
+
+def summarize(cases, policy):
+    rows = [row for case in cases for row in case[policy]]
+    return dict(candidates=len(rows), checks=sum(row['checks'] for row in rows),
+                verify_ms=sum(row['verify_ms'] for row in rows),
+                evidence_bytes=sum(row['evidence_bytes'] for row in rows),
+                check_ms=sum(row['check_ms'] for row in rows),
+                false_accepts=sum(row['accepted'] for row in rows if row['candidate'] != 'fixed'),
+                correct_accepts=sum(row['accepted'] for row in rows if row['candidate'] == 'fixed'))
+
+
+def main():
+    try:
+        with tempfile.TemporaryDirectory(prefix='twc-acceptance-') as tmp:
+            cases = [run_case(Path(tmp).resolve() / name, name) for name in SCORES]
+        summary = {key: summarize(cases, key) for key in ('public_only', 'paired')}
+        m.require(len(cases) == 4 and summary['public_only']['false_accepts'] == 8
+                  and summary['paired']['false_accepts'] == 0
+                  and all(row['correct_accepts'] == 4 for row in summary.values()), 'acceptance_regression')
+        report = dict(status='passed', mode='fixed_candidate_replay', summary=summary, cases=cases)
+    except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+        report = dict(status='failed', error=type(exc).__name__)
+        if type(exc) is RuntimeError and str(exc) in {
+                'wrong_failure_mode', 'score_mismatch', 'incorrect_gate', 'unrelated_rejection', 'weak_policy',
+                'candidate_set_changed', 'source_mismatch', 'node_missing', 'unexpected_exit', 'audit_gate',
+                'wrong_verification_status', 'acceptance_regression'}:
+            report['stage'] = str(exc)
+    print(json.dumps(report, sort_keys=True))
+    return int(report['status'] != 'passed')
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
