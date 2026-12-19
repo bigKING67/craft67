@@ -277,6 +277,55 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "if False:",
         "test": "test_gates.GateAndLockTests.test_dependency_receipts_match_resume_after_upstream_goes_stale"
     },
+    {
+        "id": "records_trust_claimed_ci",
+        "path": "skills/workflow-craft/scripts/twc_lib/records.py",
+        "target": "value.get('provenance') == 'local_execution_unattested'",
+        "replacement": "True",
+        "test": "test_actions_gate.ActionsTests.test_record_cannot_claim_platform_provenance"
+    },
+    {
+        "id": "actions_reuse_older_green",
+        "path": "skills/workflow-craft/scripts/twc_lib/actions.py",
+        "target": "latest = max(rows, key=",
+        "replacement": "latest = min(rows, key=",
+        "test": "test_actions_gate.ActionsTests.test_newer_failed_pending_or_ambiguous_run_never_reuses_green"
+    },
+    {
+        "id": "actions_ignore_event",
+        "path": "skills/workflow-craft/scripts/twc_lib/actions.py",
+        "target": "row.get('event') == target.event and ",
+        "replacement": "",
+        "test": "test_actions_gate.ActionsTests.test_reject_wrong_event_sha_branch_repository_or_workflow_path"
+    },
+    {
+        "id": "actions_ignore_job_attempt",
+        "path": "skills/workflow-craft/scripts/twc_lib/actions.py",
+        "target": "and _positive(job.get('run_attempt')) == run['run_attempt']",
+        "replacement": "and True",
+        "test": "test_actions_gate.ActionsTests.test_reject_skipped_empty_and_mixed_attempt_jobs"
+    },
+    {
+        "id": "actions_ignore_job_failure",
+        "path": "skills/workflow-craft/scripts/twc_lib/actions.py",
+        "target": "and job.get('conclusion') == 'success'",
+        "replacement": "and True",
+        "test": "test_actions_gate.ActionsTests.test_reject_skipped_empty_and_mixed_attempt_jobs"
+    },
+    {
+        "id": "actions_ignore_pr_retarget",
+        "path": "skills/workflow-craft/scripts/twc_lib/actions.py",
+        "target": "and revision.get('ref') == branch",
+        "replacement": "and True",
+        "test": "test_actions_gate.ActionsTests.test_pull_request_requires_same_repo_open_exact_base_head_and_association"
+    },
+    {
+        "id": "actions_skip_target_recheck",
+        "path": "skills/workflow-craft/scripts/twc_lib/actions.py",
+        "target": "_live_target(api, target, gate) == branches",
+        "replacement": "True",
+        "test": "test_actions_gate.ActionsTests.test_provider_failure_attempt_change_and_branch_advance_fail_closed"
+    },
 )
 
 

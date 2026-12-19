@@ -14,7 +14,7 @@ if sys.version_info < (3, 11):
                           message='Python 3.11+ is required; select a supported interpreter.')))
     raise SystemExit(2)
 
-from twc_lib import layout, migration, entry, actors, context, evidence, gates, handoff, lifecycle, modes, policy, sessions, tasks, workspace
+from twc_lib import actions, layout, migration, entry, actors, context, evidence, gates, handoff, lifecycle, modes, policy, sessions, tasks, workspace
 from twc_lib.models import WorkflowError
 from twc_lib.providers import ProviderError
 
@@ -98,6 +98,13 @@ def parser():
                       help='With --gate, fail if concurrent in_progress non-ancestor tasks share overlapping scope')
     lint.add_argument('--base-ref',
                       help='With --gate, trusted integration base ref from CI (overrides config.toml integration.base_ref)')
+    lint.add_argument('--online', action='store_true', help='With --gate, observe completed GitHub Actions via GET')
+    target = lint.add_mutually_exclusive_group()
+    target.add_argument('--github-push', metavar='OWNER/REPO@BRANCH', help='Require the current pushed HEAD')
+    target.add_argument('--github-pr', metavar='OWNER/REPO#N', help='Require an open same-repo PR and --base-ref SHA')
+    lint.add_argument('--require-workflow', action='append', metavar='FILE.yml',
+                      help='Required workflow filename under .github/workflows (repeatable)')
+    lint.add_argument('--public', action='store_true', help='Explicit anonymous GitHub Actions GETs without a token')
     task = commands.add_parser('task', help='Explicit local execution lifecycle; never platform approval or assignment')
     task_commands = task.add_subparsers(dest='task_command', required=True)
     task_commands.add_parser('list', help='Read task relationships and recorded/current completion separately')
@@ -336,10 +343,12 @@ def _run_configured(root, config, policy_hash, args, session):
                                  context.binding(root, session), args.task, session),
                     development_mode=modes.describe(config))
     if args.command == 'check':
-        return tasks.check(root, config, args.task, gate=args.gate, require_task=args.require_task,
+        target = actions.requested(config, args)
+        result = tasks.check(root, config, args.task, gate=args.gate, require_task=args.require_task,
                            allow_protected=args.allow_protected,
                            disallow_scope_overlap=args.disallow_scope_overlap,
                            base_ref=args.base_ref, policy_hash=policy_hash)
+        return actions.enforce(root, config, target, result) if target else result
     if args.command == 'verify':
         return evidence.verify(root, config, policy_hash, args.check, args.execute, args.approved_policy, args.online,
                                args.task, session, tier=args.tier, layers=args.layers)

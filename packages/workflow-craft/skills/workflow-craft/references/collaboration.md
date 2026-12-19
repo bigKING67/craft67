@@ -18,6 +18,8 @@ python3 <skill>/scripts/twc.py --project <repo> workspace create --path <new-sib
 
 ### CI 运行顺序
 
+以下步骤在项目测试开始前执行。GitHub 项目如需复核已经完成的工作流，另见 [核对 Actions](github.md#在-ci-完成后核对-actions)。
+
 云端会话可能不加载本地权限规则或 Hook。GitHub Actions 等 CI 须使用 `fetch-depth: 0`，确保可解析目标提交和共同基线。配合 `CODEOWNERS` 保护工作流、项目配置、检查脚本与验收测试。
 
 从目标提交或经核验的固定产物加载 CLI，在运行候选分支的项目脚本前，对完整检出的候选仓库执行以下命令。基线参数取自 CI 事件，项目中配置的基线必须解析到同一提交。

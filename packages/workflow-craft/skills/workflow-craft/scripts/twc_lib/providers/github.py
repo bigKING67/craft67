@@ -54,14 +54,64 @@ class GitHub(ReadOnlyAPI):
         self._require_matching_number(data, number)
         return data
 
-    def get_change(self, number):
-        data = self._object(f'{self._repo_path()}/pulls/{self._number(number)}')
+    def get_change(self, number, *, anonymous=False):
+        data = self._object(f'{self._repo_path()}/pulls/{self._number(number)}', anonymous=anonymous)
         self._require_matching_number(data, number)
         self._require_change_refs(data)
         return data
 
     def get_reviews(self, number):
         return self._list(f'{self._repo_path()}/pulls/{self._number(number)}/reviews')
+
+    def get_branch_head(self, branch, *, anonymous=False):
+        if not isinstance(branch, str) or any(not part or part in ('.', '..') for part in branch.split('/')):
+            raise ProviderError('invalid_response', 'Invalid GitHub branch')
+        path = '/'.join(self._segment(part) for part in branch.split('/'))
+        ref = self._object(f'{self._repo_path()}/git/ref/heads/{path}', anonymous=anonymous)
+        obj = ref.get('object')
+        if ref.get('ref') != f'refs/heads/{branch}' or not isinstance(obj, dict) or obj.get('type') != 'commit':
+            raise ProviderError('invalid_response', 'GitHub returned an unexpected branch reference')
+        return obj.get('sha')
+
+    def _actions_pages(self, path, key, query, anonymous):
+        rows = []
+        seen = set()
+        total = None
+        for page in range(1, self.max_pages + 1):
+            params = dict(query, per_page=50, page=page)
+            response = self._get(self._repo_path() + path, params, anonymous=anonymous)
+            data = response.data
+            if not isinstance(data, dict) or not isinstance(data.get(key), list):
+                raise ProviderError('invalid_response', 'GitHub Actions collection is invalid')
+            count = data.get('total_count')
+            if type(count) is not int or count < 0:
+                raise ProviderError('invalid_response', 'GitHub Actions count is invalid')
+            if count >= 1000 or (total is not None and count != total):
+                raise ProviderError('incomplete', 'GitHub Actions collection changed or exceeds the search limit')
+            total = count
+            for row in data[key]:
+                identifier = row.get('id') if isinstance(row, dict) else None
+                if type(identifier) is not int or identifier <= 0 or identifier in seen:
+                    raise ProviderError('invalid_response', 'Invalid or duplicate GitHub Actions id')
+                seen.add(identifier)
+                rows.append(row)
+            if len(rows) == total:
+                links = [v for k, v in response.headers.items() if k.lower() == 'link']
+                if any(re.search(r'\brel\s*=\s*"?next\b', link, re.I) for link in links):
+                    raise ProviderError('incomplete', 'GitHub Actions pagination disagrees with the total')
+                return rows
+            if not data[key] or len(rows) > total:
+                break
+        raise ProviderError('incomplete', 'GitHub Actions collection is incomplete')
+
+    def get_workflow_runs(self, sha, event, *, anonymous=False):
+        if not isinstance(sha, str) or not re.fullmatch('[a-f0-9]{40}', sha) or event not in ('push', 'pull_request'):
+            raise ProviderError('invalid_response', 'Expected full GitHub HEAD and push or pull_request event')
+        return self._actions_pages('/actions/runs', 'workflow_runs', dict(head_sha=sha, event=event), anonymous)
+
+    def get_workflow_jobs(self, run_id, *, anonymous=False):
+        path = f'/actions/runs/{self._number(run_id)}/jobs'
+        return self._actions_pages(path, 'jobs', dict(filter='latest'), anonymous)
 
     def get_checks(self, sha):
         """Return raw commit-status rows for an exact commit SHA.

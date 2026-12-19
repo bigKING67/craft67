@@ -43,6 +43,51 @@ class GitHubAdapterTests(unittest.TestCase):
     def route(self, path, payload, query=None, status=200, headers=None):
         _GiteaHandler.routes[(path, tuple(sorted((query or {}).items())))] = (status, payload, headers or {})
 
+    def test_actions_public_gets_paginate_without_credentials_or_auth_fallback(self):
+        prefix = '/repos/octo-org/product'
+        sha = 'a' * 40
+        self.route(prefix + '/git/ref/heads/topic/a', dict(ref='refs/heads/topic/a', object=dict(type='commit', sha=sha)))
+        self.route(prefix + '/pulls/3', dict(number=3, head=dict(sha=sha)))
+        self.route(prefix + '/actions/runs', dict(total_count=1, workflow_runs=[dict(id=8)]),
+                   dict(page=('1',), per_page=('50',), event=('push',), head_sha=(sha,)))
+        for page in (1, 2):
+            self.route(prefix + '/actions/runs/8/jobs', dict(total_count=2, jobs=[dict(id=page)]),
+                       dict(page=(str(page),), per_page=('50',), filter=('latest',)))
+        api = self.api()
+        self.assertEqual(api.get_branch_head('topic/a', anonymous=True), sha)
+        self.assertEqual(api.get_change(3, anonymous=True)['number'], 3)
+        self.assertEqual(api.get_workflow_runs(sha, 'push', anonymous=True), [dict(id=8)])
+        self.assertEqual(api.get_workflow_jobs(8, anonymous=True), [dict(id=1), dict(id=2)])
+        self.assertEqual([header for _, header in _GiteaHandler.requests], [None] * 5)
+        with patch.dict(os.environ, TWC_GITHUB_FIXTURE_TOKEN=''), self.assertRaises(ProviderError) as error:
+            api.get_workflow_jobs(8)
+        self.assertEqual(error.exception.code, 'auth_required')
+        self.assertEqual(len(_GiteaHandler.requests), 5)
+        api.get_workflow_jobs(8)
+        self.assertEqual(_GiteaHandler.requests[-1][1], 'Bearer gh-fixture-token')
+
+    def test_actions_reject_contradictory_or_incomplete_pages(self):
+        path = '/repos/octo-org/product/actions/runs/8/jobs'
+        def page(number, total, ids, headers=None):
+            self.route(path, dict(total_count=total, jobs=[dict(id=value) for value in ids]),
+                       dict(page=(str(number),), per_page=('50',), filter=('latest',)), headers=headers)
+        page(1, 1, [11], {'Link': '<https://example.invalid>; rel="next"'})
+        with self.assertRaises(ProviderError) as caught:
+            self.api().get_workflow_jobs(8)
+        self.assertEqual(caught.exception.code, 'incomplete')
+        self.assertEqual(len(_GiteaHandler.requests), 1)
+        for total, ids in ((True, [11]), (1000, [11]), (0, [11]), (1, [False]), (2, [])):
+            page(1, total, ids)
+            with self.subTest(total=total, ids=ids), self.assertRaises(ProviderError):
+                self.api().get_workflow_jobs(8)
+        page(1, 2, [11])
+        for total, ids in ((2, [11]), (2, []), (3, [12, 13])):
+            page(2, total, ids)
+            with self.subTest(total=total, ids=ids), self.assertRaises(ProviderError):
+                self.api().get_workflow_jobs(8)
+        with self.assertRaises(ProviderError):
+            self.api(max_pages=1).get_workflow_jobs(8)
+
     def test_native_paths_auth_and_identity_normalization(self):
         self.route('/user', dict(id=42, login='octocat', name='The Octocat',
                                  email='private@invalid', plan={'name': 'pro'}))

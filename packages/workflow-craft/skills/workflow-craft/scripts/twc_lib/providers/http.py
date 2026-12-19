@@ -149,8 +149,8 @@ class ReadOnlyAPI:
         return parse.quote(value, safe="")
 
 
-    def _object(self, path: str) -> dict[str, Any]:
-        response = self._get(path)
+    def _object(self, path: str, *, anonymous: bool = False) -> dict[str, Any]:
+        response = self._get(path, anonymous=anonymous)
         if not isinstance(response.data, dict):
             raise ProviderError("invalid_response", "Provider returned an unexpected object response")
         return response.data
@@ -185,23 +185,26 @@ class ReadOnlyAPI:
         raise ProviderError("incomplete", "Provider result reached the configured pagination limit")
 
 
-    def _get(self, path: str, query: Mapping[str, int] | None = None) -> _Response:
-        token = os.environ.get(self.token_env)
-        if not token:
-            raise ProviderError("auth_required", "Provider access token is not available")
-        if any(ord(character) < 32 or ord(character) == 127 for character in token):
-            raise ProviderError("auth_required", "Provider access token is invalid")
-        encoded_path = self.api_prefix + path
-        url = self._base_url + encoded_path
-        if query:
-            url += "?" + parse.urlencode(query)
+    def _headers(self, anonymous: bool) -> dict[str, str]:
         headers = {
             "Accept": self.accept,
-            "Authorization": f"{self.auth_scheme} {token}",
             "User-Agent": "workflow-craft",
             **self.extra_headers,
         }
-        req = request.Request(url, headers=headers, method="GET")
+        if not anonymous:
+            token = os.environ.get(self.token_env)
+            if not token:
+                raise ProviderError("auth_required", "Provider access token is not available")
+            if any(ord(character) < 32 or ord(character) == 127 for character in token):
+                raise ProviderError("auth_required", "Provider access token is invalid")
+            headers["Authorization"] = f"{self.auth_scheme} {token}"
+        return headers
+
+    def _get(self, path: str, query: Mapping[str, int | str] | None = None, *, anonymous: bool = False) -> _Response:
+        url = self._base_url + self.api_prefix + path
+        if query:
+            url += "?" + parse.urlencode(query)
+        req = request.Request(url, headers=self._headers(anonymous), method="GET")
 
         for attempt in range(self.retries + 1):
             try:

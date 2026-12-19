@@ -135,6 +135,7 @@ def _validate_task_record(value):
 
 
 def _validate_verification_record(value, portable):
+    _require(value.get('provenance') == 'local_execution_unattested', 'provenance')
     _require(_hash(value.get('policy_sha256')), 'policy_sha256')
     _require(isinstance(value.get('toolchain'), dict), 'toolchain')
     _require(_strings(value.get('drift')), 'drift')
