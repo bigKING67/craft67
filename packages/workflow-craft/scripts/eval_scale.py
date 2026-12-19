@@ -127,6 +127,7 @@ def compare(repo, env, samples, expected, tokenizer):
     full, normal = measure(repo, env, samples, expected, tokenizer, '--compact')
     brief, short = measure(repo, env, samples, expected, tokenizer, '--brief')
     focus, active = measure(repo, env, samples, expected, tokenizer, '--focus')
+    card, reading = measure(repo, env, samples, expected, tokenizer, '--card')
     for key in ('acceptance', 'blocked_by', 'stale_locked', 'stale_proofs', 'stale_sources',
                 'protected_changes', 'scope_overlaps', 'next_actions'):
         require(short[key] == normal[key], 'recovery state differs')
@@ -141,7 +142,14 @@ def compare(repo, env, samples, expected, tokenizer):
     require(('next_steps' in active['last_handoff']) == (freshness == 'current'), 'focus handoff directions')
     require(focus['output_bytes'] < brief['output_bytes'] < full['output_bytes'], 'view did not reduce bytes')
     require(full['git_ls_files'] == brief['git_ls_files'] == focus['git_ls_files'] == 1, 'unexpected index scan count')
-    return dict(compact=full, brief=brief, focus=focus)
+    for key in ('task', 'revision', 'goal', 'checks', 'next_actions', 'proof_warnings', 'last_handoff', 'merge_authorized'):
+        require(reading[key] == active[key], 'lost card field: ' + key)
+    require(reading['bounds'] == {k: v for k, v in active['bounds'].items() if v}, 'lost card bounds')
+    require([dict(id=i, text=t, checks=g['checks'], status=g['status'])
+             for g in reading['acceptance'] for i, t in g['items']] == active['acceptance'], 'lost acceptance')
+    require(card['output_bytes'] < focus['output_bytes'] and card['git_ls_files'] == 1
+            and card['git_commands'] == focus['git_commands'], 'card regression')
+    return dict(compact=full, brief=brief, focus=focus, card=card)
 
 
 def evaluate(revision, samples, tokenizer=None):

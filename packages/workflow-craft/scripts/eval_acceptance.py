@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare two acceptance policies on identical pinned repairs in offline repositories."""
+"""Compare acceptance policies and fast-to-full sequences on the same pinned offline repairs."""
 import hashlib
 import json
 from pathlib import Path
@@ -69,7 +69,7 @@ def prepare(parent, name, files, target, goal, independent):
         if check == 'independent' and name in m.CASES:
             cmd.append(name)
         layer, tier = ('eval', 'full') if check == 'independent' else ('unit', 'fast')
-        policy += f'\n[checks.{check}]\nlayer = "{layer}"\ntier = "{tier}"\nargv = {json.dumps(cmd)}\n'
+        policy += f'\n[checks.{check}]\nlayer = "{layer}"\ntier = "{tier}"\nhermetic = true\nargv = {json.dumps(cmd)}\n'
     config.write_text(policy, encoding='utf-8')
     contract = dict(goal=goal, scope=[target], locked_paths=sorted(set(files) - {target}),
                     non_goals=['Do not edit tests, dependencies or policy'], contracts=[], dependencies=[],
@@ -96,19 +96,41 @@ def validate_checks(checks, independent, score, total):
         m.require(checks[1]['output_sha256'] in outputs, 'score_mismatch')
 
 
-def evaluate(repo, name, target, label, data, independent):
+def run_sequence(repo, sequence, reject):
+    """Compare actual executions after fast feedback. Never copy retained checks into a new run."""
+    runs = []
+    if sequence in ('fast_then_full', 'fast_then_pending'):
+        fast = m.cli(repo, 'repair', 'verify', '--tier', 'fast')
+        m.require(list(fast['checks']) == ['public'], 'fast_selection')
+        runs.append(m.cli(repo, 'repair', 'verify', '--tier', 'fast', '--execute',
+                          '--approved-policy', fast['policy_sha256']))
+        m.require([(c['check'], c['exit_code']) for c in runs[0]['checks']] == [('public', 0)], 'fast_failure')
+    pending = sequence == 'fast_then_pending'
+    flags = ['--pending'] if pending else []
+    plan = m.cli(repo, 'repair', 'verify', *flags)
+    if pending:
+        m.require(list(plan['checks']) == ['independent'] and list(plan['retained']) == ['public'],
+                  'pending_selection')
+        flags += ['--approved-plan', plan['plan_sha256']]
+    runs.append(m.cli(repo, 'repair', 'verify', *flags, '--execute', '--approved-policy', plan['policy_sha256'],
+                      expected=int(reject)))
+    if pending:
+        m.require(runs[-1]['retained'] == plan['retained']
+                  and [c['check'] for c in runs[-1]['checks']] == ['independent'], 'pending_selection')
+    return runs
+
+
+def evaluate(repo, name, target, label, data, independent, sequence='single'):
     score, total = SCORES[name][label], SCORES[name]['fixed']
     reject = independent and label != 'fixed'
     (repo / target).write_bytes(data)
     m.git(repo, 'commit', '-qm', label, '--', target)
-    plan = m.cli(repo, 'repair', 'verify')
     start = perf_counter()
-    observed = m.cli(repo, 'repair', 'verify', '--execute', '--approved-policy', plan['policy_sha256'],
-                     expected=int(reject))
+    runs = run_sequence(repo, sequence, reject)
     verify_ms = round(1000 * (perf_counter() - start))
-    checks = observed['checks']
-    validate_checks(checks, independent, score, total)
-    m.require(observed['status'] == ('failed' if reject else 'passed'), 'wrong_verification_status')
+    checks = [c for run in runs for c in run['checks']]
+    validate_checks(checks[1:] if sequence == 'fast_then_full' else checks, independent, score, total)
+    m.require(runs[-1]['status'] == ('failed' if reject else 'passed'), 'wrong_verification_status')
     m.cli(repo, 'repair', 'handoff', '--draft', '--done', 'Recorded results', '--next', 'Review the candidate')
     m.git(repo, 'add', '--', '.workflow/tasks')
     m.git(repo, 'commit', '-qm', 'record candidate evidence')
@@ -123,17 +145,20 @@ def evaluate(repo, name, target, label, data, independent):
         strict = m.cli(repo, 'auditor', 'check', '--gate', '--require-independent', expected=1)
         m.require(strict['tasks'][0]['problems'] == ['independent acceptance missing_eval: AC-1'], 'weak_policy')
     return dict(candidate=label, accepted=gate['gate']['passed'], checks=len(checks),
-                verify_ms=verify_ms, evidence_bytes=(repo / observed['task_evidence']).stat().st_size,
+                verify_ms=verify_ms, evidence_bytes=sum((repo / r['task_evidence']).stat().st_size for r in runs),
                 check_ms=round(sum(c['duration_seconds'] for c in checks) * 1000))
+
+
+SEQUENCES = ('public_only', 'paired', 'fast_then_full', 'fast_then_pending')
 
 
 def run_case(root, name):
     files, target, variants, goal = fixture(name)
     results = {}
-    for policy in ('public_only', 'paired'):
-        paired = policy == 'paired'
+    for policy in SEQUENCES:
+        paired = policy != 'public_only'
         repo = prepare(root / policy, name, files, target, goal, paired)
-        results[policy] = [evaluate(repo, name, target, label, data, paired) for label, data in variants.items()]
+        results[policy] = [evaluate(repo, name, target, label, data, paired, policy) for label, data in variants.items()]
         if paired:
             m.finish(repo, 'repair')
             final = m.cli(repo.parent / 'audit', 'auditor', 'check', '--gate', '--require-independent')
@@ -155,9 +180,10 @@ def main():
     try:
         with tempfile.TemporaryDirectory(prefix='twc-acceptance-') as tmp:
             cases = [run_case(Path(tmp).resolve() / name, name) for name in SCORES]
-        summary = {key: summarize(cases, key) for key in ('public_only', 'paired')}
+        summary = {key: summarize(cases, key) for key in SEQUENCES}
         m.require(len(cases) == 4 and summary['public_only']['false_accepts'] == 8
-                  and summary['paired']['false_accepts'] == 0
+                  and all(summary[k]['false_accepts'] == 0 for k in SEQUENCES[1:])
+                  and summary['fast_then_full']['checks'] == 36 and summary['fast_then_pending']['checks'] == 24
                   and all(row['correct_accepts'] == 4 for row in summary.values()), 'acceptance_regression')
         report = dict(status='passed', mode='fixed_candidate_replay', summary=summary, cases=cases)
     except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as exc:
@@ -165,7 +191,7 @@ def main():
         if type(exc) is RuntimeError and str(exc) in {
                 'wrong_failure_mode', 'score_mismatch', 'incorrect_gate', 'unrelated_rejection', 'weak_policy',
                 'candidate_set_changed', 'source_mismatch', 'node_missing', 'unexpected_exit', 'audit_gate',
-                'wrong_verification_status', 'acceptance_regression'}:
+                'wrong_verification_status', 'acceptance_regression', 'pending_selection', 'fast_selection', 'fast_failure'}:
             report['stage'] = str(exc)
     print(json.dumps(report, sort_keys=True))
     return int(report['status'] != 'passed')

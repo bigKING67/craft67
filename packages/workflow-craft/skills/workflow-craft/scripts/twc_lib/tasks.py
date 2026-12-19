@@ -255,7 +255,7 @@ def _attempt_summary(config, task, rows, code, policy_hash, runtime):
     """Unordered work counts for this revision. Historical attempts never certify current code."""
     counts = {}
     checks = config.get('checks', {})
-    commands = {name: records.command_hash(c['argv'], c.get('cwd', '.')) for name, c in checks.items()}
+    commands = {name: records.check_command(c) for name, c in checks.items()}
     for _, row in rows:
         if (row['contract_sha256'] != task['contract_sha256'] or not records.same_revision(row, task)
                 or row['policy_sha256'] != policy_hash or row['toolchain'] != runtime):
@@ -302,9 +302,9 @@ def check_states(config, ref, task, rows, code, policy_hash, runtime, *, heads=N
         options = []
         expected = checks_cfg[name]
         meta = _check_meta(expected)
+        command = records.check_command(expected)
         for path, row, check in candidates.values():
-            command = records.check_command(check)
-            matches = command == records.command_hash(expected['argv'], expected.get('cwd', '.'))
+            matches = records.check_command(check) == command
             passed = matches and check.get('status') == 'passed' and check.get('exit_code') == 0
             option = dict(status='incomplete' if row.get('drift') else 'passed' if passed
                           else check['status'] if check['status'] in ('failed', 'not_run')

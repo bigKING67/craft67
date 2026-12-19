@@ -53,7 +53,7 @@ def current_guidance(config, heads):
         if not candidates:
             continue
         expected = config['checks'][name]
-        command = records.command_hash(expected['argv'], expected.get('cwd', '.'))
+        command = records.check_command(expected)
         hints = {guidance(check, expected, row['drift']) if records.check_command(check) == command else None
                  for _, row, check in candidates.values()}
         if len(hints) == 1 and None not in hints:
@@ -103,7 +103,7 @@ def repeated_failures(config, graph, heads):
         if len(entries) < 3:
             continue
         expected = config['checks'][name]
-        command = records.command_hash(expected['argv'], expected.get('cwd', '.'))
+        command = records.check_command(expected)
         signal = _chain(entries, heads[name], command)
         if signal:
             result[name] = signal

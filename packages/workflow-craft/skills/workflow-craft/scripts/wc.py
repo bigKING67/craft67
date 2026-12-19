@@ -14,7 +14,7 @@ if sys.version_info < (3, 11):
                           message='Python 3.11+ is required; select a supported interpreter.')))
     raise SystemExit(2)
 
-from twc_lib import actions, ci_checks, layout, migration, entry, actors, context, evidence, gates, handoff
+from twc_lib import actions, card, ci_checks, layout, migration, entry, actors, context, evidence, gates, handoff
 from twc_lib import lifecycle, modes, policy, sessions, tasks, workspace
 from twc_lib.models import WorkflowError
 from twc_lib.providers import ProviderError
@@ -91,6 +91,7 @@ def parser():
     resume_view.add_argument('--compact', action='store_true', help='One-line JSON with the same fields and values')
     resume_view.add_argument('--brief', action='store_true', help='Short recovery view retaining blockers and next actions')
     resume_view.add_argument('--focus', action='store_true', help='Omit empty sections and hide superseded instructions')
+    resume_view.add_argument('--card', action='store_true', help='Group acceptance and condense repeated task metadata')
     ci = commands.add_parser('ci-plan', help='Preview Linux Actions steps and a review fingerprint for committed inputs')
     ci.add_argument('selector', metavar='WORKFLOW.yml:JOB')
     lint = commands.add_parser('check', help='Lint committed task records; offline unless explicitly requested')
@@ -154,6 +155,8 @@ def parser():
     verify.add_argument('--layer', dest='layers', action='append', choices=policy.CHECK_LAYERS, default=[],
                         help='Select checks by declared verification layer; repeatable')
     verify.add_argument('--execute', action='store_true')
+    verify.add_argument('--pending', action='store_true', help='Omit current, unambiguous hermetic passes only')
+    verify.add_argument('--approved-plan', help='Exact plan_sha256 from the --pending preview')
     verify.add_argument('--summary', action='store_true', help='With --execute, emit a one-line result without snapshots, argv or log tails')
     verify.add_argument('--approved-policy')
     verify.add_argument('--online', action='store_true', help='Read the current platform operator before executing checks')
@@ -363,9 +366,10 @@ def _run_configured(root, config, policy_hash, args, session):
         return context.prepare(root, config, policy_hash, args.task, args.contract, args.offline, args.rebind,
                                args.update_contract, session)
     if args.command == 'resume':
-        return dict(tasks.resume(root, config, policy_hash, policy.runtime_identity(),
-                                 context.binding(root, session), args.task, session, brief=args.brief, focus=args.focus),
-                    development_mode=modes.describe(config))
+        view = tasks.resume(root, config, policy_hash, policy.runtime_identity(), context.binding(root, session),
+                            args.task, session, brief=args.brief, focus=args.focus or args.card)
+        view['development_mode'] = modes.describe(config)
+        return card.render(view) if args.card else view
     if args.command == 'ci-plan':
         if config.get('coordination', {}).get('provider') != 'github':
             raise WorkflowError('ci-plan requires GitHub coordination')
@@ -383,7 +387,8 @@ def _run_configured(root, config, policy_hash, args, session):
         if args.summary and not args.execute:
             raise WorkflowError('--summary requires --execute; preview the complete checks before approval')
         result = evidence.verify(root, config, policy_hash, args.check, args.execute, args.approved_policy, args.online,
-                                 args.task, session, tier=args.tier, layers=args.layers)
+                                 args.task, session, tier=args.tier, layers=args.layers,
+                                 pending=args.pending, approved_plan=args.approved_plan)
         return evidence.execution_summary(result) if args.summary else result
     return handoff.draft(root, config, policy_hash, args.task, args.done, args.remaining, args.next_steps, args.online,
                          session, guardrails=args.guardrails, proof_files=args.proof_files,
@@ -442,7 +447,7 @@ def main():
     try:
         args = parser().parse_args()
         result = run(args)
-        if ((args.command == 'resume' and (args.compact or args.brief or args.focus))
+        if ((args.command == 'resume' and (args.compact or args.brief or args.focus or args.card))
                 or (args.command == 'verify' and args.summary)):
             print(_json_line(result))
         else:

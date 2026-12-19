@@ -14,10 +14,11 @@ def command_hash(argv, cwd='.'):
 
 
 def check_command(check):
-    """Read a portable digest or derive it for local and legacy records."""
+    """Compare the recorded directory as well as the digest. Portable rows lack argv."""
+    cwd = check.get('cwd', '.')
     if 'command_sha256' in check:
-        return check['command_sha256']
-    return command_hash(check['argv'], check['cwd']) if 'argv' in check else None
+        return check['command_sha256'], cwd
+    return (command_hash(check['argv'], cwd), cwd) if 'argv' in check else None
 
 
 def _require(condition, field):

@@ -627,6 +627,69 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "if check.get('exit_code'):",
         "test": "test_diagnostics.SignalTests.test_failure_classes"
     },
+    {
+        "id": "reuse_unspecified_checks",
+        "path": "skills/workflow-craft/scripts/twc_lib/incremental.py",
+        "target": "if check.get('hermetic') is not True:",
+        "replacement": "if False:",
+        "test": "test_pending.ReuseRulesTests.test_uncertain_signals_force_execution"
+    },
+    {
+        "id": "reuse_incomparable_heads",
+        "path": "skills/workflow-craft/scripts/twc_lib/incremental.py",
+        "target": "if len(heads) != 1:",
+        "replacement": "if not heads:",
+        "test": "test_pending.PendingTests.test_parallel_evidence_and_changed_command"
+    },
+    {
+        "id": "reuse_inconsistent_cwd",
+        "path": "skills/workflow-craft/scripts/twc_lib/records.py",
+        "target": "return check['command_sha256'], cwd",
+        "replacement": "return check['command_sha256'], '.'",
+        "test": "test_pending.PendingTests.test_parallel_evidence_and_changed_command"
+    },
+    {
+        "id": "approve_incomplete_snapshot",
+        "path": "skills/workflow-craft/scripts/twc_lib/incremental.py",
+        "target": "sha = None if fallback == 'incomplete_fingerprint' else digest(canonical(identity))",
+        "replacement": "sha = digest(canonical(identity))",
+        "test": "test_pending.PendingTests.test_unbound_task_and_incomplete_tree"
+    },
+    {
+        "id": "ignore_approved_sequence",
+        "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+        "target": "if approved != plan['plan_sha256']:",
+        "replacement": "if False:",
+        "test": "test_pending.PendingTests.test_preview_race_and_selection_change_are_rejected_before_execution"
+    },
+    {
+        "id": "ignore_identity_lookup_race",
+        "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+        "target": "_require_plan(latest.plan, approved_plan)",
+        "replacement": "pass",
+        "test": "test_pending.PendingTests.test_identity_lookup_race_blocks_first_command"
+    },
+    {
+        "id": "retain_changed_evidence",
+        "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+        "target": "if _retained_changed(root, config, inputs, record):",
+        "replacement": "if False:",
+        "test": "test_pending.PendingTests.test_replacing_retained_record_during_execution_prevents_pass"
+    },
+    {
+        "id": "hide_peer_evidence",
+        "path": "skills/workflow-craft/scripts/twc_lib/card.py",
+        "target": "if not any(p.startswith(prefix) and",
+        "replacement": "if not any(True and",
+        "test": "test_resume_brief.ResumeBriefTests.test_card_never_collapses_irregular_paths_or_negative_flags"
+    },
+    {
+        "id": "drop_manual_review_criteria",
+        "path": "skills/workflow-craft/scripts/twc_lib/card.py",
+        "target": "for r in entries]",
+        "replacement": "for r in entries if r['checks']]",
+        "test": "test_resume_brief.ResumeBriefTests.test_card_preserves_active_risks_and_manual_criteria"
+    },
 )
 
 

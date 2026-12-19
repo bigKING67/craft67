@@ -7,14 +7,14 @@ from unittest.mock import patch
 
 from test_tasks import TaskFixture
 from test_workflow import RUNTIME
-from twc_lib import context, policy, tasks, workspace
+from twc_lib import card, context, policy, tasks, workspace
 
 
 class ResumeBriefTests(TaskFixture):
     def test_unicode_resume_preserves_single_line_and_legacy_pipes(self):
         self.contract_file('contract.json', goal='检查路径 🚀\u2028保留\u0085原文\u2029')
         self.prepare()
-        for flag in ('--compact', '--brief', '--focus'):
+        for flag in ('--compact', '--brief', '--focus', '--card'):
             cmd = [sys.executable, '-B', str(RUNTIME / 'wc.py'), '--project', str(self.root), 'resume', flag]
             legacy = subprocess.check_output(cmd, env=dict(os.environ, PYTHONIOENCODING='cp1252'))
             native = subprocess.check_output(cmd, env=dict(os.environ, PYTHONIOENCODING='utf-8'))
@@ -51,6 +51,47 @@ class ResumeBriefTests(TaskFixture):
             self.assertEqual(focused[key], short[key])
         for key in ('guardrails_added', 'stale_reasons'):
             self.assertEqual(focused['last_handoff'][key], short['last_handoff'][key])
+
+    def test_card_preserves_active_risks_and_manual_criteria(self):
+        self.assertEqual(self.cli('resume', '--card'), self.cli('resume', '--focus'))
+        review = 'Review manually ' + '保留原文' * 12
+        self.contract_file('contract.json', acceptance=[*self.contract['acceptance'], review],
+                           non_goals=['do not deploy'])
+        self.prepare()
+        self.verify()
+        self.cli('handoff', '--draft', '--done', 'Tested', '--next', 'obsolete action',
+                 '--guardrail', 'retain safety checks')
+        other = '.workflow/tasks/pr-8/evidence/20260831080000123456-' + 'f' * 32 + '.json'
+        self.assertEqual(card._code(dict(task_metadata_changes=[other]), 'pr:3')['task_metadata_changes'], [other])
+        (self.root / 'contract.json').write_text('changed')
+        (self.root / 'outside.py').write_text('changed')
+        self.git('add', 'outside.py')
+        view = self.cli('resume', '--focus')
+        short = self.cli('resume', '--card')
+        for key in ('goal', 'detail', 'checks', 'revision', 'proof_warnings', 'stale_sources',
+                    'last_handoff', 'merge_authorized', 'execution'):
+            self.assertEqual(short[key], view[key])
+        self.assertFalse(short['merge_authorized'])
+        self.assertNotIn('obsolete action', json.dumps(short))
+        self.assertEqual(short['bounds']['non_goals'], ['do not deploy'])
+        self.assertEqual(short['code']['changed_evidence_files'], 1)
+        self.assertEqual(short['code']['staged_outside_scope'], ['outside.py'])
+        self.assertIn('review AC-2', short['next_actions'])
+        self.assertEqual(json.dumps(short, ensure_ascii=False).count(review), 1)
+        restored = [dict(id=i, text=t, status=g['status'], checks=g['checks'])
+                    for g in short['acceptance'] for i, t in g['items']]
+        self.assertEqual(restored, view['acceptance'])
+
+    def test_card_never_collapses_irregular_paths_or_negative_flags(self):
+        prefix = '.team-workflow/tasks/pr-3/evidence/'
+        name = '20260608132208999999-' + 'e' * 32 + '.json'
+        others = [prefix + 'nested/' + name, prefix + 'notes.json', prefix.replace('pr-3', 'pr-31') + name,
+                  prefix.replace('pr-3', 'pr-4') + name]
+        state = dict(task_metadata_changes=[prefix + name, *others], base_is_ancestor=False,
+                     fingerprint_complete=False, dirty=True, outside_scope=['other.txt'])
+        result = card._code(state, 'pr:3')
+        self.assertEqual(result, dict(state, changed_evidence_files=1, task_metadata_changes=others))
+        self.assertEqual(len(state['task_metadata_changes']), 5)
 
     def test_existing_file_cannot_be_reclassified_as_proof(self):
         self.contract_file('contract.json', scope=['feature.py'])

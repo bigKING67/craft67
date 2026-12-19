@@ -38,7 +38,7 @@ def protocol():
                          (__file__, data.__file__, m.__file__, data.cross.__file__)})
 
 
-def paused_view(files, cmd, contract, *, revision=None):
+def paused_view(files, cmd, contract, *, revision=None, card=False):
     """Exercise the actual CLI and a second clone, optionally changing requirements after pause."""
     with tempfile.TemporaryDirectory(prefix='twc-context-') as tmp:
         repo = Path(tmp).resolve() / 'initial'
@@ -71,8 +71,11 @@ def paused_view(files, cmd, contract, *, revision=None):
                            '--update-contract')
             m.require(update['revision'] == 2, 'revision_not_updated')
             m.git(repo, 'commit', '-qm', 'update requirements', '--', 'contract.json', '.workflow/tasks')
-        return m.cli(m.clone(repo, 'reader'), 'reader', 'resume', '--focus' if revision else '--brief',
-                     '--task', 'local:repair')
+        clone = m.clone(repo, 'reader')
+        view = m.cli(clone, 'reader', 'resume', '--focus' if revision else '--brief', '--task', 'local:repair')
+        if card:
+            return view, m.cli(clone, 'reader', 'resume', '--card', '--task', 'local:repair')
+        return view
 
 
 def context(name, files):

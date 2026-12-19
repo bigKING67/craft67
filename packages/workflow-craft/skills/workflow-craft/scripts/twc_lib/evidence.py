@@ -1,5 +1,6 @@
 """Execute explicitly approved checks and bind results to observable code state."""
 import hashlib
+from dataclasses import dataclass
 import os
 import re
 import signal
@@ -7,7 +8,7 @@ import subprocess
 import threading
 import time
 
-from . import actors, failure_signals, records, task_history, tasks
+from . import actors, failure_signals, incremental, records, task_history, tasks
 from .context import binding
 from . import sessions
 from .models import WorkflowError, envelope, local_target, now, relative_path, save_local, task_ref, task_label
@@ -302,7 +303,7 @@ def select_checks(checks, selected=(), tier=None, layers=()):
 
 
 def verify(root, config, policy_hash, selected=(), execute_commands=False, approved_policy=None, online=False,
-           task=None, session=None, tier=None, layers=()):
+           task=None, session=None, tier=None, layers=(), *, pending=False, approved_plan=None):
     checks = config.get('checks', {})
     names = select_checks(checks, selected=selected, tier=tier, layers=layers)
     plan = dict(status='not_run', policy_sha256=policy_hash, checks={name: checks[name] for name in names},
@@ -312,14 +313,20 @@ def verify(root, config, policy_hash, selected=(), execute_commands=False, appro
         plan['selected_tier'] = tier
     if layers:
         plan['selected_layers'] = list(dict.fromkeys(layers))
-    if not execute_commands:
+    if approved_plan is not None and not (pending and execute_commands):
+        raise WorkflowError('--approved-plan requires --pending --execute')
+    if not execute_commands and not pending:
         return plan
     if not names:
         raise WorkflowError('No approved checks configured; an empty check set cannot pass')
+    if not execute_commands:
+        return _prepare_run(root, config, plan, task, session, online, pending=True).plan
     if approved_policy != policy_hash:
         raise WorkflowError('Execution requires explicit approval of the current policy_sha256')
+    if pending and not approved_plan:
+        raise WorkflowError('Preview --pending and supply --approved-plan <plan_sha256> before execution')
     with sessions.workspace_lock(root):
-        return _verify(root, config, policy_hash, checks, names, online, task, session)
+        return _verify(root, config, plan, online, task, session, approved_plan)
 
 
 def _resolve_verify_context(root, config, before, task, session):
@@ -468,34 +475,87 @@ def _consecutive_failure_streak(graph, record):
     return max(streaks.values(), default=0), tripped
 
 
-def _verify(root, config, policy_hash, checks, names, online, task, session):
+@dataclass(frozen=True)
+class _RunInputs:
+    plan: dict
+    code: dict
+    bound: dict | None
+    ref: dict | None
+    task: dict | None
+    runtime: dict
+    graph: dict
+    heads: dict
+
+
+def _prepare_run(root, config, plan, task, session, online, pending):
     require_lock(root)
-    if load(root)[1] != policy_hash:
+    if load(root)[1] != plan['policy_sha256']:
         raise WorkflowError('Project policy changed before verification; review the current policy')
-    from .models import local_directory
-    local_directory(root)  # Fail before executing if evidence cannot safely be written.
     before = inspect(root, config['integration']['base_ref'])
     require_settled(root, before)
     bound, ref, task_record = _resolve_verify_context(root, config, before, task, session)
+    runtime = runtime_identity()
+    graph, prior = tasks.observations(config, ref, task_record, tasks.evidence(root, ref), before,
+                                      plan['policy_sha256'], runtime) if task_record else ({}, {})
+    if pending:
+        plan = incremental.select(root, plan, before, ref, task_record, runtime, prior, session, online)
+    return _RunInputs(plan, before, bound, ref, task_record, runtime, graph, prior)
+
+
+def _require_plan(plan, approved):
+    if plan['plan_sha256'] is None:
+        raise WorkflowError('Incomplete workspace fingerprint; cannot execute an incremental plan')
+    if approved != plan['plan_sha256']:
+        raise WorkflowError('Pending checks or inputs changed; preview --pending again before execution')
+    if not plan['checks']:
+        raise WorkflowError('No pending checks; no verification executed. Use check --gate to assess readiness')
+
+
+def _retained_changed(root, config, inputs, record):
+    retained = inputs.plan.get('retained')
+    if not retained or record['drift']:
+        return False
+    try:
+        heads = tasks.check_observations(config, inputs.ref, inputs.task, tasks.evidence(root, inputs.ref),
+                                         record['after'], record['policy_sha256'], inputs.runtime)
+    except WorkflowError:
+        return True
+    return any(set(heads.get(name, {})) != {sha} for name, sha in retained.items())
+
+
+def _verify(root, config, selection, online, task, session, approved_plan):
+    from .models import local_directory
+    inputs = _prepare_run(root, config, selection, task, session, online, pending=approved_plan is not None)
+    plan = inputs.plan
+    if approved_plan is not None:
+        _require_plan(plan, approved_plan)
+    checks = plan['checks']
+    ref, task_record = inputs.ref, inputs.task
+    names = list(checks)
+    policy_hash = plan['policy_sha256']
+    local_directory(root)  # Fail before executing if evidence cannot safely be written.
     record = envelope('VerificationEvidence', task_ref=ref,
                       contract_sha256=task_record['contract_sha256'] if task_record else None,
                       actor=actors.snapshot(root, config, online),
-                      before=before, after=None, policy_sha256=policy_hash,
-                      toolchain=runtime_identity(), checks=[], status='incomplete',
+                      before=inputs.code, after=None, policy_sha256=policy_hash,
+                      toolchain=inputs.runtime, checks=[], status='incomplete',
                       provenance='local_execution_unattested', ci_refs=[], drift=[])
     if task_record:
         record['task_revision'] = task_record['revision']
-    prior_rows = tasks.evidence(root, ref) if task_record else []
-    graph, prior = tasks.observations(config, ref, task_record, prior_rows, before,
-                                      policy_hash, record['toolchain']) if task_record else ({}, {})
     target = local_target(root, 'evidence', record['run_id'] + '.json')
     if target.exists():
         raise WorkflowError('Evidence destination already exists')
 
     def observe_drift():
-        _record_verify_drift(root, config, policy_hash, before, bound, ref, task_record, session, record)
+        _record_verify_drift(root, config, policy_hash, inputs.code, inputs.bound, ref, task_record, session, record)
+        if _retained_changed(root, config, inputs, record):
+            record['drift'].append('retained_evidence_changed_during_execution')
 
-    _run_verify_checks(root, config, checks, names, prior, record, observe_drift)
+    if approved_plan is not None:
+        # An online identity lookup may have blocked while another process edited the repository.
+        latest = _prepare_run(root, config, selection, task, session, online, pending=True)
+        _require_plan(latest.plan, approved_plan)
+    _run_verify_checks(root, config, checks, names, inputs.heads, record, observe_drift)
     record['status'] = _overall_verify_status(record)
     ephemeral_tails = _pop_ephemeral_tails(record)
     path = save_local(root, 'evidence', record)
@@ -507,11 +567,13 @@ def _verify(root, config, policy_hash, checks, names, online, task, session):
                     **record)
     if ephemeral_tails:
         response['ephemeral_failure_tails'] = ephemeral_tails
+    if approved_plan is not None:
+        response.update(plan_sha256=approved_plan, retained=plan['retained'])
     guidance = {row['check']: hint for row in record['checks']
                 if (hint := failure_signals.guidance(row, checks[row['check']], record['drift']))}
     if guidance:
         response['failure_guidance'] = guidance
-    streak, tripped_checks = _consecutive_failure_streak(graph, record)
+    streak, tripped_checks = _consecutive_failure_streak(inputs.graph, record)
     if streak >= _CIRCUIT_BREAKER_THRESHOLD:
         response['circuit_breaker'] = dict(
             triggered=True,
@@ -529,7 +591,8 @@ def _verify(root, config, policy_hash, checks, names, online, task, session):
 def execution_summary(result):
     """A projection of the same approved execution, never a second check or a shorter approval."""
     keys = ('kind', 'status', 'run_id', 'task_ref', 'task_revision', 'policy_sha256', 'provenance',
-            'drift', 'evidence', 'task_evidence', 'next_step', 'failure_guidance', 'circuit_breaker')
+            'drift', 'evidence', 'task_evidence', 'next_step', 'failure_guidance', 'circuit_breaker',
+            'plan_sha256', 'retained')
     summary = {name: result[name] for name in keys if name in result}
     summary['checks'] = [{name: row[name] for name in ('check', 'status', 'exit_code', 'reason')
                           if row.get(name) is not None} for row in result['checks']]

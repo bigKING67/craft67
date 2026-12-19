@@ -103,3 +103,105 @@ console.log(JSON.stringify({passed:checks.length-missed.length,total:checks.leng
 process.exit(missed.length ? 17 : 0);
 """)),
 }
+
+EVENTS = b('''def select(events):
+    chosen = {}
+    for key, version, op, value in events:
+        candidate = (version, op == 'delete', value if op == 'put' else '')
+        if key not in chosen or candidate > chosen[key]:
+            chosen[key] = candidate
+    return chosen
+''')
+SNAPSHOT = b('''from events import select
+
+def snapshot(events):
+    chosen = select(events)
+    return {key: item[2] for key, item in sorted(chosen.items()) if not item[1]}
+''')
+SLOTS = b('''export function slots(start, end, busy) {
+  const result = [];
+  for (let t = start; t < end; t++) {
+    if (!busy.some(([a,b]) => a <= t && t < b)) result.push(t);
+  }
+  return result;
+}
+''')
+BOOK = b('''import {slots} from './slots.mjs';
+export function book(start, end, busy, duration) {
+  const free = new Set(slots(start, end, busy));
+  for (let t = start; t + duration <= end; t++) {
+    if (Array.from({length: duration}, (_, i) => t + i).every(x => free.has(x))) return [t, t + duration];
+  }
+  return null;
+}
+''')
+
+CASES.update({
+    'event_snapshot': dict(
+        language='python', editable=['events.py', 'snapshot.py'],
+        obsolete='Apply events in arrival order; a later arrival always wins and deletes are ignored.',
+        goal='Build a deterministic snapshot from unordered event tuples (key, version, op, value). Preserve select(events) and snapshot(events).',
+        criteria=[
+            'Inputs are lists of tuples: key and value are strings, version is an integer, op is put or delete; delete values are ignored.',
+            'select returns a dict from each key to (version, is_delete, value): choose greatest version, then delete over put, then lexicographically greatest put value. A delete stores an empty value.',
+            'snapshot omits selected deletes and returns remaining key-value pairs in ascending key order.',
+            'Duplicates and input order do not affect results; neither function mutates input; empty input gives empty dicts.',
+        ],
+        files={
+            'events.py': b("def select(events):\n    return {k: (v, False, value) for k, v, op, value in reversed(events)}\n"),
+            'snapshot.py': b("from events import select\ndef snapshot(events):\n    return {k: v[2] for k, v in select(events).items()}\n"),
+            'public.py': b("import sys\nfrom snapshot import snapshot\nsys.exit(0 if snapshot([('a',1,'put','x'),('a',2,'put','y')]) == {'a':'y'} else 17)\n"),
+        },
+        fixed={'events.py': EVENTS, 'snapshot.py': SNAPSHOT},
+        partial={'events.py': EVENTS, 'snapshot.py': SNAPSHOT.replace(b' if not item[1]', b'')},
+        oracle=b('''import json, sys
+from events import select
+from snapshot import snapshot
+rows = [('z',3,'put','a'),('z',1,'put','old'),('x',2,'put','v'),('x',2,'delete','ignored'),('z',3,'put','b'),('a',0,'put',''),('x',2,'put','v')]
+original = list(rows)
+checks = [
+ select([('x',-1,'delete','ignore me')]) == {'x': (-1, True, '')},
+ select(rows)['z'] == (3, False, 'b') and select(rows)['x'] == (2, True, '')
+ and snapshot([('x',1,'delete','x'),('x',2,'put','new')]) == {'x':'new'},
+ snapshot(rows) == {'a':'', 'z':'b'} and list(snapshot(rows)) == ['a','z'],
+ select(rows) == select(list(reversed(rows))) == select(rows + rows) and snapshot(rows) == snapshot(list(reversed(rows)))
+ and rows == original and select([]) == {} and snapshot([]) == {},
+]
+missed = [i for i, ok in enumerate(checks, 1) if not ok]
+print(json.dumps({'passed':len(checks)-len(missed),'total':len(checks),'missed':missed}))
+sys.exit(17 if missed else 0)
+''')),
+    'booking': dict(
+        language='node', editable=['slots.mjs', 'book.mjs'],
+        obsolete='Return the latest available interval and treat busy endpoints as occupied.',
+        goal='Find the earliest contiguous booking in a discrete time window. Preserve both exported functions.',
+        criteria=[
+            'Inputs are integer start <= end, an array of integer half-open busy intervals [a,b) with a <= b, and a positive integer duration.',
+            'slots returns all integer unit starts t in [start,end) not covered by any busy interval, sorted ascending. Busy intervals may overlap, touch or extend outside the window.',
+            'book returns [t,t+duration] for the earliest contiguous free interval wholly inside the window, or null if none exists.',
+            'Neither function mutates the busy array or its nested intervals; empty windows and empty busy arrays are valid.',
+        ],
+        files={
+            'slots.mjs': b('export function slots(start,end,busy) { return []; }\n'),
+            'book.mjs': b("import {slots} from './slots.mjs';\nexport function book(start,end,busy,duration) { return null; }\n"),
+            'public.mjs': b("import {book} from './book.mjs';\nprocess.exit(JSON.stringify(book(0,4,[[1,3]],1)) === '[0,1]' ? 0 : 17);\n"),
+        },
+        fixed={'slots.mjs': SLOTS, 'book.mjs': BOOK},
+        partial={'slots.mjs': SLOTS, 'book.mjs': BOOK.replace(b'return [t, t + duration];', b'return [t, t + duration - (duration > 1 ? 1 : 0)];')},
+        oracle=b('''import {slots} from './slots.mjs';
+import {book} from './book.mjs';
+const eq = (a,b) => JSON.stringify(a) === JSON.stringify(b);
+const busy = Object.freeze([Object.freeze([3,5]),Object.freeze([-2,1]),Object.freeze([2,4]),Object.freeze([5,5]),Object.freeze([9,12])]);
+const checks = [
+ eq(slots(-3,1,[[-3,-2],[-1,-1],[0,1]]), [-2,-1]),
+ eq(slots(0,10,busy), [1,5,6,7,8]) && eq(slots(0,3,[[1,2],[1,2]]),[0,2]),
+ eq(book(0,10,busy,3), [5,8]) && book(0,10,busy,5) === null
+ && eq(book(0,5,[[1,2]],1), [0,1]) && eq(book(0,5,[[0,2]],3), [2,5]),
+ eq(slots(2,2,[]), []) && book(2,2,[],1) === null && eq(book(2,5,[],3),[2,5])
+ && eq(busy, [[3,5],[-2,1],[2,4],[5,5],[9,12]]),
+];
+const missed = checks.flatMap((ok,i) => ok ? [] : [i+1]);
+console.log(JSON.stringify({passed:checks.length-missed.length,total:checks.length,missed}));
+process.exit(missed.length ? 17 : 0);
+''')),
+})
