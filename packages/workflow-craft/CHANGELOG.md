@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.2 — 2026-12-19
+
+- **修复 Windows `core.autocrlf=true` 下目录迁移后的历史来源哈希误报**：`gates.canonical_file_digest` 在调用 `git hash-object` 时改用解析后的实际仓内相对路径（`path.relative_to(root)`）而非迁移前的 `.team-workflow/` 旧路径字符串，修复原生 Windows CI（Python 3.11/3.12）下 `.team-workflow/` 迁移至 `.workflow/` 后 `stale_sources` 误报，并在 `test_layout.py` 显式开启 `core.autocrlf=true` 锁定跨平台回归。协议保持 3，交换 Schema 保持 v2。
+
 ## 0.11.1 — 2026-12-19
 
 - **封堵 `base_ref` 自指劫持与基线任务锁定移除**：`policy.validate_base_ref` 拒绝 `HEAD`、`HEAD~*`/`^`、`@`、`FETCH_HEAD`/`ORIG_HEAD` 及含 `~`/`^`/`:`/`@{` 的相对引用；`twc check --gate` 新增受信任基线参数 `--base-ref <ref>`（供 CI 传入 `origin/$GITHUB_BASE_REF` 等目标基线，不信任 PR 自身 `config.toml` 的 `base_ref`，且二者解析不一致时直接报错）；同时在 `check --gate` 回查 `merge_base` 上已存在的任务 `task.json` 的 `locked` 清单，未经 `--allow-protected` 拦截 PR 通过 `prepare --update-contract` 删减或弱化基线已锁定验收测试。协议保持 3，交换 Schema 保持 v2，定向安全变异检查扩充至 29/29 全击杀。

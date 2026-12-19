@@ -36,6 +36,7 @@ class LayoutTests(TaskFixture):
         self.assertFalse((self.root / '.workflow').exists())
 
     def test_preview_is_readonly_and_relocation_preserves_all_bytes_and_actors(self):
+        self.git('config', 'core.autocrlf', 'true')
         old = self.legacy()
         contracts = old / 'contracts'
         contracts.mkdir()

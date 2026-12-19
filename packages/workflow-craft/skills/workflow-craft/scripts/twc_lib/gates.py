@@ -41,10 +41,12 @@ def canonical_file_digest(root, rel, path, algorithm=None):
     lf = raw.replace(b'\r\n', b'\n')
     alg = algorithm or _git_object_format(root)
     if alg in ('sha1', 'sha256'):
-        git_oid = git(root, 'hash-object', '--', rel, allowed=(0, 128)).decode().strip()
+        actual_rel = path.relative_to(root).as_posix()
+        git_oid = git(root, 'hash-object', '--', actual_rel, allowed=(0, 128)).decode().strip()
         lf_oid = hashlib.new(alg, b'blob %d\0' % len(lf) + lf).hexdigest()
         if git_oid and git_oid == lf_oid:
             return digest(lf)
+    _ = rel
     return digest(raw)
 
 
