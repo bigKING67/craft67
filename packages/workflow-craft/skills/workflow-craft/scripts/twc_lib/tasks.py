@@ -614,7 +614,8 @@ def _focus(brief):
     return result
 
 
-def resume(root, config, policy_hash, runtime, bound, explicit=None, session=None, *, brief=False, focus=False):
+def resume(root, config, policy_hash, runtime, bound, explicit=None, session=None, *,
+           brief=False, focus=False, track_context=False):
     """Read-only start-of-session view of where the task stands."""
     member = actors.member_name(root)
     member_actions = []
@@ -691,7 +692,14 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
         view['binding_drift'] = dict(previous_revision=bound.get('task_revision'), current_revision=task['revision'])
         view['next_actions'] = member_actions + _refresh_actions(task, session)
     if focus:
-        return _focus(_brief(view))
+        result = _focus(_brief(view))
+        if track_context:
+            # Only the reading context, never an approval or a cache of results.
+            result['context_sha256'] = digest(canonical(dict(
+                task=ref, revision=task['revision'], contract=task['contract_sha256'],
+                acceptance=task['acceptance'], policy=policy_hash, runtime=runtime,
+                branch=code['branch'], session=view['session'])))
+        return result
     if brief:
         return _brief(view)
     return dict(view, handed_off_by=None if not handoff else handoff.get('actor'),

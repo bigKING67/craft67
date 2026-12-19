@@ -11,6 +11,53 @@ from twc_lib import card, context, policy, tasks, workspace
 
 
 class ResumeBriefTests(TaskFixture):
+    def test_delta_only_shortens_verified_items_in_known_context(self):
+        flags = ('resume', '--card', '--delta')
+        self.cli('resume', '--delta', expected=2)
+        self.cli(*flags, 'bad', expected=2)
+        self.assertEqual(self.cli(*flags), self.cli('resume', '--card'))
+        text = 'Check all supported input formats. ' * 10
+        self.contract_file('contract.json', acceptance=[dict(text=text, checks=['unit']), 'Manual review'])
+        self.prepare()
+        first = self.cli(*flags)
+        key = first.pop('context_sha256')
+        self.assertEqual(first, self.cli('resume', '--card'))
+        self.assertEqual(self.cli(*flags, key)['acceptance'], first['acceptance'])
+        self.verify()
+        before = self.git('status', '--porcelain', '-uall')
+        full = self.cli(*flags)
+        delta = self.cli(*flags, key)
+        self.assertEqual(before, self.git('status', '--porcelain', '-uall'))
+        self.assertEqual(delta['acceptance'][0], dict(status='verified', checks=['unit'], known_ids=['AC-1']))
+        self.assertEqual(delta['acceptance'][1]['items'], [['AC-2', 'Manual review']])
+        self.assertLess(len(json.dumps(delta)), len(json.dumps(full)))
+        delta['acceptance'][0] = full['acceptance'][0]
+        self.assertEqual(delta, full)
+        self.assertEqual(self.cli(*flags, '1' * 64), full)
+        self.assertNotIn('known_ids', self.cli('--session', 'peer', *flags, key, '--task', 'pr:3')['acceptance'][0])
+        (self.root / 'a.txt').write_text('new code')
+        stale = self.cli(*flags, key)
+        self.assertEqual(stale['acceptance'][0]['items'], full['acceptance'][0]['items'])
+        self.assertEqual(stale['checks']['unit']['status'], 'stale')
+
+    def test_delta_restores_text_on_reversal_and_source_drift(self):
+        flags = ('resume', '--card', '--delta')
+        self.prepare()
+        first = self.cli(*flags)
+        for goal in ('New goal', self.contract['goal']):
+            self.contract_file('contract.json', goal=goal)
+            self.prepare(update_contract=True)
+        self.verify()
+        current = self.cli(*flags, first['context_sha256'])
+        self.assertEqual(current['revision'], 3)
+        self.assertNotEqual(current['context_sha256'], first['context_sha256'])
+        self.assertEqual(current['acceptance'][0]['items'], first['acceptance'][0]['items'])
+        (self.root / 'contract.json').write_text('unreviewed')
+        self.verify()
+        stale = self.cli(*flags, current['context_sha256'])
+        self.assertTrue(stale['stale_sources'])
+        self.assertEqual(stale['acceptance'], current['acceptance'])
+
     def test_unicode_resume_preserves_single_line_and_legacy_pipes(self):
         self.contract_file('contract.json', goal='检查路径 🚀\u2028保留\u0085原文\u2029')
         self.prepare()

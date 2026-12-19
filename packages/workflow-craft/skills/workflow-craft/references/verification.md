@@ -10,6 +10,15 @@
 
 ## 快速检查后只补验待办
 
+准备先跑快速检查，再决定是否补验时，可以在快速检查的执行命令上加 `--next-pending`，省去一次单独预览。先核对快速检查本身的命令、授权和副作用。
+
+```sh
+wc verify --tier fast
+wc verify --tier fast --execute --approved-policy <policy_sha256> --next-pending
+```
+
+快速检查通过后，`next_pending` 列出**全部登记检查**中仍需执行的命令，包含完整参数和副作用。先审核这个预览，再单独批准补验。仍用同一任务、会话和联网选项，补验时不带快速环或层级筛选。`--next-pending` 不能与 `--summary` 或 `--pending` 同用。快速检查失败或不完整时先处理原因。遇到 `next_pending_error` 时保留已完成检查的结论，重新预览。
+
 快速检查已跑过且输入没有变化时，用 `wc verify --pending` 预览。可以追加原有的检查、层或快慢环选择。核对 `checks` 内的命令和副作用、`pending_reasons` 内的重跑原因，以及 `retained` 内保留的证据摘要。仅在已有授权覆盖时使用本次预览的两个摘要，并保持选项、会话和任务相同。
 
 ```sh

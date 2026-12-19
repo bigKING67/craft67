@@ -106,16 +106,101 @@ class PendingTests(TaskFixture):
         path.write_text(json.dumps(row))
         self.assertEqual(self.plan()['pending_reasons']['unit'], 'command_changed')
 
-    def test_identity_lookup_race_blocks_first_command(self):
+    def test_inline_plan_matches_fresh_preview_and_only_runs_fast(self):
+        self.setup_checks()
+        sha = self.configuration()[1]
+        args = ['--tier', 'fast', '--execute', '--approved-policy', sha, '--next-pending']
+        self.cli('--next-pending', expected=2)
+        self.cli('--execute', '--approved-policy', sha, '--next-pending', expected=2)
+        self.cli(*args, '--pending', expected=2)
+        self.cli(*args, '--summary', expected=2)
+        first = self.cli(*args)
+        self.assertEqual([c['check'] for c in first['checks']], ['unit'])
+        for key in ('evidence', 'task_evidence'):
+            self.assertNotIn('next_pending', json.loads((self.root / first[key]).read_bytes()))
+        preview = first['next_pending']
+        self.assertEqual(preview, self.cli('--pending'))
+        self.assertEqual(list(preview['retained']), ['unit'])
+        self.assertEqual(list(preview['checks']), ['other'])
+        self.assertEqual(preview['status'], 'not_run')
+        self.assertIn('argv', preview['checks']['other'])
+        self.assertIn('side_effects', preview)
+        with patch.object(evidence, 'inspect', wraps=evidence.inspect) as inspect:
+            last = self.verify(pending=True, approved_plan=preview['plan_sha256'])
+            self.assertEqual(inspect.call_count, 2)  # Once before execution, once after the one check.
+        self.assertEqual([c['check'] for c in last['checks']], ['other'])
+        self.assertEqual(last['retained'], preview['retained'])
+
+    def test_inline_preview_failure_does_not_mask_execution(self):
+        self.setup_checks()
+        with patch.object(incremental, 'select', side_effect=WorkflowError('plan unavailable')):
+            result = self.verify(tier='fast', next_pending=True)
+        self.assertEqual(result['status'], 'passed')
+        self.assertIn('next_pending_error', result)
+        self.assertNotIn('next_pending', result)
+        with patch.object(evidence, 'execute', wraps=evidence.execute) as execute:
+            with self.assertRaisesRegex(WorkflowError, 'review|approval'):
+                evidence.verify(self.root, *self.configuration(), tier='fast', next_pending=True,
+                                execute_commands=True, approved_policy='wrong')
+            execute.assert_not_called()
+        config = self.root / '.workflow/config.toml'
+        config.write_text(config.read_text().replace('print(', 'raise SystemExit('))
+        failed = self.verify(tier='fast', next_pending=True)
+        self.assertEqual(failed['status'], 'failed')
+        self.assertNotIn('next_pending', failed)
+
+    def test_preflight_race_blocks_first_command(self):
+        self.setup_checks()
+        plan = self.plan()
+        original = evidence.local_target
+
+        def edit(*args):
+            target = original(*args)
+            (self.root / 'a.txt').write_text('parallel edit during destination probes')
+            return target
+
+        with patch.object(evidence, 'local_target', side_effect=edit), patch.object(evidence, 'execute') as execute:
+            with self.assertRaisesRegex(WorkflowError, 'preview --pending'):
+                self.verify(pending=True, approved_plan=plan['plan_sha256'])
+            execute.assert_not_called()
+
+    def test_inline_preview_rereads_task_metadata(self):
+        self.setup_checks()
+        original = evidence.execute
+
+        def edit(*args):
+            path = self.root / '.workflow/tasks/pr-3/task.json'
+            task = json.loads(path.read_bytes())
+            task['recorded_at'] = '2001-01-01T00:00:00Z'
+            path.write_text(json.dumps(task))
+            return original(*args)
+
+        with patch.object(evidence, 'execute', side_effect=edit), patch.object(
+                evidence, 'inspect', wraps=evidence.inspect) as inspect:
+            result = self.verify(tier='fast', next_pending=True)
+            self.assertEqual(inspect.call_count, 2)
+        self.assertEqual(result['status'], 'passed')
+        self.assertEqual(result['next_pending'], self.plan())
+
+    def test_stale_online_plan_is_rejected_before_identity_request(self):
         self.setup_checks()
         plan = self.plan(online=True)
+        (self.root / 'a.txt').write_text('changed before approval')
+        with patch.object(actors, 'snapshot') as lookup, self.assertRaisesRegex(WorkflowError, 'preview --pending'):
+            self.verify(pending=True, online=True, approved_plan=plan['plan_sha256'])
+        lookup.assert_not_called()
+
+    def test_identity_lookup_race_blocks_first_command(self):
+        self.setup_checks()
         original = actors.snapshot
         def delayed(root, config, online):
-            (root / 'a.txt').write_text('changed during account lookup')
+            (root / 'a.txt').write_text('changed during account lookup ' + str(online))
             return original(root, config, False)
         with patch.object(actors, 'snapshot', side_effect=delayed), patch.object(evidence, 'execute') as execute:
-            with self.assertRaisesRegex(WorkflowError, 'preview --pending'):
-                self.verify(pending=True, online=True, approved_plan=plan['plan_sha256'])
+            for online in (False, True):
+                plan = self.plan(online=online)
+                with self.assertRaisesRegex(WorkflowError, 'preview --pending'):
+                    self.verify(pending=True, online=online, approved_plan=plan['plan_sha256'])
             execute.assert_not_called()
 
     def test_unbound_task_and_incomplete_tree(self):

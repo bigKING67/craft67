@@ -830,6 +830,25 @@ class GateAndLockTests(TaskFixture):
         self.git('add', '-f', '--', 'fixtures/input.cache')
         self.assertEqual(self.resume()['stale_locked'], ['fixtures/input.cache'])
 
+    def test_explicit_locks_batch_ignore_checks_and_preserve_names(self):
+        names = ['test one.py', '测试.py', '-leading.py', 'tracked.cache', 'a.txt']
+        for name in names[:-1]:
+            (self.root / name).write_text('example')
+        (self.root / '.gitignore').write_text('*.cache\n')
+        self.git('add', '-f', '--', 'tracked.cache')
+        with patch.object(gates, 'git', wraps=gates.git) as calls:
+            locked = gates.snapshot_locked_paths(self.root, names)
+            self.assertEqual([row['path'] for row in locked], sorted(names))
+            self.assertEqual(sum('check-ignore' in c.args for c in calls.call_args_list), 1)
+            calls.reset_mock()
+            task = dict(locked=locked, contract=dict(locked_paths=names))
+            self.assertEqual(gates.stale_locked_paths(self.root, task), [])
+            self.assertEqual(sum('check-ignore' in c.args for c in calls.call_args_list), 1)
+        (self.root / '.gitignore').write_text('*.cache\n*.py\n')
+        self.assertEqual(gates.stale_locked_paths(self.root, task), sorted(names[:3]))
+        with self.assertRaisesRegex(gates.WorkflowError, 'cannot be Git-ignored'):
+            gates.snapshot_locked_paths(self.root, names)
+
     def _start_delivery(self, protected=()):
         config = self.root / '.workflow/config.toml'
         config.write_text(config.read_text().replace(self.base, 'main'))

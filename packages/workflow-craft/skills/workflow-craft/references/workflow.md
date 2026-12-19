@@ -2,6 +2,8 @@
 
 新项目用 `wc`，即已核验副本的 `python3 <skill>/scripts/wc.py`。已有项目以 `entry` 返回的路径和当前配置为准。平台凭据沿用项目配置，避免混用旧项目时把新版变量传给检查子进程。接续可先用 `wc resume --card`，按需展开[任务与上下文](context.md)。已有快速检查时可用 `wc verify --pending` 预览[补验范围](verification.md)，执行需核对授权与摘要。
 
+同一会话多次核对长清单时，可显式用 `wc resume --card --delta` 跟踪已读正文。快速检查执行时可用 `--next-pending` 一并预览后续命令。每次补验仍需核对完整计划并单独执行。
+
 用于个人或团队跨会话、成员和宿主（Codex / Claude Code / Pi）接续软件任务。任务契约、证据与交接保存在随分支提交的 `.workflow/tasks/`（已有 `.team-workflow/` 继续可用，显式迁移见 [项目数据目录](project-directory.md)）；聊天记录、模型账号和 Agent 进程留在各宿主。发现旧名 `team-workflow-craft` 安装时先核对迁移，不同时启用两份。
 
 ## 与项目规则协作

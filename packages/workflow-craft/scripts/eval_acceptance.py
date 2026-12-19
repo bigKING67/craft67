@@ -99,15 +99,16 @@ def validate_checks(checks, independent, score, total):
 def run_sequence(repo, sequence, reject):
     """Compare actual executions after fast feedback. Never copy retained checks into a new run."""
     runs = []
-    if sequence in ('fast_then_full', 'fast_then_pending'):
+    inline = sequence == 'fast_then_inline'
+    if sequence in ('fast_then_full', 'fast_then_pending') or inline:
         fast = m.cli(repo, 'repair', 'verify', '--tier', 'fast')
         m.require(list(fast['checks']) == ['public'], 'fast_selection')
         runs.append(m.cli(repo, 'repair', 'verify', '--tier', 'fast', '--execute',
-                          '--approved-policy', fast['policy_sha256']))
+                          '--approved-policy', fast['policy_sha256'], *(['--next-pending'] if inline else [])))
         m.require([(c['check'], c['exit_code']) for c in runs[0]['checks']] == [('public', 0)], 'fast_failure')
-    pending = sequence == 'fast_then_pending'
+    pending = sequence == 'fast_then_pending' or inline
     flags = ['--pending'] if pending else []
-    plan = m.cli(repo, 'repair', 'verify', *flags)
+    plan = runs[0]['next_pending'] if inline else m.cli(repo, 'repair', 'verify', *flags)
     if pending:
         m.require(list(plan['checks']) == ['independent'] and list(plan['retained']) == ['public'],
                   'pending_selection')
@@ -149,7 +150,7 @@ def evaluate(repo, name, target, label, data, independent, sequence='single'):
                 check_ms=round(sum(c['duration_seconds'] for c in checks) * 1000))
 
 
-SEQUENCES = ('public_only', 'paired', 'fast_then_full', 'fast_then_pending')
+SEQUENCES = ('public_only', 'paired', 'fast_then_full', 'fast_then_pending', 'fast_then_inline')
 
 
 def run_case(root, name):
@@ -184,6 +185,7 @@ def main():
         m.require(len(cases) == 4 and summary['public_only']['false_accepts'] == 8
                   and all(summary[k]['false_accepts'] == 0 for k in SEQUENCES[1:])
                   and summary['fast_then_full']['checks'] == 36 and summary['fast_then_pending']['checks'] == 24
+                  and summary['fast_then_inline']['checks'] == 24
                   and all(row['correct_accepts'] == 4 for row in summary.values()), 'acceptance_regression')
         report = dict(status='passed', mode='fixed_candidate_replay', summary=summary, cases=cases)
     except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as exc:

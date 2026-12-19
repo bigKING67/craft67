@@ -690,6 +690,41 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "for r in entries if r['checks']]",
         "test": "test_resume_brief.ResumeBriefTests.test_card_preserves_active_risks_and_manual_criteria"
     },
+    {
+        "id": "preview_after_failed_fast_check",
+        "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+        "target": "if next_pending and record['status'] == 'passed':",
+        "replacement": "if next_pending:",
+        "test": "test_pending.PendingTests.test_inline_preview_failure_does_not_mask_execution"
+    },
+    {
+        "id": "skip_online_plan_preapproval",
+        "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+        "target": "_require_plan(inputs.plan, approved_plan)",
+        "replacement": "pass",
+        "test": "test_pending.PendingTests.test_stale_online_plan_is_rejected_before_identity_request"
+    },
+    {
+        "id": "ignore_explicit_file_drift",
+        "path": "skills/workflow-craft/scripts/twc_lib/gates.py",
+        "target": "return discovered | (explicit - ignored), drifted | ignored",
+        "replacement": "return discovered | explicit, drifted",
+        "test": "test_gates.GateAndLockTests.test_explicit_locks_batch_ignore_checks_and_preserve_names"
+    },
+    {
+        "id": "hide_unverified_criteria",
+        "path": "skills/workflow-craft/scripts/twc_lib/card.py",
+        "target": "if group['status'] == 'verified':",
+        "replacement": "if True:",
+        "test": "test_resume_brief.ResumeBriefTests.test_delta_only_shortens_verified_items_in_known_context"
+    },
+    {
+        "id": "reuse_reversed_contract_digest",
+        "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+        "target": "task=ref, revision=task['revision'], contract=task['contract_sha256'],",
+        "replacement": "task=ref, contract=task['contract_sha256'],",
+        "test": "test_resume_brief.ResumeBriefTests.test_delta_restores_text_on_reversal_and_source_drift"
+    },
 )
 
 

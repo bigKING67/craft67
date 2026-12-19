@@ -78,9 +78,17 @@ def _check_no_symlinks_along(root, rel_posix):
             raise WorkflowError('Locked path cannot traverse or name a symlink: ' + rel_posix)
 
 
-def _is_git_ignored(root, rel_posix):
-    # A tracked test remains part of a directory lock even if it matches an ignore rule.
-    return bool(git(root, 'check-ignore', '--', rel_posix, allowed=(0, 1)).strip())
+def _ignored_files(root, paths):
+    # Keep tracked tests even when ignore rules match. NUL framing avoids
+    # quoting, encoding and command-line size limits for explicit file locks.
+    if not paths:
+        return set()
+    data = b''.join(os.fsencode(rel) + b'\0' for rel in sorted(paths))
+    raw = git(root, 'check-ignore', '--stdin', '-z', stdin=data, allowed=(0, 1))
+    ignored = {os.fsdecode(path) for path in raw.split(b'\0') if path}
+    if not ignored.issubset(paths):
+        raise WorkflowError('Unexpected path in Git ignore results')
+    return ignored
 
 
 def proof_digest(root, relative, *, legacy_sha=None):
@@ -145,7 +153,7 @@ def snapshot_locked_paths(root, locked_paths):
     """Expand files and non-ignored directory members into sorted {path, sha256} bindings."""
     if not locked_paths:
         return []
-    files = {}
+    explicit, files = set(), set()
     alg = _git_object_format(root)
     for cleaned in _lock_paths(locked_paths):
         if not _valid_rel_syntax(cleaned):
@@ -156,15 +164,16 @@ def snapshot_locked_paths(root, locked_paths):
             raise WorkflowError('Contract locked_paths cannot target .workflow/tasks/ or .workflow/local/')
         _check_no_symlinks_along(root, rel)
         if target.is_file():
-            if _is_git_ignored(root, rel):
-                raise WorkflowError('Locked file cannot be Git-ignored: ' + rel)
-            files[rel] = canonical_file_digest(root, rel, target, algorithm=alg)
+            explicit.add(rel)
         elif target.is_dir():
-            for child_rel in _collect_locked_dir_files(root, rel):
-                files[child_rel] = canonical_file_digest(root, child_rel, root / child_rel, algorithm=alg)
+            files.update(_collect_locked_dir_files(root, rel))
         else:
             raise WorkflowError('Locked path must be a regular file or directory: ' + rel)
-    return [dict(path=path, sha256=files[path]) for path in sorted(files)]
+    ignored = _ignored_files(root, explicit)
+    if ignored:
+        raise WorkflowError('Locked file cannot be Git-ignored: ' + min(ignored))
+    return [dict(path=path, sha256=canonical_file_digest(root, path, root / path, algorithm=alg))
+            for path in sorted(files | explicit)]
 
 
 def validate_contract_locked_paths(value, root):
@@ -178,6 +187,7 @@ def validate_contract_locked_paths(value, root):
 
 def _current_locked_file_set(root, locked_paths):
     discovered = set()
+    explicit = set()
     drifted = set()
     for cleaned in _lock_paths(locked_paths):
         try:
@@ -192,10 +202,7 @@ def _current_locked_file_set(root, locked_paths):
         if not target.exists():
             drifted.add(rel)
         elif target.is_file():
-            if _is_git_ignored(root, rel):
-                drifted.add(rel)
-            else:
-                discovered.add(rel)
+            explicit.add(rel)
         elif target.is_dir():
             try:
                 discovered.update(_collect_locked_dir_files(root, rel))
@@ -203,7 +210,8 @@ def _current_locked_file_set(root, locked_paths):
                 drifted.add(rel)
         else:
             drifted.add(rel)
-    return discovered, drifted
+    ignored = _ignored_files(root, explicit)
+    return discovered | (explicit - ignored), drifted | ignored
 
 
 def stale_locked_paths(root, task):

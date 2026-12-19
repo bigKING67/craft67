@@ -3,6 +3,12 @@ from itertools import groupby
 import re
 
 from . import layout
+from .models import WorkflowError
+
+
+def validate_digest(value):
+    if value and not re.fullmatch('[0-9a-f]{64}', value):
+        raise WorkflowError('Expected context_sha256 from resume --card --delta')
 
 
 def _criteria(rows):
@@ -32,7 +38,7 @@ def _code(code, task):
     return result
 
 
-def render(view):
+def render(view, known=None):
     """An opt-in reading view. Non-task and blocked responses keep all diagnostics."""
     if view.get('status') != 'ok' or 'acceptance' not in view:
         return view
@@ -42,6 +48,11 @@ def render(view):
     result['code'] = _code(view['code'], view['task'])
     result['bounds'] = {k: v for k, v in view['bounds'].items() if k == 'scope' or v}
     result['acceptance'] = _criteria(view['acceptance'])
+    if (known and known == view.get('context_sha256')
+            and not any(view.get(key) for key in ('binding_drift', 'stale_sources', 'stale_locked'))):
+        for group in result['acceptance']:
+            if group['status'] == 'verified':
+                group['known_ids'] = [key for key, _ in group.pop('items')]
     reviews = {f"review {row['id']}: {row['text']}": f"review {row['id']}"
                for row in view['acceptance'] if row['status'] == 'needs_review'}
     result['next_actions'] = [reviews.get(action, action) for action in view['next_actions']]

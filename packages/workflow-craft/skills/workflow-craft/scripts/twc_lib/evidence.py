@@ -302,8 +302,7 @@ def select_checks(checks, selected=(), tier=None, layers=()):
     return names
 
 
-def verify(root, config, policy_hash, selected=(), execute_commands=False, approved_policy=None, online=False,
-           task=None, session=None, tier=None, layers=(), *, pending=False, approved_plan=None):
+def _preview(config, policy_hash, selected=(), tier=None, layers=()):
     checks = config.get('checks', {})
     names = select_checks(checks, selected=selected, tier=tier, layers=layers)
     plan = dict(status='not_run', policy_sha256=policy_hash, checks={name: checks[name] for name in names},
@@ -313,11 +312,19 @@ def verify(root, config, policy_hash, selected=(), execute_commands=False, appro
         plan['selected_tier'] = tier
     if layers:
         plan['selected_layers'] = list(dict.fromkeys(layers))
+    return plan
+
+
+def verify(root, config, policy_hash, selected=(), execute_commands=False, approved_policy=None, online=False,
+           task=None, session=None, tier=None, layers=(), *, pending=False, approved_plan=None, next_pending=False):
+    if next_pending and (not execute_commands or tier != 'fast' or pending):
+        raise WorkflowError('--next-pending requires --tier fast --execute without --pending')
+    plan = _preview(config, policy_hash, selected, tier, layers)
     if approved_plan is not None and not (pending and execute_commands):
         raise WorkflowError('--approved-plan requires --pending --execute')
     if not execute_commands and not pending:
         return plan
-    if not names:
+    if not plan['checks']:
         raise WorkflowError('No approved checks configured; an empty check set cannot pass')
     if not execute_commands:
         return _prepare_run(root, config, plan, task, session, online, pending=True).plan
@@ -326,7 +333,7 @@ def verify(root, config, policy_hash, selected=(), execute_commands=False, appro
     if pending and not approved_plan:
         raise WorkflowError('Preview --pending and supply --approved-plan <plan_sha256> before execution')
     with sessions.workspace_lock(root):
-        return _verify(root, config, plan, online, task, session, approved_plan)
+        return _verify(root, config, plan, online, task, session, approved_plan, next_pending)
 
 
 def _resolve_verify_context(root, config, before, task, session):
@@ -487,11 +494,11 @@ class _RunInputs:
     heads: dict
 
 
-def _prepare_run(root, config, plan, task, session, online, pending):
+def _prepare_run(root, config, plan, task, session, online, pending, *, snapshot=None):
     require_lock(root)
     if load(root)[1] != plan['policy_sha256']:
         raise WorkflowError('Project policy changed before verification; review the current policy')
-    before = inspect(root, config['integration']['base_ref'])
+    before = snapshot if snapshot is not None else inspect(root, config['integration']['base_ref'])
     require_settled(root, before)
     bound, ref, task_record = _resolve_verify_context(root, config, before, task, session)
     runtime = runtime_identity()
@@ -523,38 +530,41 @@ def _retained_changed(root, config, inputs, record):
     return any(set(heads.get(name, {})) != {sha} for name, sha in retained.items())
 
 
-def _verify(root, config, selection, online, task, session, approved_plan):
-    from .models import local_directory
-    inputs = _prepare_run(root, config, selection, task, session, online, pending=approved_plan is not None)
+def _verify(root, config, selection, online, task, session, approved_plan, next_pending):
+    pending = approved_plan is not None
+    # Network access requires a validated plan before the identity lookup.
+    if not pending or online:
+        inputs = _prepare_run(root, config, selection, task, session, online, pending=pending)
+        if pending:
+            _require_plan(inputs.plan, approved_plan)
+    record = envelope('VerificationEvidence')
+    target = local_target(root, 'evidence', record['run_id'] + '.json')
+    if target.exists():
+        raise WorkflowError('Evidence destination already exists')
+    actor = actors.snapshot(root, config, online)
+    if pending:
+        # Both the destination probes and the identity lookup can block. Sample
+        # all execution inputs after them, even for a purely local operator.
+        latest = _prepare_run(root, config, selection, task, session, online, pending=True)
+        _require_plan(latest.plan, approved_plan)
+        inputs = latest
     plan = inputs.plan
-    if approved_plan is not None:
-        _require_plan(plan, approved_plan)
     checks = plan['checks']
     ref, task_record = inputs.ref, inputs.task
     names = list(checks)
     policy_hash = plan['policy_sha256']
-    local_directory(root)  # Fail before executing if evidence cannot safely be written.
-    record = envelope('VerificationEvidence', task_ref=ref,
-                      contract_sha256=task_record['contract_sha256'] if task_record else None,
-                      actor=actors.snapshot(root, config, online),
-                      before=inputs.code, after=None, policy_sha256=policy_hash,
-                      toolchain=inputs.runtime, checks=[], status='incomplete',
-                      provenance='local_execution_unattested', ci_refs=[], drift=[])
+    record.update(task_ref=ref, contract_sha256=task_record['contract_sha256'] if task_record else None,
+                  actor=actor, before=inputs.code, after=None, policy_sha256=policy_hash,
+                  toolchain=inputs.runtime, checks=[], status='incomplete',
+                  provenance='local_execution_unattested', ci_refs=[], drift=[])
     if task_record:
         record['task_revision'] = task_record['revision']
-    target = local_target(root, 'evidence', record['run_id'] + '.json')
-    if target.exists():
-        raise WorkflowError('Evidence destination already exists')
 
     def observe_drift():
         _record_verify_drift(root, config, policy_hash, inputs.code, inputs.bound, ref, task_record, session, record)
         if _retained_changed(root, config, inputs, record):
             record['drift'].append('retained_evidence_changed_during_execution')
 
-    if approved_plan is not None:
-        # An online identity lookup may have blocked while another process edited the repository.
-        latest = _prepare_run(root, config, selection, task, session, online, pending=True)
-        _require_plan(latest.plan, approved_plan)
     _run_verify_checks(root, config, checks, names, inputs.heads, record, observe_drift)
     record['status'] = _overall_verify_status(record)
     ephemeral_tails = _pop_ephemeral_tails(record)
@@ -569,6 +579,18 @@ def _verify(root, config, selection, online, task, session, approved_plan):
         response['ephemeral_failure_tails'] = ephemeral_tails
     if approved_plan is not None:
         response.update(plan_sha256=approved_plan, retained=plan['retained'])
+    if next_pending and record['status'] == 'passed':
+        try:
+            # Only the tree inspection can be shared. Re-read the binding, full
+            # task, history and observations, including the just-saved result.
+            preview = _prepare_run(root, config, _preview(config, policy_hash), task, session,
+                                   online, pending=True, snapshot=record['after'])
+            if preview.ref != ref or preview.bound != inputs.bound or preview.runtime != inputs.runtime:
+                raise WorkflowError('Verification context changed')
+            response['next_pending'] = preview.plan
+        except (OSError, WorkflowError):
+            # Never turn a completed run into an apparent failure or approve a partial plan.
+            response['next_pending_error'] = 'Preview unavailable. Review current inputs with verify --pending.'
     guidance = {row['check']: hint for row in record['checks']
                 if (hint := failure_signals.guidance(row, checks[row['check']], record['drift']))}
     if guidance:
