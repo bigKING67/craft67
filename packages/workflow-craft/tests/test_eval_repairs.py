@@ -1,6 +1,7 @@
 """Failure cases for the optional full-history replay."""
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -9,6 +10,26 @@ import eval_repairs as replay
 
 
 class RepairReplayTests(unittest.TestCase):
+    def test_clone_transfers_committed_state_without_unpublished_objects(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp).resolve() / 'source'
+            repo.mkdir()
+            replay.git(repo, 'init', '-q', '-b', 'task/repair')
+            replay.identity(repo)
+            replay.git(repo, 'commit', '-qm', 'initial', '--allow-empty')
+            marker = repo / '.git/objects/pack/tmp_pack_local'
+            marker.write_bytes(b'unpublished')
+            orphan = replay.git(repo, 'hash-object', '-w', str(marker))
+            dest = replay.clone(repo, 'resumed')
+            self.assertEqual(replay.git(dest, 'rev-parse', 'HEAD'), replay.git(repo, 'rev-parse', 'HEAD'))
+            self.assertEqual(marker.read_bytes(), b'unpublished')
+            self.assertFalse((dest / marker.relative_to(repo)).exists())
+            self.assertEqual(replay.git(repo, 'cat-file', '-t', orphan), 'blob')
+            self.assertNotEqual(replay.run_process(dest, ['git', 'cat-file', '-e', orphan]).returncode, 0)
+            for path in (repo, dest):
+                self.assertEqual(replay.git(path, 'config', '--local', 'maintenance.auto'), 'false')
+                self.assertEqual(replay.git(path, 'config', '--local', 'gc.auto'), '0')
+
     def test_source_mismatch_rejected_before_execution(self):
         with patch.object(replay, 'execute', return_value=b'changed module') as read:
             with self.assertRaisesRegex(RuntimeError, 'source_mismatch'):

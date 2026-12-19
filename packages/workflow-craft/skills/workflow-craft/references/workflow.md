@@ -4,6 +4,8 @@
 
 同一会话多次核对长清单时，可显式用 `wc resume --card --delta` 跟踪已读正文。快速检查执行时可用 `--next-pending` 一并预览后续命令。每次补验仍需核对完整计划并单独执行。
 
+项目已登记检查输入和影响关系时，用 `wc verify --affected` 预览首轮范围，先核对 `impact`。暂缓项仍需当前证据。接续遇到过期或冲突结果时，按 `evidence_causes` 核对差异后再补验。
+
 用于个人或团队跨会话、成员和宿主（Codex / Claude Code / Pi）接续软件任务。任务契约、证据与交接保存在随分支提交的 `.workflow/tasks/`（已有 `.team-workflow/` 继续可用，显式迁移见 [项目数据目录](project-directory.md)）；聊天记录、模型账号和 Agent 进程留在各宿主。发现旧名 `team-workflow-craft` 安装时先核对迁移，不同时启用两份。
 
 ## 与项目规则协作

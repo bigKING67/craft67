@@ -158,9 +158,11 @@ def parser():
                         help='Select checks by declared verification layer; repeatable')
     verify.add_argument('--execute', action='store_true')
     verify.add_argument('--pending', action='store_true', help='Omit current, unambiguous hermetic passes only')
+    verify.add_argument('--affected', action='store_true',
+                        help='Select early feedback from declared file inputs and affected_by relationships')
     verify.add_argument('--next-pending', action='store_true',
-                        help='After --tier fast --execute passes, preview all remaining checks without running them')
-    verify.add_argument('--approved-plan', help='Exact plan_sha256 from the --pending preview')
+                        help='After fast or affected checks pass, preview all pending checks without running them')
+    verify.add_argument('--approved-plan', help='Exact plan_sha256 from the --pending or --affected preview')
     verify.add_argument('--summary', action='store_true', help='With --execute, emit a one-line result without snapshots, argv or log tails')
     verify.add_argument('--approved-policy')
     verify.add_argument('--online', action='store_true', help='Read the current platform operator before executing checks')
@@ -395,7 +397,8 @@ def _run_configured(root, config, policy_hash, args, session):
             raise WorkflowError('--summary requires --execute; preview the complete checks before approval')
         result = evidence.verify(root, config, policy_hash, args.check, args.execute, args.approved_policy, args.online,
                                  args.task, session, tier=args.tier, layers=args.layers,
-                                 pending=args.pending, approved_plan=args.approved_plan, next_pending=args.next_pending)
+                                 pending=args.pending, approved_plan=args.approved_plan, next_pending=args.next_pending,
+                                 affected=args.affected)
         return evidence.execution_summary(result) if args.summary else result
     return handoff.draft(root, config, policy_hash, args.task, args.done, args.remaining, args.next_steps, args.online,
                          session, guardrails=args.guardrails, proof_files=args.proof_files,

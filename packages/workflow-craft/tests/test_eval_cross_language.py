@@ -45,6 +45,13 @@ class CrossLanguageTests(unittest.TestCase):
         self.assertEqual(payload, {'status': 'failed', 'error': 'RuntimeError'})
         self.assertNotIn('private content', out.getvalue())
 
+    def test_os_error_reports_only_stage_case_and_errno(self):
+        with patch.object(cross, 'run_case', side_effect=OSError(5, 'private detail', '/private/path')):
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(cross.main(), 1)
+        payload = json.loads(out.getvalue())
+        self.assertEqual(payload, dict(status='failed', error='OSError', stage='run_case', case='clip', errno=5))
+
     def test_invalid_case_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(KeyError):

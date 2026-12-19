@@ -725,6 +725,48 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "task=ref, contract=task['contract_sha256'],",
         "test": "test_resume_brief.ResumeBriefTests.test_delta_restores_text_on_reversal_and_source_drift"
     },
+    {
+        "id": "ignore_affected_dependency",
+        "path": "skills/workflow-craft/scripts/twc_lib/impact.py",
+        "target": "if any(parent in reasons for parent in graph[name]):",
+        "replacement": "if False:",
+        "test": "test_affected.ImpactRules.test_propagation_and_undeclared_inputs"
+    },
+    {
+        "id": "ignore_unmapped_changes",
+        "path": "skills/workflow-craft/scripts/twc_lib/impact.py",
+        "target": "return {}, 'unmapped_change'",
+        "replacement": "continue",
+        "test": "test_affected.ImpactRules.test_propagation_and_undeclared_inputs"
+    },
+    {
+        "id": "ignore_ancestor_replacement",
+        "path": "skills/workflow-craft/scripts/twc_lib/impact.py",
+        "target": "if file in ancestors:",
+        "replacement": "if False:",
+        "test": "test_affected.ImpactRules.test_propagation_and_undeclared_inputs"
+    },
+    {
+        "id": "approve_affected_incomplete_tree",
+        "path": "skills/workflow-craft/scripts/twc_lib/incremental.py",
+        "target": "sha = digest(canonical(identity)) if fallback != 'incomplete_fingerprint' else None",
+        "replacement": "sha = digest(canonical(identity))",
+        "test": "test_affected.AffectedTests.test_incomplete_base_and_contract_drift_fall_back"
+    },
+    {
+        "id": "misattribute_stale_history",
+        "path": "skills/workflow-craft/scripts/twc_lib/failure_signals.py",
+        "target": "common.get(name, differences) & differences",
+        "replacement": "common.get(name, differences) | differences",
+        "test": "test_evidence_causes.EvidenceCausesTest.test_multiple_history_intersection_and_current_exclusion"
+    },
+    {
+        "id": "claim_unconfirmed_drift",
+        "path": "skills/workflow-craft/scripts/twc_lib/failure_signals.py",
+        "target": "if all(row.get('drift') for _, row, _ in candidates):",
+        "replacement": "if any(row.get('drift') for _, row, _ in candidates):",
+        "test": "test_evidence_causes.EvidenceCausesTest.test_current_consensus_and_failed"
+    },
 )
 
 

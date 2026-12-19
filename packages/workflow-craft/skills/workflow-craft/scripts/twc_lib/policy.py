@@ -6,7 +6,7 @@ import tomllib
 import uuid
 
 from .models import WorkflowError, canonical, digest, read_json, relative_path
-from . import gates, layout
+from . import gates, impact, layout
 from .providers import from_config, PROVIDERS
 
 SKILL_ROOT = Path(__file__).resolve().parents[2]
@@ -127,7 +127,8 @@ def _validate_check_env(env):
 def _validate_single_check(name, check):
     if not re.fullmatch(r'[A-Za-z0-9_-]+', name):
         raise WorkflowError('Invalid check name')
-    strict_keys(check, ('argv', 'cwd', 'timeout_seconds', 'layer', 'tier', 'hermetic', 'env'), 'check')
+    strict_keys(check, ('argv', 'cwd', 'timeout_seconds', 'layer', 'tier', 'hermetic', 'env',
+                        'input_paths', 'affected_by'), 'check')
     argv = check.get('argv')
     if not isinstance(argv, list) or not argv or any(not isinstance(x, str) or not x or '\0' in x for x in argv):
         raise WorkflowError('Each check requires a nonempty argv string array')
@@ -170,6 +171,7 @@ def validate_config(config):
         raise WorkflowError('checks must be a TOML table')
     for name, check in checks.items():
         _validate_single_check(name, check)
+    impact.validate(checks)
     return config
 
 

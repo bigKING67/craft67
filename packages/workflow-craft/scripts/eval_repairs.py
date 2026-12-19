@@ -100,11 +100,15 @@ def identity(repo):
     git(repo, 'config', 'user.name', 'Repair evaluation')
     git(repo, 'config', 'user.email', 'repair@example.invalid')
     git(repo, 'config', 'core.hooksPath', str(repo.parent / 'no-hooks'))
+    git(repo, 'config', '--local', 'maintenance.auto', 'false')
+    git(repo, 'config', '--local', 'gc.auto', '0')
 
 
 def clone(repo, name):
     dest = repo.parent / name
-    git(repo, 'clone', '-q', '--no-hardlinks', '-b', 'task/repair', str(repo), str(dest))
+    # Transfer reachable objects via the file protocol. Copying the object
+    # directory can race with temporary pack files during local maintenance.
+    git(repo, 'clone', '-q', '--no-local', '-b', 'task/repair', str(repo), str(dest))
     identity(dest)
     return dest
 

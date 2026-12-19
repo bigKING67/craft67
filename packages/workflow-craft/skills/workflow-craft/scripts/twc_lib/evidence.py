@@ -316,22 +316,28 @@ def _preview(config, policy_hash, selected=(), tier=None, layers=()):
 
 
 def verify(root, config, policy_hash, selected=(), execute_commands=False, approved_policy=None, online=False,
-           task=None, session=None, tier=None, layers=(), *, pending=False, approved_plan=None, next_pending=False):
-    if next_pending and (not execute_commands or tier != 'fast' or pending):
-        raise WorkflowError('--next-pending requires --tier fast --execute without --pending')
+           task=None, session=None, tier=None, layers=(), *, pending=False, approved_plan=None, next_pending=False,
+           affected=False):
+    if affected and (pending or selected or tier or layers):
+        raise WorkflowError('--affected selects from all checks and cannot be combined with other selectors')
+    if next_pending and (not execute_commands or (tier != 'fast' and not affected) or pending):
+        raise WorkflowError('--next-pending requires --execute with --tier fast or --affected, without --pending')
     plan = _preview(config, policy_hash, selected, tier, layers)
-    if approved_plan is not None and not (pending and execute_commands):
-        raise WorkflowError('--approved-plan requires --pending --execute')
-    if not execute_commands and not pending:
+    if affected:
+        plan['selection_mode'] = 'affected'
+    if approved_plan is not None and not ((pending or affected) and execute_commands):
+        raise WorkflowError('--approved-plan requires --execute with --pending or --affected')
+    if not execute_commands and not (pending or affected):
         return plan
     if not plan['checks']:
         raise WorkflowError('No approved checks configured; an empty check set cannot pass')
     if not execute_commands:
-        return _prepare_run(root, config, plan, task, session, online, pending=True).plan
+        return _prepare_run(root, config, plan, task, session, online, planned=True).plan
     if approved_policy != policy_hash:
         raise WorkflowError('Execution requires explicit approval of the current policy_sha256')
-    if pending and not approved_plan:
-        raise WorkflowError('Preview --pending and supply --approved-plan <plan_sha256> before execution')
+    if (pending or affected) and not approved_plan:
+        flag = '--affected' if affected else '--pending'
+        raise WorkflowError(f'Preview {flag} and supply --approved-plan <plan_sha256> before execution')
     with sessions.workspace_lock(root):
         return _verify(root, config, plan, online, task, session, approved_plan, next_pending)
 
@@ -494,7 +500,7 @@ class _RunInputs:
     heads: dict
 
 
-def _prepare_run(root, config, plan, task, session, online, pending, *, snapshot=None):
+def _prepare_run(root, config, plan, task, session, online, planned, *, snapshot=None):
     require_lock(root)
     if load(root)[1] != plan['policy_sha256']:
         raise WorkflowError('Project policy changed before verification; review the current policy')
@@ -504,7 +510,9 @@ def _prepare_run(root, config, plan, task, session, online, pending, *, snapshot
     runtime = runtime_identity()
     graph, prior = tasks.observations(config, ref, task_record, tasks.evidence(root, ref), before,
                                       plan['policy_sha256'], runtime) if task_record else ({}, {})
-    if pending:
+    if plan.get('selection_mode') == 'affected':
+        plan = incremental.affected(root, config, plan, before, ref, task_record, runtime, prior, session, online)
+    elif planned:
         plan = incremental.select(root, plan, before, ref, task_record, runtime, prior, session, online)
     return _RunInputs(plan, before, bound, ref, task_record, runtime, graph, prior)
 
@@ -513,7 +521,8 @@ def _require_plan(plan, approved):
     if plan['plan_sha256'] is None:
         raise WorkflowError('Incomplete workspace fingerprint; cannot execute an incremental plan')
     if approved != plan['plan_sha256']:
-        raise WorkflowError('Pending checks or inputs changed; preview --pending again before execution')
+        mode = plan.get('selection_mode', 'pending')
+        raise WorkflowError(f'Checks or inputs changed; preview --{mode} again before execution')
     if not plan['checks']:
         raise WorkflowError('No pending checks; no verification executed. Use check --gate to assess readiness')
 
@@ -531,21 +540,21 @@ def _retained_changed(root, config, inputs, record):
 
 
 def _verify(root, config, selection, online, task, session, approved_plan, next_pending):
-    pending = approved_plan is not None
+    planned = approved_plan is not None
     # Network access requires a validated plan before the identity lookup.
-    if not pending or online:
-        inputs = _prepare_run(root, config, selection, task, session, online, pending=pending)
-        if pending:
+    if not planned or online:
+        inputs = _prepare_run(root, config, selection, task, session, online, planned=planned)
+        if planned:
             _require_plan(inputs.plan, approved_plan)
     record = envelope('VerificationEvidence')
     target = local_target(root, 'evidence', record['run_id'] + '.json')
     if target.exists():
         raise WorkflowError('Evidence destination already exists')
     actor = actors.snapshot(root, config, online)
-    if pending:
+    if planned:
         # Both the destination probes and the identity lookup can block. Sample
         # all execution inputs after them, even for a purely local operator.
-        latest = _prepare_run(root, config, selection, task, session, online, pending=True)
+        latest = _prepare_run(root, config, selection, task, session, online, planned=True)
         _require_plan(latest.plan, approved_plan)
         inputs = latest
     plan = inputs.plan
@@ -577,14 +586,16 @@ def _verify(root, config, selection, online, task, session, approved_plan, next_
                     **record)
     if ephemeral_tails:
         response['ephemeral_failure_tails'] = ephemeral_tails
-    if approved_plan is not None:
+    if plan.get('selection_mode') == 'affected':
+        response.update(plan_sha256=approved_plan, selection_mode='affected', deferred=plan['impact']['deferred'])
+    elif approved_plan is not None:
         response.update(plan_sha256=approved_plan, retained=plan['retained'])
     if next_pending and record['status'] == 'passed':
         try:
             # Only the tree inspection can be shared. Re-read the binding, full
             # task, history and observations, including the just-saved result.
             preview = _prepare_run(root, config, _preview(config, policy_hash), task, session,
-                                   online, pending=True, snapshot=record['after'])
+                                   online, planned=True, snapshot=record['after'])
             if preview.ref != ref or preview.bound != inputs.bound or preview.runtime != inputs.runtime:
                 raise WorkflowError('Verification context changed')
             response['next_pending'] = preview.plan
@@ -614,7 +625,7 @@ def execution_summary(result):
     """A projection of the same approved execution, never a second check or a shorter approval."""
     keys = ('kind', 'status', 'run_id', 'task_ref', 'task_revision', 'policy_sha256', 'provenance',
             'drift', 'evidence', 'task_evidence', 'next_step', 'failure_guidance', 'circuit_breaker',
-            'plan_sha256', 'retained')
+            'plan_sha256', 'retained', 'selection_mode', 'deferred')
     summary = {name: result[name] for name in keys if name in result}
     summary['checks'] = [{name: row[name] for name in ('check', 'status', 'exit_code', 'reason')
                           if row.get(name) is not None} for row in result['checks']]

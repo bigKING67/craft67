@@ -212,17 +212,24 @@ def run_case(parent, name):
 
 
 def main():
+    stage, name = 'create_workspace', None
     try:
         with tempfile.TemporaryDirectory(prefix='twc-cross-') as tmp:
             root = Path(tmp).resolve()
             results = []
             for name in CASES:
+                stage = 'create_fixture'
                 parent = root / name
                 parent.mkdir()
+                stage = 'run_case'
                 results.append(run_case(parent, name))
+            stage, name = 'cleanup', None
         result = dict(status='passed', mode='historical_replay', cases=results)
     except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as exc:
         result = dict(status='failed', error=type(exc).__name__)
+        if isinstance(exc, OSError):
+            # Keep filenames, raw messages, command arguments and tracebacks private.
+            result.update(stage=stage, case=name, errno=exc.errno if type(exc.errno) is int else None)
     print(json.dumps(result, sort_keys=True))
     return 0 if result['status'] == 'passed' else 1
 

@@ -105,16 +105,17 @@ class EfficiencyCasesTest(unittest.TestCase):
                     dict(start=2, end=3, source=valid, extra=True),
                     {'start': 2}]:
             with self.subTest(event=bad), self.assertRaises(RuntimeError):
-                trial.validate(case, [first, bad])
+                trial.validate(case, [dict(first, binding={}), dict(bad, binding={})], binding={})
 
     def test_invalid_inputs_never_execute(self):
         case = CASES['expenses']
         with self.assertRaisesRegex(RuntimeError, 'scope_changed'):
             trial.candidate(case, {**source(case, 'fixed'), '../outside.py': 'pass'})
         with self.assertRaisesRegex(RuntimeError, 'invalid_clock'):
-            trial.validate(case, [dict(start=5, end=6, source=None), dict(start=1, end=2, source={})])
+            trial.validate(case, [dict(start=5, end=6, source=None, binding={}),
+                                  dict(start=1, end=2, source={}, binding={})], binding={})
         with self.assertRaisesRegex(RuntimeError, 'missing_attempt'):
-            trial.validate(case, [dict(start=1, end=2, source=None)])
+            trial.validate(case, [dict(start=1, end=2, source=None, binding={})], binding={})
 
 
 if __name__ == '__main__':

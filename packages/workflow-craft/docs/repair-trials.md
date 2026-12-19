@@ -110,3 +110,47 @@ v0.21.0 于 2026-12-19 使用四个新会话各完成一份。在同一宿主按
 | v0.23.0 快速检查直接返回补验预览 | 2 | 115 | 1,634 ms |
 
 独立预览比旧版省时，在这个轻量样例上仍慢于全量重跑。直接带出预览的耗时比同版全量重跑低约 10.5%。若输入在审阅期间发生变化，需要重新预览，表中未计入这次额外工作。
+
+## v0.24.0 两阶段交接对照
+
+这里检验的是交给下一位开发者的内容是否足够。两个阶段各使用新的解题会话。阶段一修复三个 Python 模块的增量同步，覆盖分页、删除、乱序与重放。阶段二从本组上一次真实交卷继续，保留原十条验收，另测四条断点恢复要求。每一阶段从公开失败、暂停和要求修订生成交接，使用临时 Git 仓库和新克隆。阶段间传递的是源文件，不延续上一仓库的任务历史。
+
+### 复现步骤
+
+在包目录执行以下命令。各组仅能读取自己的交接，以 `plain` 或 `resume` 替换 `$arm`。为两个阶段分别选择不存在的目录 `$first` 和 `$second`。只运行已审查的可信本地代码。交卷、第二阶段准备和评分都会执行代码，临时目录不提供沙箱。不要把含有两组内容的协议和清单发给解题者。
+
+```sh
+python3 -B scripts/eval_efficiency.py --suite sync prepare "$first"
+python3 -B scripts/eval_efficiency.py --suite sync read "$first" sync "$arm"
+python3 -B scripts/eval_efficiency.py --suite sync submit "$first" sync "$arm" --run-public < "$solution"
+python3 -B scripts/eval_efficiency.py --suite sync capture "$first" --approved-protocol "$protocol1"
+python3 -B scripts/eval_efficiency.py --suite sync score "$first" --approved-manifest "$manifest1"
+
+python3 -B scripts/eval_efficiency.py --suite checkpoint prepare "$second" --previous "$first" --approved-previous "$manifest1"
+python3 -B scripts/eval_efficiency.py --suite checkpoint read "$second" checkpoint "$arm"
+python3 -B scripts/eval_efficiency.py --suite checkpoint submit "$second" checkpoint "$arm" --run-public < "$solution"
+python3 -B scripts/eval_efficiency.py --suite checkpoint capture "$second" --approved-protocol "$protocol2"
+python3 -B scripts/eval_efficiency.py --suite checkpoint score "$second" --approved-manifest "$manifest2"
+```
+
+每次 `prepare` 后另存并审阅协议摘要。同阶段两组分别读题和交卷，`$solution` 是只含三个可改文件名与完整源码的 JSON 对象。收齐后封存并逐份审阅代码，再使用清单摘要评分。第二阶段准备时再次核对首轮清单和原协议。试跑协议 v2 把每次读题和提交绑定到题号、组别及当时读取的协议摘要，检测换组或临时替换题面的不一致。它无法防止能任意重写本机日志的参与者作弊。旧协议需配合原版本工具使用。
+
+### 结果与限制
+
+2026-12-19 的试测发现评分脚本会漏掉同步时丢弃删除事件、用布尔值或浮点数冒充版本号的错误。补充固定状态断言、严格类型负例和换组回归后，重新生成协议并由四个新会话独立交卷。下表只列修订后的试跑。
+
+| 阶段 | 交接 | 首轮独立验收 | 补交次数 | 交接字节 | 读题至公开测试结束 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 同步修复 | 普通文字 | 10/10 | 0 | 1,880 | 8.565 秒 |
+| 同步修复 | 接续卡片 | 10/10 | 0 | 2,895 | 11.018 秒 |
+| 断点恢复 | 普通文字 | 14/14 | 0 | 3,012 | 19.323 秒 |
+| 断点恢复 | 接续卡片 | 14/14 | 0 | 4,135 | 18.918 秒 |
+
+两组各有两次读取和两次提交。第二阶段重复了第一阶段的十项要求，不能把它们当成独立的新样本。交接大小不含共享源码或调用包装，计时包含模型等待。普通文字更短，未观察到首轮成功率或返工次数差异。该任务为构造的离线工程场景，组间隔离依靠独立会话和操作指令，未使用操作系统级隔离。结果不能代表真实项目总体成功率、成本或效率。
+
+| 阶段 | 协议 SHA-256 | 交卷清单 SHA-256 |
+| --- | --- | --- |
+| 同步修复 | `6494ed2136aef5fbfcc8a584a6d4befa3ca0c6365897b775e8c3cb69f59ac3b6` | `12a2e8290ae24355c3188152021e004a4c81487b79491f29a0dc1a6fa53c7a50` |
+| 断点恢复 | `b795923519d97830f233da76b4bc553ef802841957914e3515c85422f13b7588` | `1ec1064708af15d8f7ef2b9b94832186eb545bbba2764cee510d4de905a549f5` |
+
+封存时使用的 `scripts/eval_repairs.py` 与提交 `9507d65d194cc42418b6b02620cdb4ede2cfcfa4` 中的文件一致。随后为避免临时仓库克隆时复制未发布的对象，评测改用 Git 本地文件协议，协议摘要随之变化。用新方式重新生成两阶段、两组的交接内容，与原输入逐字节一致。按原清单校验事件和各组上阶段交卷，重新运行公开测试与独立验收，四份交卷得分一致。上表保留首次计时，复核不增加样本数。

@@ -111,11 +111,11 @@ def in_scope(path, scope):
     return False
 
 
-def branch_changes(root, merge_base, changes=()):
+def branch_changes(root, merge_base, changes=(), *, head='HEAD'):
     """Committed changes since merge_base plus uncommitted working-tree paths (excluding task records)."""
     names = set()
     if merge_base:
-        raw = git(root, 'diff', '--no-renames', '--name-only', '-z', merge_base, 'HEAD', *CODE_PATHS)
+        raw = git(root, 'diff', '--no-renames', '--name-only', '-z', merge_base, head, *CODE_PATHS)
         names.update(os.fsdecode(path) for path in raw.split(b'\0') if path)
     for item in changes:
         names.add(item['path'])

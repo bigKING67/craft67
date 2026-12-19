@@ -108,3 +108,68 @@ def repeated_failures(config, graph, heads):
         if signal:
             result[name] = signal
     return result
+
+
+def _stale_causes(row, ref, task, code, policy_hash, runtime):
+    """Compare only fields that independently establish a difference."""
+    causes = set()
+    if row.get('kind') != 'VerificationRecord' or row.get('schema_version') != 2 or row.get('task_ref') != ref:
+        causes.add('evidence_context_changed')
+    if row.get('contract_sha256') != task['contract_sha256']:
+        causes.add('task_contract_changed')
+    if not records.same_revision(row, task):
+        causes.add('task_revision_changed')
+    if row.get('policy_sha256') != policy_hash:
+        causes.add('policy_changed')
+    if row.get('toolchain') != runtime:
+        causes.add('toolchain_changed')
+    old = row.get('code')
+    if not isinstance(old, dict):
+        causes.add('fingerprint_missing')
+        return causes
+    if not old.get('fingerprint_complete') or not code.get('fingerprint_complete') or not old.get('tree_sha256') or not code.get('tree_sha256'):
+        causes.add('fingerprint_missing')
+    elif old['tree_sha256'] != code['tree_sha256']:
+        causes.add('code_content_changed')
+    if old.get('base') != code.get('base'):
+        causes.add('base_changed')
+    return causes
+
+
+def _common_stale(rows, names, ref, task, code, policy_hash, runtime):
+    """Intersect reasons in a single traversal, without choosing a record by wall clock."""
+    common = {}
+    for _, row in rows:
+        attempted = {check['check'] for check in row['checks']
+                     if check['check'] in names and check['status'] != 'not_run'}
+        if not attempted:
+            continue
+        differences = _stale_causes(row, ref, task, code, policy_hash, runtime)
+        if not differences:
+            continue
+        for name in attempted:
+            common[name] = common.get(name, differences) & differences
+    return {name: sorted(reasons) or ['multiple_stale_histories'] for name, reasons in common.items()}
+
+
+def evidence_causes(config, ref, task, rows, code, policy_hash, runtime, heads, states):
+    """Expose only shared, observable differences. No paths, output, time guesses or gate decisions."""
+    checks = config.get('checks', {})
+    stale = {name for name, state in states.items() if name in checks and state['status'] == 'stale'}
+    result = _common_stale(rows, stale, ref, task, code, policy_hash, runtime) if stale else {}
+    for name, state in states.items():
+        if name not in checks or state['status'] != 'incomplete':
+            continue
+        causes = set()
+        if state.get('reason') == 'evidence_order_unresolved':
+            causes.add('evidence_order_unresolved')
+        candidates = heads.get(name, {}).values()
+        if candidates:
+            expected = records.check_command(checks[name])
+            if all(records.check_command(check) != expected for _, _, check in candidates):
+                causes.add('command_changed')
+            if all(row.get('drift') for _, row, _ in candidates):
+                causes.add('input_drift')
+        if causes:
+            result[name] = sorted(causes)
+    return result

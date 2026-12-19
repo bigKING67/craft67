@@ -8,6 +8,39 @@
 - 开工前仅在诊断或建基线确有需要时运行相关检查，否则完成改动后再验；避免先裸跑同一命令又立刻通过 `wc verify` 重复跑一遍。
 - 用 `verify --check <name>` 按需选择检查（可重复），或按层级/快慢环选 `verify --tier fast|full`、`verify --layer static|unit|integration|e2e|runtime|eval`（与 `--check` 互斥）；省略选择会运行全部登记检查。部分检查通过不掩盖其余 `stale`/`missing` 检查；验收前须满足全部必要门禁，不得通过删契约或删检查规避失败。
 
+## 按变更选择首轮检查
+
+已经明确各检查读取哪些文件时，可在项目配置的检查表中登记输入。路径按 Git 根目录填写，使用区分大小写的规范文件或目录名，禁止通配符、路径穿越和任务元数据路径。以下是三个登记示例。
+
+```toml
+[checks.core]
+argv = ["python3", "-m", "unittest", "tests.test_core"]
+hermetic = true
+input_paths = ["src/core", "tests/test_core.py"]
+
+[checks.api]
+argv = ["python3", "-m", "unittest", "tests.test_api"]
+hermetic = true
+input_paths = ["src/api", "tests/test_api.py"]
+affected_by = ["core"]
+
+[checks.export]
+argv = ["python3", "-m", "unittest", "tests.test_export"]
+hermetic = true
+input_paths = ["src/export", "tests/test_export.py"]
+```
+
+修改 `src/core` 后先跑 `core` 和 `api`，暂缓 `export`。`affected_by` 只传递变更影响，支持多级关系，引用须存在且无环。检查仍按登记顺序运行。没有声明输入或没有明确标成自包含的检查总会入选。项目维护者须覆盖真实依赖，尤其是共享配置、测试辅助代码和依赖锁。外部输入不可控时不要声明自包含。
+
+```sh
+wc verify --affected
+wc verify --affected --execute --approved-policy <policy_sha256> --approved-plan <plan_sha256> --next-pending
+```
+
+预览包含分支相对基线的已提交变更、暂存和工作区变更以及未忽略的新文件。重命名核对两端。无代码变化、任何路径无法匹配、声明路径经过链接或其祖先被替换、受保护路径或工作流配置变化、基线未集成、任务依赖或契约输入漂移时，回退到全部登记检查。指纹不完整时禁止执行该计划。冲突、未结束的 Git 操作和无效配置会直接阻止验证。
+
+先核对命令、副作用及 `impact` 中的变更、原因、回退与暂缓项，再按已有授权执行。`--affected` 不与其他筛选项叠加。`deferred` 只表示首轮暂缓，不会给这些检查生成通过记录。即使首轮显示 `passed`，仍须核对剩余检查。加 `--next-pending` 可同时预览后续补验，未建立任务时不能复用可提交证据。任何补验都需另行批准。
+
 ## 快速检查后只补验待办
 
 准备先跑快速检查，再决定是否补验时，可以在快速检查的执行命令上加 `--next-pending`，省去一次单独预览。先核对快速检查本身的命令、授权和副作用。

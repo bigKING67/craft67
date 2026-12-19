@@ -582,6 +582,8 @@ def _brief(view):
         result['repeated_failures'] = view['repeated_failures']
     if 'failure_guidance' in view:
         result['failure_guidance'] = view['failure_guidance']
+    if 'evidence_causes' in view:
+        result['evidence_causes'] = view['evidence_causes']
     result['execution'] = {key: value for key, value in view['execution'].items()
                            if key in ('state', 'completion', 'completion_problems', 'parent', 'children')}
     result['code'] = {key: value for key, value in view['code'].items()
@@ -688,6 +690,9 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
     guidance = failure_signals.current_guidance(config, heads)
     if guidance:
         view['failure_guidance'] = guidance
+    causes = failure_signals.evidence_causes(config, ref, task, rows, code, policy_hash, runtime, heads, states)
+    if causes:
+        view['evidence_causes'] = causes
     if binding_changed(bound, task):
         view['binding_drift'] = dict(previous_revision=bound.get('task_revision'), current_revision=task['revision'])
         view['next_actions'] = member_actions + _refresh_actions(task, session)

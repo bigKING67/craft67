@@ -1,16 +1,18 @@
 """Selection only. Never create evidence for a command that did not run."""
-from . import gates, records, tasks
+from . import gates, impact, records, tasks
 from .models import canonical, digest
 from .workspace import code_identity
 
 
-def _fallback(root, task, code):
+def _fallback(root, task, code, *, allow_unbound=False):
     if not code['fingerprint_complete'] or not code['tree_sha256']:
         return 'incomplete_fingerprint'
-    if not task:
+    if not task and not allow_unbound:
         return 'no_task_evidence'
     if not code['base_is_ancestor']:
         return 'base_not_integrated'
+    if not task:
+        return None
     if (task.get('contract') or {}).get('dependencies'):
         return 'external_task_dependencies'
     if tasks.stale_sources(root, task) or gates.stale_locked_paths(root, task):
@@ -34,6 +36,26 @@ def _reason(check, heads):
     return None
 
 
+def _identity(plan, code, ref, task, runtime, session, online):
+    return dict(policy=plan['policy_sha256'], code=code_identity(code), head=code['head'],
+                branch=code['branch'], runtime=runtime, task_ref=ref, task=task, session=session,
+                online=online, selection=list(plan['checks']))
+
+
+def affected(root, config, plan, code, ref, task, runtime, heads, session, online):
+    """A reviewed subset of commands, independent of past passes. Deferred checks stay outstanding."""
+    fallback = _fallback(root, task, code, allow_unbound=ref is None)
+    choice = impact.choose(root, config, code, fallback)
+    checks = {name: plan['checks'][name] for name in choice['reasons']}
+    identity = _identity(plan, code, ref, task, runtime, session, online)
+    identity.update(mode='affected', impact=choice, run=list(checks),
+                    observations={name: sorted(heads.get(name, {})) for name in checks})
+    sha = digest(canonical(identity)) if fallback != 'incomplete_fingerprint' else None
+    return dict(plan, checks=checks, impact=choice, task_ref=ref, online=online, plan_sha256=sha,
+                approval='--affected --execute --approved-policy <policy_sha256> --approved-plan <plan_sha256>'
+                if checks and sha else None)
+
+
 def select(root, plan, code, ref, task, runtime, heads, session, online):
     """Bind the displayed command sequence and skipped observations to the reviewed snapshot."""
     fallback = _fallback(root, task, code)
@@ -46,9 +68,8 @@ def select(root, plan, code, ref, task, runtime, heads, session, online):
             pending[name] = reason
         else:
             retained[name] = next(iter(candidates))
-    identity = dict(policy=plan['policy_sha256'], code=code_identity(code), head=code['head'],
-                    branch=code['branch'], runtime=runtime, task_ref=ref, task=task, session=session, online=online,
-                    selection=list(plan['checks']), run=list(checks), reasons=pending, retained=retained,
+    identity = _identity(plan, code, ref, task, runtime, session, online)
+    identity.update(run=list(checks), reasons=pending, retained=retained,
                     observations={name: sorted(heads.get(name, {})) for name in checks})
     sha = None if fallback == 'incomplete_fingerprint' else digest(canonical(identity))
     return dict(plan, checks=checks, pending_reasons=pending, retained=retained, online=online,

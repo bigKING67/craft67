@@ -85,6 +85,7 @@ class EvidenceOrderingTests(TaskFixture):
         view = self.cli('resume')
         self.assertEqual(view['checks']['unit']['status'], 'incomplete')
         self.assertEqual(view['checks']['unit']['reason'], 'evidence_order_unresolved')
+        self.assertEqual(view['evidence_causes']['unit'], ['evidence_order_unresolved'])
         self.assertEqual(self.cli('task', 'complete', expected=1)['applied'], False)
         self.assertEqual(self.run_at('2026-11-02T09:55:00+00:00')['status'], 'passed')
         self.assertEqual(self.cli('resume')['checks']['unit']['status'], 'passed')
