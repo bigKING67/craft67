@@ -221,8 +221,14 @@ def inspect(root, base_ref, scope=()):
     conflicts = dict(code=_unmerged(changes), task_metadata=_unmerged(metadata))
     algorithm, operation = _git_context(root)
     tree, complete = (None, False) if operation or any(conflicts.values()) else _tree(root, changes, algorithm)
-    staged_raw = git(root, 'diff', '--cached', '--no-renames', '--name-only', '-z', *CODE_PATHS)
-    staged = [os.fsdecode(path) for path in staged_raw.split(b'\0') if path]
+    # A clean index needs no second index-to-HEAD scan. Preserve Git's own
+    # no-renames diff for all staged or ambiguous cases, including conflicts.
+    if any(row['status'][0] not in (' ', '?') or 'R' in row['status'] or 'C' in row['status']
+           for row in changes):
+        staged_raw = git(root, 'diff', '--cached', '--no-renames', '--name-only', '-z', *CODE_PATHS)
+        staged = [os.fsdecode(path) for path in staged_raw.split(b'\0') if path]
+    else:
+        staged = []
     remotes = {}
     for name in remote_names:
         url = git(root, 'remote', 'get-url', name).decode().strip()

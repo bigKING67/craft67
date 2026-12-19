@@ -154,6 +154,7 @@ def parser():
     verify.add_argument('--layer', dest='layers', action='append', choices=policy.CHECK_LAYERS, default=[],
                         help='Select checks by declared verification layer; repeatable')
     verify.add_argument('--execute', action='store_true')
+    verify.add_argument('--summary', action='store_true', help='With --execute, emit a one-line result without snapshots, argv or log tails')
     verify.add_argument('--approved-policy')
     verify.add_argument('--online', action='store_true', help='Read the current platform operator before executing checks')
     verify.add_argument('--task', help='Record shareable evidence for this task; default is the current task')
@@ -379,8 +380,11 @@ def _run_configured(root, config, policy_hash, args, session):
                            base_ref=args.base_ref, policy_hash=policy_hash)
         return actions.enforce(root, config, target, result, policy_hash) if target else result
     if args.command == 'verify':
-        return evidence.verify(root, config, policy_hash, args.check, args.execute, args.approved_policy, args.online,
-                               args.task, session, tier=args.tier, layers=args.layers)
+        if args.summary and not args.execute:
+            raise WorkflowError('--summary requires --execute; preview the complete checks before approval')
+        result = evidence.verify(root, config, policy_hash, args.check, args.execute, args.approved_policy, args.online,
+                                 args.task, session, tier=args.tier, layers=args.layers)
+        return evidence.execution_summary(result) if args.summary else result
     return handoff.draft(root, config, policy_hash, args.task, args.done, args.remaining, args.next_steps, args.online,
                          session, guardrails=args.guardrails, proof_files=args.proof_files,
                          review_by=args.review_by, review_notes=args.review_notes)
@@ -425,7 +429,7 @@ def run(args):
     return _run_configured(root, config, policy_hash, args, session)
 
 
-def _resume_line(result):
+def _json_line(result):
     # UTF-8 pipes can carry the original text. Keep JSONL delimiters and
     # surrogate-escaped Git filenames representable even on strict streams.
     encoding = (getattr(sys.stdout, 'encoding', None) or '').lower().replace('-', '').replace('_', '')
@@ -438,8 +442,9 @@ def main():
     try:
         args = parser().parse_args()
         result = run(args)
-        if args.command == 'resume' and (args.compact or args.brief or args.focus):
-            print(_resume_line(result))
+        if ((args.command == 'resume' and (args.compact or args.brief or args.focus))
+                or (args.command == 'verify' and args.summary)):
+            print(_json_line(result))
         else:
             print(json.dumps(result, ensure_ascii=True, indent=2))
         if result.get('kind') == 'VerificationEvidence' and result['status'] != 'passed':

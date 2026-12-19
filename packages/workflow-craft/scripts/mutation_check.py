@@ -585,6 +585,48 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "version) or legacy.is_file():",
         "test": "test_global_entry.GlobalEntryTests.test_legacy_only_pin_must_be_intact_and_predate_the_rename"
     },
+    {
+        "id": "merge_parallel_failure_branches",
+        "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+        "target": "while len(parents := check.get('supersedes', ())) == 1:",
+        "replacement": "while len(parents := check.get('supersedes', ())) >= 1:",
+        "test": "test_diagnostics.SignalTests.test_breaker_uses_only_observed_predecessors"
+    },
+    {
+        "id": "count_other_command_failures",
+        "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+        "target": "if (records.check_command(check) != command",
+        "replacement": "if (False",
+        "test": "test_diagnostics.SignalTests.test_breaker_uses_only_observed_predecessors"
+    },
+    {
+        "id": "omit_summary_approval_preview",
+        "path": "skills/workflow-craft/scripts/wc.py",
+        "target": "if args.summary and not args.execute:",
+        "replacement": "if False:",
+        "test": "test_diagnostics.DiagnosticTests.test_approval_and_status"
+    },
+    {
+        "id": "expose_execution_in_summary",
+        "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+        "target": "summary = {name: result[name] for name in keys if name in result}",
+        "replacement": "summary = dict(result)",
+        "test": "test_diagnostics.DiagnosticTests.test_only_bounded_hints_survive_and_become_stale"
+    },
+    {
+        "id": "assume_concurrent_guidance",
+        "path": "skills/workflow-craft/scripts/twc_lib/failure_signals.py",
+        "target": "if len(hints) == 1 and None not in hints:",
+        "replacement": "if hints:",
+        "test": "test_diagnostics.SignalTests.test_ambiguous_or_mismatched_evidence"
+    },
+    {
+        "id": "infer_failure_from_exit",
+        "path": "skills/workflow-craft/scripts/twc_lib/failure_signals.py",
+        "target": "if reason == 'assertion_error':",
+        "replacement": "if check.get('exit_code'):",
+        "test": "test_diagnostics.SignalTests.test_failure_classes"
+    },
 )
 
 

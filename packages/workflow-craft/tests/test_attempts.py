@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from test_tasks import TaskFixture
 from twc_lib import evidence, policy, tasks
-from twc_lib.models import WorkflowError
+from twc_lib.models import WorkflowError, canonical, digest
 
 
 class AttemptTests(TaskFixture):
@@ -80,10 +80,12 @@ class AttemptTests(TaskFixture):
         first.write_text(json.dumps(row))
         self.assertEqual(self.brief()['verification_attempts']['unit'],
                          dict(attempts=1, current=0, failed=0, incomplete=1))
-        old = dict(row, toolchain=dict(version='older'))
+        old = dict(row, toolchain=dict(version='older'), checks=[dict(c) for c in row['checks']])
         first.write_text(json.dumps(old))
         self.assertNotIn('verification_attempts', self.brief())
-        self.assertEqual(evidence._consecutive_failure_streak([('old', old)], row), (1, []))
+        row['checks'][0]['supersedes'] = [digest(canonical(old))]
+        graph = {'unit': {digest(canonical(old)): ('old', old, old['checks'][0])}}
+        self.assertEqual(evidence._consecutive_failure_streak(graph, row), (1, []))
 
     def test_legacy_without_an_id_and_invalid_id(self):
         self.assertEqual(tasks._unique_runs([('a', {'v': 1}), ('b', {'v': 1})]), [('a', {'v': 1})])

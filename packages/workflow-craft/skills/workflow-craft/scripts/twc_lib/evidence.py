@@ -7,7 +7,7 @@ import subprocess
 import threading
 import time
 
-from . import actors, task_history, tasks
+from . import actors, failure_signals, records, task_history, tasks
 from .context import binding
 from . import sessions
 from .models import WorkflowError, envelope, local_target, now, relative_path, save_local, task_ref, task_label
@@ -273,6 +273,8 @@ def execute(root, name, check, token_env, identity_token_env=None):
     result.update(ended_at=now(), duration_seconds=round(time.monotonic() - start, 3),
                   output_sha256=output_hash.hexdigest(), output_bytes=output_size)
     tail.attach(result)
+    if result['status'] == 'failed' and result['reason'] is None and '_ephemeral_tail' in result:
+        result['reason'] = failure_signals.output_signal(result['_ephemeral_tail']['redacted_tail'])
     return result
 
 
@@ -426,25 +428,32 @@ def _attempted_checks(record):
     }
 
 
-def _prior_check_failure_streak(prior_rows, check_name, record):
+def _prior_check_failure_streak(history, check, record):
+    """Only an observed predecessor establishes order, even if clocks disagree."""
+    command = records.check_command(check)
+    if command is None:
+        return 0
     streak = 0
-    for _, row in reversed(prior_rows):
-        if (row.get('contract_sha256') != record.get('contract_sha256')
+    seen = set()
+    while len(parents := check.get('supersedes', ())) == 1:
+        parent = parents[0]
+        if parent not in history or parent in seen:
+            break
+        seen.add(parent)
+        _, row, check = history[parent]
+        if (records.check_command(check) != command
+                or row.get('contract_sha256') != record.get('contract_sha256')
                 or row.get('policy_sha256') != record.get('policy_sha256')
                 or row.get('toolchain') != record.get('toolchain')
                 or row.get('task_revision', 1) != record.get('task_revision', 1)):
-            continue
-        attempted = _attempted_checks(row)
-        if check_name not in attempted:
-            continue
-        status = attempted[check_name]
-        if status == 'passed' and not row.get('drift'):
+            break
+        if check['status'] == 'passed' and not row.get('drift'):
             break
         streak += 1
     return streak
 
 
-def _consecutive_failure_streak(prior_rows, record):
+def _consecutive_failure_streak(graph, record):
     if record.get('status') == 'passed':
         return 0, []
     attempted = _attempted_checks(record)
@@ -452,10 +461,9 @@ def _consecutive_failure_streak(prior_rows, record):
         name for name, status in attempted.items()
         if status != 'passed' or record.get('drift')
     )
-    streaks = {
-        name: 1 + _prior_check_failure_streak(prior_rows, name, record)
-        for name in failing
-    }
+    current = {c['check']: c for c in record['checks']}
+    streaks = {name: 1 + _prior_check_failure_streak(graph.get(name, {}), current[name], record)
+               for name in failing}
     tripped = [name for name, count in streaks.items() if count >= _CIRCUIT_BREAKER_THRESHOLD]
     return max(streaks.values(), default=0), tripped
 
@@ -478,8 +486,8 @@ def _verify(root, config, policy_hash, checks, names, online, task, session):
     if task_record:
         record['task_revision'] = task_record['revision']
     prior_rows = tasks.evidence(root, ref) if task_record else []
-    prior = tasks.check_observations(config, ref, task_record, prior_rows, before,
-                                    policy_hash, record['toolchain']) if task_record else {}
+    graph, prior = tasks.observations(config, ref, task_record, prior_rows, before,
+                                      policy_hash, record['toolchain']) if task_record else ({}, {})
     target = local_target(root, 'evidence', record['run_id'] + '.json')
     if target.exists():
         raise WorkflowError('Evidence destination already exists')
@@ -499,7 +507,11 @@ def _verify(root, config, policy_hash, checks, names, online, task, session):
                     **record)
     if ephemeral_tails:
         response['ephemeral_failure_tails'] = ephemeral_tails
-    streak, tripped_checks = _consecutive_failure_streak(prior_rows, record)
+    guidance = {row['check']: hint for row in record['checks']
+                if (hint := failure_signals.guidance(row, checks[row['check']], record['drift']))}
+    if guidance:
+        response['failure_guidance'] = guidance
+    streak, tripped_checks = _consecutive_failure_streak(graph, record)
     if streak >= _CIRCUIT_BREAKER_THRESHOLD:
         response['circuit_breaker'] = dict(
             triggered=True,
@@ -512,3 +524,15 @@ def _verify(root, config, policy_hash, checks, names, online, task, session):
             ),
         )
     return response
+
+
+def execution_summary(result):
+    """A projection of the same approved execution, never a second check or a shorter approval."""
+    keys = ('kind', 'status', 'run_id', 'task_ref', 'task_revision', 'policy_sha256', 'provenance',
+            'drift', 'evidence', 'task_evidence', 'next_step', 'failure_guidance', 'circuit_breaker')
+    summary = {name: result[name] for name in keys if name in result}
+    summary['checks'] = [{name: row[name] for name in ('check', 'status', 'exit_code', 'reason')
+                          if row.get(name) is not None} for row in result['checks']]
+    if 'ephemeral_failure_tails' in result:
+        summary['failure_tails_omitted'] = True
+    return summary

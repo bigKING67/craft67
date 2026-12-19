@@ -231,8 +231,13 @@ def _heads(graph):
     return observations
 
 
+def observations(config, ref, task, rows, code, policy_hash, runtime):
+    graph = _observation_graph(config, ref, task, rows, code, policy_hash, runtime)
+    return graph, _heads(graph)
+
+
 def check_observations(config, ref, task, rows, code, policy_hash, runtime):
-    return _heads(_observation_graph(config, ref, task, rows, code, policy_hash, runtime))
+    return observations(config, ref, task, rows, code, policy_hash, runtime)[1]
 
 
 def _check_meta(expected):
@@ -260,7 +265,7 @@ def _attempt_summary(config, task, rows, code, policy_hash, runtime):
             name = check['check']
             if name not in checks or check['status'] == 'not_run':
                 continue
-            command = check.get('command_sha256') or records.command_hash(check['argv'], check['cwd'])
+            command = records.check_command(check)
             if command != commands[name]:
                 continue
             count = counts.setdefault(name, dict(attempts=0, failed=0, incomplete=0, current=0))
@@ -298,7 +303,7 @@ def check_states(config, ref, task, rows, code, policy_hash, runtime, *, heads=N
         expected = checks_cfg[name]
         meta = _check_meta(expected)
         for path, row, check in candidates.values():
-            command = check.get('command_sha256') or records.command_hash(check['argv'], check['cwd'])
+            command = records.check_command(check)
             matches = command == records.command_hash(expected['argv'], expected.get('cwd', '.'))
             passed = matches and check.get('status') == 'passed' and check.get('exit_code') == 0
             option = dict(status='incomplete' if row.get('drift') else 'passed' if passed
@@ -575,6 +580,8 @@ def _brief(view):
         result['verification_attempts'] = history
     if 'repeated_failures' in view:
         result['repeated_failures'] = view['repeated_failures']
+    if 'failure_guidance' in view:
+        result['failure_guidance'] = view['failure_guidance']
     result['execution'] = {key: value for key, value in view['execution'].items()
                            if key in ('state', 'completion', 'completion_problems', 'parent', 'children')}
     result['code'] = {key: value for key, value in view['code'].items()
@@ -642,8 +649,7 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
     scope = (task.get('contract') or {}).get('scope', ())
     code = scoped(snapshot, scope)
     rows = evidence(root, ref)
-    graph = _observation_graph(config, ref, task, rows, code, policy_hash, runtime)
-    heads = _heads(graph)
+    graph, heads = observations(config, ref, task, rows, code, policy_hash, runtime)
     states = check_states(config, ref, task, rows, code, policy_hash, runtime, heads=heads)
     repeated = failure_signals.repeated_failures(config, graph, heads)
     criteria = acceptance_states(task, states)
@@ -678,6 +684,9 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
                 next_actions_note=NEXT_ACTIONS_NOTE)
     if repeated:
         view['repeated_failures'] = repeated
+    guidance = failure_signals.current_guidance(config, heads)
+    if guidance:
+        view['failure_guidance'] = guidance
     if binding_changed(bound, task):
         view['binding_drift'] = dict(previous_revision=bound.get('task_revision'), current_revision=task['revision'])
         view['next_actions'] = member_actions + _refresh_actions(task, session)

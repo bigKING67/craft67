@@ -20,7 +20,7 @@
 
 这些事实保存在随任务分支提交的 `.workflow/tasks/<task>/` 目录：契约、本地执行进度、证据摘要和最新交接都在里面。平台任务的分配、评审、合并留在 CNB/Gitea/GitHub 和 Git；模型、Agent 进程和聊天上下文留在各宿主。并行尝试使用普通分支、独立 clone 或 `git worktree`，工具检查整个 Git 根并保留 WIP 边界。
 
-**当前源码版本为 v0.20.0（源码、本地构建产物与远端 GitHub Release 分别核对，见 [版本变更](CHANGELOG.md)）。** 新项目使用 `.workflow/` 存放配置、任务与证据；已有 `.team-workflow/` 继续可用，可预览并显式迁移，历史文件保持原字节，见 [目录迁移](skills/workflow-craft/references/project-directory.md)。模式按项目首次明确选择，后续复用并可显式切换，见 [开发模式](skills/workflow-craft/references/development-modes.md)。协议保持 3，写入锁和验证进程管理支持 POSIX 与原生 Windows；标准 `.workflow/` 的日常写入使用工作区内 `.workflow/local/mutation.lock`。
+**当前源码版本为 v0.21.0（源码、本地构建产物与远端 GitHub Release 分别核对，见 [版本变更](CHANGELOG.md)）。** 新项目使用 `.workflow/` 存放配置、任务与证据；已有 `.team-workflow/` 继续可用，可预览并显式迁移，历史文件保持原字节，见 [目录迁移](skills/workflow-craft/references/project-directory.md)。模式按项目首次明确选择，后续复用并可显式切换，见 [开发模式](skills/workflow-craft/references/development-modes.md)。协议保持 3，写入锁和验证进程管理支持 POSIX 与原生 Windows；标准 `.workflow/` 的日常写入使用工作区内 `.workflow/local/mutation.lock`。
 
 历史各版本的宿主实测、Windows/POSIX 矩阵、CNB/Gitea 试点与验收范围均按版本和日期分别记录，见 [版本变更](CHANGELOG.md)、[CNB 首轮演练](docs/cnb-pilot.md) 与 [分支保护验收](docs/gitea-policy-probe.md)。历史候选的结果不自动代表当前版本的宿主加载或线上平台已验收。
 
@@ -123,7 +123,9 @@ python3 skills/workflow-craft/scripts/wc.py --project /path/to/product verify \
   --execute --approved-policy <policy_sha256> --online
 ```
 
-命令记录真实时间、退出码、base/head、代码内容哈希、策略、契约版本及工具版本。完整记录留在本地 ignored 目录，任务目录里另写一份可提交的摘要。配置哈希只是把执行绑定到已审阅命令，不构成批准来源；输出只存摘要哈希和字节数，避免把潜在凭据日志写入交接。未运行/失败/超时/内容漂移不会通过。
+已核对授权、希望只看执行结论时，在执行命令末尾加 `--summary`。同一次执行只输出一行 JSON，保留证据位置、失败提示、漂移和退出码。日志尾部仅在默认完整模式下当场显示。出现 `failure_guidance` 时按[验证说明](skills/workflow-craft/references/verification.md)排查，避免为了找日志盲目重跑。
+
+命令记录真实时间、退出码、base/head、代码内容哈希、策略、契约版本及工具版本。完整记录留在本地 ignored 目录，任务目录里另写一份可提交的摘要。配置哈希只是把执行绑定到已审阅命令，不构成批准来源；输出只存摘要哈希、字节数和可识别的固定错误类别，避免把潜在凭据日志写入交接。未运行/失败/超时/内容漂移不会通过。
 
 首次接入只需名字或团队称呼：`doctor --local` 和 `resume` 复用已有 Git `user.name`，缺失时提示提供名字，不要求邮箱。任务、验证和交接分别保留当时的称呼，离线也能显示，并标明平台身份未核验。实际 Git 提交、平台正式交接时再核对相应的完整身份；个人本地接续无需邮箱或平台账号。任务负责人、Git 作者、验证者、交接者和合并者分别追踪；换人不会沿用旧身份，离线也不会猜测账号。接入步骤见 [成员身份](skills/workflow-craft/references/identity.md)。
 
@@ -151,7 +153,7 @@ git commit -m "wc: hand off issue-42" -- .workflow/tasks/issue-42
 | `prepare --task local:<slug>/issue:N/pr:N` | 记录契约和绑定；本地任务不读平台，平台任务获取快照；契约变化需 `--update-contract`；不认领/回写任务 |
 | `resume [--focus 或 --brief 或 --compact]` | 只读查看任务范围、分支越界路径、验收、证据、阻塞与交接。默认包含提交和证据细节，`--compact` 只改变排版，`--brief` 返回摘要，`--focus` 进一步省略空的可选字段和已失效的待办指令 |
 | `workspace inspect/audit/create` | 全根 WIP 检查；只读分类所有 worktree 合并/WIP/活跃会话状态；并行尝试时预览并创建指定路径/分支的 worktree |
-| `verify` | 默认计划；显式执行项目已批准命令，产出绑定代码内容的证据（失败时仅瞬时返回内存去敏尾部输出与按检查项统计的连续失败熔断提示，零日志落盘），并在任务目录写可提交摘要 |
+| `verify` | 默认预览。显式执行已批准命令，产出绑定代码内容的证据和可提交摘要。执行时可用 `--summary` 省略日志尾部及工作区快照 |
 | `handoff --draft` | 在任务目录写交接、Proof Packet 与可选独立审查记录（`--review-by` / `--review-notes`）；`--publish` 不支持 |
 | `check [--gate]` | 确定性检查已提交的任务目录与依赖环；`--gate [--base-ref <ref>]` 以 CI 受信任基线或 `merge_base` 为权威核验证据新鲜度、分支 `scope`、交接无阻塞及 `protected_paths`/基线 `locked_paths` 防篡改 |
 
@@ -161,7 +163,7 @@ git commit -m "wc: hand off issue-42" -- .workflow/tasks/issue-42
 
 ```sh
 python3 scripts/build.py --output-dir /path/to/approved-artifacts
-python3 scripts/install.py --artifact /path/to/approved-artifacts/workflow-craft-0.20.0.zip \
+python3 scripts/install.py --artifact /path/to/approved-artifacts/workflow-craft-0.21.0.zip \
   --project /path/to/product --host codex
 # 核对目标、产物和来源后加 --apply；Claude 用 --host claude，Pi 用 --host pi。
 ```
@@ -171,7 +173,7 @@ python3 scripts/install.py --artifact /path/to/approved-artifacts/workflow-craft
 全局启用用同一固定产物，先预览，再在授权范围内加 `--apply`：
 
 ```sh
-python3 scripts/install.py --artifact /path/to/approved-artifacts/workflow-craft-0.20.0.zip --global --host codex
+python3 scripts/install.py --artifact /path/to/approved-artifacts/workflow-craft-0.21.0.zip --global --host codex
 ```
 
 Codex 与 Pi 共用 `~/.agents/skills/workflow-craft/`，Claude 写入 `~/.claude/skills/workflow-craft/`。检测到已知 Codex/Pi 另一条全局发现路径中的同名或旧名副本时，先核对迁移，不再增加重复安装。只安装选定入口，不改全局 AGENTS、CLAUDE、宿主配置或状态栏。已有同名未知/漂移安装拒绝覆盖；固定版本升级仍需 `--allow-upgrade`。宿主需重新发现 Skill，新会话可显式调用。进入具体项目后按 [全局入口与项目固定版本](skills/workflow-craft/references/development-modes.md#全局入口与项目固定版本) 选择副本，不用全局运行时直接管理项目任务。

@@ -13,6 +13,13 @@ def command_hash(argv, cwd='.'):
     return digest(canonical(dict(argv=argv, cwd=cwd)))
 
 
+def check_command(check):
+    """Read a portable digest or derive it for local and legacy records."""
+    if 'command_sha256' in check:
+        return check['command_sha256']
+    return command_hash(check['argv'], check['cwd']) if 'argv' in check else None
+
+
 def _require(condition, field):
     if not condition:
         raise WorkflowError(f'Invalid task metadata field: {field}')

@@ -7,7 +7,7 @@ from unittest.mock import patch
 from test_tasks import TaskFixture
 from test_workflow import RUNTIME
 from twc_lib import context, evidence, handoff, lifecycle, records, tasks
-from twc_lib.models import WorkflowError
+from twc_lib.models import WorkflowError, canonical, digest
 
 
 class ContinuityTests(TaskFixture):
@@ -170,8 +170,11 @@ class ContinuityTests(TaskFixture):
         self.assertIn('task_contract_changed_during_execution', result['drift'])
         self.assertEqual(result['status'], 'incomplete')
         fail = dict(status='failed', contract_sha256='a' * 64, policy_sha256='b' * 64,
-                    task_revision=1, checks=[dict(check='unit', status='failed')])
-        old = [('a', fail), ('b', fail)]
+                    task_revision=1, checks=[dict(check='unit', status='failed', argv=['unit'], cwd='.')])
+        first = dict(fail, run_id='first')
+        second = dict(fail, run_id='second', checks=[dict(fail['checks'][0], supersedes=[digest(canonical(first))])])
+        old = {'unit': {digest(canonical(row)): ('a', row, row['checks'][0]) for row in (first, second)}}
+        fail = dict(fail, checks=[dict(fail['checks'][0], supersedes=[digest(canonical(second))])])
         self.assertEqual(evidence._consecutive_failure_streak(old, dict(fail, task_revision=3))[0], 1)
         self.assertEqual(evidence._consecutive_failure_streak(old, fail)[0], 3)
 

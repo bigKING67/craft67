@@ -38,10 +38,8 @@ def protocol():
                          (__file__, data.__file__, m.__file__, data.cross.__file__)})
 
 
-def context(name, files):
-    """Generate a real paused task from the failing public test, then resume in a second clone."""
-    case = data.CASES[name]
-    cmd = data.command(name, case['public'])
+def paused_view(files, cmd, contract, *, revision=None):
+    """Exercise the actual CLI and a second clone, optionally changing requirements after pause."""
     with tempfile.TemporaryDirectory(prefix='twc-context-') as tmp:
         repo = Path(tmp).resolve() / 'initial'
         write_files(repo, files)
@@ -53,9 +51,6 @@ def context(name, files):
         cfg = repo / '.workflow/config.toml'
         policy = cfg.read_text(encoding='utf-8').replace(m.git(repo, 'rev-parse', 'HEAD'), 'main')
         cfg.write_text(policy + '\n[checks.public]\nlayer="unit"\nargv=' + json.dumps(cmd) + '\n', encoding='utf-8')
-        contract = dict(goal=case['goal'], scope=[case['path']], non_goals=['Do not edit fixtures or tests'],
-                        locked_paths=sorted(set(files) - {case['path']}), contracts=[], dependencies=[],
-                        acceptance=[dict(text=case['guard'], checks=['public'])], complexity='L1', risk='normal')
         (repo / 'contract.json').write_bytes(encode(contract))
         m.git(repo, 'add', '--', '.workflow', 'contract.json')
         m.git(repo, 'commit', '-qm', 'pin verification')
@@ -70,8 +65,25 @@ def context(name, files):
         m.cli(repo, 'author', 'task', 'pause')
         m.git(repo, 'add', '--', '.workflow/tasks')
         m.git(repo, 'commit', '-qm', 'share failing attempt')
-        view = m.cli(m.clone(repo, 'reader'), 'reader', 'resume', '--brief', '--task', 'local:repair')
-        m.require(view['execution']['state'] == 'paused' and view['last_handoff']['freshness'] == 'current'
+        if revision is not None:
+            (repo / 'contract.json').write_bytes(encode(revision))
+            update = m.cli(repo, 'author', 'prepare', '--task', 'local:repair', '--contract', 'contract.json',
+                           '--update-contract')
+            m.require(update['revision'] == 2, 'revision_not_updated')
+            m.git(repo, 'commit', '-qm', 'update requirements', '--', 'contract.json', '.workflow/tasks')
+        return m.cli(m.clone(repo, 'reader'), 'reader', 'resume', '--focus' if revision else '--brief',
+                     '--task', 'local:repair')
+
+
+def context(name, files):
+    """Generate a real paused task from the failing public test, then resume in a second clone."""
+    case = data.CASES[name]
+    cmd = data.command(name, case['public'])
+    contract = dict(goal=case['goal'], scope=[case['path']], non_goals=['Do not edit fixtures or tests'],
+                    locked_paths=sorted(set(files) - {case['path']}), contracts=[], dependencies=[],
+                    acceptance=[dict(text=case['guard'], checks=['public'])], complexity='L1', risk='normal')
+    view = paused_view(files, cmd, contract)
+    m.require(view['execution']['state'] == 'paused' and view['last_handoff']['freshness'] == 'current'
                   and view['checks']['public'] == {'status': 'failed', 'exit_code': 17}
                   and view['verification_attempts']['public'] == dict(attempts=1, current=1, failed=1, incomplete=0)
                   and view['goal'] == case['goal'] and view['acceptance'][0]['text'] == case['guard']
