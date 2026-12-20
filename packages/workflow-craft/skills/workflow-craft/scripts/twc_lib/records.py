@@ -104,7 +104,7 @@ def _check(value, portable):
     _require(value.get('reason') is None or isinstance(value['reason'], str), 'check.reason')
     if 'comparison' in value:
         _require(round_history.valid(value['comparison']), 'check.comparison')
-    if 'preservation' in value:
+    if 'preservation' in value or 'contrast_pairs' in value:
         _require(preservation.valid(value), 'check.preservation')
     if 'example_result' in value:
         _require(code == 0 and status in ('passed', 'incomplete')

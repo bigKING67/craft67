@@ -1,4 +1,6 @@
 """Exhaustively trim template edges around an intact public input, within one batch."""
+import re
+
 from . import example_checks
 from .models import WorkflowError, canonical, digest
 
@@ -59,6 +61,83 @@ def _relation(value, current, old):
     return 'neither'
 
 
+_MAX_PAIRS = 3
+
+
+def _edge(first, second):
+    if not _public(first) or not _public(second):
+        return None
+    short, long = sorted((first, second), key=len)
+    if long.startswith(short):
+        return 'prefix'
+    if long.endswith(short):
+        return 'suffix'
+    return None
+
+
+def contrasts(values, indices, current):
+    """Find passing inputs collapsed onto a failure by the current candidate."""
+    changed = set(indices)
+    pairs = []
+    for i in indices:
+        used = set()
+        for j, other in enumerate(values, 1):
+            if j in changed or current[i - 1] != current[j - 1]:
+                continue
+            side = _edge(values[i - 1], other)
+            if side and side not in used:
+                pairs.append([i, j])
+                used.add(side)
+                if len(pairs) == _MAX_PAIRS:
+                    return pairs
+    return pairs
+
+
+def _pair_checksum(scan, pairs):
+    return digest(canonical([scan['sha256'], pairs]))
+
+
+def valid_pairs(link, scan, count):
+    if not isinstance(link, dict) or set(link) != {'indices', 'sha256'}:
+        return False
+    pairs = link['indices']
+    if not isinstance(pairs, list) or not 1 <= len(pairs) <= _MAX_PAIRS:
+        return False
+    changed = set(scan['indices']) if scan else set()
+    for pair in pairs:
+        if not (isinstance(pair, list) and len(pair) == 2
+                and all(type(i) is int and 1 <= i <= count for i in pair)
+                and pair[0] != pair[1]):
+            return False
+        if scan and (pair[0] not in changed or pair[1] in changed):
+            return False
+    if not all(a < b for a, b in zip(pairs, pairs[1:])):
+        return False
+    # A missing scan is a binding failure, not a malformed task. Never use its pairs.
+    if scan is None:
+        return isinstance(link['sha256'], str) and re.fullmatch('[0-9a-f]{64}', link['sha256']) is not None
+    return link['sha256'] == _pair_checksum(scan, pairs)
+
+
+def pairs_bound(row, values):
+    if 'contrast_pairs' not in row:
+        return True
+    scan = row['preservation'].get('edge_scan')
+    if not scan:
+        return False
+    neighbors = _neighbors(values, scan['indices'], scan['shortest'])
+    used = set()
+    for i, j in row['contrast_pairs']['indices']:
+        side = _edge(values[i - 1], values[j - 1])
+        if not side or (i, side) in used:
+            return False
+        used.add((i, side))
+        if i == scan['shortest'] and any(j == k and scan['relations'][label] != 'candidate'
+                                         for label, k in neighbors.items()):
+            return False
+    return True
+
+
 def _checksum(row, receipt, scan):
     # An internal consistency check, not a signature or proof of provenance.
     return digest(canonical([receipt['inputs_sha256'], receipt['snapshot'], row['output_sha256'],
@@ -71,6 +150,9 @@ def record(row, receipt, values, indices, current, old):
     relations = {label: _relation(old[i - 1], current[index - 1], old[index - 1]) for label, i in neighbors.items()}
     scan = receipt['edge_scan'] = dict(indices=indices, shortest=index, relations=relations)
     scan['sha256'] = _checksum(row, receipt, scan)
+    # Sibling metadata lets older readers validate the original receipt unchanged.
+    if pairs := contrasts(values, indices, current):
+        row['contrast_pairs'] = dict(indices=pairs, sha256=_pair_checksum(scan, pairs))
 
 
 def _relations(items):

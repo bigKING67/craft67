@@ -1508,6 +1508,76 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "other cases",
         "test": "test_round_history.HistoryProjectionTests.test_preview_discloses_nonadjacent_repaired_examples"
     },
+    {
+        "id": "pair_two_changed_inputs",
+        "path": "skills/workflow-craft/scripts/twc_lib/edge_scan.py",
+        "target": "if j in changed or current[i - 1] != current[j - 1]:",
+        "replacement": "if j == i or current[i - 1] != current[j - 1]:",
+        "test": "test_contrast_pairs.ContrastTests.test_only_changed_and_passing_inputs_with_equal_current_outputs"
+    },
+    {
+        "id": "pair_distinct_outputs",
+        "path": "skills/workflow-craft/scripts/twc_lib/edge_scan.py",
+        "target": "if j in changed or current[i - 1] != current[j - 1]:",
+        "replacement": "if j in changed:",
+        "test": "test_contrast_pairs.ContrastTests.test_only_changed_and_passing_inputs_with_equal_current_outputs"
+    },
+    {
+        "id": "unbounded_contrast_pairs",
+        "path": "skills/workflow-craft/scripts/twc_lib/edge_scan.py",
+        "target": "if len(pairs) == _MAX_PAIRS:",
+        "replacement": "if False:",
+        "test": "test_contrast_pairs.ContrastTests.test_two_edges_and_multiple_failures_bounded_in_input_order"
+    },
+    {
+        "id": "repeat_contrast_edge",
+        "path": "skills/workflow-craft/scripts/twc_lib/edge_scan.py",
+        "target": "if side and side not in used:",
+        "replacement": "if side:",
+        "test": "test_contrast_pairs.ContrastTests.test_two_edges_and_multiple_failures_bounded_in_input_order"
+    },
+    {
+        "id": "leak_nonpublic_contrast",
+        "path": "skills/workflow-craft/scripts/twc_lib/edge_scan.py",
+        "target": "if not _public(first) or not _public(second):",
+        "replacement": "if False:",
+        "test": "test_contrast_pairs.ContrastTests.test_both_inputs_must_be_public_and_edge_related"
+    },
+    {
+        "id": "allow_invalid_contrast_positions",
+        "path": "skills/workflow-craft/scripts/twc_lib/edge_scan.py",
+        "target": "and all(type(i) is int and 1 <= i <= count for i in pair)",
+        "replacement": "and True",
+        "test": "test_contrast_pairs.ContrastTests.test_pair_indices_and_binding_are_validated_even_with_updated_checksum"
+    },
+    {
+        "id": "ignore_contrast_binding",
+        "path": "skills/workflow-craft/scripts/twc_lib/edge_scan.py",
+        "target": "if not side or (i, side) in used:",
+        "replacement": "if False:",
+        "test": "test_contrast_pairs.ContrastTests.test_pair_indices_and_binding_are_validated_even_with_updated_checksum"
+    },
+    {
+        "id": "ignore_pair_in_checksum",
+        "path": "skills/workflow-craft/scripts/twc_lib/edge_scan.py",
+        "target": "return link['sha256'] == _pair_checksum(scan, pairs)",
+        "replacement": "return True",
+        "test": "test_contrast_pairs.PairTests.test_corruption_or_competing_pairs_cannot_direct_repairs"
+    },
+    {
+        "id": "invert_repair_and_keep",
+        "path": "skills/workflow-craft/scripts/twc_lib/preservation.py",
+        "target": "dict(repair=values[i - 1], keep=values[j - 1])",
+        "replacement": "dict(repair=values[j - 1], keep=values[i - 1])",
+        "test": "test_contrast_pairs.PairTests.test_nonadjacent_pair_survives_resume_without_exposing_adapter_outputs"
+    },
+    {
+        "id": "omit_pair_disclosure",
+        "path": "skills/workflow-craft/scripts/twc_lib/preservation.py",
+        "target": "equal now but different historically",
+        "replacement": "previously tested",
+        "test": "test_contrast_pairs.PairTests.test_preview_explains_disclosure_without_increasing_execution_budget"
+    },
 )
 
 

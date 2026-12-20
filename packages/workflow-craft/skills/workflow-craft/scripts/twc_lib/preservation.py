@@ -66,7 +66,8 @@ def preview(plan, extra):
             edge_scans=scans, disclosure='All outer trims around each seed are tested. Resume may display '
                                          'the shortest public difference, other differing inputs, adjacent '
                                          'matches, previously repaired inputs (including nonadjacent ones) '
-                                         'and output equality relationships.')
+                                         'and output equality relationships, including input pairs '
+                                         'equal now but different historically.')
     return total
 
 
@@ -147,6 +148,8 @@ def _comparison(row, result, old):
         if not edge_scan.valid(row, result):
             return False
         keys.add('edge_scan')
+    if 'contrast_pairs' in row and not edge_scan.valid_pairs(row['contrast_pairs'], result.get('edge_scan'), count):
+        return False
     if changed == 0:
         return (set(result) == keys and row['status'] == 'passed' and row.get('reason') is None
                 and old['output_sha256'] == row['output_sha256'] and old['output_bytes'] == row['output_bytes'])
@@ -162,6 +165,8 @@ def valid(row):
             or type(result['count']) is not int or not 1 <= result['count'] <= example_checks.MAX_CASES
             or not _hash(result['inputs_sha256']) or not regression.valid(result['snapshot'], allow_equal=True)
             or not _output(row) or {'negative_controls', 'example_result', 'candidate_regression', 'unittest'} & row.keys()):
+        return False
+    if 'contrast_pairs' in row and not result.get('changed'):
         return False
     if 'baseline' not in result:
         return set(result) == _BASE and row['status'] != 'passed' and row.get('reason') != 'preservation_changed'
@@ -179,12 +184,13 @@ def valid(row):
 
 def satisfied(check, row):
     if 'preserve' not in check:
-        return 'preservation' not in row and 'comparison' not in row
+        return 'preservation' not in row and 'comparison' not in row and 'contrast_pairs' not in row
     values = expand(check)
     result = row.get('preservation')
     return (valid(row) and result['count'] == len(values) and result['inputs_sha256'] == digest(canonical(values))
             and result['snapshot']['commit'] == check['preserve']['commit']
-            and edge_scan.bound(check['preserve'], result, values) and round_history.bound(row))
+            and edge_scan.bound(check['preserve'], result, values) and round_history.bound(row)
+            and edge_scan.pairs_bound(row, values))
 
 
 def summary(row):
@@ -226,3 +232,7 @@ def show_examples(config, states, heads):
         values = expand(config['checks'][name])
         if example := edge_scan.counterexample(values, scans[0]):
             info['counterexample'] = example
+        links = [row.get('contrast_pairs') for _, _, row in candidates.values()]
+        if links[0] and all(link == links[0] for link in links):
+            info['same_now_must_differ'] = [
+                dict(repair=values[i - 1], keep=values[j - 1]) for i, j in links[0]['indices']]
