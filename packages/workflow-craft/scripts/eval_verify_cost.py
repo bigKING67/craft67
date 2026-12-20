@@ -4,7 +4,6 @@ import argparse
 import json
 import os
 from pathlib import Path
-import shutil
 import statistics
 import subprocess
 import sys
@@ -14,6 +13,7 @@ from unittest.mock import patch
 
 import eval_acceptance as acceptance
 import eval_repairs as repairs
+from cost_fixture import trial_copy
 
 
 def trace_counts(path):
@@ -111,15 +111,13 @@ def main(argv=None):
         order = [(name, path, seq) for name, path in variants for seq in rows[name]]
         for sample in range(-1, args.samples):
             for index, (name, executable, sequence) in enumerate(order if sample % 2 == 0 else reversed(order)):
-                repo = root / f'run-{sample}-{index}'
-                shutil.copytree(seeds[name], repo)
                 trace = root / f'trace-{index}.jsonl' if sample < 0 else None
-                result = measure(repo, executable, sequence, trace)
+                with trial_copy(seeds[name]) as repo:
+                    result = measure(repo, executable, sequence, trace)
                 if trace is not None:
                     traces[name, sequence] = result
                 else:
                     rows[name][sequence].append(result)
-                shutil.rmtree(repo)
     print(json.dumps({'status': 'passed', 'samples': args.samples, 'case': 'workspace/fixed',
                       'results': {name: {seq: {'median': summarize(values), 'warmup': traces[name, seq], 'samples': values}
                                          for seq, values in groups.items()}

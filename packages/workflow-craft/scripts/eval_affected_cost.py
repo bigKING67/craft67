@@ -2,7 +2,6 @@
 """Measure full and affected verification in isolated, reproducible local projects."""
 import argparse
 import json
-import shutil
 import statistics
 import sys
 import tempfile
@@ -10,6 +9,7 @@ from pathlib import Path
 from time import perf_counter
 
 import eval_repairs as m
+from cost_fixture import trial_copy
 
 
 def seed(root, count, delayed_failure):
@@ -123,22 +123,18 @@ def experiment(samples, scales=(4, 8)):
             for failure in (False, True):
                 src = root / f'seed-{count}-{failure}'
                 seed(src, count, failure)
-                control = root / f'control-{count}'
-                shutil.copytree(src, control)
-                if failure:
-                    gate_control(control, count)
-                else:
-                    direct_failure_control(control)
-                shutil.rmtree(control)
+                with trial_copy(src) as control:
+                    if failure:
+                        gate_control(control, count)
+                    else:
+                        direct_failure_control(control)
                 groups = {'full': [], 'affected': []}
                 for sample in range(samples):
                     for sequence in (('full', 'affected') if sample % 2 == 0 else ('affected', 'full')):
-                        dest = root / f'run-{count}-{failure}-{sample}-{sequence}'
-                        shutil.copytree(src, dest)
-                        groups[sequence].append(measure(dest, count, sequence, failure))
-                        if sample == 0 and not failure:
-                            audit(dest)
-                        shutil.rmtree(dest)
+                        with trial_copy(src) as dest:
+                            groups[sequence].append(measure(dest, count, sequence, failure))
+                            if sample == 0 and not failure:
+                                audit(dest)
                 results[f'{count}-' + ('hidden_failure' if failure else 'fixed')] = {
                     name: dict(samples=rows, median={key: statistics.median(r[key] for r in rows)
                                                      for key in ('first_ms', 'total_ms', 'first_checks', 'total_checks')})
