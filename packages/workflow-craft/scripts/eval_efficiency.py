@@ -22,12 +22,17 @@ def command(case, stem):
     return ['node', stem + '.mjs']
 
 
-def notes(case):
+def contracts(case):
     locked = sorted(set(case['files']) - set(case['editable']))
     contract = dict(goal=case['goal'], scope=case['editable'], non_goals=['Do not edit tests'],
                     locked_paths=locked, contracts=[], dependencies=[], complexity='L1', risk='normal',
                     acceptance=[dict(text=text, checks=['public']) for text in case['criteria']])
     old = dict(contract, acceptance=[dict(text=case['obsolete'], checks=['public'])])
+    return old, contract
+
+
+def notes(case):
+    old, contract = contracts(case)
     view, card = blind.paused_view(case['files'], command(case, 'public'), old, revision=contract, card=True)
     require(view['revision'] == 2 and view['bounds']['scope'] == case['editable']
             and [a['text'] for a in view['acceptance']] == case['criteria']

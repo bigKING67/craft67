@@ -767,6 +767,48 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "if any(row.get('drift') for _, row, _ in candidates):",
         "test": "test_evidence_causes.EvidenceCausesTest.test_current_consensus_and_failed"
     },
+    {
+        "id": "ignore_staged_object",
+        "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+        "target": "snapshot=code, index=index, task=task,",
+        "replacement": "snapshot=code, task=task,",
+        "test": "test_card_snapshot.CardSnapshotTests.test_two_different_staged_versions_under_the_same_working_file"
+    },
+    {
+        "id": "reuse_card_after_proof_drift",
+        "path": "skills/workflow-craft/scripts/twc_lib/card.py",
+        "target": "'stale_locked', 'stale_proofs'",
+        "replacement": "'stale_locked'",
+        "test": "test_card_snapshot.CardSnapshotTests.test_stale_inputs_cannot_hide_manual_review_or_verified_text"
+    },
+    {
+        "id": "ignore_conditional_evidence",
+        "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+        "target": "observations=[digest(canonical(row)) for _, row in rows]",
+        "replacement": "observations=[]",
+        "test": "test_card_snapshot.CardSnapshotTests.test_snapshot_binds_evidence_and_refuses_incomplete_inputs"
+    },
+    {
+        "id": "reuse_unknown_card",
+        "path": "skills/workflow-craft/scripts/twc_lib/card.py",
+        "target": "if if_changed and if_changed == view.get('card_sha256'):",
+        "replacement": "if if_changed:",
+        "test": "test_card_snapshot.CardSnapshotTests.test_unchanged_is_read_only_and_never_a_pass"
+    },
+    {
+        "id": "ignore_recorded_risk",
+        "path": "skills/workflow-craft/scripts/twc_lib/records.py",
+        "target": "_require(contract[key] in choices, 'contract.' + key)",
+        "replacement": "pass",
+        "test": "test_card_snapshot.CardSnapshotTests.test_legacy_missing_levels_stay_unknown_invalid_values_are_rejected"
+    },
+    {
+        "id": "ignore_changed_handoff_protocol",
+        "path": "scripts/eval_blind.py",
+        "target": "m.require(digest(encode(frozen)) == approved_protocol, 'unapproved_protocol')",
+        "replacement": "pass",
+        "test": "test_blind.BlindTrialTests.test_changed_note_with_matching_local_digest_cannot_replace_reviewed_input"
+    },
 )
 
 

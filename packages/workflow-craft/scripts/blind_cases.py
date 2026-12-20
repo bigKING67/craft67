@@ -27,6 +27,10 @@ CASES = {
         public='public.mjs', total=14),
 }
 
+for name, total in (('clip', 20), ('headings', 8)):
+    case = cross.CASES[name]
+    CASES[name] = dict(case, path=case['target'], public='public.mjs' if name == 'clip' else 'public.py', total=total)
+
 VERSIONS_PUBLIC = '''import sys
 import tempfile
 from pathlib import Path
@@ -64,13 +68,20 @@ NETWORK = '''export async function waitForNetworkIdle(args, options) {
 def source(name, version):
     case = CASES[name]
     prefix = 'packages/browser67/' if name == 'wait' else ''
-    return cross.historical(prefix + case['path'], case[version], case[version + '_sha'])
+    path = cross.CASES[name]['path'] if name in cross.CASES else prefix + case['path']
+    return cross.historical(path, case[version], case[version + '_sha'])
 
 
 def inputs(name):
     case = CASES[name]
     files = {case['path']: source(name, 'old')}
-    if name == 'wait':
+    if name in cross.CASES:
+        if name == 'clip':
+            files[case['public']] = cross.JS_PUBLIC.encode()
+        else:
+            files['md_structure.py'] = cross.historical(cross.SUPPORT[0], case['old'], cross.SUPPORT[1])
+            files[case['public']] = cross.PY_PUBLIC.encode()
+    elif name == 'wait':
         relative = 'src/runtime/config/limits.mjs'
         files[relative] = cross.historical('packages/browser67/' + relative, case['old'],
                                            '432d7b931e182874b7cc1a3fc3bc88cb31ec7029f11e303e7da7946b1d23199d')
@@ -83,10 +94,14 @@ def inputs(name):
 
 
 def command(name, script):
-    if name == 'wait':
+    if name in ('wait', 'clip'):
         return [cross.runtime('clip'), script]
     return [cross.runtime(name), '-I', '-B', script]
 
 
-def oracle(name):
-    return Path(__file__).with_name('blind_oracles') / ('wait.mjs' if name == 'wait' else 'versions.py')
+def oracle_bytes(name):
+    if name == 'clip':
+        return cross.JS_SCORE.encode()
+    if name == 'headings':
+        return cross.PY_SCORE.encode()
+    return (Path(__file__).with_name('blind_oracles') / (name + Path(CASES[name]['public']).suffix)).read_bytes()

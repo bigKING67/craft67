@@ -13,7 +13,7 @@ import eval_repairs as m
 
 # Freeze the expected score as well as the exit code. A crash is not a caught regression.
 SCORES = {
-    'clip': {'null_only': 8, 'ascii_blank_only': 12, 'fixed': 14},
+    'clip': {'null_only': 11, 'ascii_blank_only': 17, 'fixed': 20},
     'headings': {'ignore_tables': 6, 'hide_thin_sections': 6, 'fixed': 8},
     'models': {'star_only': 6, 'omit_question': 9, 'fixed': 10},
     'workspace': {'ascii_only': 9, 'case_insensitive': 9, 'fixed': 10},

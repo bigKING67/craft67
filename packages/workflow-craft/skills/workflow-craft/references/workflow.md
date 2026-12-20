@@ -2,7 +2,7 @@
 
 新项目用 `wc`，即已核验副本的 `python3 <skill>/scripts/wc.py`。已有项目以 `entry` 返回的路径和当前配置为准。平台凭据沿用项目配置，避免混用旧项目时把新版变量传给检查子进程。接续可先用 `wc resume --card`，按需展开[任务与上下文](context.md)。已有快速检查时可用 `wc verify --pending` 预览[补验范围](verification.md)，执行需核对授权与摘要。
 
-同一会话多次核对长清单时，可显式用 `wc resume --card --delta` 跟踪已读正文。快速检查执行时可用 `--next-pending` 一并预览后续命令。每次补验仍需核对完整计划并单独执行。
+同一会话反复查看时，若只想知道卡片有无变化，用 `wc resume --card --if-changed` 获取摘要，保留原卡片后再传回 `card_sha256`。若仍要逐项查看状态，用 `wc resume --card --delta` 跟踪已读正文。快速检查执行时可用 `--next-pending` 一并预览后续命令。每次补验仍需核对完整计划并单独执行。
 
 项目已登记检查输入和影响关系时，用 `wc verify --affected` 预览首轮范围，先核对 `impact`。暂缓项仍需当前证据。接续遇到过期或冲突结果时，按 `evidence_causes` 核对差异后再补验。
 

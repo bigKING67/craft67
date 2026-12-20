@@ -48,6 +48,13 @@ for (const missing of [null, '', ' \t\n', '\u00a0']) {
   cases.push(() => assert.equal(normalizeMaxPixels(missing), 12000000));
   cases.push(() => assert.throws(
     () => normalizeClip({x: 0, y: missing, width: 10, height: 10}), {errorCode: 'INVALID_ARGUMENT'}));
+  cases.push(() => assert.throws(
+    () => normalizeClip({x: missing, y: 0, width: 10, height: 10}), {errorCode: 'INVALID_ARGUMENT'}));
+}
+for (const [x, y] of [[0, 0], [' 1.5 ', '0']]) {
+  cases.push(() => assert.doesNotThrow(() => assert.deepEqual(
+    normalizeClip({x, y, width: 10, height: 10}).clip,
+    {x: Number(x), y: Number(y), width: 10, height: 10, scale: 1})));
 }
 for (const [raw, value] of [[' 1.5 ', 1.5], [0, 0], ['0', 0], [Infinity, null], ['bad', null], [undefined, null]]) {
   cases.push(() => assert.equal(finiteNumber(raw), value));
@@ -108,7 +115,7 @@ def score(repo, name):
         script.write_text(JS_SCORE if name == 'clip' else PY_SCORE, encoding='utf-8')
         cmd = [runtime(name), str(script)] if name == 'clip' else [runtime(name), '-I', '-B', str(script)]
         passed, total = map(int, m.execute(directory, cmd).split())
-        m.require(0 <= passed <= total and total == (14 if name == 'clip' else 8), 'score_invalid')
+        m.require(0 <= passed <= total and total == (20 if name == 'clip' else 8), 'score_invalid')
         return dict(passed=passed, total=total)
 
 
@@ -184,7 +191,7 @@ def incomplete_repair(repo):
     m.git(repo, 'commit', '-qm', 'record incomplete repair')
     m.rejected(repo, 'boundary=failed')
     result = score(repo, 'clip')
-    m.require(result == dict(passed=8, total=14), 'unexpected_partial_score')
+    m.require(result == dict(passed=11, total=20), 'unexpected_partial_score')
     return dict(score=result, fast='passed', full='failed', gate='rejected')
 
 
@@ -198,7 +205,7 @@ def run_case(parent, name):
     negative = incomplete_repair(repo) if name == 'clip' else None
     (repo / case['target']).write_bytes(historical(case['path'], case['fixed'], case['fixed_sha']))
     after = score(repo, name)
-    m.require(before['passed'] == (6 if name == 'clip' else 4)
+    m.require(before['passed'] == (8 if name == 'clip' else 4)
               and after['passed'] == after['total'] == before['total'], 'supplemental')
     m.git(repo, 'add', '--', case['target'])
     m.git(repo, 'commit', '-qm', 'apply historical fix', '--', case['target'])

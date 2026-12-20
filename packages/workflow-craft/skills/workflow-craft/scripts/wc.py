@@ -92,8 +92,11 @@ def parser():
     resume_view.add_argument('--brief', action='store_true', help='Short recovery view retaining blockers and next actions')
     resume_view.add_argument('--focus', action='store_true', help='Omit empty sections and hide superseded instructions')
     resume_view.add_argument('--card', action='store_true', help='Group acceptance and condense repeated task metadata')
-    resume.add_argument('--delta', nargs='?', const='', metavar='CONTEXT_SHA256',
-                        help='With --card, issue a context digest or omit known, verified acceptance text')
+    reuse = resume.add_mutually_exclusive_group()
+    reuse.add_argument('--delta', nargs='?', const='', metavar='CONTEXT_SHA256',
+                       help='With --card, issue a context digest or omit known, verified acceptance text')
+    reuse.add_argument('--if-changed', nargs='?', const='', metavar='CARD_SHA256',
+                       help='With --card, issue a snapshot digest or report an unchanged card')
     ci = commands.add_parser('ci-plan', help='Preview Linux Actions steps and a review fingerprint for committed inputs')
     ci.add_argument('selector', metavar='WORKFLOW.yml:JOB')
     lint = commands.add_parser('check', help='Lint committed task records; offline unless explicitly requested')
@@ -374,9 +377,9 @@ def _run_configured(root, config, policy_hash, args, session):
     if args.command == 'resume':
         view = tasks.resume(root, config, policy_hash, policy.runtime_identity(), context.binding(root, session),
                             args.task, session, brief=args.brief, focus=args.focus or args.card,
-                            track_context=args.delta is not None)
+                            track_context=args.delta is not None, track_card=args.if_changed is not None)
         view['development_mode'] = modes.describe(config)
-        return card.render(view, args.delta) if args.card else view
+        return card.render(view, args.delta, if_changed=args.if_changed) if args.card else view
     if args.command == 'ci-plan':
         if config.get('coordination', {}).get('provider') != 'github':
             raise WorkflowError('ci-plan requires GitHub coordination')
@@ -406,10 +409,11 @@ def _run_configured(root, config, policy_hash, args, session):
 
 
 def run(args):
-    if args.command == 'resume' and args.delta is not None:
+    if args.command == 'resume' and (args.if_changed is not None or args.delta is not None):
+        conditional = args.if_changed is not None
         if not args.card:
-            raise WorkflowError('--delta requires --card')
-        card.validate_digest(args.delta)
+            raise WorkflowError(('--if-changed' if conditional else '--delta') + ' requires --card')
+        card.validate_digest(args.if_changed if conditional else args.delta, conditional=conditional)
     if args.command == 'handoff' and args.publish:
         raise WorkflowError('Publishing is unsupported; share reviewed drafts through the configured platform manually')
     root = workspace.root_for(Path(args.project))

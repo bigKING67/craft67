@@ -18,7 +18,7 @@ class BlindTrialTests(unittest.TestCase):
         self.enterContext(patch.object(trial.data, 'inputs', side_effect=lambda name: {
             trial.data.CASES[name]['path']: b'baseline', 'public': b'frozen'}))
         self.enterContext(patch.object(trial, 'context', return_value={'resume': b'json', 'plain': b'note'}))
-        trial.prepare(self.root)
+        self.approved = trial.prepare(self.root)
         self.worker = self.root / 'work/versions/plain'
 
     def test_protocol_and_public_side_are_frozen(self):
@@ -27,31 +27,51 @@ class BlindTrialTests(unittest.TestCase):
             previous = path.read_bytes() if path.exists() else None
             path.write_bytes(b'changed')
             with self.assertRaises(RuntimeError):
-                trial.capture(self.root)
+                trial.capture(self.root, approved_protocol=self.approved)
             if previous is not None:
                 path.write_bytes(previous)
             else:
                 path.unlink()
         with patch.object(trial.data, 'inputs', return_value={'other': b'new'}):
             with self.assertRaisesRegex(RuntimeError, 'protocol_changed'):
-                trial.capture(self.root)
+                trial.capture(self.root, approved_protocol=self.approved)
+
+    def test_extended_pairs_and_support_files_are_frozen(self):
+        self.assertEqual(set(trial.data.CASES), {'versions', 'wait', 'clip', 'headings'})
+        support = self.root / 'work/headings/resume/public'
+        support.write_bytes(b'changed')
+        with self.assertRaisesRegex(RuntimeError, 'fixture_changed'):
+            trial.capture(self.root, approved_protocol=self.approved)
+
+    def test_changed_note_with_matching_local_digest_cannot_replace_reviewed_input(self):
+        with self.assertRaises(TypeError):
+            trial.capture(self.root)
+        path = self.root / 'protocol.json'
+        original = path.read_bytes()
+        changed = json.loads(original)
+        (self.root / 'work/clip/plain/HANDOFF').write_bytes(b'changed')
+        changed['files']['clip']['plain'] = trial.digest(b'changed')
+        path.write_bytes(trial.encode(changed))
+        with self.assertRaisesRegex(RuntimeError, 'unapproved_protocol'):
+            trial.capture(self.root, approved_protocol=trial.digest(original))
+        self.assertFalse((self.root / 'first').exists())
 
     def test_missing_and_symlinked_target_are_not_submissions(self):
         target = self.worker / 'scripts/versions.py'
         target.unlink()
         with self.assertRaisesRegex(RuntimeError, 'missing_input'):
-            trial.capture(self.root)
+            trial.capture(self.root, approved_protocol=self.approved)
         try:
             target.symlink_to(self.worker / 'public')
         except OSError:
             self.skipTest('symlinks unavailable')
         with self.assertRaisesRegex(RuntimeError, 'unsafe_input'):
-            trial.capture(self.root)
+            trial.capture(self.root, approved_protocol=self.approved)
 
     def test_bad_manifest_or_one_changed_source_prevents_all_execution(self):
-        approved = trial.capture(self.root)
+        approved = trial.capture(self.root, approved_protocol=self.approved)
         with self.assertRaises(FileExistsError):
-            trial.capture(self.root)
+            trial.capture(self.root, approved_protocol=self.approved)
         with patch.object(trial, 'grade') as run:
             with self.assertRaisesRegex(RuntimeError, 'unapproved_packet'):
                 trial.score(self.root, 'f' * 64)
@@ -61,7 +81,7 @@ class BlindTrialTests(unittest.TestCase):
             run.assert_not_called()
 
     def test_duplicate_entry_cannot_replace_a_missing_pair(self):
-        trial.capture(self.root)
+        trial.capture(self.root, approved_protocol=self.approved)
         path = self.root / 'first/manifest.json'
         manifest = json.loads(path.read_bytes())
         manifest['entries'][-1] = manifest['entries'][0]
@@ -75,10 +95,10 @@ class BlindTrialTests(unittest.TestCase):
 
         target = self.worker / 'scripts/versions.py'
         target.write_bytes(b'correct')
-        first = trial.capture(self.root)
+        first = trial.capture(self.root, approved_protocol=self.approved)
         target.write_bytes(b'changed')
         (self.root / 'work/wait/resume/src/server/browser-core/wait.mjs').write_bytes(b'correct')
-        second = trial.capture(self.root, first)
+        second = trial.capture(self.root, first, approved_protocol=self.approved)
         with patch.object(trial, 'grade', side_effect=grade):
             report = trial.score(self.root, first)
             self.assertEqual(report['summary']['plain']['first_pass'], 1)

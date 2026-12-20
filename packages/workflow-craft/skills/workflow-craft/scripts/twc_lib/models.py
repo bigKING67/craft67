@@ -9,6 +9,8 @@ import uuid
 
 
 TASK_DEPENDENCY_RE = re.compile(r'^(?:local:[a-z0-9][a-z0-9_-]{0,63}|(?:issue|pr):[1-9][0-9]*)$')
+COMPLEXITY_LEVELS = ('L0', 'L1', 'L2')
+RISK_LEVELS = ('normal', 'elevated', 'critical')
 
 
 def is_task_dependency_ref(value):
@@ -168,9 +170,9 @@ def validate_contract(value, root, *, personal=False):
     if not value['scope'] or not value['acceptance']:
         raise WorkflowError('Contract scope and acceptance cannot be empty' + hint)
     _validate_contract_scope(value['scope'], root, hint)
-    if value.get('complexity') not in ('L0', 'L1', 'L2'):
+    if value.get('complexity') not in COMPLEXITY_LEVELS:
         raise WorkflowError('complexity must be L0/L1/L2')
-    if value.get('risk') not in ('normal', 'elevated', 'critical'):
+    if value.get('risk') not in RISK_LEVELS:
         raise WorkflowError('risk must be normal/elevated/critical')
     if any(not (x.startswith(('https://', 'http://')) or is_task_dependency_ref(x)) for x in value['dependencies']):
         raise WorkflowError('Dependencies must be authoritative http(s) URLs or task refs (local:<slug>, issue:<N>, pr:<N>)')

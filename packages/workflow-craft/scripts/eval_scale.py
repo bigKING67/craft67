@@ -98,12 +98,18 @@ def setup(root, env):
     return clone
 
 
-def measure(repo, env, samples, expected, tokenizer, flag):
+def measure(repo, env, samples, expected, tokenizer, flag, *, known=None):
     args = [sys.executable, '-B', str(CLI), '--project', '.', '--session', 'second', 'resume', flag]
-    trace = repo.parent / (expected + flag + '.jsonl')
+    if known:
+        args.extend(['--if-changed', known])
+    trace = repo.parent / (expected + flag + ('-repeat' if known else '') + '.jsonl')
     # Count Git invocations in a separate warmup so tracing does not distort timed samples.
     observed = json.loads(command(args, repo, dict(env, GIT_TRACE2_EVENT=str(trace))))
-    require(observed['checks']['syntax']['status'] == expected, 'incorrect evidence state')
+    if known:
+        require(observed['status'] == 'card_unchanged' and observed['card_sha256'] == known
+                and not observed['merge_authorized'], 'incorrect conditional response')
+    else:
+        require(observed['checks']['syntax']['status'] == expected, 'incorrect evidence state')
     trace_rows = (json.loads(line) for line in trace.read_bytes().splitlines())
     commands = [row.get('name') for row in trace_rows if row.get('event') == 'cmd_name']
     require('status' in commands, 'Git Trace2 unavailable')
@@ -117,7 +123,7 @@ def measure(repo, env, samples, expected, tokenizer, flag):
         sizes.append(len(data))
         if tokenizer:
             tokens.append(len(tokenizer.encode_ordinary(data.decode('utf-8'))))
-    metrics = dict(evidence=expected, median_ms=round(median(timings), 2), samples=samples,
+    metrics = dict(evidence='unchanged' if known else expected, median_ms=round(median(timings), 2), samples=samples,
                    git_commands=len(commands), git_status=commands.count('status'), git_ls_files=commands.count('ls-files'),
                    output_bytes=median(sizes), tokens=median(tokens) if tokens else None)
     return metrics, observed
@@ -149,7 +155,14 @@ def compare(repo, env, samples, expected, tokenizer):
              for g in reading['acceptance'] for i, t in g['items']] == active['acceptance'], 'lost acceptance')
     require(card['output_bytes'] < focus['output_bytes'] and card['git_ls_files'] == 1
             and card['git_commands'] == focus['git_commands'], 'card regression')
-    return dict(compact=full, brief=brief, focus=focus, card=card)
+    initial = json.loads(command([sys.executable, '-B', str(CLI), '--project', '.', '--session', 'second',
+                                  'resume', '--card', '--if-changed'], repo, env))
+    key = initial.pop('card_sha256')
+    require(key and initial == reading, 'conditional read lost initial state')
+    repeat, _ = measure(repo, env, samples, expected, tokenizer, '--card', known=key)
+    require(repeat['git_ls_files'] == 1 and repeat['output_bytes'] < card['output_bytes'],
+            'conditional read did not refresh or reduce output')
+    return dict(compact=full, brief=brief, focus=focus, card=card, unchanged=repeat)
 
 
 def evaluate(revision, samples, tokenizer=None):

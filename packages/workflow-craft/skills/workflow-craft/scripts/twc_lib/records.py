@@ -3,7 +3,7 @@ from datetime import datetime
 from pathlib import PurePosixPath, PureWindowsPath
 import re
 
-from .models import WorkflowError, canonical, digest
+from .models import COMPLEXITY_LEVELS, RISK_LEVELS, WorkflowError, canonical, digest
 
 CHECK_LAYERS = ('static', 'unit', 'integration', 'e2e', 'runtime', 'eval')
 CHECK_TIERS = ('fast', 'full')
@@ -134,6 +134,9 @@ def _validate_task_record(value):
     if contract is not None:
         _require(isinstance(contract.get('goal'), str), 'contract.goal')
         _require(isinstance(contract.get('integrator'), str), 'contract.integrator')
+        for key, choices in (('complexity', COMPLEXITY_LEVELS), ('risk', RISK_LEVELS)):
+            if key in contract:
+                _require(contract[key] in choices, 'contract.' + key)
         for name in ('scope', 'non_goals', 'dependencies', 'contracts'):
             _require(_strings(contract.get(name)), 'contract.' + name)
         _require(isinstance(contract.get('acceptance'), list), 'contract.acceptance')

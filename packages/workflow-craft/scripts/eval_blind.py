@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Operator-run paired trials. No model API, remote checkout or installation required."""
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 from pathlib import Path
@@ -31,14 +32,15 @@ def write_files(root, files):
 
 
 def protocol():
-    return dict(schema=1, cases=data.CASES, arms=list(ARMS), attempts=2,
+    return dict(schema=2, cases=data.CASES, arms=list(ARMS), attempts=2,
                 files={name: {key: digest(blob) for key, blob in data.inputs(name).items()} for name in data.CASES},
-                oracle={name: digest(data.oracle(name).read_bytes()) for name in data.CASES},
+                oracle={name: digest(data.oracle_bytes(name)) for name in data.CASES},
                 harness={Path(mod).name: digest(Path(mod).read_bytes()) for mod in
                          (__file__, data.__file__, m.__file__, data.cross.__file__)})
 
 
-def paused_view(files, cmd, contract, *, revision=None, card=False):
+@contextmanager
+def paused_clone(files, cmd, contract, *, revision=None):
     """Exercise the actual CLI and a second clone, optionally changing requirements after pause."""
     with tempfile.TemporaryDirectory(prefix='twc-context-') as tmp:
         repo = Path(tmp).resolve() / 'initial'
@@ -71,7 +73,11 @@ def paused_view(files, cmd, contract, *, revision=None, card=False):
                            '--update-contract')
             m.require(update['revision'] == 2, 'revision_not_updated')
             m.git(repo, 'commit', '-qm', 'update requirements', '--', 'contract.json', '.workflow/tasks')
-        clone = m.clone(repo, 'reader')
+        yield m.clone(repo, 'reader')
+
+
+def paused_view(files, cmd, contract, *, revision=None, card=False):
+    with paused_clone(files, cmd, contract, revision=revision) as clone:
         view = m.cli(clone, 'reader', 'resume', '--focus' if revision else '--brief', '--task', 'local:repair')
         if card:
             return view, m.cli(clone, 'reader', 'resume', '--card', '--task', 'local:repair')
@@ -85,15 +91,24 @@ def context(name, files):
     contract = dict(goal=case['goal'], scope=[case['path']], non_goals=['Do not edit fixtures or tests'],
                     locked_paths=sorted(set(files) - {case['path']}), contracts=[], dependencies=[],
                     acceptance=[dict(text=case['guard'], checks=['public'])], complexity='L1', risk='normal')
-    view = paused_view(files, cmd, contract)
+    view, card = paused_view(files, cmd, contract, card=True)
     m.require(view['execution']['state'] == 'paused' and view['last_handoff']['freshness'] == 'current'
                   and view['checks']['public'] == {'status': 'failed', 'exit_code': 17}
                   and view['verification_attempts']['public'] == dict(attempts=1, current=1, failed=1, incomplete=0)
                   and view['goal'] == case['goal'] and view['acceptance'][0]['text'] == case['guard']
                   and view['bounds']['scope'] == [case['path']], 'recovery_loss')
+    m.require(card['goal'] == view['goal'] and card['checks'] == view['checks']
+              and card['execution']['state'] == 'paused'
+              and card['bounds']['risk'] == 'normal' and card['bounds']['complexity'] == 'L1'
+              and card['bounds'] == view['bounds']
+              and all(card['last_handoff'].get(k) == v for k, v in view['last_handoff'].items()
+                      if v not in (None, [], {}))
+              and card['next_actions'] == view['next_actions'] and not card['merge_authorized']
+              and [dict(id=i, text=t, status=g['status'], checks=g['checks'])
+                   for g in card['acceptance'] for i, t in g['items']] == view['acceptance'], 'recovery_loss')
     plain = '\n'.join([case['goal'], case['guard'], f"Edit only {case['path']}. Do not edit fixtures or tests.",
                        'Paused after one public failure (exit 17). Repair and verify public and boundary behavior.\n'])
-    return {'plain': plain.encode(), 'resume': encode(view)}
+    return {'plain': plain.encode(), 'resume': encode(card)}
 
 
 def prepare(root):
@@ -144,9 +159,10 @@ def submission(root, name, arm, frozen):
     return candidate, (directory / 'HANDOFF').stat().st_size
 
 
-def capture(root, previous=None):
+def capture(root, previous=None, *, approved_protocol):
     """Freeze all submissions before revealing any score. Preserve the exact bytes for replay."""
     frozen = frozen_protocol(root)
+    m.require(digest(encode(frozen)) == approved_protocol, 'unapproved_protocol')
     records, blobs = [], {}
     for name in data.CASES:
         for arm in ARMS:
@@ -167,7 +183,7 @@ def grade(name, blob):
     case = data.CASES[name]
     files = data.inputs(name)
     files[case['path']] = blob
-    oracle = data.oracle(name)
+    oracle = 'oracle' + Path(case['public']).suffix
     with tempfile.TemporaryDirectory(prefix='twc-grade-') as tmp:
         repo = Path(tmp).resolve()
         write_files(repo, files)
@@ -176,8 +192,8 @@ def grade(name, blob):
         m.require(public.returncode in (0, 17), 'invalid_public_execution')
     with tempfile.TemporaryDirectory(prefix='twc-hidden-') as tmp:
         repo = Path(tmp).resolve()
-        write_files(repo, {**files, oracle.name: oracle.read_bytes()})
-        output = m.execute(repo, data.command(name, oracle.name))
+        write_files(repo, {**files, oracle: data.oracle_bytes(name)})
+        output = m.execute(repo, data.command(name, oracle))
         elapsed_ms = round((perf_counter() - start) * 1000)
     passed, total = map(int, output.split())
     m.require(total == case['total'] and 0 <= passed <= total, 'score_invalid')
@@ -234,23 +250,27 @@ def score(root, approved, retry=False):
 
 def controls():
     """Exercise the same reader, sealing and scoring paths without claiming a solver ran."""
+    zero = data.source('clip', 'fixed').replace(b'x === null || y === null', b'!x || !y')
+    regression = grade('clip', zero)
+    m.require(regression['public'] and regression['passed'] == 18 and not regression['accepted'],
+              'zero_coordinate_regression')
     with tempfile.TemporaryDirectory(prefix='twc-control-') as tmp:
         root = Path(tmp).resolve() / 'trial'
-        prepare(root)
+        approved = prepare(root)
         for name, case in data.CASES.items():
             (root / 'work' / name / 'resume' / case['path']).write_bytes(data.source(name, 'fixed'))
-        first = capture(root)
+        first = capture(root, approved_protocol=approved)
         for name, case in data.CASES.items():
             (root / 'work' / name / 'plain' / case['path']).write_bytes(data.source(name, 'fixed'))
-        report = score(root, capture(root, first), retry=True)
+        report = score(root, capture(root, first, approved_protocol=approved), retry=True)
         for row in report['cases']:
             old = row['arm'] == 'plain'
             observed = row['first']
-            count = {'versions': 7, 'wait': 4}[row['case']] if old else observed['total']
+            count = {'versions': 7, 'wait': 4, 'clip': 8, 'headings': 4}[row['case']] if old else observed['total']
             m.require(observed['passed'] == count and observed['public'] != old and observed['accepted'] != old
                       and row.get('retry', observed)['accepted'], 'control_regression')
     return dict(status='passed', mode='historical_controls_only', cases=list(data.CASES),
-                original_rejected=2, repaired_accepted=2, retry_recovered=2)
+                original_rejected=len(data.CASES), repaired_accepted=len(data.CASES), retry_recovered=len(data.CASES))
 
 
 def main():
@@ -262,6 +282,8 @@ def main():
         cmd.add_argument('trial', type=Path)
         if action == 'capture':
             cmd.add_argument('--previous', help='Original manifest SHA-256, for the single retry round')
+            cmd.add_argument('--approved-protocol', required=True,
+                             help='Bind collection to the independently recorded preparation digest')
         if action == 'score':
             cmd.add_argument('--approved-manifest', required=True, help='Review code before execution. No sandbox.')
             cmd.add_argument('--retry', action='store_true')
@@ -270,7 +292,8 @@ def main():
         if args.action == 'prepare':
             report = dict(status='prepared', protocol=prepare(args.trial))
         elif args.action == 'capture':
-            report = dict(status='captured', manifest=capture(args.trial, args.previous))
+            report = dict(status='captured', manifest=capture(args.trial, args.previous,
+                                                              approved_protocol=args.approved_protocol))
         elif args.action == 'score':
             report = score(args.trial, args.approved_manifest, args.retry)
         else:

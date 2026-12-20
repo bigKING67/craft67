@@ -6,9 +6,15 @@ from . import layout
 from .models import WorkflowError
 
 
-def validate_digest(value):
+def validate_digest(value, *, conditional=False):
     if value and not re.fullmatch('[0-9a-f]{64}', value):
+        if conditional:
+            raise WorkflowError('Expected card_sha256 from resume --card --if-changed')
         raise WorkflowError('Expected context_sha256 from resume --card --delta')
+
+
+def drifted(view):
+    return any(view.get(key) for key in ('binding_drift', 'stale_sources', 'stale_locked', 'stale_proofs'))
 
 
 def _criteria(rows):
@@ -38,18 +44,21 @@ def _code(code, task):
     return result
 
 
-def render(view, known=None):
+def render(view, known=None, *, if_changed=None):
     """An opt-in reading view. Non-task and blocked responses keep all diagnostics."""
     if view.get('status') != 'ok' or 'acceptance' not in view:
         return view
+    if if_changed and if_changed == view.get('card_sha256'):
+        return dict(status='card_unchanged', task=view['task'], revision=view['revision'],
+                    card_sha256=if_changed, merge_authorized=False,
+                    reload='resume --card --task ' + view['task'])
     result = dict(view)
     result.pop('resolved_by', None)
     result['mode'] = result.pop('development_mode')['current']
     result['code'] = _code(view['code'], view['task'])
     result['bounds'] = {k: v for k, v in view['bounds'].items() if k == 'scope' or v}
     result['acceptance'] = _criteria(view['acceptance'])
-    if (known and known == view.get('context_sha256')
-            and not any(view.get(key) for key in ('binding_drift', 'stale_sources', 'stale_locked'))):
+    if known and known == view.get('context_sha256') and not drifted(view):
         for group in result['acceptance']:
             if group['status'] == 'verified':
                 group['known_ids'] = [key for key, _ in group.pop('items')]

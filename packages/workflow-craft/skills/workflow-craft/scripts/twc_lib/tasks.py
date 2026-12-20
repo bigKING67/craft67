@@ -8,7 +8,7 @@ import os
 import re
 import uuid
 
-from . import acceptance, actors, failure_signals, gates, layout, records, sessions, task_history
+from . import acceptance, actors, card, failure_signals, gates, layout, records, sessions, task_history
 from .models import WorkflowError, acceptance_items, canonical, digest, now, read_json, relative_path, task_ref, task_label
 from .workspace import code_identity, git, inspect, portable, require_settled, scoped, succeeds
 
@@ -533,7 +533,8 @@ def _handoff_view(config, handoff, task, code, states, stale, gate_view):
 def _bounds(task):
     contract = task.get('contract') or {}
     return dict(scope=contract.get('scope', []), non_goals=contract.get('non_goals', []),
-                locked_paths=contract.get('locked_paths', []), sources=[row['path'] for row in task['sources']])
+                locked_paths=contract.get('locked_paths', []), sources=[row['path'] for row in task['sources']],
+                **{key: contract[key] for key in ('risk', 'complexity') if key in contract})
 
 
 def _interrupted(snapshot):
@@ -616,8 +617,34 @@ def _focus(brief):
     return result
 
 
+def _resume_criteria(task, states, execution):
+    """Local review applies only while completion is current. It never replaces a check."""
+    criteria = acceptance_states(task, states)
+    if execution['completion'] == 'current':
+        reviewed = set(execution['reviewed_acceptance'])
+        for row in criteria:
+            if row['status'] == 'needs_review' and row['id'] in reviewed:
+                row['status'] = 'locally_reviewed'
+    return criteria
+
+
+def _card_snapshot(result, task, code, policy_hash, runtime, handoff, rows):
+    """Bind even changes hidden by the reading view, such as two dirty edits on the same path."""
+    if not code['fingerprint_complete'] or not code['tree_sha256'] or card.drifted(result):
+        return None
+    # The worktree digest deliberately masks staged content. Bind the raw index
+    # delta against this HEAD too, even for a second edit of an already dirty file.
+    index = None
+    if code['staged'] or code['task_metadata_changes']:
+        index = digest(git(code['root'], 'diff-index', '--cached', '--raw', '--no-abbrev', '--no-renames',
+                           '--ignore-submodules=none', '-z', code['head'], '--'))
+    return digest(canonical(dict(snapshot=code, index=index, task=task,
+                                 policy=policy_hash, runtime=runtime, handoff=handoff,
+                                 observations=[digest(canonical(row)) for _, row in rows], view=result)))
+
+
 def resume(root, config, policy_hash, runtime, bound, explicit=None, session=None, *,
-           brief=False, focus=False, track_context=False):
+           brief=False, focus=False, track_context=False, track_card=False):
     """Read-only start-of-session view of where the task stands."""
     member = actors.member_name(root)
     member_actions = []
@@ -655,7 +682,6 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
     graph, heads = observations(config, ref, task, rows, code, policy_hash, runtime)
     states = check_states(config, ref, task, rows, code, policy_hash, runtime, heads=heads)
     repeated = failure_signals.repeated_failures(config, graph, heads)
-    criteria = acceptance_states(task, states)
     handoff = latest_handoff(root, ref)
     stale = stale_sources(root, task)
     gate_view, gate_actions = gates.resume_gate_projection(
@@ -669,10 +695,7 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
     if last and last['freshness'] == 'stale':
         gate_actions.append('review_stale_handoff_before_reuse')
     execution = lifecycle.view(root, config, policy_hash, runtime, task, code, tree)
-    if execution['completion'] == 'current':
-        for row in criteria:
-            if row['status'] == 'needs_review' and row['id'] in execution['reviewed_acceptance']:
-                row['status'] = 'locally_reviewed'
+    criteria = _resume_criteria(task, states, execution)
     actions = _collect_resume_actions(root, ref, code, stale, gate_actions, states, criteria, repeated)
     view = dict(status='ok', task_ref=ref, resolved_by=resolved_by, revision=task['revision'], execution=execution,
                 session=sessions.selected(session), bounds=_bounds(task),
@@ -698,6 +721,8 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
         view['next_actions'] = member_actions + _refresh_actions(task, session)
     if focus:
         result = _focus(_brief(view))
+        if track_card:
+            result['card_sha256'] = _card_snapshot(result, task, code, policy_hash, runtime, handoff, rows)
         if track_context:
             # Only the reading context, never an approval or a cache of results.
             result['context_sha256'] = digest(canonical(dict(
