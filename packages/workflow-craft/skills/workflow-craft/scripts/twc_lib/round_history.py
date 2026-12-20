@@ -102,6 +102,51 @@ def _changes(prior, row):
     return delta
 
 
+# Bound the amount of old behavior carried into a repair. Each round is
+# a contiguous group of identical candidate snapshots, including its retries.
+_MAX_ROUNDS = 6
+_MAX_EXAMPLES = 3
+
+
+def _recent(nodes, prior, row):
+    rows = [row, prior]
+    while len(rows) < _MAX_ROUNDS:
+        older = _previous(nodes, rows[-1])
+        if older is None:
+            break
+        rows.append(older)
+    observed = {}
+    for item in rows:
+        key = item['preservation']['snapshot']['current_sha256']
+        outcome = item['output_sha256'], item['comparison']['indices']
+        if observed.setdefault(key, outcome) != outcome:
+            return []  # The same candidate behaved differently after a later edit.
+    return [set(item['comparison']['indices']) for item in reversed(rows)]
+
+
+def _repair_history(nodes, prior, row):
+    if not row['comparison']['indices']:
+        return None
+    rounds = _recent(nodes, prior, row)
+    if len(rounds) < 3:
+        return None
+    # A position can be reopened only after an observed mismatch and repair.
+    repaired = set()
+    flips = {}
+    for before, after in zip(rounds, rounds[1:]):
+        repaired.update(before - after)
+        for index in before ^ after:
+            flips[index] = flips.get(index, 0) + 1
+    if not repaired:
+        return None
+    current = rounds[-1]
+    watch = dict(rounds=len(rounds))
+    for name, indices in (('reopened', repaired & current), ('keep_passing', repaired - current)):
+        watch[name] = len(indices)
+        watch[name + '_indices'] = sorted(indices, key=lambda i: (-flips[i], i))[:_MAX_EXAMPLES]
+    return watch
+
+
 def project(history, current):
     """The sole cross-tree head must also be the selected current observation."""
     changes = {}
@@ -112,5 +157,7 @@ def project(history, current):
         row = nodes[keys[0]]
         prior = _previous(nodes, row)
         if prior and (delta := _changes(prior, row)):
+            if watch := _repair_history(nodes, prior, row):
+                delta['repair_history'] = watch
             changes[name] = delta
     return changes

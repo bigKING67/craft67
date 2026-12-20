@@ -65,7 +65,8 @@ def preview(plan, extra):
         plan['preservation_protocol'].update(
             edge_scans=scans, disclosure='All outer trims around each seed are tested. Resume may display '
                                          'the shortest public difference, other differing inputs, adjacent '
-                                         'matches and output equality relationships.')
+                                         'matches, previously repaired inputs (including nonadjacent ones) '
+                                         'and output equality relationships.')
     return total
 
 
@@ -196,10 +197,19 @@ def summary(row):
 
 def show_regressions(checks, changes):
     for name, delta in changes.items():
-        if 'first_regression' in delta and 'shrink' in checks[name]['preserve']:
-            value = expand(checks[name])[delta['first_regression'] - 1]
+        if 'shrink' not in checks[name]['preserve']:
+            continue
+        values = expand(checks[name])
+        if 'first_regression' in delta:
+            value = values[delta['first_regression'] - 1]
             if edge_scan._public(value):
                 delta['regressed_input'] = value
+        history = delta.get('repair_history', {})
+        for key in ('reopened', 'keep_passing'):
+            candidates = (values[i - 1] for i in history.get(key + '_indices', ()))
+            examples = [value for value in candidates if edge_scan._public(value)]
+            if examples:
+                delta[key + '_inputs'] = examples
 
 
 def show_examples(config, states, heads):

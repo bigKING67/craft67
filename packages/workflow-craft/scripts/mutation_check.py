@@ -1438,6 +1438,76 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "if False:",
         "test": "test_round_history.RoundTests.test_stale_unrelated_task_lock_cannot_enter_history"
     },
+    {
+        "id": "reopen_first_regression",
+        "path": "skills/workflow-craft/scripts/twc_lib/round_history.py",
+        "target": "repaired.update(before - after)",
+        "replacement": "repaired.update(before ^ after)",
+        "test": "test_round_history.HistoryProjectionTests.test_persistent_differences_are_not_reopened"
+    },
+    {
+        "id": "reopen_only_new_failures",
+        "path": "skills/workflow-craft/scripts/twc_lib/round_history.py",
+        "target": "('reopened', repaired & current)",
+        "replacement": "('reopened', repaired & current & (rounds[-1] - rounds[-2]))",
+        "test": "test_round_history.RoundTests.test_recurring_failures_and_repaired_cases_are_separate_on_handoff"
+    },
+    {
+        "id": "forget_earlier_repairs",
+        "path": "skills/workflow-craft/scripts/twc_lib/round_history.py",
+        "target": "repaired.update(before - after)",
+        "replacement": "repaired = before - after",
+        "test": "test_round_history.HistoryProjectionTests.test_prioritize_flips_and_cap_examples_per_group"
+    },
+    {
+        "id": "count_only_first_flip",
+        "path": "skills/workflow-craft/scripts/twc_lib/round_history.py",
+        "target": "flips.get(index, 0) + 1",
+        "replacement": "1",
+        "test": "test_round_history.HistoryProjectionTests.test_prioritize_flips_and_cap_examples_per_group"
+    },
+    {
+        "id": "unbounded_repair_examples",
+        "path": "skills/workflow-craft/scripts/twc_lib/round_history.py",
+        "target": "[:_MAX_EXAMPLES]",
+        "replacement": "[:]",
+        "test": "test_round_history.HistoryProjectionTests.test_prioritize_flips_and_cap_examples_per_group"
+    },
+    {
+        "id": "reuse_old_repair",
+        "path": "skills/workflow-craft/scripts/twc_lib/round_history.py",
+        "target": "_MAX_ROUNDS = 6",
+        "replacement": "_MAX_ROUNDS = 7",
+        "test": "test_round_history.HistoryProjectionTests.test_bounded_window_excludes_older_repairs_and_unstable_revisits"
+    },
+    {
+        "id": "ignore_unstable_revisit",
+        "path": "skills/workflow-craft/scripts/twc_lib/round_history.py",
+        "target": "observed.setdefault(key, outcome) != outcome",
+        "replacement": "False",
+        "test": "test_round_history.HistoryProjectionTests.test_bounded_window_excludes_older_repairs_and_unstable_revisits"
+    },
+    {
+        "id": "leak_unapproved_history_inputs",
+        "path": "skills/workflow-craft/scripts/twc_lib/preservation.py",
+        "target": "if 'shrink' not in checks[name]['preserve']:",
+        "replacement": "if False:",
+        "test": "test_round_history.RoundTests.test_plain_checks_and_changed_sources_cannot_show_history_examples"
+    },
+    {
+        "id": "display_unprintable_repair",
+        "path": "skills/workflow-craft/scripts/twc_lib/preservation.py",
+        "target": "examples = [value for value in candidates if edge_scan._public(value)]",
+        "replacement": "examples = list(candidates)",
+        "test": "test_round_history.HistoryProjectionTests.test_only_printable_short_inputs_of_opted_in_scans_can_be_displayed"
+    },
+    {
+        "id": "omit_repair_disclosure",
+        "path": "skills/workflow-craft/scripts/twc_lib/preservation.py",
+        "target": "previously repaired inputs (including nonadjacent ones)",
+        "replacement": "other cases",
+        "test": "test_round_history.HistoryProjectionTests.test_preview_discloses_nonadjacent_repaired_examples"
+    },
 )
 
 

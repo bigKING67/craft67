@@ -1,11 +1,12 @@
 """Cross-candidate diagnostics must never supply a current pass."""
 import json
 import os
+import unittest
 from unittest.mock import patch
 
 import test_preservation
 from test_tasks import TaskFixture
-from twc_lib import evidence
+from twc_lib import evidence, preservation, round_history
 from twc_lib.models import WorkflowError
 
 
@@ -70,6 +71,57 @@ class RoundTests(TaskFixture):
         self.assertEqual(self.resume()['checks']['keep']['status'],'incomplete')
         self.source.write_text('new edit\n')
         self.assertNotIn('behavior_changes', self.resume())
+
+    def test_recurring_failures_and_repaired_cases_are_separate_on_handoff(self):
+        self.setup_rounds(scan=True)
+        self.run_round('123')
+        self.run_round('24')
+        self.verify()  # Retry a candidate without adding a round.
+        result = self.run_round('13')
+        self.assertEqual(result['status'], 'incomplete')
+        change = result['behavior_changes']['keep']
+        history = dict(rounds=3, reopened=2, reopened_indices=[1, 3],
+                       keep_passing=2, keep_passing_indices=[4, 2])
+        self.assertEqual(change.get('repair_history'), history)
+        self.assertEqual(evidence.execution_summary(result)['behavior_changes']['keep'], change)
+        self.assertNotIn('reopened_inputs', change)
+        card = self.resume()['behavior_changes']['keep']
+        self.assertEqual(card, dict(change, regressed_input='core', reopened_inputs=['core', 'BCDEcore'],
+                                    keep_passing_inputs=['CDEcore', 'ABCDEcore']))
+        self.assertEqual(self.resume()['checks']['keep']['status'], 'incomplete')
+        self.assertNotIn('repair_history', (self.root / result['task_evidence']).read_text())
+        self.assertEqual(list(self.pending()['checks']), ['keep'])
+        still = self.run_round('123')['behavior_changes']['keep']
+        self.assertEqual(still['regressed'], 1)
+        self.assertEqual(still['repair_history']['reopened'], 3)
+        self.assertNotIn('repair_history', self.run_round('fixed')['behavior_changes']['keep'])
+        self.assertFalse(self.pending()['checks'])
+
+    def test_plain_checks_and_changed_sources_cannot_show_history_examples(self):
+        self.setup_rounds()
+        self.run_round('1')
+        self.run_round('4')
+        self.run_round('1')
+        change = self.resume()['behavior_changes']['keep']
+        self.assertEqual(change.get('repair_history'),
+                         dict(rounds=3, reopened=1, reopened_indices=[1], keep_passing=1, keep_passing_indices=[4]))
+        self.assertFalse(any(k.endswith('_inputs') for k in change))
+        self.assertNotIn('private-', json.dumps(change))
+        self.source.write_text('unverified\n')
+        self.assertNotIn('behavior_changes', self.resume())
+
+    def test_history_stops_before_missing_ancestor_but_keeps_verified_pair(self):
+        self.setup_rounds()
+        first = self.run_round('1')
+        second = self.run_round('2')
+        self.run_round('13')
+        self.run_round('4')
+        self.assertIn('repair_history', self.resume()['behavior_changes']['keep'])
+        (self.root / first['task_evidence']).unlink()
+        self.assertNotIn('repair_history', self.resume()['behavior_changes']['keep'])
+        (self.root / second['task_evidence']).unlink()
+        self.assertNotIn('behavior_changes', self.resume())
+
 
     def test_missing_or_ambiguous_prior_never_guesses_order(self):
         self.setup_rounds()
@@ -205,3 +257,67 @@ for i, item""")
         self.assertNotIn('behavior_changes',result)
         self.assertNotIn('behavior_changes',self.resume())
         self.assertEqual(self.resume()['checks']['keep']['reason'],'evidence_order_unresolved')
+
+
+class HistoryProjectionTests(unittest.TestCase):
+    def rows(self, states):
+        rows = {}
+        parents = []
+        for i, values in enumerate(states):
+            receipt = dict(inputs_sha256='cases', baseline='stable', count=12,
+                           snapshot=dict(current_sha256=str(i), historical_sha256='base'))
+            rows[str(i)] = dict(preservation=receipt, output_sha256=str(values),
+                                comparison=dict(parents=parents, indices=values))
+            parents = [str(i)]
+        return rows
+
+    def history(self, nodes):
+        key = str(len(nodes) - 1)
+        return round_history.project({'keep':nodes}, {'keep':[key]})['keep'].get('repair_history')
+
+    def test_persistent_differences_are_not_reopened(self):
+        rows = self.rows([[1, 2], [1], [1, 6]])
+        self.assertEqual(self.history(rows), dict(rounds=3, reopened=0, reopened_indices=[],
+                                                 keep_passing=1, keep_passing_indices=[2]))
+        rows = self.rows([[1], [1, 2], [1, 2, 3]])
+        self.assertIsNone(self.history(rows))
+
+    def test_preview_discloses_nonadjacent_repaired_examples(self):
+        spec = dict(inputs=['core'], variants=['ABCDE{input}'], shrink='edges')
+        checks = {'keep':dict(preserve=spec)}
+        plan = dict(checks=checks)
+        preservation.preview(plan, 0)
+        self.assertIn('previously repaired inputs', plan['preservation_protocol']['disclosure'])
+        rows = self.rows([[2], [], [6]])
+        changes = dict(keep=dict(repair_history=self.history(rows)))
+        preservation.show_regressions(checks, changes)
+        self.assertEqual(changes['keep']['keep_passing_inputs'], ['ABCDEcore'])
+        self.assertNotIn('reopened_inputs', changes['keep'])
+
+    def test_prioritize_flips_and_cap_examples_per_group(self):
+        rows = self.rows([[1,2,3,4,5,6,7,8], [], [4,8], [], [1,2,3,4,8], [1,2,3,4]])
+        self.assertEqual(self.history(rows), dict(rounds=6, reopened=4, reopened_indices=[4,1,2],
+                                                 keep_passing=4, keep_passing_indices=[8,5,6]))
+
+    def test_bounded_window_excludes_older_repairs_and_unstable_revisits(self):
+        rows = self.rows([[1], [], [2], [2], [2], [], [1]])
+        self.assertEqual(self.history(rows), dict(rounds=6, reopened=0, reopened_indices=[],
+                                                 keep_passing=1, keep_passing_indices=[2]))
+        rows['3']['preservation']['snapshot']['current_sha256'] = '6'
+        self.assertIsNone(self.history(rows))
+
+    def test_no_guess_across_changed_baseline_or_parallel_predecessors(self):
+        rows = self.rows([[1], [2], [1]])
+        self.assertEqual(self.history(rows)['reopened'], 1)
+        rows['0']['preservation']['baseline'] = 'drifted'
+        self.assertIsNone(self.history(rows))
+        rows['0']['preservation']['baseline'] = 'stable'
+        rows['1']['comparison']['parents'] = ['0', 'sibling']
+        self.assertIsNone(self.history(rows))
+
+    def test_only_printable_short_inputs_of_opted_in_scans_can_be_displayed(self):
+        spec = dict(inputs=['a', 'b\nc', 'z'*129], variants=['!{input}'], shrink='edges')
+        delta = dict(repair_history=dict(reopened_indices=[1, 3, 5], keep_passing_indices=[2, 4, 6]))
+        preservation.show_regressions({'keep':dict(preserve=spec)}, {'keep':delta})
+        self.assertEqual(delta['reopened_inputs'], ['a'])
+        self.assertEqual(delta['keep_passing_inputs'], ['!a'])
