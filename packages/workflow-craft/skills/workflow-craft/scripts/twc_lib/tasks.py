@@ -8,7 +8,7 @@ import os
 import re
 import uuid
 
-from . import acceptance, actors, card, failure_signals, gates, layout, records, sessions, task_history, unittest_report
+from . import acceptance, actors, card, failure_signals, gates, layout, negative_controls, records, sessions, task_history, unittest_report
 from .models import WorkflowError, acceptance_items, canonical, digest, now, read_json, relative_path, task_ref, task_label
 from .workspace import code_identity, git, inspect, portable, require_settled, scoped, succeeds
 
@@ -16,7 +16,7 @@ PLACEHOLDER = re.compile(r'^(todo|tbd|tba|wip|fixme|n/?a|none|null|\.{2,}|…+|-
 NEXT_ACTIONS_NOTE = 'advisory backlog; do not execute writes or checks during read-only inspection'
 CHECK_FIELDS = ('check', 'cwd', 'status', 'exit_code', 'reason', 'started_at', 'ended_at',
                 'duration_seconds', 'output_sha256', 'output_bytes', 'supersedes')
-OPTIONAL_CHECK_META_FIELDS = ('layer', 'tier', 'hermetic', 'unittest')
+OPTIONAL_CHECK_META_FIELDS = ('layer', 'tier', 'hermetic', 'unittest', 'negative_controls')
 LAYER_ORDER = ('static', 'unit', 'integration', 'e2e', 'runtime', 'eval', 'unspecified')
 HIGHER_VERIFICATION_LAYERS = frozenset(('integration', 'e2e', 'runtime', 'eval'))
 
@@ -95,13 +95,19 @@ def require_unchanged(root, ref, expected):
 def upsert(root, ref, contract, sources, actor, update=False, locked=None, *, existing):
     """Record the contract once; later changes must be explicit and invalidate older evidence."""
     require_unchanged(root, ref, existing)
-    task_history.require_current(root, [(ref, existing)])
+    collision = False
+    try:
+        task_history.require_current(root, [(ref, existing)])
+    except task_history.RevisionCollision:
+        if not update or contract is None:
+            raise
+        collision = True
     if contract is None and update:
         raise WorkflowError('--update-contract requires --contract')
     if existing and contract is None:
         return existing, 'unchanged'
     sha = contract_hash(contract, sources, locked)
-    if existing and existing['contract_sha256'] == sha:
+    if existing and existing['contract_sha256'] == sha and not collision:
         return existing, 'unchanged'
     if existing and existing['contract'] is not None and not update:
         raise WorkflowError('Task contract or referenced files changed since the recorded revision; '
@@ -306,7 +312,8 @@ def check_states(config, ref, task, rows, code, policy_hash, runtime, *, heads=N
         for path, row, check in candidates.values():
             matches = records.check_command(check) == command
             passed = (matches and check.get('status') == 'passed' and check.get('exit_code') == 0
-                      and unittest_report.satisfied(expected, check))
+                      and unittest_report.satisfied(expected, check)
+                      and negative_controls.satisfied(expected, check))
             option = dict(status='incomplete' if row.get('drift') else 'passed' if passed
                           else check['status'] if check['status'] in ('failed', 'not_run')
                           else 'incomplete', evidence=path, actor=row.get('actor'), **meta)
@@ -644,6 +651,21 @@ def _card_snapshot(result, task, code, policy_hash, runtime, handoff, rows):
                                  observations=[digest(canonical(row)) for _, row in rows], view=result)))
 
 
+def _collision_view(root, config, bound, exc):
+    actions = ['review_conflicting_contracts']
+    if exc.reopen:
+        actions.append('task reopen --task ' + exc.task)
+    update = f'prepare --task {exc.task} --contract <path> --update-contract'
+    # The graph can be blocked by a task other than the one requested by resume.
+    ref = task_ref(config, exc.task)
+    if bound and (bound['task_ref'] != ref or binding_changed(bound, load(root, ref))):
+        update += ' --rebind'
+    actions.append(update)
+    return dict(status='blocked', reason='task_revision_collision', task=exc.task,
+                revision=exc.current, next_actions=actions, next_actions_note=NEXT_ACTIONS_NOTE,
+                merge_authorized=False)
+
+
 def resume(root, config, policy_hash, runtime, bound, explicit=None, session=None, *,
            brief=False, focus=False, track_context=False, track_card=False):
     """Read-only start-of-session view of where the task stands."""
@@ -672,6 +694,8 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
         return dict(status='blocked', reason='shallow_task_history', task=task_label(ref),
                     next_actions=['review_task_in_full_clone'], next_actions_note=NEXT_ACTIONS_NOTE,
                     merge_authorized=False)
+    except task_history.RevisionCollision as exc:
+        return _collision_view(root, config, bound, exc)
     except task_history.RevisionRollback as exc:
         return dict(status='blocked', reason='task_revision_rollback', task=exc.task,
                     revision=exc.current, highest_committed_revision=exc.highest,

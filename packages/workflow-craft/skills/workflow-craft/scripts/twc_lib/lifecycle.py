@@ -42,7 +42,7 @@ def validate(value):
     return value
 
 
-def graph(root, config):
+def graph(root, config, *, reopening=False):
     from . import layout
     folder = layout.directory(root) / 'tasks'
     if folder.is_symlink():
@@ -58,7 +58,7 @@ def graph(root, config):
         if row is None:
             raise WorkflowError('Task directory is missing task.json')
         result[task_label(ref)] = row
-    task_history.require_current(root, ((row['task_ref'], row) for row in result.values()))
+    task_history.require_current(root, ((row['task_ref'], row) for row in result.values()), reopening=reopening)
     for label, row in result.items():
         chain, current = set(), label
         while current:
@@ -297,7 +297,7 @@ def transition(root, config, policy_hash, action, task=None, session=None, revie
         sessions.clear(root, session)
         return dict(status='ok', session=session, task_state_changed=False, binding_cleared=bool(bound))
     workspace.require_settled(root)
-    tree = graph(root, config)
+    tree = graph(root, config, reopening=action == 'reopen' and bool(task))
     ref, row = _resolve_transition_target(root, config, action, task, bound, session, tree)
     previous = row.get('execution')
     state = previous['state'] if previous else 'unmanaged'

@@ -34,6 +34,8 @@ def requested(args):
 
 def _step(root, name, check, *, legacy=False):
     argv, cwd = check['argv'], check.get('cwd', '.')
+    if 'negative_controls' in check:
+        raise WorkflowError('CI steps cannot enforce negative_controls from exit status alone')
     if 'unittest_min_passed' in check:
         raise WorkflowError('CI steps cannot enforce unittest_min_passed from exit status alone')
     if check.get('env') or len(name) > 80:

@@ -1,5 +1,5 @@
 """Selection only. Never create evidence for a command that did not run."""
-from . import gates, impact, records, tasks, unittest_report
+from . import gates, impact, negative_controls, records, tasks, unittest_report
 from .models import canonical, digest
 from .workspace import code_identity
 
@@ -35,6 +35,8 @@ def _reason(check, heads):
         return 'command_changed'
     if not unittest_report.satisfied(check, observed):
         return 'unittest_result_missing_or_insufficient'
+    if not negative_controls.satisfied(check, observed):
+        return 'negative_controls_missing_or_inconsistent'
     return None
 
 

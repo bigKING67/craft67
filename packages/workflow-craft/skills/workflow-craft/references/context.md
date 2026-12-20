@@ -77,6 +77,14 @@ python3 <skill>/scripts/wc.py --project <repo> --session <id> resume --brief --t
 
 验收先写可观察行为，再按真实覆盖关联检查名（单元测试通过不代表权限、界面或端到端流程已覆盖）；无法自动判定的体验保留为纯文字 AC（`needs_review`）。涉及真实用户流程时开工前先看 [功能验证路径](feature-verification.md)。
 
+## 合并后遇到同号不同合同
+
+`wc resume` 报告 `task_revision_collision` 时，先比较合并各方的任务目标、验收条件与锁定文件。即使 Git 已经选定一份完整文件，保留任一方的修订号也会使证据归属不清。
+
+- 按 `next_actions` 处理被阻断的任务。已完成或归档的任务先用 `wc task reopen --task <任务>` 重开。审定合同后运行 `wc prepare --task <任务> --contract <路径> --update-contract`。当前会话仍绑定另一份合同时，核对任务与分支后再加 `--rebind`。
+- 采用原有任一份合同也会产生下一修订。重新验证并更新交接，旧修订的证据不能支撑新修订。
+- 若双方合同一致，检查结果冲突且无法确定先后，接续会给出 `evidence_order_unresolved`。核对后重跑相应检查覆盖两条记录，再更新交接，无需为此改合同。
+
 ## 契约要点与当前任务解析
 
 - `contracts` 引用仓库内已有规格文件（如 `.trellis/tasks/<t>/prd.md`），不复制长文档；`dependencies` 支持外部权威 `http(s)://` URL 或仓内任务引用（`local:<slug>`、`issue:<N>`、`pr:<N>`），用于声明多会话/多任务先后依赖（`task list` 报告 `blocked_by`/`ready_to_start`，`resume` 提示等待上游，`check` 检测依赖环）。可选 `locked_paths`（或 `contract init --locked-path`）在 `prepare` 时按 Git 规范化内容锁定先行编写并提交的验收测试文件/目录哈希（跳过 Git 忽略缓存、兼容 Windows `core.autocrlf=true` 跨平台检出），后续任何实质篡改、删除或目录内注入新文件均触发 `locked_acceptance_modified` 阻塞。`acceptance` 条目将来若会增删排序，建议写显式 `id`（如 `AC-1`）避免自动重编号；团队或平台任务须填 `integrator`，个人新本地任务可省。字段格式见 [任务模板](../assets/templates/task-contract.json)。

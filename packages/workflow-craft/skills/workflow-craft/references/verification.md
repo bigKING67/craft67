@@ -115,6 +115,38 @@ python3 <skill>/scripts/wc.py --project <repo> verify --check unit --execute --a
 
 `failure_guidance` 按检查名给出排查方向。缺少模块时先查依赖与导入路径，语法错误先定位源码，断言失败对比期望和实际值，评测失败核对验收标准。缺少程序或工作目录、超时、中断和输入漂移另行提示。程序可以打印任意内容，提示不能证明根因，不能据此自动安装依赖、重试或修改验收条件。
 
+## 用负对照检查断言
+
+给容易误测对象或漏查边界的检查加 `negative_controls`。项目提供已知错误样本，并让它们经过与正常结果相同的断言。以空列表求和为例，只有整数 0 正确，布尔值 False 也要拒绝。
+
+```toml
+[checks.boundary]
+argv = ["python3", "-B", "boundary.py"]
+negative_controls = ["wrong_total", "wrong_type"]
+timeout_seconds = 30
+```
+
+```python
+import os
+from candidate import total
+
+case = os.environ.get("WC_NEGATIVE_CONTROL")
+fixtures = {"wrong_total": 1, "wrong_type": False}
+value = total([]) if case is None else fixtures[case]
+if type(value) is not int or value != 0:
+    if case is not None:
+        print(f"wc-reject {case}")
+    raise SystemExit(17)
+```
+
+1. 执行 `wc verify --check boundary` 预览。用例名以英文字母或数字开头，只允许英文字母、数字、下划线和连字符，最长 64 字符，不能重复。配置参与策略审批。示例最多启动 3 次，每次单独计时，适合可安全重复执行的检查。
+2. 核准后执行 `wc verify --check boundary --execute --approved-policy <sha> --summary`。正常运行先清除继承的 `WC_NEGATIVE_CONTROL`，通过后按顺序用相同命令和目录复跑，每次注入一个用例名。启用对照的检查不能自行配置这个变量。
+3. 对照必须退出 17，合并的标准输出与错误输出只能有一行 `wc-reject <用例名>`，以 LF 或 CRLF 结束。错误样本被接受、无关崩溃、额外输出、进程未结束或工作区漂移都会停止后续执行，整体记为 `incomplete`。正常检查失败时跳过对照，保留原失败结果。
+
+摘要显示执行数、符合预期的数量和首个异常用例。便携证据仅保存各对照的用例名、状态、退出码、输出字节数和摘要。接续和补验按配置顺序核对，缺项不得复用。只核对退出码的 CI 步骤无法证明对照已执行，`ci-plan` 会拒绝这种绑定。
+
+对照由项目自行提供。审阅时要核对样本注入点、实际调用对象和断言，避免脚本遇到用例名就无条件打印拒绝标记。通过只说明已观察到这些样本的预期结果，仍可能有未覆盖的缺陷。
+
 ## 核对 unittest 通过数
 
 在使用 Python 标准 unittest 的检查中加 `unittest_min_passed = 1`，可防止测试全部跳过仍被记为通过。已知最低覆盖要求时把 1 换成所需的正整数。它参与策略批准，预览和执行使用原命令。未配置时沿用原有退出码规则。

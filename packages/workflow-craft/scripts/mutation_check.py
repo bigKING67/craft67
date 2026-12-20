@@ -899,6 +899,104 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "if False:",
         "test": "test_unittest_report.SummaryTests.test_threshold_type_and_ci_binding"
     },
+    {
+        "id": "accept_task_contract_collision",
+        "path": "skills/workflow-craft/scripts/twc_lib/task_history.py",
+        "target": "if name in collision and not reopening:",
+        "replacement": "if False:",
+        "test": "test_task_merge_collision.TaskMergeCollisionTests.test_same_revision_divergence_requires_explicit_new_revision"
+    },
+    {
+        "id": "reuse_same_contract_on_collision",
+        "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+        "target": "== sha and not collision:",
+        "replacement": "== sha:",
+        "test": "test_task_merge_collision.TaskMergeCollisionTests.test_same_revision_divergence_requires_explicit_new_revision"
+    },
+    {
+        "id": "ignore_merge_during_verification",
+        "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+        "target": "if ref and before['head'] != record['after']['head']:",
+        "replacement": "if False:",
+        "test": "test_task_merge_collision.TaskMergeCollisionTests.test_merge_during_check_stops_controls_and_invalidates_run"
+    },
+    {
+        "id": "ignore_stale_collision_binding",
+        "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+        "target": "update += ' --rebind'",
+        "replacement": "pass",
+        "test": "test_task_merge_collision.TaskMergeCollisionTests.test_adopting_other_branch_provides_actionable_rebind"
+    },
+    {
+        "id": "retain_case_variant_credentials",
+        "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+        "target": "return name.upper() if os.name == 'nt' else name",
+        "replacement": "return name",
+        "test": "test_negative_controls.ProtocolTests.test_windows_credentials_stripped_regardless_of_case"
+    },
+    {
+        "id": "accept_arbitrary_control_exit",
+        "path": "skills/workflow-craft/scripts/twc_lib/negative_controls.py",
+        "target": "if row['exit_code'] == EXIT:",
+        "replacement": "if True:",
+        "test": "test_negative_controls.ProtocolTests.test_only_exact_case_exit_and_output_count"
+    },
+    {
+        "id": "ignore_control_digest",
+        "path": "skills/workflow-craft/scripts/twc_lib/negative_controls.py",
+        "target": " and row['output_sha256'] == digest(expected)",
+        "replacement": "",
+        "test": "test_negative_controls.ProtocolTests.test_only_exact_case_exit_and_output_count"
+    },
+    {
+        "id": "ignore_control_size",
+        "path": "skills/workflow-craft/scripts/twc_lib/negative_controls.py",
+        "target": "row['output_bytes'] == len(expected) and ",
+        "replacement": "",
+        "test": "test_negative_controls.ProtocolTests.test_only_exact_case_exit_and_output_count"
+    },
+    {
+        "id": "trust_missing_control_evidence",
+        "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+        "target": "and negative_controls.satisfied(expected, check)",
+        "replacement": "and True",
+        "test": "test_negative_controls.ControlExecutionTests.test_approved_checks_run_once_per_case_and_bind_portable_results"
+    },
+    {
+        "id": "retain_missing_control_evidence",
+        "path": "skills/workflow-craft/scripts/twc_lib/incremental.py",
+        "target": "if not negative_controls.satisfied(check, observed):",
+        "replacement": "if False:",
+        "test": "test_negative_controls.ControlExecutionTests.test_approved_checks_run_once_per_case_and_bind_portable_results"
+    },
+    {
+        "id": "bind_unenforced_negative_controls",
+        "path": "skills/workflow-craft/scripts/twc_lib/ci_checks.py",
+        "target": "if 'negative_controls' in check:",
+        "replacement": "if False:",
+        "test": "test_negative_controls.ProtocolTests.test_controls_are_explicit_unique_and_cannot_be_claimed_by_ci"
+    },
+    {
+        "id": "trust_unsettled_control",
+        "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+        "target": " or (control and result['status'] == 'failed')",
+        "replacement": "",
+        "test": "test_negative_controls.ProtocolTests.test_control_must_settle_even_after_expected_nonzero_exit"
+    },
+    {
+        "id": "continue_controls_after_drift",
+        "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+        "target": "if reason or record['drift']:",
+        "replacement": "if reason:",
+        "test": "test_negative_controls.ControlExecutionTests.test_workspace_checked_after_each_control"
+    },
+    {
+        "id": "inherit_ambient_control",
+        "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+        "target": "env.pop(negative_controls.ENV, None)",
+        "replacement": "pass",
+        "test": "test_negative_controls.ControlExecutionTests.test_approved_checks_run_once_per_case_and_bind_portable_results"
+    },
 )
 
 

@@ -19,6 +19,15 @@ class RevisionRollback(WorkflowError):
                          'Restore the latest task record, review it, then use prepare --update-contract for changes.')
 
 
+class RevisionCollision(WorkflowError):
+    def __init__(self, label, revision, state):
+        self.task = label
+        self.current = revision
+        self.reopen = state in ('completed', 'archived')
+        super().__init__(f'Conflicting contracts for {label} at revision {revision}. '
+                         'Review both branches, reopen closed work, then use prepare --update-contract.')
+
+
 def _objects(root, names):
     # Read every merge parent. Default history simplification can hide a discarded side branch.
     component = next(iter(names)) if len(names) == 1 else '*'
@@ -84,7 +93,7 @@ def _read(root, batch):
             continue
 
 
-def require_current(root, entries):
+def require_current(root, entries, *, reopening=False):
     """Check one task or a whole graph with a single path-limited traversal."""
     selected = {task_label(ref).replace(':', '-', 1): (ref, task) for ref, task in entries}
     if not selected:
@@ -105,6 +114,7 @@ def require_current(root, entries):
     if not objects:
         return
     high = {}
+    collision = set()
     for batch in _batches(root, objects):
         for oid, prior in _read(root, batch):
             for name in objects[oid]:
@@ -113,8 +123,17 @@ def require_current(root, entries):
                 except (WorkflowError, RecursionError):
                     continue
                 high[name] = max(high.get(name, 0), prior['revision'])
+                current = selected[name][1]
+                if (current and prior['revision'] == current['revision']
+                        and prior['contract_sha256'] != current['contract_sha256']):
+                    collision.add(name)
     for name, highest in high.items():
         ref, task = selected[name]
         current = task['revision'] if task else 0
         if current < highest:
             raise RevisionRollback(task_label(ref), current, highest)
+        # Reopening invalidates completion. It cannot certify a collision, and a
+        # closed task must be reopened before prepare can resolve its contract.
+        if name in collision and not reopening:
+            state = (task.get('execution') or {}).get('state')
+            raise RevisionCollision(task_label(ref), current, state)

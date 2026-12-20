@@ -8,7 +8,7 @@ import subprocess
 import threading
 import time
 
-from . import actors, failure_signals, incremental, records, task_history, tasks, unittest_report
+from . import actors, failure_signals, incremental, negative_controls, records, task_history, tasks, unittest_report
 from .context import binding
 from . import sessions
 from .models import WorkflowError, envelope, local_target, now, relative_path, save_local, task_ref, task_label
@@ -168,15 +168,16 @@ def _group_alive(process, job=None):
 
 
 def _build_check_env(check, token_env, identity_token_env):
-    env = dict(os.environ)
+    # Windows environment names are case-insensitive, even after copying to a dict.
+    def key(name):
+        return name.upper() if os.name == 'nt' else name
+
     stripped = {token_env, identity_token_env, 'TWC_CNB_TOKEN', 'TWC_GITEA_TOKEN',
                 'TWC_CNB_IDENTITY_TOKEN', 'TWC_GITHUB_TOKEN', 'WC_CNB_TOKEN', 'WC_GITEA_TOKEN',
                 'WC_CNB_IDENTITY_TOKEN', 'WC_GITHUB_TOKEN'}
-    for name_to_remove in stripped:
-        env.pop(name_to_remove, None)  # Platform credentials are not needed by project tests.
-    for env_key, env_val in (check.get('env') or {}).items():
-        if env_key not in stripped:
-            env[env_key] = env_val
+    stripped = {key(name) for name in stripped if name}
+    env = {key(k): v for k, v in os.environ.items() if key(k) not in stripped}
+    env.update((key(k), v) for k, v in (check.get('env') or {}).items() if key(k) not in stripped)
     return env
 
 
@@ -191,7 +192,7 @@ def _spawn_check_process(argv, cwd, env):
     return process, None
 
 
-def _await_process_tree(process, job, reader, timeout_seconds, result):
+def _await_process_tree(process, job, reader, timeout_seconds, result, *, control=False):
     try:
         result['exit_code'] = process.wait(timeout=timeout_seconds)
         result['status'] = 'passed' if result['exit_code'] == 0 else 'failed'
@@ -206,11 +207,12 @@ def _await_process_tree(process, job, reader, timeout_seconds, result):
         _stop(process, job)
         result['exit_code'] = process.returncode
     alive = _group_alive(process, job)
+    must_settle = result['status'] == 'passed' or (control and result['status'] == 'failed')
     if alive is True:
-        if result['status'] == 'passed':
+        if must_settle:
             result.update(status='incomplete', reason='child_process_still_running')
         _stop(process, job)
-    elif alive is None and result['status'] == 'passed':
+    elif alive is None and must_settle:
         result.update(status='incomplete', reason='process_tree_completion_unverified')
     reader.join(timeout=2)
     if reader.is_alive():
@@ -220,12 +222,12 @@ def _await_process_tree(process, job, reader, timeout_seconds, result):
         reader.join(timeout=2)
 
 
-def execute(root, name, check, token_env, identity_token_env=None):
+def execute(root, name, check, token_env, identity_token_env=None, *, control=None):
     started = now()
     start = time.monotonic()
     output_hash = hashlib.sha256()
     tail = _EphemeralTailBuffer(_env_secret_values(os.environ))
-    summary = unittest_report.Summary() if 'unittest_min_passed' in check else None
+    summary = unittest_report.Summary() if 'unittest_min_passed' in check and control is None else None
     output_size = 0
     reader_failed = False
 
@@ -248,13 +250,18 @@ def execute(root, name, check, token_env, identity_token_env=None):
         if meta_key in check:
             result[meta_key] = check[meta_key]
     env = _build_check_env(check, token_env, identity_token_env)
+    if 'negative_controls' in check:
+        env.pop(negative_controls.ENV, None)
+        if control is not None:
+            env[negative_controls.ENV] = control
     process, reader, job = None, None, None
     try:
         cwd = relative_path(root, result['cwd'], must_exist=True)
         process, job = _spawn_check_process(check['argv'], cwd, env)
         reader = threading.Thread(target=drain, args=(process.stdout,), daemon=True)
         reader.start()
-        _await_process_tree(process, job, reader, check.get('timeout_seconds', 300), result)
+        _await_process_tree(process, job, reader, check.get('timeout_seconds', 300), result,
+                            control=control is not None)
         if reader_failed:
             result.update(status='incomplete', reason='output_read_failed')
     except FileNotFoundError:
@@ -333,7 +340,7 @@ def verify(root, config, policy_hash, selected=(), execute_commands=False, appro
     if approved_plan is not None and not ((pending or affected) and execute_commands):
         raise WorkflowError('--approved-plan requires --execute with --pending or --affected')
     if not execute_commands and not (pending or affected):
-        return plan
+        return negative_controls.preview(plan)
     if not plan['checks']:
         raise WorkflowError('No approved checks configured; an empty check set cannot pass')
     if not execute_commands:
@@ -369,6 +376,20 @@ def _resolve_verify_context(root, config, before, task, session):
     return bound, ref, task_record
 
 
+def _run_controls(root, check, token_env, identity_token_env, result, record, observe_drift):
+    for case in check['negative_controls']:
+        attempt = execute(root, result['check'], check, token_env, identity_token_env, control=case)
+        row = negative_controls.receipt(case, attempt)
+        result.setdefault('negative_controls', []).append(row)
+        result['ended_at'] = attempt['ended_at']
+        result['duration_seconds'] = round(result['duration_seconds'] + attempt['duration_seconds'], 3)
+        observe_drift()
+        reason = negative_controls.reason(row)
+        if reason or record['drift']:
+            result.update(status='incomplete', reason=reason or 'negative_control_incomplete')
+            break
+
+
 def _run_verify_checks(root, config, checks, names, prior, record, observe_drift):
     source = config.get('coordination', {})
     token_env = source.get('token_env', f'TWC_{source.get("provider", "local").upper()}_TOKEN')
@@ -380,6 +401,8 @@ def _run_verify_checks(root, config, checks, names, prior, record, observe_drift
         # Bind each attempt to the original snapshot before another command can
         # restore the tree and conceal that checks ran against different inputs.
         observe_drift()
+        if result['status'] == 'passed' and not record['drift'] and 'negative_controls' in checks[name]:
+            _run_controls(root, checks[name], token_env, identity_token_env, result, record, observe_drift)
         if result['status'] != 'passed' or record['drift']:
             break
     completed = {check['check'] for check in record['checks']}
@@ -415,6 +438,12 @@ def _record_verify_drift(root, config, policy_hash, before, bound, ref, task_rec
             record['drift'].append('task_contract_changed_during_execution')
         if task_record and current.get('execution') != task_record.get('execution'):
             record['drift'].append('task_execution_changed_during_execution')
+        # An ours merge can change the history without changing a single file.
+        if ref and before['head'] != record['after']['head']:
+            try:
+                task_history.require_current(root, [(ref, current or None)])
+            except (task_history.RevisionCollision, task_history.RevisionRollback, task_history.ShallowHistory):
+                record['drift'].append('task_history_changed_during_execution')
         record['git_identity_after'] = actors.git_identity(root)
         if record['git_identity_after'] != record['actor']['git']:
             record['drift'].append('git_identity_changed_during_execution')
@@ -519,7 +548,7 @@ def _prepare_run(root, config, plan, task, session, online, planned, *, snapshot
         plan = incremental.affected(root, config, plan, before, ref, task_record, runtime, prior, session, online)
     elif planned:
         plan = incremental.select(root, plan, before, ref, task_record, runtime, prior, session, online)
-    return _RunInputs(plan, before, bound, ref, task_record, runtime, graph, prior)
+    return _RunInputs(negative_controls.preview(plan), before, bound, ref, task_record, runtime, graph, prior)
 
 
 def _require_plan(plan, approved):
@@ -632,8 +661,17 @@ def execution_summary(result):
             'drift', 'evidence', 'task_evidence', 'next_step', 'failure_guidance', 'circuit_breaker',
             'plan_sha256', 'retained', 'selection_mode', 'deferred')
     summary = {name: result[name] for name in keys if name in result}
-    summary['checks'] = [{name: row[name] for name in ('check', 'status', 'exit_code', 'reason', 'unittest')
-                          if row.get(name) is not None} for row in result['checks']]
+    summary['checks'] = []
+    for row in result['checks']:
+        item = {key: row[key] for key in ('check', 'status', 'exit_code', 'reason', 'unittest')
+                if row.get(key) is not None}
+        if 'negative_controls' in row:
+            attempts = row['negative_controls']
+            item['negative_controls'] = dict(executed=len(attempts),
+                                             matched=sum(negative_controls.reason(x) is None for x in attempts))
+            if negative_controls.reason(attempts[-1]):
+                item['negative_controls']['unexpected_case'] = attempts[-1]['case']
+        summary['checks'].append(item)
     if 'ephemeral_failure_tails' in result:
         summary['failure_tails_omitted'] = True
     return summary
