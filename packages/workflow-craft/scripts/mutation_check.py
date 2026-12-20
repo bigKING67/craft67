@@ -128,7 +128,7 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "path": "skills/workflow-craft/scripts/twc_lib/lifecycle.py",
         "target": "problems.append('child_not_currently_completed:' + label)",
         "replacement": "pass",
-        "test": "test_lifecycle.LifecycleTests.test_parent_requires_every_child_currently_completed",
+        "test": "test_lifecycle.LifecycleTests.test_unfinished_child_alone_blocks_parent_without_writing",
     },
     {
         "id": "handoff_emit_merge_authorized_true",

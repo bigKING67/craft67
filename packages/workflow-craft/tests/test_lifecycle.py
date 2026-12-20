@@ -96,6 +96,19 @@ class LifecycleTests(TaskFixture):
         self.assertEqual(self.record()['revision'], revision)
         self.assertEqual(self.record()['execution']['state'], 'in_progress')
 
+    def test_unfinished_child_alone_blocks_parent_without_writing(self):
+        self.create()
+        self.move('start')
+        self.assertEqual(self.verify_session()['status'], 'passed')
+        self.create('local:child', 'child', 'local:one')
+        self.move('start', session='child')
+        before = self.record()
+        result = self.move('complete')
+        self.assertEqual(result['status'], 'attention_required')
+        self.assertFalse(result['applied'])
+        self.assertEqual(result['blockers'], ['child_not_currently_completed:local:child'])
+        self.assertEqual(self.record(), before)
+
     def test_parent_requires_every_child_currently_completed(self):
         self.create('local:parent', 'parent')
         self.move('start', session='parent')
