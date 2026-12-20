@@ -155,14 +155,17 @@ def main(argv=None):
         help='Parallel worker subprocess count for unit tests (1 runs serial discovery).',
     )
     parser.add_argument('--serial', action='store_true', help='Run unittest discovery serially.')
+    parser.add_argument('--suite', choices=('all', 'regression', 'mutation'), default='all',
+                        help='Run all checks by default. Split CI jobs must pass both suites.')
     args = parser.parse_args(argv)
 
     _check_static_contracts()
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
     workers = 1 if args.serial else max(1, args.workers)
-    rc = _run_tests(env, workers)
-    if rc != 0:
-        return rc
+    if args.suite != 'mutation':
+        rc = _run_tests(env, workers)
+        if rc != 0 or args.suite == 'regression':
+            return rc
     return subprocess.run([sys.executable, '-B', 'scripts/mutation_check.py'], cwd=ROOT, env=env).returncode
 
 

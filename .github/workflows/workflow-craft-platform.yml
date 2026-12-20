@@ -18,13 +18,18 @@ concurrency:
   cancel-in-progress: true
 jobs:
   contracts:
-    # The complete Windows suite takes about 19 minutes on hosted runners.
+    # Windows regression alone can take 19 minutes. Require both suites on each interpreter.
     timeout-minutes: ${{ matrix.os == 'windows-latest' && 30 || 20 }}
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest]
         python: ['3.11', '3.12']
+        include:
+          - {os: windows-latest, python: '3.11', suite: regression}
+          - {os: windows-latest, python: '3.11', suite: mutation}
+          - {os: windows-latest, python: '3.12', suite: regression}
+          - {os: windows-latest, python: '3.12', suite: mutation}
     runs-on: ${{ matrix.os }}
     env:
       PYTHONUTF8: '1'
@@ -36,6 +41,6 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: ${{ matrix.python }}
-      - name: Run package contracts including native process and cross-clone checks
+      - name: Run package contracts (${{ matrix.suite || 'all' }})
         working-directory: packages/workflow-craft
-        run: python scripts/check.py
+        run: python scripts/check.py --suite ${{ matrix.suite || 'all' }}

@@ -888,7 +888,7 @@ def run_mutant(package_root: Path, mutant: dict[str, str], timeout_seconds: int 
                 "id": mutant["id"],
                 "path": mutant["path"],
                 "test": mutant["test"],
-                "status": "killed_timeout",
+                "status": "timeout",
                 "returncode": None,
                 "duration_seconds": round(time.monotonic() - started, 3),
             }
@@ -986,12 +986,12 @@ def evaluate_mutants(
         scheduled_results = list(pool.map(lambda item: (item[0], run_mutant(package_root, item[1])), scheduled))
     results = [row for _, row in sorted(scheduled_results, key=lambda item: item[0])]
 
-    killed = sum(1 for r in results if r["status"] in {"killed", "killed_timeout"})
+    killed = sum(1 for r in results if r["status"] == "killed")
     survived = [r["id"] for r in results if r["status"] == "survived"]
-    invalid = [r["id"] for r in results if r["status"] in {"invalid_target", "setup_error"}]
+    invalid = [r["id"] for r in results if r["status"] not in {"killed", "survived"}]
     return {
         "schema": "workflow-craft.mutation-check.v1",
-        "ok": not survived and not invalid,
+        "ok": killed == len(mutants) and killed > 0,
         "baseline_tests_passed": len(unique_tests),
         "total": len(results),
         "killed": killed,
