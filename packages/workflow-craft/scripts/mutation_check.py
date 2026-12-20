@@ -1648,6 +1648,83 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "if False:",
         "test": "test_repair_progress.ProjectionTests.test_identical_batches_cannot_disagree_even_when_positions_match"
     },
+    {
+        "id": "enable_plain_pattern_disclosure",
+        "path": "skills/workflow-craft/scripts/twc_lib/edge_scan.py",
+        "target": "spec.get('shrink') != 'edges'",
+        "replacement": "False",
+        "test": "test_edge_patterns.EdgePatternTests.test_no_inference_from_unrelated_occurrences_or_singletons"
+    },
+    {
+        "id": "repeat_shared_trim",
+        "path": "skills/workflow-craft/scripts/twc_lib/edge_scan.py",
+        "target": "if indices in seen:",
+        "replacement": "if False:",
+        "test": "test_edge_patterns.EdgePatternTests.test_interior_two_sided_trims_are_deduplicated_and_count_unicode_codepoints"
+    },
+    {
+        "id": "expose_long_edge_pattern",
+        "path": "skills/workflow-craft/scripts/twc_lib/edge_scan.py",
+        "target": "if not all(_public(values[i - 1]) for i in indices):",
+        "replacement": "if False:",
+        "test": "test_edge_patterns.EdgePatternTests.test_any_ineligible_input_suppresses_the_whole_pattern"
+    },
+    {
+        "id": "lose_restored_edge_control",
+        "path": "skills/workflow-craft/scripts/twc_lib/edge_scan.py",
+        "target": "min(fixed or passing)",
+        "replacement": "min(passing)",
+        "test": "test_edge_patterns.EdgePatternTests.test_prefer_new_regression_and_just_repaired_control"
+    },
+    {
+        "id": "hide_new_edge_regression",
+        "path": "skills/workflow-craft/scripts/twc_lib/edge_scan.py",
+        "target": "min(regressed or failed)",
+        "replacement": "min(failed)",
+        "test": "test_edge_patterns.EdgePatternTests.test_prefer_new_regression_and_just_repaired_control"
+    },
+    {
+        "id": "hide_single_input_tradeoff",
+        "path": "skills/workflow-craft/scripts/twc_lib/edge_scan.py",
+        "target": "not (fixed and regressed)",
+        "replacement": "True",
+        "test": "test_edge_patterns.EdgePatternTests.test_prefer_new_regression_and_just_repaired_control"
+    },
+    {
+        "id": "drop_template_trim_direction",
+        "path": "skills/workflow-craft/scripts/twc_lib/edge_scan.py",
+        "target": "prefix_chars=len(left)",
+        "replacement": "prefix_chars=0",
+        "test": "test_edge_patterns.EdgePatternTests.test_interior_two_sided_trims_are_deduplicated_and_count_unicode_codepoints"
+    },
+    {
+        "id": "prefer_repeated_over_new_losses",
+        "path": "skills/workflow-craft/scripts/twc_lib/repair_progress.py",
+        "target": "-p['regressed'], -p['fixed'], -p['changed']",
+        "replacement": "-p['changed'], -p['regressed'], -p['fixed']",
+        "test": "test_edge_patterns.EdgePatternTests.test_rank_by_new_losses_then_fixes_then_total_differences_and_limit_to_three"
+    },
+    {
+        "id": "miss_restored_edge_control",
+        "path": "skills/workflow-craft/scripts/twc_lib/repair_progress.py",
+        "target": "-p['regressed'], -p['fixed'], -p['changed']",
+        "replacement": "-p['regressed'], -p['changed'], -p['fixed']",
+        "test": "test_edge_patterns.EdgePatternTests.test_repaired_controls_win_ties_before_the_three_pattern_cutoff"
+    },
+    {
+        "id": "unbounded_pattern_card",
+        "path": "skills/workflow-craft/scripts/twc_lib/repair_progress.py",
+        "target": "patterns[:3]",
+        "replacement": "patterns[:]",
+        "test": "test_edge_patterns.EdgePatternTests.test_rank_by_new_losses_then_fixes_then_total_differences_and_limit_to_three"
+    },
+    {
+        "id": "omit_pattern_disclosure",
+        "path": "skills/workflow-craft/scripts/twc_lib/preservation.py",
+        "target": "a differing and a passing input from distinct seeds",
+        "replacement": "examples",
+        "test": "test_edge_patterns.EdgePatternTests.test_preview_and_budget"
+    },
 )
 
 

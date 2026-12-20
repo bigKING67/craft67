@@ -67,7 +67,8 @@ def preview(plan, extra):
                                          'the shortest public difference, other differing inputs, adjacent '
                                          'matches, previously repaired inputs (including nonadjacent ones) '
                                          'and output equality relationships, including input pairs '
-                                         'equal now but different historically.')
+                                         'equal now but different historically. For repeated edge patterns, '
+                                         'resume may show a differing and a passing input from distinct seeds.')
     return total
 
 

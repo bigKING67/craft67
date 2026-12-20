@@ -1,7 +1,7 @@
 """Read-only progress across complete, comparable preservation checks."""
 from itertools import pairwise
 
-from . import preservation
+from . import edge_scan, preservation
 from .models import canonical
 
 
@@ -56,6 +56,7 @@ def _summary(names, checks, windows):
     if not _repeatable(names, windows):
         return None
     outcomes, losses, pairs, stalled = {}, {}, {}, {}
+    patterns = []
     snapshots = None
     for name in names:
         rows = windows[name]
@@ -66,7 +67,10 @@ def _summary(names, checks, windows):
         snapshots = transition
         before = set(previous['comparison']['indices'])
         after = set(current['comparison']['indices'])
-        for i, value in enumerate(preservation.expand(checks[name]), 1):
+        values = preservation.expand(checks[name])
+        patterns.extend(dict(check=name, **pattern) for pattern in
+                        edge_scan.patterns(checks[name]['preserve'], values, before, after))
+        for i, value in enumerate(values, 1):
             state = i in before, i in after
             if outcomes.setdefault(value, state) != state:
                 return None  # Batch-sensitive or conflicting observations.
@@ -78,14 +82,14 @@ def _summary(names, checks, windows):
         steps = _streak(rows)
         if steps >= 2:
             stalled[name] = steps
-    return _report(names, list(outcomes.values()), losses, pairs, stalled)
+    return _report(names, list(outcomes.values()), losses, pairs, stalled, patterns)
 
 
-def _report(names, states, losses, pairs, stalled):
+def _report(names, states, losses, pairs, stalled, patterns):
     fixed, regressed, remaining = (states.count(s) for s in ((True, False), (False, True), (True, True)))
     if not (fixed or regressed or remaining):
         return None
-    if len(names) == 1 and not (pairs or stalled or (fixed and regressed)):
+    if len(names) == 1 and not (patterns or pairs or stalled or (fixed and regressed)):
         return None  # The per-check delta already covers this case.
     result = dict(checks=names, inputs=len(states), before=fixed + remaining, after=regressed + remaining,
                   fixed=fixed, regressed=regressed, signal=_signal(fixed, regressed))
@@ -95,6 +99,9 @@ def _report(names, states, losses, pairs, stalled):
         result['previous_pairs'] = pairs
     if stalled:
         result['non_decreasing_steps'] = stalled
+    if patterns:
+        patterns.sort(key=lambda p: (-p['regressed'], -p['fixed'], -p['changed']))
+        result['edge_patterns'] = patterns[:3]
     return result
 
 

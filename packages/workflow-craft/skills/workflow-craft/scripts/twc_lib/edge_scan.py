@@ -5,27 +5,62 @@ from . import example_checks
 from .models import WorkflowError, canonical, digest
 
 
+def _trims(variants):
+    for template in variants:
+        left, right = template.split('{input}')
+        # Each different length alone accounts for at least one distinct case.
+        if len(left) + len(right) + 1 > example_checks.MAX_CASES:
+            raise WorkflowError('preserve edge scan exceeds 128 inputs')
+        for i in range(len(left) + 1):
+            for j in range(len(right), -1, -1):
+                yield left[i:], right[:j]
+
+
 def extend(values, seeds, variants):
     # Explicit duplicates have already been rejected. Keep their original order
     # and append each new window once, including overlaps across templates.
     seen = set(values)
     used = len(canonical(values))
     for seed in seeds:
-        for template in variants:
-            left, right = template.split('{input}')
-            # Each different length alone accounts for at least one distinct case.
-            if len(left) + len(right) + 1 > example_checks.MAX_CASES:
-                raise WorkflowError('preserve edge scan exceeds 128 inputs')
-            for i in range(len(left) + 1):
-                for j in range(len(right), -1, -1):
-                    value = left[i:] + seed + right[:j]
-                    if value in seen:
-                        continue
-                    used += 1 + len(canonical(value))
-                    if len(values) >= example_checks.MAX_CASES or used > example_checks.MAX_INPUT_BYTES:
-                        raise WorkflowError('preserve edge scan exceeds 128 inputs or 8192 encoded bytes')
-                    seen.add(value)
-                    values.append(value)
+        for left, right in _trims(variants):
+            value = left + seed + right
+            if value in seen:
+                continue
+            used += 1 + len(canonical(value))
+            if len(values) >= example_checks.MAX_CASES or used > example_checks.MAX_INPUT_BYTES:
+                raise WorkflowError('preserve edge scan exceeds 128 inputs or 8192 encoded bytes')
+            seen.add(value)
+            values.append(value)
+
+
+def _pattern(values, indices, before, after):
+    failed = indices & after
+    passing = indices - after
+    fixed = passing & before
+    regressed = failed - before
+    if not passing or not failed or (len(failed) < 2 and not (fixed and regressed)):
+        return None
+    if not all(_public(values[i - 1]) for i in indices):
+        return None
+    return dict(tested=len(indices), changed=len(failed), fixed=len(fixed), regressed=len(regressed),
+                repair=values[min(regressed or failed) - 1], keep=values[min(fixed or passing) - 1])
+
+
+def patterns(spec, values, before, after):
+    """Compare the same measured trim across seeds. Never infer output equality."""
+    if not after or spec.get('shrink') != 'edges' or len(spec['inputs']) < 2:
+        return
+    positions = {value: i for i, value in enumerate(values, 1)}
+    seen = set()
+    for left, right in _trims(spec['variants']):
+        if not left and not right:
+            continue
+        indices = frozenset(positions[left + seed + right] for seed in spec['inputs'])
+        if indices in seen:
+            continue
+        seen.add(indices)
+        if result := _pattern(values, indices, before, after):
+            yield dict(prefix_chars=len(left), suffix_chars=len(right), **result)
 
 
 def shortest(values, indices):
