@@ -212,3 +212,51 @@ if type(value) is not int or value != 0:
 同一验收项有常规检查通过、评估失败时，`repair_focus` 列出相关验收 ID 和检查名，供接手者对照合同。多个条目共用检查时列出的是关联范围。提示不含原始日志、隐藏输入或答案。证据冲突、合同来源或锁定文件漂移时，不根据不可靠的归属安排修复。
 
 回归失败记录保存两份输入摘要及历史提交 ID。缺少依据或当前输入不再匹配时，检查显示为 `incomplete` 并提示 `regression_inputs_changed`。旧失败不再用于指导当前修复或累计相同输入的连续失败。先核对输入，再预览 `wc verify --pending`。读取接续信息不会运行检查或授权合并。
+
+## 可执行的公开样例
+
+默认的 `--example` 是文字说明。需要验证具体结果时，给每条行为单独分配一个 `layer = "eval"` 的检查并设置 `example_adapter = true`。下面假设个人模式、已配置常规检查 `unit`（执行 `unit.py`）和待测模块 `dates.py`，其中 `parse_date` 返回 ISO 日期字符串或 `None`。
+
+在项目配置中加入两个检查，分开验证新格式与已有行为。共用脚本时仍用两个检查名。
+
+```toml
+[checks.new_format]
+argv = ["python3", "-B", "date_adapter.py"]
+layer = "eval"
+example_adapter = true
+
+[checks.keep_dates]
+argv = ["python3", "-B", "date_adapter.py"]
+layer = "eval"
+example_adapter = true
+```
+
+在 `date_adapter.py` 中调用真实代码。将输入当作数据，禁止拼进 shell、解释为代码或直接输出预期答案。
+
+```python
+import json
+import os
+import sys
+from dates import parse_date
+
+for value in json.loads(os.environ["WC_EXAMPLE_INPUTS"]):
+    result = parse_date(value)
+    line = "invalid" if result is None else result
+    sys.stdout.buffer.write((line + "\n").encode("utf-8"))
+```
+
+```sh
+wc contract init --output dates-contract.json --goal '支持单数字月份' \
+  --scope dates.py --locked-path unit.py --locked-path date_adapter.py \
+  --checked-acceptance 'unit,new_format:支持单数字月份' \
+  --checked-acceptance 'unit,keep_dates:保留旧格式和非法日期拒绝' \
+  --example AC-1 2028/2/9 2028-02-09 \
+  --example AC-2 2026-12-10 2026-12-10 --example AC-2 2027/2/29 invalid
+```
+
+核对编号和输入后再加 `--apply` 生成合同，按任务流程登记。每个适配器检查只能绑定一个验收项，每项最多绑定一个适配器。合同对象中的 `examples` 形如 `{"check":"new_format","cases":[["2028/2/9","2028-02-09"]]}`。旧文本不会被解析成可执行样例。修改样例须按合同修订流程更新。预览与登记不执行项目代码。
+
+- 经策略批准的 `verify --execute` 对每项检查调用脚本一次。`WC_EXAMPLE_INPUTS` 是有序的 JSON 字符串数组，只传公开输入。预期值仍在任务文件中，对项目脚本可见。适配器不提供沙箱或防作弊保证，另保留独立评估。只用可公开数据。
+- 每项 1 至 128 组。输入编码后最多 8 KiB，预期为非空单行字符串，按 CRLF 计总输出最多 32 KiB。进程必须返回 0，合并的标准输出和错误输出必须按顺序每项一行 UTF-8，统一用 LF 或 CRLF，末行也需换行。不得输出额外日志。
+- `example_output_mismatch` 表示进程正常退出但结果不匹配，状态为 `incomplete`。`verify --summary` 的 `example_result.first_mismatch` 与接续卡的 `example_index` 是从 1 开始的首个不符行号，额外行或换行格式问题可能没有可定位的样例。连续三次同样的非空输出偏差时，单独复现出错输入并复查旧行为，保留原验收门槛。
+- 选择适配器时必须存在绑定了该检查的任务。启用前先盘点在途任务，旧合同需补充结构化样例并经复核后用 `prepare --update-contract` 更新，否则无法完成全部检查。合同来源或锁定文件发生漂移时先复核变更，禁止沿用旧样例。项目没有对应任务时，可显式选取其他检查。需要历史回归、负对照或 unittest 汇总时，分开配置检查。这些协议不可叠在同一条命令上。CI 的裸命令步骤无法核对合同样例。

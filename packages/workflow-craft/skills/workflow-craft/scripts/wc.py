@@ -67,7 +67,7 @@ def parser():
     contract_init.add_argument('--acceptance', action='append', default=[],
                                help='Plain-text manual AC (needs_review); repeatable')
     contract_init.add_argument('--example', action='append', nargs=3, default=[], metavar=('AC_ID', 'INPUT', 'EXPECTED'),
-                               help='Repeatable public example saved in acceptance text. Checked items are numbered before manual items.')
+                               help='Repeatable public example. Only configured example adapters execute it during verification. Checked items are numbered before manual items.')
     contract_init.add_argument('--contract-ref', dest='contract_refs', action='append', default=[],
                                help='Repository-relative spec file to hash-bind; repeatable')
     contract_init.add_argument('--locked-path', dest='locked_paths', action='append', default=[],

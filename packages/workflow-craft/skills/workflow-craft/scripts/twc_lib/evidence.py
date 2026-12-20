@@ -8,9 +8,9 @@ import subprocess
 import threading
 import time
 
-from . import actors, failure_signals, incremental, negative_controls, records, task_history, tasks, unittest_report
+from . import actors, example_checks, failure_signals, incremental, negative_controls, records, task_history, tasks, unittest_report
 from .context import binding
-from . import regression, sessions
+from . import gates, regression, sessions
 from .models import WorkflowError, envelope, local_target, now, relative_path, save_local, task_ref, task_label
 from .policy import CHECK_LAYERS, CHECK_TIERS, _SECRET_ENV_RE, load, require_lock, runtime_identity
 from .workspace import code_identity, inspect, require_settled
@@ -222,12 +222,16 @@ def _await_process_tree(process, job, reader, timeout_seconds, result, *, contro
         reader.join(timeout=2)
 
 
-def execute(root, name, check, token_env, identity_token_env=None, *, control=None):
+def execute(root, name, check, token_env, identity_token_env=None, *, control=None, examples=None):
     started = now()
     start = time.monotonic()
     output_hash = hashlib.sha256()
     tail = _EphemeralTailBuffer(_env_secret_values(os.environ))
+    env = _build_check_env(check, token_env, identity_token_env)
+    if 'example_adapter' in check and not examples:
+        raise WorkflowError('Example adapter requires bound public examples')
     summary = unittest_report.Summary() if 'unittest_min_passed' in check and control is None else None
+    observation = example_checks.Observation(examples, env) if examples else None
     output_size = 0
     reader_failed = False
 
@@ -237,7 +241,10 @@ def execute(root, name, check, token_env, identity_token_env=None, *, control=No
             for block in iter(lambda: stream.read(65536), b''):
                 output_size += len(block)
                 output_hash.update(block)
-                tail.feed(block)
+                if observation:
+                    observation.feed(block)
+                else:
+                    tail.feed(block)
                 if summary is not None:
                     summary.feed(block)
         except OSError:
@@ -249,7 +256,6 @@ def execute(root, name, check, token_env, identity_token_env=None, *, control=No
     for meta_key in ('layer', 'tier', 'hermetic'):
         if meta_key in check:
             result[meta_key] = check[meta_key]
-    env = _build_check_env(check, token_env, identity_token_env)
     if negative_controls.cases(check):
         env.pop(negative_controls.ENV, None)
         if control is not None and 'regression' not in check:
@@ -285,7 +291,10 @@ def execute(root, name, check, token_env, identity_token_env=None, *, control=No
                   output_sha256=output_hash.hexdigest(), output_bytes=output_size)
     if summary is not None:
         summary.apply(result, check['unittest_min_passed'])
-    tail.attach(result)
+    if observation:
+        observation.apply(result)
+    else:
+        tail.attach(result)
     if result['status'] == 'failed' and result['reason'] is None and '_ephemeral_tail' in result:
         result['reason'] = failure_signals.output_signal(result['_ephemeral_tail']['redacted_tail'])
     return result
@@ -320,6 +329,8 @@ def _preview(config, policy_hash, selected=(), tier=None, layers=()):
     plan = dict(status='not_run', policy_sha256=policy_hash, checks={name: checks[name] for name in names},
                 side_effects='executes project code; may write files, use network/services or databases',
                 approval='--execute --approved-policy <exact policy_sha256>')
+    if any(c.get('example_adapter') for c in plan['checks'].values()):
+        plan['example_protocol'] = 'Task-bound public inputs in WC_EXAMPLE_INPUTS (JSON array). Emit one exact UTF-8 line per input.'
     if tier is not None:
         plan['selected_tier'] = tier
     if layers:
@@ -409,9 +420,15 @@ def _run_controls(root, check, token_env, identity_token_env, result, record, ob
             break
 
 
+def _require_current_examples(root, task):
+    if tasks.stale_sources(root, task) or gates.stale_locked_paths(root, task):
+        raise WorkflowError('Public example sources or locks changed. Review the contract and prepare --update-contract')
+
+
 def _run_verify_checks(root, config, inputs, record, observe_drift):
     checks, prior = inputs.plan['checks'], inputs.heads
     names = list(checks)
+    examples = example_checks.bindings(inputs.task)
     source = config.get('coordination', {})
     token_env = source.get('token_env', f'TWC_{source.get("provider", "local").upper()}_TOKEN')
     identity_token_env = source.get('identity_token_env')
@@ -420,7 +437,11 @@ def _run_verify_checks(root, config, inputs, record, observe_drift):
         snapshots = regression.capture(root, check, inputs.task) if 'regression' in check else None
         if snapshots and snapshots.receipt != inputs.plan['regression_inputs'][name]:
             raise WorkflowError('regression inputs changed before execution')
-        result = _invoke(root, name, check, token_env, identity_token_env, snapshots)
+        if check.get('example_adapter'):
+            _require_current_examples(root, inputs.task)
+            result = execute(root, name, check, token_env, identity_token_env, examples=examples[name])
+        else:
+            result = _invoke(root, name, check, token_env, identity_token_env, snapshots)
         if snapshots and result['status'] != 'passed':
             # No old code was run. Bind only the failed candidate, never create a control result.
             result['candidate_regression'] = snapshots.receipt
@@ -580,6 +601,9 @@ def _prepare_run(root, config, plan, task, session, online, planned, *, snapshot
         plan = incremental.bind_regressions(root, plan, task_record)
         if planned:
             plan = incremental.select(root, plan, before, ref, task_record, runtime, prior, session, online)
+    example_checks.require_selected(config, plan['checks'], task_record)
+    if any(c.get('example_adapter') for c in plan['checks'].values()):
+        _require_current_examples(root, task_record)
     return _RunInputs(negative_controls.preview(plan), before, bound, ref, task_record, runtime, graph, prior)
 
 
@@ -639,6 +663,11 @@ def _verify(root, config, selection, online, task, session, approved_plan, next_
         expected = plan.get('regression_inputs', {})
         if expected and regression.identities(root, {k: config['checks'][k] for k in expected}, task_record) != expected:
             record['drift'].append('regression_inputs_changed_during_execution')
+        if any(c.get('example_adapter') for c in checks.values()):
+            try:
+                _require_current_examples(root, task_record)
+            except (OSError, WorkflowError):
+                record['drift'].append('example_sources_changed_during_execution')
         if _retained_changed(root, config, inputs, record):
             record['drift'].append('retained_evidence_changed_during_execution')
 
@@ -697,7 +726,7 @@ def execution_summary(result):
     summary = {name: result[name] for name in keys if name in result}
     summary['checks'] = []
     for row in result['checks']:
-        item = {key: row[key] for key in ('check', 'status', 'exit_code', 'reason', 'unittest')
+        item = {key: row[key] for key in ('check', 'status', 'exit_code', 'reason', 'unittest', 'example_result')
                 if row.get(key) is not None}
         if 'negative_controls' in row:
             attempts = row['negative_controls']

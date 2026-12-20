@@ -31,6 +31,8 @@ def guidance(check, expected, drift):
     if check['status'] == 'not_run' and reason == 'executable_or_cwd_missing':
         return 'check_executable_and_working_directory'
     if check['status'] == 'incomplete':
+        if reason == 'example_output_mismatch' and expected.get('example_adapter'):
+            return 'compare_public_example_outputs'
         if reason == 'regression_input_or_cleanup_failed':
             return 'inspect_regression_inputs_and_cleanup'
         if reason == 'negative_control_accepted':
@@ -83,7 +85,7 @@ def repair_focus(criteria, states, hints):
             continue
         passed = [k for k in row['checks'] if states[k]['status'] == 'passed'
                   and states[k].get('layer') != 'eval']
-        failed = [k for k in row['checks'] if states[k]['status'] == 'failed'
+        failed = [k for k in row['checks'] if (states[k]['status'] == 'failed' or states[k].get('reason') == 'example_output_mismatch')
                   and states[k].get('layer') == 'eval' and k in hints]
         if passed and failed:
             result[row['id']] = dict(passed=passed, failed_eval=failed)
@@ -91,14 +93,18 @@ def repair_focus(criteria, states, hints):
 
 
 def _signature(row, check, command):
-    if row.get('drift') or check.get('status') != 'failed':
+    mismatch = (check.get('status') == 'incomplete' and check.get('reason') == 'example_output_mismatch'
+                and 'example_result' in check and check.get('exit_code') == 0)
+    if row.get('drift') or (check.get('status') != 'failed' and not mismatch):
         return None
     code, output = check.get('exit_code'), check.get('output_sha256')
-    if (type(code) is not int or code == 0 or type(check.get('output_bytes')) is not int
+    if (type(code) is not int or (code == 0 and not mismatch) or type(check.get('output_bytes')) is not int
             or check['output_bytes'] <= 0 or not isinstance(output, str)
             or re.fullmatch(r'[0-9a-f]{64}', output) is None):
         return None
-    return (code, output, check.get('candidate_regression')) if records.check_command(check) == command else None
+    if records.check_command(check) == command:
+        return code, output, check.get('candidate_regression'), check.get('example_result')
+    return None
 
 
 def _chain(nodes, heads, command):
@@ -121,7 +127,8 @@ def _chain(nodes, heads, command):
         if current in seen:
             return None
     if len(seen) >= 3:
-        return dict(count=len(seen), exit_code=signature[0], reason='same_exit_and_output')
+        reason = 'same_example_mismatch' if signature[0] == 0 else 'same_exit_and_output'
+        return dict(count=len(seen), exit_code=signature[0], reason=reason)
     return None
 
 

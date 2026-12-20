@@ -3,7 +3,7 @@ import json
 import os
 from pathlib import Path
 
-from . import actors, gates, layout, sessions, tasks
+from . import actors, example_checks, gates, layout, sessions, tasks
 from .models import (WorkflowError, acceptance_items, envelope, now,
                      read_json, relative_path, save_local, task_ref, validate_contract)
 from .providers import from_config, ProviderError
@@ -84,6 +84,7 @@ def prepare(root, config, policy_hash, task, contract_path=None, offline=False, 
         path = relative_path(root, contract_path, must_exist=True)
         contract = validate_contract(read_json(path), root, personal=(ref['type'] == 'local'
                                      and config.get('development_mode') == 'personal'))
+        example_checks.validate_bindings(config, contract)
         sources.append(dict(path=contract_path, sha256=gates.canonical_file_digest(root, contract_path, path)))
         for name in contract['contracts']:
             path = relative_path(root, name, must_exist=True)
@@ -167,7 +168,7 @@ def _build_contract_acceptance(config, checked_acceptance, plain_acceptance):
     return items
 
 
-def _add_examples(acceptance, examples):
+def _add_examples(acceptance, examples, config):
     numbered = acceptance_items({'acceptance': acceptance})
     indexes = {item['id']: index for index, item in enumerate(numbered)}
     seen = {}
@@ -188,12 +189,15 @@ def _add_examples(acceptance, examples):
         seen[key] = expected
     for (identifier, source), expected in seen.items():
         index = indexes[identifier]
-        line = f'Example {json.dumps(source, ensure_ascii=False)} -> {json.dumps(expected, ensure_ascii=False)}'
         item = acceptance[index]
-        if isinstance(item, str):
-            acceptance[index] = item + '\n' + line
+        name = example_checks.adapter(config.get('checks', {}), numbered[index])
+        if name:
+            spec = item.setdefault('examples', dict(check=name, cases=[]))
+            spec['cases'].append([source, expected])
+        elif isinstance(item, str):
+            acceptance[index] = item + example_checks.line(source, expected)
         else:
-            item['text'] += '\n' + line
+            item['text'] += example_checks.line(source, expected)
     return {identifier for identifier, _ in seen}
 
 
@@ -212,7 +216,7 @@ def init_contract(root, config, output_path, goal, scope, non_goals=(), checked_
         raise WorkflowError('Contract goal must describe real work; placeholder text is rejected')
     dest, rel = _safe_contract_destination(root, output_path)
     acceptance = _build_contract_acceptance(config, checked_acceptance, plain_acceptance)
-    supplied = _add_examples(acceptance, examples)
+    supplied = _add_examples(acceptance, examples, config)
     personal = config.get('development_mode') == 'personal'
     contract = dict(
         goal=goal.strip(),
@@ -231,6 +235,8 @@ def init_contract(root, config, output_path, goal, scope, non_goals=(), checked_
     elif not personal:
         contract['integrator'] = ''
     validated = validate_contract(contract, root, personal=personal)
+    if apply:
+        example_checks.validate_bindings(config, validated)
     if personal and integrator is None:
         validated = {k: v for k, v in validated.items() if k != 'integrator'}
     numbered = acceptance_items(validated)

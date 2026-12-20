@@ -1158,6 +1158,83 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "and True",
         "test": "test_repair_focus.RepairTests.test_malformed_or_missing_receipt_cannot_direct_a_repair"
     },
+    {
+        "id": "accept_example_exit_alone",
+        "path": "skills/workflow-craft/scripts/twc_lib/example_checks.py",
+        "target": "if _matches(self.cases, result):",
+        "replacement": "if True:",
+        "test": "test_example_checks.ExampleChecks.test_exit_zero_is_insufficient"
+    },
+    {
+        "id": "ignore_example_output_digest",
+        "path": "skills/workflow-craft/scripts/twc_lib/example_checks.py",
+        "target": "row.get('output_sha256') == digest(buf)",
+        "replacement": "True",
+        "test": "test_example_checks.ExampleChecks.test_matching_output_binds_current_task_and_pending"
+    },
+    {
+        "id": "skip_example_receipt_on_resume",
+        "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+        "target": "and example_checks.satisfied(expected, check, examples.get(name))",
+        "replacement": "and True",
+        "test": "test_example_checks.ExampleChecks.test_matching_output_binds_current_task_and_pending"
+    },
+    {
+        "id": "retain_bad_example_receipt",
+        "path": "skills/workflow-craft/scripts/twc_lib/incremental.py",
+        "target": "if not example_checks.satisfied(check, observed, cases):",
+        "replacement": "if False:",
+        "test": "test_example_checks.ExampleChecks.test_matching_output_binds_current_task_and_pending"
+    },
+    {
+        "id": "allow_duplicate_examples",
+        "path": "skills/workflow-craft/scripts/twc_lib/example_checks.py",
+        "target": "if key in seen or",
+        "replacement": "if False or",
+        "test": "test_example_checks.ExampleChecks.test_missing_or_ambiguous_binding_never_executes"
+    },
+    {
+        "id": "treat_example_step_as_ci_proof",
+        "path": "skills/workflow-craft/scripts/twc_lib/ci_checks.py",
+        "target": "if 'example_adapter' in check:",
+        "replacement": "if False:",
+        "test": "test_example_checks.ExampleChecks.test_policy_and_ci_cannot_bypass_adapter"
+    },
+    {
+        "id": "miss_repeated_example_mismatch",
+        "path": "skills/workflow-craft/scripts/twc_lib/failure_signals.py",
+        "target": "and 'example_result' in check and check.get('exit_code') == 0",
+        "replacement": "and False",
+        "test": "test_example_checks.ExampleChecks.test_repeated_output_changes_the_advice_but_cannot_pass"
+    },
+    {
+        "id": "disable_adapter_confirmation",
+        "path": "skills/workflow-craft/scripts/twc_lib/context.py",
+        "target": "if apply:\n        example_checks.validate_bindings(config, validated)",
+        "replacement": "if False:\n        example_checks.validate_bindings(config, validated)",
+        "test": "test_example_checks.ExampleChecks.test_missing_or_ambiguous_binding_never_executes"
+    },
+    {
+        "id": "accept_missing_example_projection",
+        "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+        "target": "raise WorkflowError(f'Task record {key(ref)} was edited outside prepare; invalid acceptance') from exc",
+        "replacement": "derived = None",
+        "test": "test_example_checks.ExampleChecks.test_invalid_raw_cases_cannot_hide_behind_missing_projection"
+    },
+    {
+        "id": "run_stale_examples",
+        "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+        "target": "if tasks.stale_sources(root, task) or gates.stale_locked_paths(root, task):",
+        "replacement": "if False:",
+        "test": "test_example_checks.ExampleChecks.test_changed_sources_and_locks_reject_before_execution"
+    },
+    {
+        "id": "trust_unbound_example_number",
+        "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+        "target": "not example_checks.confirmed_mismatch(check, cases)",
+        "replacement": "False",
+        "test": "test_example_checks.ExampleChecks.test_contradictory_evidence_cannot_direct_or_skip_work"
+    },
 )
 
 

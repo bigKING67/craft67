@@ -191,11 +191,13 @@ def acceptance_items(contract):
     if not isinstance(raw, list):
         raise WorkflowError('Contract requires an acceptance array')
     explicit = {item['id'] for item in raw if isinstance(item, dict) and isinstance(item.get('id'), str)}
+    from . import example_checks
+    adapters = set()
     items, seen, counter = [], set(), 0
     for item in raw:
         if isinstance(item, str):
             item = dict(text=item)
-        if not isinstance(item, dict) or set(item) - {'id', 'text', 'checks'}:
+        if not isinstance(item, dict) or set(item) - {'id', 'text', 'checks', 'examples'}:
             raise WorkflowError('Acceptance items are strings or objects with id/text/checks')
         identifier = item.get('id')
         while identifier is None:
@@ -211,5 +213,8 @@ def acceptance_items(contract):
                                                for x in checks):
             raise WorkflowError('Acceptance checks must name configured checks')
         seen.add(identifier)
-        items.append(dict(id=identifier, text=text.strip(), checks=list(dict.fromkeys(checks))))
+        text = text.strip()
+        if 'examples' in item:
+            text += example_checks.render(item['examples'], checks, adapters)
+        items.append(dict(id=identifier, text=text, checks=list(dict.fromkeys(checks))))
     return items

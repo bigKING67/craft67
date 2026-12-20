@@ -1,5 +1,5 @@
 """Selection only. Never create evidence for a command that did not run."""
-from . import gates, impact, negative_controls, records, regression, tasks, unittest_report
+from . import example_checks, gates, impact, negative_controls, records, regression, tasks, unittest_report
 from .models import canonical, digest
 from .workspace import code_identity
 
@@ -20,7 +20,7 @@ def _fallback(root, task, code, *, allow_unbound=False):
     return None
 
 
-def _reason(check, heads, identity=None):
+def _reason(check, heads, identity=None, cases=None):
     # A declaration is an operator assertion, not an inferred property of a process.
     if check.get('hermetic') is not True:
         return 'not_declared_hermetic'
@@ -33,6 +33,8 @@ def _reason(check, heads, identity=None):
         return 'missing_provenance'
     if records.check_command(observed) != records.check_command(check):
         return 'command_changed'
+    if not example_checks.satisfied(check, observed, cases):
+        return 'example_result_missing_or_inconsistent'
     if not unittest_report.satisfied(check, observed):
         return 'unittest_result_missing_or_insufficient'
     if not negative_controls.satisfied(check, observed):
@@ -74,10 +76,11 @@ def affected(root, config, plan, code, ref, task, runtime, heads, session, onlin
 def select(root, plan, code, ref, task, runtime, heads, session, online):
     """Bind the displayed command sequence and skipped observations to the reviewed snapshot."""
     fallback = _fallback(root, task, code)
+    examples = example_checks.bindings(task)
     checks, pending, retained = {}, {}, {}
     for name, cfg in plan['checks'].items():
         candidates = heads.get(name, {})
-        reason = fallback or _reason(cfg, candidates, plan.get('regression_inputs', {}).get(name))
+        reason = fallback or _reason(cfg, candidates, plan.get('regression_inputs', {}).get(name), examples.get(name))
         if reason:
             checks[name] = cfg
             pending[name] = reason
