@@ -1578,6 +1578,76 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "previously tested",
         "test": "test_contrast_pairs.PairTests.test_preview_explains_disclosure_without_increasing_execution_budget"
     },
+    {
+        "id": "misread_pair_as_one_endpoint",
+        "path": "skills/workflow-craft/scripts/twc_lib/repair_progress.py",
+        "target": "i not in after and j not in after",
+        "replacement": "i not in after or j not in after",
+        "test": "test_repair_progress.ProjectionTests.test_pair_endpoints_must_both_match_and_shared_inputs_count_once"
+    },
+    {
+        "id": "drop_keep_regression",
+        "path": "skills/workflow-craft/scripts/twc_lib/repair_progress.py",
+        "target": "sum(j in after for _, j in links)",
+        "replacement": "0",
+        "test": "test_repair_progress.ProjectionTests.test_pair_endpoints_must_both_match_and_shared_inputs_count_once"
+    },
+    {
+        "id": "group_distinct_environments",
+        "path": "skills/workflow-craft/scripts/twc_lib/repair_progress.py",
+        "target": "canonical(dict(check, preserve=spec))",
+        "replacement": "canonical(spec)",
+        "test": "test_repair_progress.ProjectionTests.test_distinct_execution_contexts_are_never_joined"
+    },
+    {
+        "id": "ignore_repair_snapshots",
+        "path": "skills/workflow-craft/scripts/twc_lib/repair_progress.py",
+        "target": "transition != snapshots",
+        "replacement": "False",
+        "test": "test_repair_progress.ProjectionTests.test_each_snapshot_and_both_overlap_verdicts_must_agree"
+    },
+    {
+        "id": "prefer_conflicting_overlap",
+        "path": "skills/workflow-craft/scripts/twc_lib/repair_progress.py",
+        "target": "outcomes.setdefault(value, state) != state",
+        "replacement": "outcomes.setdefault(value, state) != state and False",
+        "test": "test_repair_progress.ProjectionTests.test_each_snapshot_and_both_overlap_verdicts_must_agree"
+    },
+    {
+        "id": "wrong_progress_tie",
+        "path": "skills/workflow-craft/scripts/twc_lib/repair_progress.py",
+        "target": "if regressed > fixed:",
+        "replacement": "if regressed >= fixed:",
+        "test": "test_repair_progress.ProjectionTests.test_offsets_and_net_improvement_still_identify_new_regressions"
+    },
+    {
+        "id": "count_initial_failure_as_stalled",
+        "path": "skills/workflow-craft/scripts/twc_lib/repair_progress.py",
+        "target": "if not old or len(current['comparison']['indices']) < old:",
+        "replacement": "if len(current['comparison']['indices']) < old:",
+        "test": "test_repair_progress.ProjectionTests.test_two_edits_without_fewer_differences_ignore_retries_and_stop_on_progress"
+    },
+    {
+        "id": "discard_equal_count_stalls",
+        "path": "skills/workflow-craft/scripts/twc_lib/repair_progress.py",
+        "target": "if steps >= 2:",
+        "replacement": "if steps > 2:",
+        "test": "test_repair_progress.ProjectionTests.test_two_edits_without_fewer_differences_ignore_retries_and_stop_on_progress"
+    },
+    {
+        "id": "prefer_smaller_regressions",
+        "path": "skills/workflow-craft/scripts/twc_lib/repair_progress.py",
+        "target": "(-losses[k], k)",
+        "replacement": "(losses[k], k)",
+        "test": "test_repair_progress.ResumeProgressTests.test_split_runs_rejoin_only_when_complete_and_do_not_affect_readiness"
+    },
+    {
+        "id": "combine_unstable_batch_outputs",
+        "path": "skills/workflow-craft/scripts/twc_lib/repair_progress.py",
+        "target": "if seen.setdefault(key, output) != output:",
+        "replacement": "if False:",
+        "test": "test_repair_progress.ProjectionTests.test_identical_batches_cannot_disagree_even_when_positions_match"
+    },
 )
 
 

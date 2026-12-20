@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.29.9 — 2026-12-20
+
+- `wc resume --card` 新增[修复进展](skills/workflow-craft/references/verification.md#判断一轮修复是否得不偿失)。在同一组对照中按输入去重，报告修复数、新增退化数和上一轮反例对的恢复情况，提示优先复查的检查和连续未改善的改动。
+- 组内证据不完整、前后快照不一致或重复输入的差异判定冲突时不汇总。仅在接续时读取既有证据，保留逐项结果、审批、记录格式和通过条件。
+
 ## 0.29.8 — 2026-12-20
 
 - `wc resume --card` 为开启 `shrink = "edges"` 的旧行为对照提供[成对反例](skills/workflow-craft/references/verification.md#用成对反例避免误伤)。当当前实现把两个原本不同的输入处理成相同结果时，标出需要修复和需要保留的输入。

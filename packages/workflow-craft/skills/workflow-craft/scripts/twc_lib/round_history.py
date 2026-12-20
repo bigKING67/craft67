@@ -121,15 +121,13 @@ def _recent(nodes, prior, row):
         outcome = item['output_sha256'], item['comparison']['indices']
         if observed.setdefault(key, outcome) != outcome:
             return []  # The same candidate behaved differently after a later edit.
-    return [set(item['comparison']['indices']) for item in reversed(rows)]
+    return rows[::-1]
 
 
-def _repair_history(nodes, prior, row):
-    if not row['comparison']['indices']:
+def _repair_history(rows):
+    if len(rows) < 3 or not rows[-1]['comparison']['indices']:
         return None
-    rounds = _recent(nodes, prior, row)
-    if len(rounds) < 3:
-        return None
+    rounds = [set(item['comparison']['indices']) for item in rows]
     # A position can be reopened only after an observed mismatch and repair.
     repaired = set()
     flips = {}
@@ -147,17 +145,26 @@ def _repair_history(nodes, prior, row):
     return watch
 
 
-def project(history, current):
+def analyze(history, current):
     """The sole cross-tree head must also be the selected current observation."""
-    changes = {}
+    changes, windows = {}, {}
     for name, nodes in history.items():
         keys = heads(nodes)
         if len(keys) != 1 or set(keys) != set(current.get(name, ())):
             continue
         row = nodes[keys[0]]
         prior = _previous(nodes, row)
-        if prior and (delta := _changes(prior, row)):
-            if watch := _repair_history(nodes, prior, row):
+        if not prior:
+            continue
+        recent = _recent(nodes, prior, row)
+        if recent:
+            windows[name] = recent
+        if delta := _changes(prior, row):
+            if watch := _repair_history(recent):
                 delta['repair_history'] = watch
             changes[name] = delta
-    return changes
+    return changes, windows
+
+
+def project(history, current):
+    return analyze(history, current)[0]

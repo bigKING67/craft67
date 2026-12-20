@@ -8,7 +8,7 @@ import os
 import re
 import uuid
 
-from . import acceptance, actors, card, example_checks, failure_signals, gates, layout, negative_controls, preservation, records, regression, round_history, sessions, task_history, unittest_report
+from . import acceptance, actors, card, example_checks, failure_signals, gates, layout, negative_controls, preservation, records, regression, repair_progress, round_history, sessions, task_history, unittest_report
 from .models import WorkflowError, acceptance_items, canonical, digest, now, read_json, relative_path, task_ref, task_label
 from .workspace import code_identity, git, inspect, portable, require_settled, scoped, succeeds
 
@@ -280,9 +280,12 @@ def _round_changes(view, config, ref, task, rows, code, policy_hash, runtime, he
     history = comparison_history(checks, ref, task, rows, code, policy_hash, runtime)
     current = {k: heads[k] for k in history if view['checks'][k]['status'] == 'passed'
                or view['checks'][k].get('reason') == 'preservation_changed'}
-    if changes := round_history.project(history, current):
+    changes, windows = round_history.analyze(history, current)
+    if changes:
         preservation.show_regressions(checks, changes)
         view['behavior_changes'] = changes
+        if progress := repair_progress.summarize(checks, windows):
+            view['repair_progress'] = progress
 
 
 def _check_meta(expected):
@@ -671,7 +674,7 @@ def _brief(view):
         result['verification_attempts'] = history
     if 'repeated_failures' in view:
         result['repeated_failures'] = view['repeated_failures']
-    for key in ('failure_guidance', 'repair_focus', 'behavior_changes'):
+    for key in ('failure_guidance', 'repair_focus', 'behavior_changes', 'repair_progress'):
         if key in view:
             result[key] = view[key]
     if 'evidence_causes' in view:
