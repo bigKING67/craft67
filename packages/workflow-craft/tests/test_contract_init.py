@@ -116,6 +116,54 @@ class ContractInitTests(TaskFixture):
         )
         self.assertIn('symlink', linked['message'])
 
+    def test_public_examples_preview_apply_and_handoff(self):
+        args = ['contract', 'init', '--output', 'docs/examples.json', '--integrator', 'lead',
+                '--goal', 'Verify filtering', '--scope', 'a.txt',
+                '--checked-acceptance', 'unit:Filter works', '--acceptance', 'Human review']
+        example = ['--example', 'AC-1', 'a \n"b"', 'yes \nno',
+                   '--example', 'AC-1', 'a \n"b"', 'yes \nno',
+                   '--example', 'AC-2', 'a \n"b"', 'different']
+        preview = self.run_cli(*args, *example)
+        line = 'Example ' + json.dumps('a \n"b"', ensure_ascii=False) + ' -> ' + json.dumps('yes \nno', ensure_ascii=False)
+        self.assertEqual(preview['acceptance'][0]['text'], 'Filter works\n' + line)
+        self.assertEqual(preview['acceptance'][1]['checks'], [])
+        applied = self.run_cli(*args, *example, '--apply')
+        self.assertEqual(applied['contract'], preview['contract'])
+        self.run_cli('--session', 'example', 'prepare', '--task', 'local:examples',
+                     '--contract', 'docs/examples.json', '--offline')
+        card = self.run_cli('--session', 'example', 'resume', '--card')
+        self.assertEqual(card['acceptance'][0]['items'][0][1], 'Filter works\n' + line)
+
+    def test_examples_reject_invalid_before_write(self):
+        args = ['contract', 'init', '--output', 'docs/examples.json', '--integrator', 'lead',
+                '--goal', 'Verify filtering', '--scope', 'a.txt', '--acceptance', 'Human review']
+        for examples in (['--example', 'AC-2', 'x', 'y'],
+                         ['--example', 'AC-1', ' ', 'y'],
+                         ['--example', 'AC-1', 'x', 'TBD'],
+                         ['--example', 'AC-1', 'x', 'a', '--example', 'AC-1', 'x', 'b']):
+            self.run_cli(*args, *examples, '--apply', expected=2)
+            self.assertFalse((self.root / 'docs/examples.json').exists())
+
+    def test_eval_clarification_is_advisory(self):
+        path = self.root / '.workflow/config.toml'
+        path.write_text(path.read_text() + 'layer = "eval"\n')
+        args = ['contract', 'init', '--output', 'docs/eval.json', '--integrator', 'lead',
+                '--goal', 'Verify filtering', '--scope', 'a.txt', '--checked-acceptance', 'unit:Filter works']
+        result = self.run_cli(*args)
+        self.assertEqual(result['clarification_needed'][0]['id'], 'AC-1')
+        self.assertNotIn('clarification_needed', result['contract'])
+        confirmed = self.run_cli(*args, '--example', 'AC-1', 'unavailable', 'null')
+        self.assertNotIn('clarification_needed', confirmed)
+        self.assertIn('"null"', confirmed['acceptance'][0]['text'])
+        # Depending on Python, argparse rejects a missing operand or takes the flag as data.
+        invalid = subprocess.run([sys.executable, '-B', str(RUNTIME / 'wc.py'), '--project', str(self.root),
+                                  *args, '--example', 'AC-1', 'input', '--apply'], capture_output=True)
+        self.assertEqual(invalid.returncode, 2)
+        self.assertFalse((self.root / 'docs/eval.json').exists())
+        applied = self.run_cli(*args, '--apply')
+        self.assertEqual(applied['clarification_needed'], result['clarification_needed'])
+        self.assertNotIn('clarification_needed', json.loads((self.root / 'docs/eval.json').read_text()))
+
     def test_contract_init_apply_works_when_git_metadata_is_unwritable(self):
         git_mutex = self.root / self.git('rev-parse', '--git-path', 'workflow-craft-mutation.lock')
         original_open = Path.open

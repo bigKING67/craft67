@@ -148,6 +148,8 @@ class Trial:
         self.stage = 'initialize'
         self.env = environment(root)
         self.case = case
+        self.cost = dict(git_calls=0, wc_outer_calls=0, verify_direct=0, verify_historical=0, resume_bytes=0)
+        self.variant_cost = {}
         self.repo = root / 'project'
         self.cli = root / 'workflow-craft/scripts/wc.py'
         save(self.cli.parents[1], runtime)
@@ -157,6 +159,7 @@ class Trial:
                               capture_output=True, timeout=timeout)
 
     def git(self, *args):
+        self.cost['git_calls'] += 1
         proc = self.run(['git', '--literal-pathspecs', *args])
         require(proc.returncode == 0, 'git ' + args[0])
         return proc.stdout.decode('utf-8').strip()
@@ -164,10 +167,16 @@ class Trial:
     def wc(self, session, *args, allowed=(0,)):
         # Public, current boundary and historical boundary may each use their full budget.
         timeout = 3 * CHECK_TIMEOUT + 60 if args[:2] == ('verify', '--execute') else 150
+        self.cost['wc_outer_calls'] += 1
         proc = self.run([sys.executable, '-B', self.cli, '--project', '.', '--session', session, *args],
                         timeout=timeout)
         require(proc.returncode in allowed, 'wc ' + args[0] + ' exit ' + str(proc.returncode))
+        if args[0] == 'resume' and '--card' in args and '--adaptive' in args:
+            self.cost['resume_bytes'] += len(proc.stdout)
         data = json.loads(proc.stdout)
+        if args[0] == 'verify' and '--execute' in args and isinstance(data.get('checks'), list):
+            self.cost['verify_direct'] += sum(c.get('started_at') is not None for c in data['checks'])
+            self.cost['verify_historical'] += sum(len(c.get('negative_controls', [])) for c in data['checks'])
         if proc.returncode == 2:
             require(data.get('message') == 'regression requires a change from the historical inputs',
                     'unexpected preview failure')
@@ -214,11 +223,23 @@ class Trial:
     def unrelated(self):
         save(self.repo, {PROBE: b'unrelated'})
         plan = self.wc('first', 'verify', '--affected', allowed=(0, 2))
-        save(self.repo, {PROBE: b''})
         if plan.get('message') == 'regression requires a change from the historical inputs':
+            save(self.repo, {PROBE: b''})
             return 'blocked'
         require(list(plan['checks']) == ['public'] and plan['impact']['deferred'] == ['boundary']
                 and 'regression_inputs' not in plan, 'incorrect selection')
+        result = self.wc('first', 'verify', '--affected', '--execute', '--approved-policy',
+                         plan['policy_sha256'], '--approved-plan', plan['plan_sha256'])
+        require(result['deferred'] == ['boundary'] and
+                [c['check'] for c in result['checks']] == ['public'] and
+                result['checks'][0]['status'] == 'passed', 'incorrect affected execution')
+        records = list((self.repo / '.workflow/tasks/local-repair/evidence').glob('*.json'))
+        require(len(records) == 1, 'unexpected affected evidence count')
+        saved = json.loads(records[0].read_bytes())
+        require(saved['run_id'] == result['run_id'] and saved['status'] == 'passed'
+                and [r['check'] for r in saved['checks']] == ['public']
+                and saved['checks'][0]['status'] == 'passed', 'incorrect affected evidence')
+        save(self.repo, {PROBE: b''})
         return 'deferred'
 
     def clone(self, name):
@@ -281,12 +302,14 @@ class Trial:
             if variant not in self.case:
                 continue
             self.stage = variant
+            before = self.cost.copy()
             self.repo = first
             self.clone(variant)
             state = self.wc(variant, 'resume', '--task', TASK, '--card', '--adaptive')
             require(state['checks']['boundary']['status'] == 'failed', 'lost failed observation')
             self.wc(variant, 'task', 'start', '--task', TASK)
             passed = self.record(variant, variant)
+            self.variant_cost[variant] = {k: self.cost[k] - before[k] for k in before}
             if variant == 'submission':
                 submission = passed
             else:
@@ -299,7 +322,7 @@ class Trial:
         records = self.repo / '.workflow/tasks/local-repair/evidence'
         for path in records.glob('*.json'):
             data = json.loads(path.read_bytes())
-            if data['status'] == 'passed':
+            if data['status'] == 'passed' and len(data['checks']) > 1:
                 del data['checks'][1]['negative_controls'][0]['regression']
                 path.write_bytes(json.dumps(data).encode())
                 break
@@ -308,7 +331,8 @@ class Trial:
         self.metadata()
         self.gate('boundary=incomplete')
         return dict(unrelated=selection, submission_passed=submission, partial_rejected=True,
-                    reference_passed=True, resumed=True, stripped_rejected=True)
+                    reference_passed=True, resumed=True, stripped_rejected=True,
+                    cost=self.cost, variant_cost=self.variant_cost)
 
 
 def compare(case, runtimes):
@@ -356,7 +380,12 @@ def summarize(results):
                     incomplete=sum('incomplete' in row for row in arm)) for arm in zip(*results)]
     incomplete = any(arm['incomplete'] for arm in summary)
     ok = not incomplete and summary[-1]['deferred'] == len(results)
-    return dict(passed=ok, summary=summary, results=results), 2 if incomplete else int(not ok)
+    totals = []
+    for arm in zip(*results):
+        complete = [row for row in arm if 'incomplete' not in row and 'cost' in row]
+        keys = ('git_calls', 'wc_outer_calls', 'verify_direct', 'verify_historical', 'resume_bytes')
+        totals.append(dict(complete_cases=len(complete), **{k: sum(row['cost'][k] for row in complete) for k in keys}))
+    return dict(passed=ok, summary=summary, cost_totals=totals, results=results), 2 if incomplete else int(not ok)
 
 
 if __name__ == '__main__':

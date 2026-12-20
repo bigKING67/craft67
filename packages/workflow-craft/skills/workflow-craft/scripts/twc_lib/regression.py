@@ -217,11 +217,17 @@ def identities(root, checks, task, *, strict=False):
     return result
 
 
+def observed_input(observed):
+    if observed.get('status') != 'passed' and 'candidate_regression' in observed:
+        return observed['candidate_regression']
+    rows = observed.get('negative_controls') or []
+    return rows[0].get('regression') if len(rows) == 1 else None
+
+
 def matches(check, observed, identity):
     if 'regression' not in check:
         return True
-    rows = observed.get('negative_controls') or []
-    return bool(identity and len(rows) == 1 and rows[0].get('regression') == identity)
+    return bool(identity and observed_input(observed) == identity)
 
 
 def valid(value):

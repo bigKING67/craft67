@@ -66,6 +66,8 @@ def parser():
                                help='Automated AC as "<check1,check2>:<text>"; repeatable')
     contract_init.add_argument('--acceptance', action='append', default=[],
                                help='Plain-text manual AC (needs_review); repeatable')
+    contract_init.add_argument('--example', action='append', nargs=3, default=[], metavar=('AC_ID', 'INPUT', 'EXPECTED'),
+                               help='Repeatable public example saved in acceptance text. Checked items are numbered before manual items.')
     contract_init.add_argument('--contract-ref', dest='contract_refs', action='append', default=[],
                                help='Repository-relative spec file to hash-bind; repeatable')
     contract_init.add_argument('--locked-path', dest='locked_paths', action='append', default=[],
@@ -371,7 +373,7 @@ def _run_configured(root, config, policy_hash, args, session):
         return context.init_contract(
             root, config, args.output, args.goal, args.scope, args.non_goals,
             args.checked_acceptance, args.acceptance, args.contract_refs, args.dependencies,
-            args.integrator, args.complexity, args.risk, locked_paths=args.locked_paths, apply=args.apply,
+            args.integrator, args.complexity, args.risk, locked_paths=args.locked_paths, apply=args.apply, examples=args.example,
         )
     if args.command == 'prepare':
         return context.prepare(root, config, policy_hash, args.task, args.contract, args.offline, args.rebind,

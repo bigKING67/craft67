@@ -167,14 +167,52 @@ def _build_contract_acceptance(config, checked_acceptance, plain_acceptance):
     return items
 
 
+def _add_examples(acceptance, examples):
+    numbered = acceptance_items({'acceptance': acceptance})
+    indexes = {item['id']: index for index, item in enumerate(numbered)}
+    seen = {}
+    for example in examples:
+        if not isinstance(example, (list, tuple)) or len(example) != 3:
+            raise WorkflowError('--example requires AC_ID INPUT EXPECTED')
+        identifier, source, expected = example
+        if not isinstance(identifier, str) or identifier not in indexes:
+            raise WorkflowError(f'Unknown acceptance ID in --example: {identifier}')
+        if any(not isinstance(v, str) or not v.strip() or v.strip().casefold() in
+               ('todo', 'tbd', 'tba', 'fixme', '待定', '待补充', '待填写') for v in (source, expected)):
+            raise WorkflowError('--example input and expected must be nonempty and not placeholder text')
+        if source.startswith('--') or expected.startswith('--'):
+            raise WorkflowError('Missing --example value or ambiguous option; quote option-like data as JSON strings')
+        key = (identifier, source)
+        if key in seen and seen[key] != expected:
+            raise WorkflowError(f'Conflicting --example expected values for {identifier}')
+        seen[key] = expected
+    for (identifier, source), expected in seen.items():
+        index = indexes[identifier]
+        line = f'Example {json.dumps(source, ensure_ascii=False)} -> {json.dumps(expected, ensure_ascii=False)}'
+        item = acceptance[index]
+        if isinstance(item, str):
+            acceptance[index] = item + '\n' + line
+        else:
+            item['text'] += '\n' + line
+    return {identifier for identifier, _ in seen}
+
+
+def _clarifications(config, numbered, supplied):
+    checks = config.get('checks', {})
+    return [dict(id=item['id'], hint='Provide a public example with the input form, expected behavior, and opposite boundary.')
+            for item in numbered if item['id'] not in supplied
+            and any(checks.get(name, {}).get('layer') == 'eval' for name in item['checks'])]
+
+
 def init_contract(root, config, output_path, goal, scope, non_goals=(), checked_acceptance=(),
                   plain_acceptance=(), contract_refs=(), dependencies=(), integrator=None,
-                  complexity='L1', risk='normal', locked_paths=(), apply=False):
+                  complexity='L1', risk='normal', locked_paths=(), apply=False, examples=()):
     """Preview or write a schema-validated contract JSON outside .workflow/tasks/."""
     if not isinstance(goal, str) or tasks.placeholder(goal):
         raise WorkflowError('Contract goal must describe real work; placeholder text is rejected')
     dest, rel = _safe_contract_destination(root, output_path)
     acceptance = _build_contract_acceptance(config, checked_acceptance, plain_acceptance)
+    supplied = _add_examples(acceptance, examples)
     personal = config.get('development_mode') == 'personal'
     contract = dict(
         goal=goal.strip(),
@@ -206,6 +244,9 @@ def init_contract(root, config, output_path, goal, scope, non_goals=(), checked_
         acceptance=numbered,
         next_step=f'review and rerun with --apply, then register with task create --task local:<slug> --contract {rel}',
     )
+    clarifications = _clarifications(config, numbered, supplied)
+    if clarifications:
+        result['clarification_needed'] = clarifications
     if apply:
         with sessions.workspace_lock(root):
             dest, rel = _safe_contract_destination(root, output_path)

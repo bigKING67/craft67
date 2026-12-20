@@ -421,6 +421,9 @@ def _run_verify_checks(root, config, inputs, record, observe_drift):
         if snapshots and snapshots.receipt != inputs.plan['regression_inputs'][name]:
             raise WorkflowError('regression inputs changed before execution')
         result = _invoke(root, name, check, token_env, identity_token_env, snapshots)
+        if snapshots and result['status'] != 'passed':
+            # No old code was run. Bind only the failed candidate, never create a control result.
+            result['candidate_regression'] = snapshots.receipt
         result['supersedes'] = sorted(prior.get(name, {}))
         record['checks'].append(result)
         # Bind each attempt to the original snapshot before another command can
@@ -512,6 +515,7 @@ def _prior_check_failure_streak(history, check, record):
     command = records.check_command(check)
     if command is None:
         return 0
+    failed_input = regression.observed_input(check)
     streak = 0
     seen = set()
     while len(parents := check.get('supersedes', ())) == 1:
@@ -521,6 +525,7 @@ def _prior_check_failure_streak(history, check, record):
         seen.add(parent)
         _, row, check = history[parent]
         if (records.check_command(check) != command
+                or regression.observed_input(check) != failed_input
                 or row.get('contract_sha256') != record.get('contract_sha256')
                 or row.get('policy_sha256') != record.get('policy_sha256')
                 or row.get('toolchain') != record.get('toolchain')

@@ -84,6 +84,11 @@ def valid(rows):
             and len({row['case'] for row in rows}) == len(rows))
 
 
+def historical_marker(check):
+    row = dict(case='historical', **{key: check.get(key) for key in _FIELDS})
+    return _valid_row(row) and reason(row) is None
+
+
 def satisfied(check, observed):
     expected = cases(check)
     if not expected:

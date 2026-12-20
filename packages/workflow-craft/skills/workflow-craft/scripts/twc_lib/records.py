@@ -3,7 +3,7 @@ from datetime import datetime
 from pathlib import PurePosixPath, PureWindowsPath
 import re
 
-from . import negative_controls, unittest_report
+from . import negative_controls, regression, unittest_report
 from .models import COMPLEXITY_LEVELS, RISK_LEVELS, WorkflowError, canonical, digest
 
 CHECK_LAYERS = ('static', 'unit', 'integration', 'e2e', 'runtime', 'eval')
@@ -106,6 +106,9 @@ def _check(value, portable):
         _require(unittest_report.valid(value['unittest']) and code == 0 and status in ('passed', 'incomplete'),
                  'check.unittest')
         _require(status != 'passed' or value['unittest']['passed'] > 0, 'passed check.unittest')
+    if 'candidate_regression' in value:
+        _require(status != 'passed' and 'negative_controls' not in value
+                 and regression.valid(value['candidate_regression']), 'check.candidate_regression')
     if 'negative_controls' in value:
         rows = value['negative_controls']
         _require(negative_controls.valid(rows) and code == 0 and status in ('passed', 'incomplete'),

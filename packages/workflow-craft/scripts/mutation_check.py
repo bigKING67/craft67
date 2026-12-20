@@ -90,7 +90,7 @@ MUTANTS: tuple[dict[str, str], ...] = (
     {
         "id": "tasks_ignore_evidence_conflict",
         "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
-        "target": "if len({option['status'] for option in options}) > 1:",
+        "target": "if len({(option['status'], option.get('reason')) for option in options}) > 1:",
         "replacement": "if False:",
         "test": "test_dst_state_machine.CausalEvidenceDSTTests.test_seeded_causal_evidence_dst_100_seeds",
     },
@@ -1021,8 +1021,8 @@ MUTANTS: tuple[dict[str, str], ...] = (
     {
         "id": "trust_changed_historical_snapshot",
         "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
-        "target": "and regression.matches(expected, check, live_inputs.get(name))",
-        "replacement": "and True",
+        "target": "same_inputs = regression.matches(expected, check, live_inputs.get(name))",
+        "replacement": "same_inputs = True",
         "test": "test_regression.RegressionTests.test_identical_runner_observes_only_the_selected_inputs_and_survives_resume"
     },
     {
@@ -1108,6 +1108,55 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "target": "or entries.keys() != set(paths)",
         "replacement": "",
         "test": "test_regression.RegressionTests.test_batched_history_preserves_binary_names_order_and_duplicates"
+    },
+    {
+        "id": "accept_conflicting_public_examples",
+        "path": "skills/workflow-craft/scripts/twc_lib/context.py",
+        "target": "if key in seen and seen[key] != expected:",
+        "replacement": "if False:",
+        "test": "test_contract_init.ContractInitTests.test_examples_reject_invalid_before_write"
+    },
+    {
+        "id": "omit_public_example_prompt",
+        "path": "skills/workflow-craft/scripts/twc_lib/context.py",
+        "target": "if item['id'] not in supplied",
+        "replacement": "if True",
+        "test": "test_contract_init.ContractInitTests.test_eval_clarification_is_advisory"
+    },
+    {
+        "id": "trust_any_rejection_marker",
+        "path": "skills/workflow-craft/scripts/twc_lib/failure_signals.py",
+        "target": "if negative_controls.historical_marker(check):",
+        "replacement": "if True:",
+        "test": "test_repair_focus.Signals.test_rejection_requires_a_complete_marker_and_agreement"
+    },
+    {
+        "id": "assume_stale_failure_current",
+        "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+        "target": "current_tree and regression.matches(checks[name], check, live_inputs.get(name))",
+        "replacement": "current_tree",
+        "test": "test_repair_focus.RepairTests.test_invisible_edits_invalidate_failure_and_retry_chain"
+    },
+    {
+        "id": "inherit_changed_control_streak",
+        "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+        "target": "or regression.observed_input(check) != failed_input",
+        "replacement": "or False",
+        "test": "test_repair_focus.RepairTests.test_incomplete_controls_cannot_cross_hidden_edits"
+    },
+    {
+        "id": "pick_first_disputed_reason",
+        "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+        "target": "(option['status'], option.get('reason'))",
+        "replacement": "option['status']",
+        "test": "test_repair_focus.RepairTests.test_conflicting_reasons_are_not_selected_by_file_order"
+    },
+    {
+        "id": "ignore_bad_candidate_receipt",
+        "path": "skills/workflow-craft/scripts/twc_lib/records.py",
+        "target": "and regression.valid(value['candidate_regression'])",
+        "replacement": "and True",
+        "test": "test_repair_focus.RepairTests.test_malformed_or_missing_receipt_cannot_direct_a_repair"
     },
 )
 

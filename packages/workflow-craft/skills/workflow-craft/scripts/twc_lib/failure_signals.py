@@ -1,7 +1,7 @@
 """Conservative diagnosis of repeated identical current verification failures."""
 import re
 
-from . import records
+from . import negative_controls, records
 
 
 # Hints only. A subprocess can print arbitrary text, including fake tracebacks.
@@ -47,6 +47,11 @@ def guidance(check, expected, drift):
         return 'check_dependency_and_import_path'
     if reason == 'syntax_error':
         return 'inspect_source_syntax'
+    if 'regression' in expected:
+        # A marker describes the candidate's output. It never certifies that a control ran.
+        if negative_controls.historical_marker(check):
+            return 'review_historical_rejection_marker'
+        return 'investigate_unexpected_regression_failure'
     if expected.get('layer') == 'eval':
         return 'compare_evaluation_with_acceptance'
     if reason == 'assertion_error':
@@ -69,6 +74,22 @@ def current_guidance(config, heads):
     return result
 
 
+def repair_focus(criteria, states, hints):
+    # Only link checks that the author paired on this very criterion. Do not
+    # attribute a shared check's failure to an individual input or example.
+    result = {}
+    for row in criteria:
+        if row['status'] != 'failed':
+            continue
+        passed = [k for k in row['checks'] if states[k]['status'] == 'passed'
+                  and states[k].get('layer') != 'eval']
+        failed = [k for k in row['checks'] if states[k]['status'] == 'failed'
+                  and states[k].get('layer') == 'eval' and k in hints]
+        if passed and failed:
+            result[row['id']] = dict(passed=passed, failed_eval=failed)
+    return result
+
+
 def _signature(row, check, command):
     if row.get('drift') or check.get('status') != 'failed':
         return None
@@ -77,7 +98,7 @@ def _signature(row, check, command):
             or check['output_bytes'] <= 0 or not isinstance(output, str)
             or re.fullmatch(r'[0-9a-f]{64}', output) is None):
         return None
-    return (code, output) if records.check_command(check) == command else None
+    return (code, output, check.get('candidate_regression')) if records.check_command(check) == command else None
 
 
 def _chain(nodes, heads, command):
@@ -108,7 +129,7 @@ def repeated_failures(config, graph, heads):
     """Use the exact same observations as check_states, never timestamps or filenames."""
     result = {}
     for name, entries in graph.items():
-        if len(entries) < 3:
+        if len(entries) < 3 or name not in heads:
             continue
         expected = config['checks'][name]
         command = records.check_command(expected)
@@ -169,8 +190,8 @@ def evidence_causes(config, ref, task, rows, code, policy_hash, runtime, heads, 
         if name not in checks or state['status'] != 'incomplete':
             continue
         causes = set()
-        if state.get('reason') == 'evidence_order_unresolved':
-            causes.add('evidence_order_unresolved')
+        if state.get('reason') in ('evidence_order_unresolved', 'regression_inputs_changed'):
+            causes.add(state['reason'])
         candidates = heads.get(name, {}).values()
         if candidates:
             expected = records.check_command(checks[name])

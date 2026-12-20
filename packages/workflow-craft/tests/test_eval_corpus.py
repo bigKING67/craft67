@@ -43,6 +43,16 @@ if int(Path('result.txt').read_bytes()) != 0:
         self.assertTrue(report['passed'])
         self.assertEqual(report['summary'], [dict(accepted=0, submissions=1, deferred=1, incomplete=0)])
         row = report['results'][0][0]
+        self.assertEqual(report['cost_totals'][0]['complete_cases'], 1)
+        self.assertEqual({k: report['cost_totals'][0][k] for k in row['cost']}, row['cost'])
+        self.assertGreater(row['cost']['git_calls'], 0)
+        self.assertGreater(row['cost']['wc_outer_calls'], 0)
+        self.assertEqual(row['cost']['verify_direct'], 7)
+        self.assertEqual(row['cost']['verify_historical'], 1)
+        self.assertGreater(row['cost']['resume_bytes'], 0)
+        self.assertEqual(set(row['variant_cost']), {'submission', 'fixed'})
+        for key in row['cost']:
+            self.assertLessEqual(sum(v[key] for v in row['variant_cost'].values()), row['cost'][key])
         for key in ('partial_rejected', 'reference_passed', 'resumed', 'stripped_rejected'):
             self.assertTrue(row[key])
 

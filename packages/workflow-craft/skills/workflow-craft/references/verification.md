@@ -201,3 +201,14 @@ if type(value) is not int or value != 0:
 - 共享摘要绑定任务、契约版本、代码内容（排除 `.workflow/tasks/`，提交任务目录不使证据失效）、基线、策略、命令与工具链，任一变化即过期；遇到多分支冲突证据报 `evidence_order_unresolved` 时，按项目门禁实际重验。
 - 验证子进程会真实执行项目代码，工具不是沙箱；Git 忽略文件、外部数据库、服务进程与运行环境不在内容哈希覆盖内，涉及外部依赖时须另记环境/数据版本与清理状态。本地证据与哈希不认证执行诚实性，正式合并以受控 CI 与独立复核为准。
 - **与可选宿主 Stop Hook 桥接**：本工具不内置也不写入任何宿主 Hook；若项目在云端会话自维护 `.claude/hooks/on-stop.sh`，可显式调用 `wc verify --tier fast --execute --approved-policy <sha>`，将退出码 `1` 映射为 Stop Hook 的 `2` 并在达到 3 次熔断时放行停止，避免无限循环。
+
+### 接续失败的修复
+
+当前候选失败时不会运行历史对照。`verify --summary` 与 `resume --card` 的 `failure_guidance` 会区分以下情形。
+
+- `review_historical_rejection_marker` 表示当前候选输出了约定的历史拒绝标记，先对照公开验收样例检查修复方向。标记只描述输出，不能证明根因或历史运行成功。
+- `investigate_unexpected_regression_failure` 表示遇到其他失败，应先排查检查程序和新的边界条件。缺依赖、语法错误、超时、输入漂移仍有单独提示。
+
+同一验收项有常规检查通过、评估失败时，`repair_focus` 列出相关验收 ID 和检查名，供接手者对照合同。多个条目共用检查时列出的是关联范围。提示不含原始日志、隐藏输入或答案。证据冲突、合同来源或锁定文件漂移时，不根据不可靠的归属安排修复。
+
+回归失败记录保存两份输入摘要及历史提交 ID。缺少依据或当前输入不再匹配时，检查显示为 `incomplete` 并提示 `regression_inputs_changed`。旧失败不再用于指导当前修复或累计相同输入的连续失败。先核对输入，再预览 `wc verify --pending`。读取接续信息不会运行检查或授权合并。

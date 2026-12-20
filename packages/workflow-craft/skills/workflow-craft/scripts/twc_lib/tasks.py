@@ -16,7 +16,7 @@ PLACEHOLDER = re.compile(r'^(todo|tbd|tba|wip|fixme|n/?a|none|null|\.{2,}|…+|-
 NEXT_ACTIONS_NOTE = 'advisory backlog; do not execute writes or checks during read-only inspection'
 CHECK_FIELDS = ('check', 'cwd', 'status', 'exit_code', 'reason', 'started_at', 'ended_at',
                 'duration_seconds', 'output_sha256', 'output_bytes', 'supersedes')
-OPTIONAL_CHECK_META_FIELDS = ('layer', 'tier', 'hermetic', 'unittest', 'negative_controls')
+OPTIONAL_CHECK_META_FIELDS = ('layer', 'tier', 'hermetic', 'unittest', 'negative_controls', 'candidate_regression')
 LAYER_ORDER = ('static', 'unit', 'integration', 'e2e', 'runtime', 'eval', 'unspecified')
 HIGHER_VERIFICATION_LAYERS = frozenset(('integration', 'e2e', 'runtime', 'eval'))
 
@@ -257,7 +257,7 @@ def _check_meta(expected):
     return meta
 
 
-def _attempt_summary(config, task, rows, code, policy_hash, runtime):
+def _attempt_summary(config, task, rows, code, policy_hash, runtime, live_inputs):
     """Unordered work counts for this revision. Historical attempts never certify current code."""
     counts = {}
     checks = config.get('checks', {})
@@ -266,7 +266,7 @@ def _attempt_summary(config, task, rows, code, policy_hash, runtime):
         if (row['contract_sha256'] != task['contract_sha256'] or not records.same_revision(row, task)
                 or row['policy_sha256'] != policy_hash or row['toolchain'] != runtime):
             continue
-        current = bool(row.get('code')) and code_identity(row['code']) == code_identity(code)
+        current_tree = bool(row.get('code')) and code_identity(row['code']) == code_identity(code)
         for check in row['checks']:
             name = check['check']
             if name not in checks or check['status'] == 'not_run':
@@ -279,6 +279,7 @@ def _attempt_summary(config, task, rows, code, policy_hash, runtime):
             if row['drift'] or check['status'] == 'incomplete':
                 count['incomplete'] += 1
             else:
+                current = current_tree and regression.matches(checks[name], check, live_inputs.get(name))
                 count['current'] += int(current)
                 count['failed'] += int(check['status'] == 'failed')
     return counts
@@ -294,7 +295,12 @@ def _mark_stale(states, ref, task, rows, code, policy_hash, runtime):
                     state.update(status='stale', evidence=path, actor=row.get('actor'))
 
 
-def check_states(config, ref, task, rows, code, policy_hash, runtime, *, heads=None):
+def _current_inputs(code, checks, heads, task):
+    observed = {name: checks[name] for name, candidates in heads.items() if candidates}
+    return regression.identities(code.get('root'), observed, task)
+
+
+def check_states(config, ref, task, rows, code, policy_hash, runtime, *, heads=None, live_inputs=None):
     """Observed successors win; incomparable conflicting results cannot certify completion."""
     checks_cfg = config.get('checks', {})
     states = {
@@ -304,7 +310,8 @@ def check_states(config, ref, task, rows, code, policy_hash, runtime, *, heads=N
     _mark_stale(states, ref, task, rows, code, policy_hash, runtime)
     if heads is None:
         heads = check_observations(config, ref, task, rows, code, policy_hash, runtime)
-    live_inputs = regression.identities(code.get('root'), checks_cfg, task)
+    if live_inputs is None:
+        live_inputs = _current_inputs(code, checks_cfg, heads, task)
     for name, candidates in heads.items():
         options = []
         expected = checks_cfg[name]
@@ -312,19 +319,23 @@ def check_states(config, ref, task, rows, code, policy_hash, runtime, *, heads=N
         command = records.check_command(expected)
         for path, row, check in candidates.values():
             matches = records.check_command(check) == command
-            passed = (matches and check.get('status') == 'passed' and check.get('exit_code') == 0
+            same_inputs = regression.matches(expected, check, live_inputs.get(name))
+            passed = (matches and same_inputs and check.get('status') == 'passed' and check.get('exit_code') == 0
                       and unittest_report.satisfied(expected, check)
-                      and negative_controls.satisfied(expected, check)
-                      and regression.matches(expected, check, live_inputs.get(name)))
+                      and negative_controls.satisfied(expected, check))
             option = dict(status='incomplete' if row.get('drift') else 'passed' if passed
                           else check['status'] if check['status'] in ('failed', 'not_run')
                           else 'incomplete', evidence=path, actor=row.get('actor'), **meta)
-            if matches and option['status'] == 'failed':
+            if not matches:
+                option.update(status='incomplete', reason='command_changed')
+            elif not same_inputs:
+                option.update(status='incomplete', reason='regression_inputs_changed')
+            elif option['status'] == 'failed':
                 option['exit_code'] = check['exit_code']
             if isinstance(check.get('duration_seconds'), (int, float)) and not isinstance(check.get('duration_seconds'), bool):
                 option['duration_seconds'] = round(float(check['duration_seconds']), 3)
             options.append(option)
-        if len({option['status'] for option in options}) > 1:
+        if len({(option['status'], option.get('reason')) for option in options}) > 1:
             states[name] = dict(status='incomplete', evidence=None, actor=None, reason='evidence_order_unresolved',
                                 evidence_candidates=sorted(option['evidence'] for option in options), **meta)
         elif options:
@@ -591,8 +602,9 @@ def _brief(view):
         result['verification_attempts'] = history
     if 'repeated_failures' in view:
         result['repeated_failures'] = view['repeated_failures']
-    if 'failure_guidance' in view:
-        result['failure_guidance'] = view['failure_guidance']
+    for key in ('failure_guidance', 'repair_focus'):
+        if key in view:
+            result[key] = view[key]
     if 'evidence_causes' in view:
         result['evidence_causes'] = view['evidence_causes']
     result['execution'] = {key: value for key, value in view['execution'].items()
@@ -668,6 +680,18 @@ def _collision_view(root, config, bound, exc):
                 merge_authorized=False)
 
 
+def _diagnose_failures(view, config, actionable, repeated, binding_drift):
+    if repeated:
+        view['repeated_failures'] = repeated
+    guidance = failure_signals.current_guidance(config, actionable)
+    if guidance:
+        view['failure_guidance'] = guidance
+        if not (view['stale_sources'] or view['stale_locked'] or binding_drift):
+            focus = failure_signals.repair_focus(view['acceptance'], view['checks'], guidance)
+            if focus:
+                view['repair_focus'] = focus
+
+
 def resume(root, config, policy_hash, runtime, bound, explicit=None, session=None, *,
            brief=False, focus=False, track_context=False, track_card=False):
     """Read-only start-of-session view of where the task stands."""
@@ -707,8 +731,11 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
     code = scoped(snapshot, scope)
     rows = evidence(root, ref)
     graph, heads = observations(config, ref, task, rows, code, policy_hash, runtime)
-    states = check_states(config, ref, task, rows, code, policy_hash, runtime, heads=heads)
-    repeated = failure_signals.repeated_failures(config, graph, heads)
+    live_inputs = _current_inputs(code, config.get('checks', {}), heads, task)
+    states = check_states(config, ref, task, rows, code, policy_hash, runtime, heads=heads, live_inputs=live_inputs)
+    actionable = {name: candidates for name, candidates in heads.items()
+                  if states[name].get('reason') not in ('regression_inputs_changed', 'evidence_order_unresolved')}
+    repeated = failure_signals.repeated_failures(config, graph, actionable)
     handoff = latest_handoff(root, ref)
     stale = stale_sources(root, task)
     gate_view, gate_actions = gates.resume_gate_projection(
@@ -729,17 +756,13 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
                 goal=(task.get('contract') or {}).get('goal'), integrator=(task.get('contract') or {}).get('integrator'),
                 acceptance=criteria, checks=states, proof_summary=proof_summary(config, states), stale_sources=stale,
                 acceptance_coverage=acceptance.coverage(config, task, criteria, gate_view['stale_locked']),
-                verification_attempts=_attempt_summary(config, task, rows, code, policy_hash, runtime),
+                verification_attempts=_attempt_summary(config, task, rows, code, policy_hash, runtime, live_inputs),
                 **gate_view,
                 code=dict(portable(code), staged_outside_scope=code['staged_outside_scope'],
                           outside_scope=code['outside_scope'], task_metadata_changes=code['task_metadata_changes']),
                 last_handoff=last, member=member, next_actions=member_actions + actions,
                 next_actions_note=NEXT_ACTIONS_NOTE)
-    if repeated:
-        view['repeated_failures'] = repeated
-    guidance = failure_signals.current_guidance(config, heads)
-    if guidance:
-        view['failure_guidance'] = guidance
+    _diagnose_failures(view, config, actionable, repeated, binding_changed(bound, task))
     causes = failure_signals.evidence_causes(config, ref, task, rows, code, policy_hash, runtime, heads, states)
     if causes:
         view['evidence_causes'] = causes

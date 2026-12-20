@@ -8,6 +8,18 @@
 - 建议命令须如实标注副作用：`git config --get user.name` 为只读；`git config --local ...` 与 `prepare`（含 `--rebind`、`--offline`）均有本地写入。命令写入/联网矩阵见 [身份与命令副作用](identity.md#命令副作用与准备示例)。
 - 准备登记的新任务契约可用 `wc contract init --output .workflow/plans/<slug>.json ...` 校验并生成（放在 `.workflow/tasks/` 之外），再由 `task create` 或 `prepare` 建立正式任务目录；缺失 `task.json` 的目录会使 `check` 失败。
 
+## 用公开样例澄清验收
+
+用 `contract init` 预览编号。先按 `--checked-acceptance` 的顺序编号，再排手工验收项。绑定 eval 检查但没有显式样例的条目会在 `clarification_needed` 中提示补充输入形式、预期行为和反例。它只识别缺少显式样例，不推断自然语言是否明确，也不阻止登记。重新排列条目后须复核编号。
+
+```sh
+wc contract init --output .workflow/plans/dates.json --goal '解析表格日期' \
+  --scope src --checked-acceptance 'unit,boundary:接受有效日期并拒绝非法日期' \
+  --example AC-1 '2028/2/9' '2028-02-09' --example AC-1 '2027/2/29' '拒绝'
+```
+
+例子假设个人模式并已有相应检查。确认后用相同参数加 `--apply`。同一条目、同一输入的不同预期会被拒绝。样例作为 JSON 转义的字符串追加到普通验收文本，会随任务提交并在接续卡中显示。只用可分享且脱敏的示例，严禁填写凭据或隐藏测试。它不运行测试、替代自动检查或改变手工验收属性。变更已登记的合同仍要显式审阅和更新，不能用脚手架覆盖旧文件。
+
 ## 独立任务生命周期
 
 所有生命周期写命令须带 `--session <稳定会话ID>` 或设置 `WC_SESSION_ID`（每会话生成并复用一个短 ID，不跨会话共用）。已有未纳入生命周期的 `prepare` 契约可用 `task start --task …` 显式接续。

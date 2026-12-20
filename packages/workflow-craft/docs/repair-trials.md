@@ -309,3 +309,9 @@ python3 -B scripts/eval_corpus.py --corpus "$CASES" --compare "$OLD_WC" --runtim
 `OLD_WC` 和 `NEW_WC` 指向各自安装副本的 `scripts/wc.py`。`APPROVAL` 取自本次预览的 `approval`。可在两条命令同时指定 `--workers 4`。批准绑定样本、回放器、运行时文件及顺序和并发数。解释器、系统命令和外部缓存由操作者另行固定。执行会运行新旧代码并创建临时 Git 仓库，**没有沙箱**。只使用已审阅的代码和离线依赖，不要把真实题库、凭据或原始日志提交到公共仓库。
 
 每轮先用无关改动检查 `--affected` 是否只选公开检查，再验证不完整修复被独立门禁拒绝。暂停任务后从同一提交分别克隆，读回失败记录，独立运行候选与参考修复。参考修复须在新克隆通过门禁，移除历史依据后须以 `boundary=incomplete` 被拒。结果按题号排序，每题内按运行时顺序排列。`summary` 的 `deferred` 为正确推迟无关回归检查的题数，`accepted` 为 `submissions` 中通过的份数。某一题出现非预期错误时保留其他题的结果，记录出错阶段并计入 `incomplete`，整批退出 2。该项不计入有效答卷或已知拒绝。计时包含克隆和进程启动，只用于本机观察。
+
+### 回放成本
+
+从 0.29.2 起，回放器先预览无关改动的 `--affected` 计划，批准后执行公开检查，并核对落盘证据只包含该项。已知旧版本提前拒绝计划时保留 `blocked`，不同版本执行的工作量可能不同。
+
+每题的 `cost` 记录完整流程，`variant_cost` 记录独立候选和参考修复各自从克隆到门禁的增量。`cost_totals` 按版本累加完整结果，先对比 `complete_cases` 和实际题号再比较成本。`git_calls` 和 `wc_outer_calls` 只计回放器直接启动的 Git 和 wc，不含运行时内部命令。`verify_direct` 统计有启动时间的直接检查，`verify_historical` 统计历史对照回执，均不含独立运行的旧版公开预检。`resume_bytes` 是 `resume --card --adaptive` 标准输出的实际字节数，不等于模型 token 或费用。工具不记录卡片正文。
