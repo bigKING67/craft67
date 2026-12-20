@@ -69,8 +69,8 @@ assert value == 'fixed'
 
 
 class RegressionTests(TaskFixture):
-    def configure(self, script=SCRIPT, *, locked=True):
-        (self.root / 'test.py').write_text(script)
+    def configure(self, script=SCRIPT, *, locked=True, script_newline=None):
+        (self.root / 'test.py').write_text(script, newline=script_newline)
         cfg = self.root / '.workflow/config.toml'
         context = cfg.read_text().split('[checks.')[0]
         command = json.dumps(check(self.base)['argv'])
@@ -193,8 +193,13 @@ if os.getenv('WC_TEST_WRITE') == 'yes':
 
     def test_crlf_uses_git_canonical_bytes_for_both_runs(self):
         self.git('config', 'core.autocrlf', 'true')
-        self.configure(SCRIPT + "assert Path('a.txt').read_bytes() == b'fixed\\n'\n")
+        # Isolate the source-byte mutation from the independent script lock on Windows.
+        script = SCRIPT + "assert Path('a.txt').read_bytes() == b'fixed\\n'\n"
+        self.configure(script, script_newline='\n')
         (self.root / 'a.txt').write_bytes(b'fixed\r\n')
+        self.assertEqual(self.verify()['status'], 'passed')
+        # A CRLF checkout of the locked script must still bind to the same script.
+        (self.root / 'test.py').write_text(script, newline='\r\n')
         self.assertEqual(self.verify()['status'], 'passed')
         (self.root / 'a.txt').write_bytes(b'fixed\n')
         self.assertIn('unit', self.pending()['retained'])
