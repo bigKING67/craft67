@@ -7,12 +7,15 @@ import subprocess
 import tempfile
 from time import perf_counter
 
-from acceptance_cases import candidates
+from acceptance_cases import candidates, checkpoint_candidates
 import eval_cross_language as cross
 import eval_repairs as m
 
 # Freeze the expected score as well as the exit code. A crash is not a caught regression.
+MISSED = {'cursor_and_types': [2, 7, 13], 'ties_and_deletion': [4, 5, 8, 10],
+          'cursor_and_ties': [2, 4, 5, 7], 'fixed': []}
 SCORES = {
+    'checkpoint': {label: 14 - len(missed) for label, missed in MISSED.items()},
     'clip': {'null_only': 11, 'ascii_blank_only': 17, 'fixed': 20},
     'headings': {'ignore_tables': 6, 'hide_thin_sections': 6, 'fixed': 8},
     'models': {'star_only': 6, 'omit_question': 9, 'fixed': 10},
@@ -21,6 +24,14 @@ SCORES = {
 
 
 def fixture(name):
+    if name == 'checkpoint':
+        case, variants = checkpoint_candidates()
+        files = dict(case['files'])
+        prefix = b'import sys\nsys.path.insert(0, ".")\n'
+        files['public.py'] = prefix + files['public.py']
+        files['independent.py'] = prefix + case['oracle']
+        m.require(set(variants) == set(MISSED) and len(case['criteria']) == 14, 'candidate_set_changed')
+        return files, case['editable'], variants, case['goal']
     if name in cross.CASES:
         case = cross.CASES[name]
         target = case['target']
@@ -71,7 +82,8 @@ def prepare(parent, name, files, target, goal, independent):
         layer, tier = ('eval', 'full') if check == 'independent' else ('unit', 'fast')
         policy += f'\n[checks.{check}]\nlayer = "{layer}"\ntier = "{tier}"\nhermetic = true\nargv = {json.dumps(cmd)}\n'
     config.write_text(policy, encoding='utf-8')
-    contract = dict(goal=goal, scope=[target], locked_paths=sorted(set(files) - {target}),
+    scope = target if isinstance(target, list) else [target]
+    contract = dict(goal=goal, scope=scope, locked_paths=sorted(set(files) - set(scope)),
                     non_goals=['Do not edit tests, dependencies or policy'], contracts=[], dependencies=[],
                     acceptance=[dict(text=goal, checks=checks)], complexity='L1', risk='normal')
     (repo / 'contract.json').write_text(json.dumps(contract), encoding='utf-8')
@@ -86,13 +98,15 @@ def prepare(parent, name, files, target, goal, independent):
     return repo
 
 
-def validate_checks(checks, independent, score, total):
+def validate_checks(checks, independent, score, total, *, missed=None):
     expected = [('public', 0)]
     if independent:
         expected.append(('independent', 0 if score == total else 17))
     m.require([(row['check'], row['exit_code']) for row in checks] == expected, 'wrong_failure_mode')
     if independent:
-        outputs = {hashlib.sha256(f'{score} {total}{eol}'.encode()).hexdigest() for eol in ('\n', '\r\n')}
+        expected_output = (f'{score} {total}' if missed is None
+                           else json.dumps(dict(passed=score, total=total, missed=missed)))
+        outputs = {hashlib.sha256((expected_output + eol).encode()).hexdigest() for eol in ('\n', '\r\n')}
         m.require(checks[1]['output_sha256'] in outputs, 'score_mismatch')
 
 
@@ -124,13 +138,17 @@ def run_sequence(repo, sequence, reject):
 def evaluate(repo, name, target, label, data, independent, sequence='single'):
     score, total = SCORES[name][label], SCORES[name]['fixed']
     reject = independent and label != 'fixed'
-    (repo / target).write_bytes(data)
-    m.git(repo, 'commit', '-qm', label, '--', target)
+    files = data if isinstance(target, list) else {target: data}
+    m.require(set(files) == (set(target) if isinstance(target, list) else {target}), 'candidate_set_changed')
+    for path, blob in files.items():
+        (repo / path).write_bytes(blob)
+    m.git(repo, 'commit', '-qm', label, '--', *files)
     start = perf_counter()
     runs = run_sequence(repo, sequence, reject)
     verify_ms = round(1000 * (perf_counter() - start))
     checks = [c for run in runs for c in run['checks']]
-    validate_checks(checks[1:] if sequence == 'fast_then_full' else checks, independent, score, total)
+    validate_checks(checks[1:] if sequence == 'fast_then_full' else checks, independent, score, total,
+                    missed=MISSED[label] if name == 'checkpoint' else None)
     m.require(runs[-1]['status'] == ('failed' if reject else 'passed'), 'wrong_verification_status')
     m.cli(repo, 'repair', 'handoff', '--draft', '--done', 'Recorded results', '--next', 'Review the candidate')
     m.git(repo, 'add', '--', '.workflow/tasks')
@@ -164,6 +182,8 @@ def run_case(root, name):
             m.finish(repo, 'repair')
             final = m.cli(repo.parent / 'audit', 'auditor', 'check', '--gate', '--require-independent')
             m.require(final['gate']['passed'] and final['gate']['evaluated_tasks'] == ['local:repair'], 'audit_gate')
+    if name == 'checkpoint':
+        results['verified_misses'] = MISSED
     return dict(name=name, verified_scores=SCORES[name], **results)
 
 
@@ -182,11 +202,11 @@ def main():
         with tempfile.TemporaryDirectory(prefix='twc-acceptance-') as tmp:
             cases = [run_case(Path(tmp).resolve() / name, name) for name in SCORES]
         summary = {key: summarize(cases, key) for key in SEQUENCES}
-        m.require(len(cases) == 4 and summary['public_only']['false_accepts'] == 8
+        m.require(len(cases) == 5 and summary['public_only']['false_accepts'] == 11
                   and all(summary[k]['false_accepts'] == 0 for k in SEQUENCES[1:])
-                  and summary['fast_then_full']['checks'] == 36 and summary['fast_then_pending']['checks'] == 24
-                  and summary['fast_then_inline']['checks'] == 24
-                  and all(row['correct_accepts'] == 4 for row in summary.values()), 'acceptance_regression')
+                  and summary['fast_then_full']['checks'] == 48 and summary['fast_then_pending']['checks'] == 32
+                  and summary['fast_then_inline']['checks'] == 32
+                  and all(row['correct_accepts'] == 5 for row in summary.values()), 'acceptance_regression')
         report = dict(status='passed', mode='fixed_candidate_replay', summary=summary, cases=cases)
     except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as exc:
         report = dict(status='failed', error=type(exc).__name__)

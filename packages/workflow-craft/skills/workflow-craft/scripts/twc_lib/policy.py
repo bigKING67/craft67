@@ -128,7 +128,7 @@ def _validate_single_check(name, check):
     if not re.fullmatch(r'[A-Za-z0-9_-]+', name):
         raise WorkflowError('Invalid check name')
     strict_keys(check, ('argv', 'cwd', 'timeout_seconds', 'layer', 'tier', 'hermetic', 'env',
-                        'input_paths', 'affected_by'), 'check')
+                        'input_paths', 'affected_by', 'unittest_min_passed'), 'check')
     argv = check.get('argv')
     if not isinstance(argv, list) or not argv or any(not isinstance(x, str) or not x or '\0' in x for x in argv):
         raise WorkflowError('Each check requires a nonempty argv string array')
@@ -144,6 +144,10 @@ def _validate_single_check(name, check):
         raise WorkflowError('Check tier must be fast or full')
     if 'hermetic' in check and type(check['hermetic']) is not bool:
         raise WorkflowError('Check hermetic must be a boolean')
+    if 'unittest_min_passed' in check:
+        minimum = check['unittest_min_passed']
+        if type(minimum) is not int or not 1 <= minimum <= 999999999:
+            raise WorkflowError('unittest_min_passed must be a positive integer up to 999999999')
     if 'env' in check:
         _validate_check_env(check['env'])
 

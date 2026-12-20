@@ -27,7 +27,9 @@ def validate_reuse(*, enabled, delta, if_changed, adaptive):
 
 
 def drifted(view):
-    return any(view.get(key) for key in ('binding_drift', 'stale_sources', 'stale_locked', 'stale_proofs'))
+    handoff = view.get('last_handoff') or {}
+    return (handoff.get('freshness') == 'stale' or
+            any(view.get(key) for key in ('binding_drift', 'stale_sources', 'stale_locked', 'stale_proofs')))
 
 
 def _criteria(rows):

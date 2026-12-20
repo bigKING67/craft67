@@ -1,5 +1,5 @@
 """Selection only. Never create evidence for a command that did not run."""
-from . import gates, impact, records, tasks
+from . import gates, impact, records, tasks, unittest_report
 from .models import canonical, digest
 from .workspace import code_identity
 
@@ -33,6 +33,8 @@ def _reason(check, heads):
         return 'missing_provenance'
     if records.check_command(observed) != records.check_command(check):
         return 'command_changed'
+    if not unittest_report.satisfied(check, observed):
+        return 'unittest_result_missing_or_insufficient'
     return None
 
 

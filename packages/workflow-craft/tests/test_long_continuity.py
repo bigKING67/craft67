@@ -62,7 +62,7 @@ class ContinuityTests(TaskFixture):
         self.commit_task()
         latest = path.read_bytes()
         path.write_bytes(first)
-        self.assertEqual(self.cli('resume', '--brief')['reason'], 'task_revision_rollback')
+        self.assertEqual(self.cli('resume', '--brief').get('reason'), 'task_revision_rollback')
         self.commit_task()
         for flag in ('--compact', '--brief'):
             view = self.cli('resume', flag)
@@ -98,7 +98,7 @@ class ContinuityTests(TaskFixture):
         self.git('switch', '-q', 'topic')
         self.assertTrue(self.cli('check', '--gate', '--require-task')['gate']['passed'])
         self.git('merge', '-q', '--no-edit', '--no-ff', '-s', 'ours', 'alternate')
-        self.assertEqual(self.cli('resume', '--brief')['reason'], 'task_revision_rollback')
+        self.assertEqual(self.cli('resume', '--brief').get('reason'), 'task_revision_rollback')
         self.assertFalse(self.cli('check', '--gate', '--require-task', expected=1)['gate']['passed'])
 
     def test_shallow_task_branch_cannot_certify_complete_revision_history(self):

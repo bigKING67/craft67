@@ -11,23 +11,22 @@ import subprocess
 import sys
 import time
 
+import unittest_receipt
+
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / 'skills/workflow-craft'
-RAN_RE = re.compile(r'Ran (\d+) tests? in ')
-SKIPPED_RE = re.compile(r'skipped=(\d+)')
 _DISCOVER_SCRIPT = """
 import json, sys, unittest
 sys.path.insert(0, sys.argv[1])
 suite = unittest.defaultTestLoader.discover(sys.argv[1], pattern='test_*.py', top_level_dir=sys.argv[1])
 units = {}
-total = 0
+ids = []
 def walk(node):
-    global total
     for item in node:
         if isinstance(item, unittest.TestSuite):
             walk(item)
             continue
-        total += 1
+        ids.append(item.id())
         cls = item.__class__
         mod = sys.modules.get(cls.__module__)
         has_mod_hooks = bool(mod and (hasattr(mod, 'setUpModule') or hasattr(mod, 'tearDownModule')))
@@ -43,7 +42,7 @@ def walk(node):
             key = item.id()
         units[key] = units.get(key, 0) + 1
 walk(suite)
-print(json.dumps({'total': total, 'units': sorted(units.items(), key=lambda kv: (-kv[1], kv[0]))}))
+print(json.dumps({'ids': ids, 'units': sorted(units.items(), key=lambda kv: (-kv[1], kv[0]))}))
 """
 
 
@@ -74,34 +73,13 @@ def _pack_batches(units, worker_count):
 
 
 def _run_batch(batch, env):
-    completed = subprocess.run(
-        [sys.executable, '-B', '-m', 'unittest', *batch],
-        cwd=ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    combined = f'{completed.stdout}\n{completed.stderr}'
-    ran_match = RAN_RE.search(combined)
-    skip_match = SKIPPED_RE.search(combined)
-    return {
-        'returncode': completed.returncode,
-        'ran': int(ran_match.group(1)) if ran_match else 0,
-        'skipped': int(skip_match.group(1)) if skip_match else 0,
-        'stdout': completed.stdout,
-        'stderr': completed.stderr,
-        'targets': len(batch),
-    }
+    proc, receipt = unittest_receipt.run(ROOT, batch, env)
+    failed = (not receipt or receipt['failures'] or receipt['errors'] or receipt['unexpected_successes'])
+    return dict(receipt or {}, returncode=proc.returncode or int(bool(failed)),
+                stdout=proc.stdout, stderr=proc.stderr)
 
 
 def _run_tests(env, workers):
-    if workers <= 1:
-        command = [sys.executable, '-B', '-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_*.py']
-        if sys.version_info >= (3, 12):
-            command.extend(['--durations', '10'])
-        return subprocess.run(command, cwd=ROOT, env=env).returncode
-
     started = time.monotonic()
     tests_dir = str(ROOT / 'tests')
     discovered = json.loads(
@@ -112,11 +90,14 @@ def _run_tests(env, workers):
             text=True,
         )
     )
-    expected_total = discovered['total']
+    expected = discovered['ids']
+    if not expected or len(set(expected)) != len(expected):
+        sys.stderr.write('Expected a nonempty suite of unique test ids\n')
+        return 1
     units = discovered['units']
     worker_count = max(1, min(workers, len(units)))
     batch_count = max(worker_count, min(len(units), worker_count * 4))
-    batches = _pack_batches(units, batch_count)
+    batches = _pack_batches(units, batch_count) if workers > 1 else [[]]
     worker_env = dict(env)
     prior_pythonpath = worker_env.get('PYTHONPATH', '')
     worker_env['PYTHONPATH'] = os.pathsep.join([tests_dir, prior_pythonpath]) if prior_pythonpath else tests_dir
@@ -124,8 +105,6 @@ def _run_tests(env, workers):
     with ThreadPoolExecutor(max_workers=worker_count) as pool:
         results = list(pool.map(lambda batch: _run_batch(batch, worker_env), batches))
 
-    total_ran = sum(item['ran'] for item in results)
-    total_skipped = sum(item['skipped'] for item in results)
     failures = [item for item in results if item['returncode'] != 0]
     elapsed = time.monotonic() - started
 
@@ -136,10 +115,14 @@ def _run_tests(env, workers):
             sys.stderr.write(item['stderr'])
     if failures:
         return failures[0]['returncode'] or 1
-    if total_ran != expected_total:
-        sys.stderr.write(
-            f'Parallel test runner count mismatch: ran {total_ran}, expected {expected_total}\n'
-        )
+    total_ran = sum(item['ran'] for item in results)
+    total_skipped = sum(item['skipped'] for item in results)
+    observed = [name for item in results for name in item['started']]
+    if total_ran != len(expected) or sorted(expected) != sorted(observed):
+        sys.stderr.write(f'Test selection mismatch: ran {total_ran}, expected {len(expected)}\n')
+        return 1
+    if not any(item['passed'] for item in results):
+        sys.stderr.write('No successful test cases\n')
         return 1
     suffix = f' (skipped={total_skipped})' if total_skipped else ''
     print(f'Ran {total_ran} tests in {elapsed:.3f}s ({worker_count} workers)\n\nOK{suffix}', flush=True)

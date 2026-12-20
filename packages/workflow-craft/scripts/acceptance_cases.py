@@ -34,3 +34,22 @@ def candidates(name: str, repaired: bytes) -> dict[str, bytes]:
                                               b'if path.casefold() == prefix.casefold() or'),
         }
     raise ValueError('Unknown historical case')
+
+
+def checkpoint_candidates():
+    """Combine regressions in different files without modifying either test."""
+    from long_cases import CHECKPOINT
+    case = CHECKPOINT.CASES['checkpoint']
+    fixed = case['fixed']
+    pages = _replace_once(fixed['pages.py'], b'cursor + len(chunk)', b'cursor + size')
+    merge = _replace_once(fixed['merge.py'], b'candidate > result[key]', b'version > result[key][0]')
+    weak_types = _replace_once(fixed['sync.py'], b'if equal(packet, checkpoint(events, c, state)):',
+                              b'if packet == checkpoint(events, c, state):')
+    deleted = _replace_once(fixed['sync.py'], b' if not record[1]', b'')
+    variants = {
+        'cursor_and_types': {**fixed, 'pages.py': pages, 'sync.py': weak_types},
+        'ties_and_deletion': {**fixed, 'merge.py': merge, 'sync.py': deleted},
+        'cursor_and_ties': {**fixed, 'pages.py': pages, 'merge.py': merge},
+        'fixed': fixed,
+    }
+    return case, variants

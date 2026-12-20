@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay a pinned repair across two pauses, a reversed requirement and three clones."""
+"""Replay a pinned repair across three pauses, a reversed requirement and four working clones."""
 import json
 from pathlib import Path
 import subprocess
@@ -65,6 +65,8 @@ def run(parent):
     rejected = r.cli(repo, 'second', 'task', 'complete', expected=2)
     r.require('current session' in rejected['message'], 'wrong_session_rejection')
     # The partial candidate passes the public check but must fail for the expected reason.
+    cursor = r.cli(repo, 'third', 'resume', '--card', '--adaptive')['resume_cursor']
+    r.require(cursor, 'missing_current_cursor')
     plan = r.cli(repo, 'third', 'verify', '--pending')
     result = r.cli(repo, 'third', 'verify', '--pending', '--execute', '--approved-policy', plan['policy_sha256'],
                    '--approved-plan', plan['plan_sha256'], expected=1)
@@ -73,21 +75,37 @@ def run(parent):
     r.require(result['status'] == 'failed', 'false_acceptance')
     view = r.cli(repo, 'third', 'resume', '--card', '--delta')
     r.require(view['acceptance'][0]['status'] == 'failed', 'missing_failure')
+    stale = r.cli(repo, 'third', 'resume', '--card', '--adaptive', cursor)
+    r.require(stale['resume_cursor'] is None and stale['last_handoff']['instructions_omitted']
+              and 'next_steps' not in stale['last_handoff'] and stale['acceptance'][0]['items'],
+              'stale_instructions_reused')
+    repo = pause(repo, 'third', 'fourth', 'Boundary check rejected the partial repair', 'Fix Unicode handling')
+    inherited = r.cli(repo, 'fourth', 'resume', '--card', '--adaptive', cursor)
+    r.require(inherited['resume_cursor'] and inherited['resume_cursor'] != cursor
+              and inherited['acceptance'][0]['status'] == 'failed', 'lost_failure_across_clone')
     (repo / target).write_bytes(candidates['fixed'])
     r.git(repo, 'commit', '-qm', 'full historical repair', '--', target)
-    plan = r.cli(repo, 'third', 'verify', '--pending')
-    result = r.cli(repo, 'third', 'verify', '--pending', '--execute', '--approved-policy', plan['policy_sha256'],
+    plan = r.cli(repo, 'fourth', 'verify', '--pending')
+    r.require(not plan['retained'], 'old_partial_reused')
+    result = r.cli(repo, 'fourth', 'verify', '--pending', '--execute', '--approved-policy', plan['policy_sha256'],
                    '--approved-plan', plan['plan_sha256'])
     acceptance.validate_checks(result['checks'], True, scores['fixed'], scores['fixed'])
-    short = r.cli(repo, 'third', 'resume', '--card', '--delta', view['context_sha256'])
-    r.require(short['acceptance'][0]['known_ids'] == ['AC-1'] and not short['merge_authorized'], 'delta_status')
-    r.cli(repo, 'third', 'handoff', '--draft', '--done', 'Checks passed', '--next', 'Review delivery')
+    flags = ('resume', '--card', '--delta')
+    before = r.cli(repo, 'fourth', *flags)
+    full = r.cli(repo, 'fourth', *flags, before['context_sha256'])
+    r.require(full['acceptance'][0]['items'] and full['last_handoff']['freshness'] == 'stale'
+              and full['last_handoff']['instructions_omitted'], 'missing_stale_warning')
+    r.cli(repo, 'fourth', 'handoff', '--draft', '--done', 'Checks passed', '--next', 'Review delivery')
+    short = r.cli(repo, 'fourth', *flags, before['context_sha256'])
+    r.require(short['acceptance'][0]['known_ids'] == ['AC-1'] and not short['merge_authorized']
+              and short['last_handoff']['freshness'] == 'current', 'delta_status')
     r.git(repo, 'add', '--', '.workflow/tasks')
     r.git(repo, 'commit', '-qm', 'record final checks')
-    r.finish(repo, 'third')
+    r.finish(repo, 'fourth')
     gate = r.cli(repo.parent / 'audit', 'auditor', 'check', '--gate', '--require-independent')
     r.require(gate['gate']['passed'] and gate['gate']['evaluated_tasks'] == ['local:repair'], 'independent_gate')
-    return dict(status='passed', interruptions=2, requirement_reversals=1, checks=[c['check'] for c in result['checks']],
+    return dict(status='passed', interruptions=3, requirement_reversals=1, failure_recovered=True,
+                stale_handoff_isolated=True, checks=[c['check'] for c in result['checks']],
                 stale_plan_rejected=True, stale_session_rejected=True, false_acceptances=0, final_gate='passed')
 
 

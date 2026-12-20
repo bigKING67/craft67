@@ -207,7 +207,7 @@ class ResumeBriefTests(TaskFixture):
             self.assertEqual(view['bounds']['scope'], ['a.txt'])
             self.assertEqual(view['bounds']['non_goals'], ['deployment'])
             self.assertEqual(view['bounds']['sources'], ['contract.json'])
-            self.assertEqual(view['last_handoff']['guardrails_added'], ['Preserve the public CLI'])
+            self.assertEqual(view['last_handoff'].get('guardrails_added'), ['Preserve the public CLI'])
         self.assertEqual(self.cli('resume', '--task', 'pr:3', '--focus')['branch_outside_scope'], ['unowned.py'])
         self.assertIn('branch changes outside task scope: unowned.py',
                       self.cli('check', '--gate', '--task', 'pr:3', expected=1)['problems'])

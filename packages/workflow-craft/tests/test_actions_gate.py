@@ -93,7 +93,11 @@ class ActionsTests(GitHubFixture):
                 self.observation()
         older = dict(self.run_row, run_number=3, id=122, conclusion='cancelled')
         self.api.get_workflow_runs.return_value = [self.run_row, older]
-        self.assertEqual(self.observation()[0]['run_id'], 123)
+        try:
+            current = self.observation()
+        except ProviderError as exc:
+            self.fail(f'Older cancellation overrode a current green run: {exc}')
+        self.assertEqual(current[0]['run_id'], 123)
 
     def test_reject_wrong_event_sha_branch_repository_or_workflow_path(self):
         for changes in (dict(event='workflow_dispatch'), dict(head_sha='b'*40), dict(head_branch='other'),

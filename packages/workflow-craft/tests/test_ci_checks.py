@@ -96,8 +96,8 @@ class BoundCheckTests(GitHubFixture):
         self.point_to_head()
         self.assertNotEqual(self.preview()['approval_sha256'], self.plan['approval_sha256'])
         result = self.cli(*self.args, *self.push, '--allow-protected')
-        self.assertEqual(result['gate']['github_actions']['reason'], 'ci_approval_mismatch')
         self.assertFalse(result['gate']['passed'])
+        self.assertEqual(result['gate']['github_actions'].get('reason'), 'ci_approval_mismatch')
         self.assertEqual(self.api.method_calls, [])
 
     def test_command_replacement_under_original_step_name_is_rejected(self):

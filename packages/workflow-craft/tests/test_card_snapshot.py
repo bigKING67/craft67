@@ -105,6 +105,8 @@ class CardSnapshotTests(TaskFixture):
         self.verify()
         current = self.watch(first['card_sha256'])
         self.assertTrue(current['stale_proofs'])
+        # Proof drift must independently block reuse even without a handoff warning.
+        self.assertTrue(card.drifted({'stale_proofs': current['stale_proofs']}))
         self.assertIsNone(current['card_sha256'])
         self.assertEqual(current['acceptance'][0]['status'], 'verified')
         self.assertEqual(self.read('--card', '--delta', delta)['acceptance'], current['acceptance'])

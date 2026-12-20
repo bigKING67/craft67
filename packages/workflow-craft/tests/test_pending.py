@@ -11,6 +11,10 @@ from twc_lib import actors, evidence, incremental, records
 from twc_lib.models import WorkflowError
 
 
+def forbid_execution():
+    return patch.object(evidence, 'execute', side_effect=AssertionError('unapproved execution'))
+
+
 class PendingTests(TaskFixture):
     def setup_checks(self, *, second='pass'):
         self.checks([('unit', 'print("ok")', 20), ('other', second, 20)])
@@ -60,7 +64,7 @@ class PendingTests(TaskFixture):
         self.assertEqual(preview['checks'], {})
         self.assertEqual(preview['status'], 'not_run')
         self.assertIsNone(preview['approval'])
-        with patch.object(evidence, 'execute') as execute, self.assertRaisesRegex(WorkflowError, 'No pending'):
+        with forbid_execution() as execute, self.assertRaisesRegex(WorkflowError, 'No pending'):
             self.verify(tier='fast', pending=True, approved_plan=preview['plan_sha256'])
         execute.assert_not_called()
         self.assertEqual(self.resume()['checks']['other']['status'], 'missing')
@@ -69,7 +73,7 @@ class PendingTests(TaskFixture):
         self.setup_checks()
         plan = self.plan()
         self.assertEqual(plan['pending_reasons']['unit'], 'no_current_result')
-        with patch.object(evidence, 'execute') as execute:
+        with forbid_execution() as execute:
             for change in (dict(selected=['other', 'unit']), dict(online=True), dict(selected=['other'])):
                 with self.assertRaisesRegex(WorkflowError, 'preview --pending'):
                     self.verify(pending=True, approved_plan=plan['plan_sha256'], **change)
@@ -79,7 +83,7 @@ class PendingTests(TaskFixture):
             execute.assert_not_called()
         updated = self.plan()
         self.verify(selected=['unit'])
-        with patch.object(evidence, 'execute') as execute, self.assertRaisesRegex(WorkflowError, 'preview --pending'):
+        with forbid_execution() as execute, self.assertRaisesRegex(WorkflowError, 'preview --pending'):
             self.verify(pending=True, approved_plan=updated['plan_sha256'])
         execute.assert_not_called()
 
@@ -90,8 +94,8 @@ class PendingTests(TaskFixture):
         row = json.loads(path.read_bytes())
         row['run_id'] = '0' * 32
         path.with_name('parallel.json').write_text(json.dumps(row))
-        self.assertEqual(self.plan()['pending_reasons']['unit'], 'concurrent_results')
-        with patch.object(evidence, 'execute') as execute, self.assertRaisesRegex(WorkflowError, 'preview --pending'):
+        self.assertEqual(self.plan()['pending_reasons'].get('unit'), 'concurrent_results')
+        with forbid_execution() as execute, self.assertRaisesRegex(WorkflowError, 'preview --pending'):
             self.verify(pending=True, approved_plan=plan['plan_sha256'])
         execute.assert_not_called()
         renewed = self.verify(selected=['unit'])
@@ -99,12 +103,12 @@ class PendingTests(TaskFixture):
         row = json.loads(path.read_bytes())
         row['checks'][0]['cwd'] = 'another/path'
         path.write_text(json.dumps(row))
-        self.assertEqual(self.plan()['pending_reasons']['unit'], 'command_changed')
+        self.assertEqual(self.plan()['pending_reasons'].get('unit'), 'command_changed')
         self.assertEqual(self.resume()['checks']['unit']['status'], 'incomplete')
         row['checks'][0]['cwd'] = '.'
         row['checks'][0]['command_sha256'] = 'a' * 64
         path.write_text(json.dumps(row))
-        self.assertEqual(self.plan()['pending_reasons']['unit'], 'command_changed')
+        self.assertEqual(self.plan()['pending_reasons'].get('unit'), 'command_changed')
 
     def test_inline_plan_matches_fresh_preview_and_only_runs_fast(self):
         self.setup_checks()
@@ -159,7 +163,7 @@ class PendingTests(TaskFixture):
             (self.root / 'a.txt').write_text('parallel edit during destination probes')
             return target
 
-        with patch.object(evidence, 'local_target', side_effect=edit), patch.object(evidence, 'execute') as execute:
+        with patch.object(evidence, 'local_target', side_effect=edit), forbid_execution() as execute:
             with self.assertRaisesRegex(WorkflowError, 'preview --pending'):
                 self.verify(pending=True, approved_plan=plan['plan_sha256'])
             execute.assert_not_called()
@@ -196,7 +200,7 @@ class PendingTests(TaskFixture):
         def delayed(root, config, online):
             (root / 'a.txt').write_text('changed during account lookup ' + str(online))
             return original(root, config, False)
-        with patch.object(actors, 'snapshot', side_effect=delayed), patch.object(evidence, 'execute') as execute:
+        with patch.object(actors, 'snapshot', side_effect=delayed), forbid_execution() as execute:
             for online in (False, True):
                 plan = self.plan(online=online)
                 with self.assertRaisesRegex(WorkflowError, 'preview --pending'):
@@ -211,7 +215,7 @@ class PendingTests(TaskFixture):
         actual = evidence.inspect
         def incomplete(*args):
             return dict(actual(*args), fingerprint_complete=False, tree_sha256=None)
-        with patch.object(evidence, 'execute') as execute, patch.object(evidence, 'inspect', side_effect=incomplete):
+        with forbid_execution() as execute, patch.object(evidence, 'inspect', side_effect=incomplete):
             view = self.plan()
             self.assertIsNone(view['approval'])
             self.assertIsNone(view['plan_sha256'])

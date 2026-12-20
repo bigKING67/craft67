@@ -8,7 +8,7 @@ import subprocess
 import threading
 import time
 
-from . import actors, failure_signals, incremental, records, task_history, tasks
+from . import actors, failure_signals, incremental, records, task_history, tasks, unittest_report
 from .context import binding
 from . import sessions
 from .models import WorkflowError, envelope, local_target, now, relative_path, save_local, task_ref, task_label
@@ -225,6 +225,7 @@ def execute(root, name, check, token_env, identity_token_env=None):
     start = time.monotonic()
     output_hash = hashlib.sha256()
     tail = _EphemeralTailBuffer(_env_secret_values(os.environ))
+    summary = unittest_report.Summary() if 'unittest_min_passed' in check else None
     output_size = 0
     reader_failed = False
 
@@ -235,6 +236,8 @@ def execute(root, name, check, token_env, identity_token_env=None):
                 output_size += len(block)
                 output_hash.update(block)
                 tail.feed(block)
+                if summary is not None:
+                    summary.feed(block)
         except OSError:
             reader_failed = True
 
@@ -273,6 +276,8 @@ def execute(root, name, check, token_env, identity_token_env=None):
             process.stdout.close()
     result.update(ended_at=now(), duration_seconds=round(time.monotonic() - start, 3),
                   output_sha256=output_hash.hexdigest(), output_bytes=output_size)
+    if summary is not None:
+        summary.apply(result, check['unittest_min_passed'])
     tail.attach(result)
     if result['status'] == 'failed' and result['reason'] is None and '_ephemeral_tail' in result:
         result['reason'] = failure_signals.output_signal(result['_ephemeral_tail']['redacted_tail'])
@@ -627,7 +632,7 @@ def execution_summary(result):
             'drift', 'evidence', 'task_evidence', 'next_step', 'failure_guidance', 'circuit_breaker',
             'plan_sha256', 'retained', 'selection_mode', 'deferred')
     summary = {name: result[name] for name in keys if name in result}
-    summary['checks'] = [{name: row[name] for name in ('check', 'status', 'exit_code', 'reason')
+    summary['checks'] = [{name: row[name] for name in ('check', 'status', 'exit_code', 'reason', 'unittest')
                           if row.get(name) is not None} for row in result['checks']]
     if 'ephemeral_failure_tails' in result:
         summary['failure_tails_omitted'] = True

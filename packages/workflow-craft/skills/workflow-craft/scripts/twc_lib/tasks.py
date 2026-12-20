@@ -8,7 +8,7 @@ import os
 import re
 import uuid
 
-from . import acceptance, actors, card, failure_signals, gates, layout, records, sessions, task_history
+from . import acceptance, actors, card, failure_signals, gates, layout, records, sessions, task_history, unittest_report
 from .models import WorkflowError, acceptance_items, canonical, digest, now, read_json, relative_path, task_ref, task_label
 from .workspace import code_identity, git, inspect, portable, require_settled, scoped, succeeds
 
@@ -16,7 +16,7 @@ PLACEHOLDER = re.compile(r'^(todo|tbd|tba|wip|fixme|n/?a|none|null|\.{2,}|…+|-
 NEXT_ACTIONS_NOTE = 'advisory backlog; do not execute writes or checks during read-only inspection'
 CHECK_FIELDS = ('check', 'cwd', 'status', 'exit_code', 'reason', 'started_at', 'ended_at',
                 'duration_seconds', 'output_sha256', 'output_bytes', 'supersedes')
-OPTIONAL_CHECK_META_FIELDS = ('layer', 'tier', 'hermetic')
+OPTIONAL_CHECK_META_FIELDS = ('layer', 'tier', 'hermetic', 'unittest')
 LAYER_ORDER = ('static', 'unit', 'integration', 'e2e', 'runtime', 'eval', 'unspecified')
 HIGHER_VERIFICATION_LAYERS = frozenset(('integration', 'e2e', 'runtime', 'eval'))
 
@@ -305,7 +305,8 @@ def check_states(config, ref, task, rows, code, policy_hash, runtime, *, heads=N
         command = records.check_command(expected)
         for path, row, check in candidates.values():
             matches = records.check_command(check) == command
-            passed = matches and check.get('status') == 'passed' and check.get('exit_code') == 0
+            passed = (matches and check.get('status') == 'passed' and check.get('exit_code') == 0
+                      and unittest_report.satisfied(expected, check))
             option = dict(status='incomplete' if row.get('drift') else 'passed' if passed
                           else check['status'] if check['status'] in ('failed', 'not_run')
                           else 'incomplete', evidence=path, actor=row.get('actor'), **meta)

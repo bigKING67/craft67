@@ -12,7 +12,6 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
@@ -20,9 +19,9 @@ import tempfile
 import time
 from typing import Any
 
+import unittest_receipt
+
 ROOT = Path(__file__).resolve().parents[1]
-RAN_TESTS_RE = re.compile(r"^Ran ([1-9]\d*) tests? in ", re.MULTILINE)
-SETUP_ERROR_MARKERS = ("ModuleNotFoundError:", "ImportError:", "SyntaxError:")
 
 MUTANTS: tuple[dict[str, str], ...] = (
     {
@@ -851,6 +850,55 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "if False:",
         "test": "test_verify_efficiency.TreeEfficiencyTests.test_dirty_files_probe_mode_once_and_preserve_indexed_mode"
     },
+    {
+        "id": "ignore_stale_handoff_in_card",
+        "path": "skills/workflow-craft/scripts/twc_lib/card.py",
+        "target": "handoff.get('freshness') == 'stale'",
+        "replacement": "False",
+        "test": "test_continuity.ContinuityTests.test_stale_handoff_cannot_be_hidden_by_conditional_resume"
+    },
+    {
+        "id": "credit_skipped_unittest",
+        "path": "skills/workflow-craft/scripts/twc_lib/unittest_report.py",
+        "target": "passed=ran - skipped - expected",
+        "replacement": "passed=ran",
+        "test": "test_unittest_report.UnittestEvidenceTests.test_real_skip_only_exit_zero_and_silent_success_do_not_certify"
+    },
+    {
+        "id": "accept_insufficient_unittest",
+        "path": "skills/workflow-craft/scripts/twc_lib/unittest_report.py",
+        "target": "if report['passed'] < minimum:",
+        "replacement": "if False:",
+        "test": "test_unittest_report.UnittestEvidenceTests.test_real_skip_only_exit_zero_and_silent_success_do_not_certify"
+    },
+    {
+        "id": "trust_multiple_unittest_summaries",
+        "path": "skills/workflow-craft/scripts/twc_lib/unittest_report.py",
+        "target": "self.headers != 1 or not match",
+        "replacement": "not match",
+        "test": "test_unittest_report.SummaryTests.test_fragmented_report_and_invalid_or_multiple_summaries"
+    },
+    {
+        "id": "retain_unmeasured_unittest",
+        "path": "skills/workflow-craft/scripts/twc_lib/incremental.py",
+        "target": "if not unittest_report.satisfied(check, observed):",
+        "replacement": "if False:",
+        "test": "test_unittest_report.UnittestEvidenceTests.test_portable_evidence_and_pending_recheck_minimum"
+    },
+    {
+        "id": "accept_unmeasured_unittest",
+        "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+        "target": "and unittest_report.satisfied(expected, check)",
+        "replacement": "and True",
+        "test": "test_unittest_report.UnittestEvidenceTests.test_portable_evidence_and_pending_recheck_minimum"
+    },
+    {
+        "id": "bind_unenforced_unittest_ci",
+        "path": "skills/workflow-craft/scripts/twc_lib/ci_checks.py",
+        "target": "if 'unittest_min_passed' in check:",
+        "replacement": "if False:",
+        "test": "test_unittest_report.SummaryTests.test_threshold_type_and_ci_binding"
+    },
 )
 
 
@@ -892,48 +940,10 @@ def run_mutant(package_root: Path, mutant: dict[str, str], timeout_seconds: int 
         target_file.write_text(mutated, encoding="utf-8")
 
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
-        try:
-            proc = subprocess.run(
-                [sys.executable, "-B", "-m", "unittest", mutant["test"]],
-                cwd=sandbox / "tests",
-                env=env,
-                capture_output=True,
-                text=True,
-                timeout=timeout_seconds,
-                check=False,
-            )
-            stderr = proc.stderr or ""
-            ran_match = RAN_TESTS_RE.search(stderr)
-            has_setup_error = any(marker in stderr for marker in SETUP_ERROR_MARKERS)
-            if proc.returncode != 0 and (has_setup_error or not ran_match):
-                return {
-                    "id": mutant["id"],
-                    "path": mutant["path"],
-                    "test": mutant["test"],
-                    "status": "setup_error",
-                    "returncode": proc.returncode,
-                    "error": stderr.strip().splitlines()[-1] if stderr.strip() else "no tests executed",
-                    "duration_seconds": round(time.monotonic() - started, 3),
-                }
-            killed = proc.returncode != 0 and ran_match is not None
-            return {
-                "id": mutant["id"],
-                "path": mutant["path"],
-                "test": mutant["test"],
-                "status": "killed" if killed else "survived",
-                "returncode": proc.returncode,
-                "tests_run": int(ran_match.group(1)) if ran_match else 0,
-                "duration_seconds": round(time.monotonic() - started, 3),
-            }
-        except subprocess.TimeoutExpired:
-            return {
-                "id": mutant["id"],
-                "path": mutant["path"],
-                "test": mutant["test"],
-                "status": "timeout",
-                "returncode": None,
-                "duration_seconds": round(time.monotonic() - started, 3),
-            }
+        result = _run_target(sandbox, mutant["test"], env, timeout_seconds)
+        status = {"passed": "survived", "assertion_failed": "killed"}.get(result["status"], result["status"])
+        return dict(result, id=mutant["id"], path=mutant["path"], status=status,
+                    duration_seconds=round(time.monotonic() - started, 3))
 
 
 DEFAULT_WORKERS = min(8, os.cpu_count() or 4)
@@ -945,28 +955,23 @@ _SLOW_MUTANT_PRIORITY = {
 }
 
 
+def _run_target(package_root, test, env, timeout_seconds):
+    try:
+        proc, receipt = unittest_receipt.run(package_root, [test], env, cwd=package_root / "tests",
+                                            timeout=timeout_seconds)
+    except subprocess.TimeoutExpired:
+        return dict(test=test, status="timeout", returncode=None, tests_run=0)
+    status = unittest_receipt.outcome(proc, receipt, test)
+    result = dict(test=test, status=status, returncode=proc.returncode, tests_run=(receipt or {}).get("ran", 0))
+    if status == "invalid_test":
+        result["stderr_tail"] = proc.stderr[-600:]
+    return result
+
+
 def _verify_one_baseline(package_root: Path, test: str, env: dict[str, str], timeout_seconds: int) -> dict[str, Any] | None:
-    proc = subprocess.run(
-        [sys.executable, "-B", "-m", "unittest", test],
-        cwd=package_root / "tests",
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=timeout_seconds,
-        check=False,
-    )
-    stderr = proc.stderr or ""
-    ran_match = RAN_TESTS_RE.search(stderr)
-    tests_run = int(ran_match.group(1)) if ran_match else 0
-    if proc.returncode != 0 or tests_run < 1:
-        return {
-            "status": "baseline_failed",
-            "test": test,
-            "returncode": proc.returncode,
-            "tests_run": tests_run,
-            "expected_tests": 1,
-            "stderr_tail": stderr[-600:],
-        }
+    result = _run_target(package_root, test, env, timeout_seconds)
+    if result["status"] != "passed":
+        return dict(result, status="baseline_failed", cause=result["status"], expected_tests=1)
     return None
 
 

@@ -34,6 +34,8 @@ def requested(args):
 
 def _step(root, name, check, *, legacy=False):
     argv, cwd = check['argv'], check.get('cwd', '.')
+    if 'unittest_min_passed' in check:
+        raise WorkflowError('CI steps cannot enforce unittest_min_passed from exit status alone')
     if check.get('env') or len(name) > 80:
         raise WorkflowError('CI steps require checks without inline env and names up to 80 characters')
     for token in [*argv, cwd]:

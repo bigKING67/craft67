@@ -31,6 +31,8 @@ def guidance(check, expected, drift):
     if check['status'] == 'not_run' and reason == 'executable_or_cwd_missing':
         return 'check_executable_and_working_directory'
     if check['status'] == 'incomplete':
+        if reason in ('unittest_summary_invalid', 'unittest_too_few_passed'):
+            return 'inspect_unittest_discovery_and_skips'
         return {'timeout': 'inspect_timeout', 'cancelled': 'review_interruption'}.get(
             reason, 'inspect_execution_environment')
     if check['status'] != 'failed':
