@@ -2,12 +2,14 @@
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import unittest
 from unittest.mock import patch
 
 from test_tasks import TaskFixture
-from twc_lib import ci_checks, evidence, policy, records
+from test_workflow import RUNTIME
+from twc_lib import ci_checks, evidence, policy, preservation, records
 from twc_lib.models import WorkflowError
 
 ADAPTER = r'''import json, os, sys
@@ -52,7 +54,7 @@ class PolicyTests(unittest.TestCase):
 
 
 class ComparisonTests(TaskFixture):
-    def configure(self, script=ADAPTER, *, lock=True, helper=False):
+    def configure(self, script=ADAPTER, *, lock=True, helper=False, scan=False):
         (self.root / 'adapter.py').write_text(script)
         (self.root / 'unit.py').write_text('pass\n')
         cfg = self.root / '.workflow/config.toml'
@@ -73,6 +75,9 @@ argv = {json.dumps(check()['argv'])}
 input_paths = {json.dumps(files)}
 preserve = {{ commit = "{self.base}", paths = ["a.txt"], inputs = ["hello", "ok"], variants = ["{{input}}!"] }}
 """)
+        if scan:
+            cfg.write_text(cfg.read_text().replace('inputs = ["hello", "ok"], variants = ["{input}!"]',
+                                                    'inputs = ["core"], variants = ["ABCDE{input}"], shrink = "edges"'))
         self.git('add', '--', '.workflow/config.toml', 'unit.py', *files)
         self.git('commit', '-qm', 'policy')
         self.contract_file('contract.json', locked_paths=['unit.py','adapter.py'] if lock else ['unit.py'],
@@ -263,3 +268,140 @@ print('a\nb\nc\nd')
         self.assertTrue(result['drift'])
         self.assertEqual(result['status'],'incomplete')
         self.assertNotIn('baseline', result['checks'][1]['preservation'])
+
+EDGE_ADAPTER = r'''import json, os
+from pathlib import Path
+values = json.loads(os.environ['WC_EXAMPLE_INPUTS'])
+assert values == ['core','ABCDEcore','BCDEcore','CDEcore','DEcore','Ecore']
+broken = Path('a.txt').read_text().strip() == 'broken'
+for value in values:
+    changed = value == 'CDEcore' or (broken and value in ('BCDEcore','DEcore'))
+    print('private-leak' if changed else 'private-unchanged')
+'''
+
+
+class EdgeTests(TaskFixture):
+    def setup_scan(self):
+        ComparisonTests.configure(self, EDGE_ADAPTER, scan=True)
+
+    def test_plan_and_card_show_shortest_executed_difference_only(self):
+        self.setup_scan()
+        self.source.write_text('broken\n')
+        plan = ComparisonTests.pending(self)
+        protocol = plan['preservation_protocol']
+        self.assertEqual(protocol['cases'], {'keep': 6})
+        self.assertEqual(protocol['max_invocations'], 3)
+        self.assertIn('edge_scans', protocol)
+        self.assertEqual(protocol['edge_scans']['keep']['generated'], 4)
+        with patch.object(evidence, 'execute', wraps=evidence.execute) as executed:
+            result = self.verify(pending=True, approved_plan=plan['plan_sha256'])
+        self.assertEqual(executed.call_count, 3)
+        self.assertEqual(result['status'], 'incomplete')
+        receipt = result['checks'][1]['preservation']
+        self.assertEqual(protocol['edge_scans']['keep']['inputs_sha256'], receipt['inputs_sha256'])
+        self.assertIn('edge_scan', receipt)
+        self.assertEqual(receipt['edge_scan']['indices'], [3, 5])
+        self.assertEqual(evidence.execution_summary(result)['checks'][1]['preservation'],
+                         dict(count=6, changed=2, first_difference=3, shortest_difference=5))
+        saved = (self.root / result['task_evidence']).read_text()
+        self.assertNotIn('DEcore', saved)
+        card = json.loads(subprocess.check_output([sys.executable, '-B', str(RUNTIME / 'wc.py'), '--project',
+                                                   str(self.root), 'resume', '--card'], timeout=90))
+        info = card['checks']['keep']['preservation']
+        self.assertIn('counterexample', info)
+        self.assertEqual(info['counterexample'], dict(input='DEcore', shorter_match='Ecore', longer_match='CDEcore',
+                                                             historical_same_as=['shorter_match'],
+                                                             candidate_same_as=['longer_match'], also_changed=['BCDEcore']))
+        self.assertNotIn('private-', saved + json.dumps(card) + json.dumps(result))
+        self.source.write_text('fixed\n')
+        self.assertNotIn('counterexample', json.dumps(self.resume()))
+        self.assertEqual(self.verify()['status'], 'passed')
+        self.assertFalse(ComparisonTests.pending(self)['checks'])
+
+    def test_inconsistent_indices_or_checksum_do_not_direct_repairs(self):
+        self.setup_scan()
+        self.source.write_text('broken\n')
+        run = self.verify()
+        path = self.root / run['task_evidence']
+        raw = path.read_bytes()
+        for key, value in [('indices', [3, 4]), ('indices', [3, 3]), ('indices', [3, True]),
+                           ('indices', [3, 7]), ('indices', '3'), ('relations', {}), ('shortest', 3), ('sha256', '0'*64)]:
+            data = json.loads(raw)
+            data['checks'][1]['preservation']['edge_scan'][key] = value
+            with self.subTest(key=key, value=value), self.assertRaises(WorkflowError):
+                records.validate(data, data['task_ref'], 'VerificationRecord')
+        data = json.loads(raw)
+        del data['checks'][1]['preservation']['edge_scan']
+        path.write_text(json.dumps(data))
+        view = self.resume()
+        self.assertEqual(view['checks']['keep']['reason'], 'preservation_evidence_inconsistent')
+        self.assertNotIn('counterexample', json.dumps(view))
+        self.assertNotIn('repair_focus', view)
+
+    def test_unbound_equal_outputs_are_never_reused(self):
+        self.setup_scan()
+        result = self.verify()
+        self.assertEqual(result['status'], 'passed')
+        path = self.root / result['task_evidence']
+        data = json.loads(path.read_bytes())
+        receipt = data['checks'][1]['preservation']
+        self.assertIn('edge_scan', receipt)
+        self.assertEqual(receipt['edge_scan']['indices'], [])
+        del receipt['edge_scan']
+        path.write_text(json.dumps(data))
+        self.assertEqual(self.resume()['checks']['keep']['status'], 'incomplete')
+        self.assertEqual(list(ComparisonTests.pending(self)['checks']), ['keep'])
+
+
+class EdgePolicyTests(unittest.TestCase):
+    def scan(self, **kwargs):
+        spec = dict(check()['preserve'], inputs=['中'], variants=['ab{input}xy'], shrink='edges') | kwargs
+        cfg = check(preserve=spec)
+        policy._validate_single_check('keep', cfg)
+        return preservation.expand(cfg)
+
+    def test_two_sided_windows_include_interiors_and_keep_seed_intact(self):
+        values = self.scan()
+        self.assertEqual(values, ['中','ab中xy','ab中x','ab中','b中xy','b中x','b中','中xy','中x'])
+        self.assertEqual(self.scan(variants=['a{input}','ba{input}']), ['中','a中','ba中'])
+        self.assertEqual(self.scan(variants=['🧪人{input}']), ['中','🧪人中','人中'])
+        self.assertEqual(self.scan(inputs=['aa'], variants=['aa{input}aa']), ['aa','aaaaaa','aaaaa','aaaa','aaa'])
+        self.assertEqual(len(self.scan(variants=['a'*15+'{input}'+'b'*7], inputs=['x'])), 128)
+
+    def test_invalid_mode_duplicates_and_over_budget_fail_closed(self):
+        for change in (dict(shrink=True), dict(shrink='unknown'), dict(variants=[]),
+                       dict(variants=['{input}']), dict(variants=['a{input}','a{input}']),
+                       dict(variants=['a'*128+'{input}']), dict(variants=['a'*11+'{input}'+'b'*10]),
+                       dict(variants=['字'*60+'{input}'])):
+            with self.subTest(change=change), self.assertRaises(WorkflowError):
+                self.scan(**change)
+
+    def test_agreement_and_public_text_limits(self):
+        from twc_lib import edge_scan
+        self.assertEqual(edge_scan.shortest(['甲丙','abc','丁乙'], [1, 2, 3]), 1)
+        self.assertEqual(edge_scan.shortest(['汉字','abc'], [1, 2]), 1)
+        scan = dict(indices=[1, 2], shortest=1, relations={})
+        self.assertEqual(edge_scan.counterexample(['a','ab','abc'], scan), {'input':'a', 'also_changed':['ab']})
+        for bad in ['x'*129,'a\nb','a\u202eb']:
+            self.assertIsNone(edge_scan.counterexample([bad], dict(indices=[1], shortest=1, relations={})))
+
+    def test_ambiguous_histories_and_invalid_minimum_hide_examples(self):
+        from twc_lib import edge_scan
+        spec = dict(shrink='edges')
+        scan = dict(indices=[1, 2], shortest=2, relations={})
+        self.assertFalse(edge_scan.bound(spec, dict(changed=2, edge_scan=scan), ['a','abc']))
+        left = dict(indices=[1, 2], shortest=1, relations={})
+        right = dict(indices=[1, 3], shortest=1, relations={})
+        heads = {'keep': {str(i): (None, {}, dict(preservation=dict(edge_scan=x))) for i, x in enumerate([left,right])}}
+        state = dict(preservation=dict(shortest_difference=1))
+        config = dict(checks={'keep':check()})
+        preservation.show_examples(config, {'keep':state}, heads)
+        self.assertNotIn('counterexample', state['preservation'])
+
+    def test_singletons_do_not_infer_equal_output_or_expose_logs(self):
+        from twc_lib import edge_scan
+        self.assertEqual(edge_scan._relation('x','y','z'), 'neither')
+        self.assertEqual(edge_scan._neighbors(['x','xy','yx'], [1,2,3], 1), {})
+        self.assertEqual(edge_scan._neighbors(['x','xy','yx'], [1], 1), {'longer_match':2})
+        scan = dict(indices=[1], shortest=1, relations={'longer_match':'neither'})
+        self.assertEqual(edge_scan.counterexample(['x','xy','yx'], scan), dict(input='x',longer_match='xy'))

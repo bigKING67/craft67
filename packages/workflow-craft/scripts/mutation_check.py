@@ -1298,6 +1298,76 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "if False:",
         "test": "test_preservation.ComparisonTests.test_repeat_requires_matching_historical_comparisons"
     },
+    {
+        "id": "omit_interior_windows",
+        "path": "skills/workflow-craft/scripts/twc_lib/edge_scan.py",
+        "target": "range(len(right), -1, -1)",
+        "replacement": "[len(right), 0]",
+        "test": "test_preservation.EdgePolicyTests.test_two_sided_windows_include_interiors_and_keep_seed_intact"
+    },
+    {
+        "id": "accept_oversized_edge_scan",
+        "path": "skills/workflow-craft/scripts/twc_lib/edge_scan.py",
+        "target": "or used > example_checks.MAX_INPUT_BYTES",
+        "replacement": "or False",
+        "test": "test_preservation.EdgePolicyTests.test_invalid_mode_duplicates_and_over_budget_fail_closed"
+    },
+    {
+        "id": "truncate_edge_scan",
+        "path": "skills/workflow-craft/scripts/twc_lib/edge_scan.py",
+        "target": "if len(values) >= example_checks.MAX_CASES or",
+        "replacement": "if False or",
+        "test": "test_preservation.EdgePolicyTests.test_invalid_mode_duplicates_and_over_budget_fail_closed"
+    },
+    {
+        "id": "select_longest_difference",
+        "path": "skills/workflow-craft/scripts/twc_lib/edge_scan.py",
+        "target": "key=lambda i: len(values[i - 1])",
+        "replacement": "key=lambda i: -len(values[i - 1])",
+        "test": "test_preservation.EdgePolicyTests.test_agreement_and_public_text_limits"
+    },
+    {
+        "id": "show_unprintable_edge_input",
+        "path": "skills/workflow-craft/scripts/twc_lib/edge_scan.py",
+        "target": "and value.isprintable()",
+        "replacement": "and True",
+        "test": "test_preservation.EdgePolicyTests.test_agreement_and_public_text_limits"
+    },
+    {
+        "id": "reverse_edge_output_relation",
+        "path": "skills/workflow-craft/scripts/twc_lib/edge_scan.py",
+        "target": "return 'historical'",
+        "replacement": "return 'candidate'",
+        "test": "test_preservation.EdgeTests.test_plan_and_card_show_shortest_executed_difference_only"
+    },
+    {
+        "id": "omit_public_counterexample",
+        "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+        "target": "preservation.show_examples(config, view['checks'], actionable)",
+        "replacement": "pass",
+        "test": "test_preservation.EdgeTests.test_plan_and_card_show_shortest_executed_difference_only"
+    },
+    {
+        "id": "reuse_incomplete_edge_scan",
+        "path": "skills/workflow-craft/scripts/twc_lib/preservation.py",
+        "target": "and edge_scan.bound(check['preserve'], result, values)",
+        "replacement": "and True",
+        "test": "test_preservation.EdgeTests.test_unbound_equal_outputs_are_never_reused"
+    },
+    {
+        "id": "ignore_edge_scan_digest",
+        "path": "skills/workflow-craft/scripts/twc_lib/edge_scan.py",
+        "target": "return scan['sha256'] == _checksum(row, receipt, scan)",
+        "replacement": "return True",
+        "test": "test_preservation.EdgeTests.test_inconsistent_indices_or_checksum_do_not_direct_repairs"
+    },
+    {
+        "id": "show_disputed_edge_example",
+        "path": "skills/workflow-craft/scripts/twc_lib/preservation.py",
+        "target": "if not scans or any(scan != scans[0] for scan in scans):",
+        "replacement": "if not scans:",
+        "test": "test_preservation.EdgePolicyTests.test_ambiguous_histories_and_invalid_minimum_hide_examples"
+    },
 )
 
 

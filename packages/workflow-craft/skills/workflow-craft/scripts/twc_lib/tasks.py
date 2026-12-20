@@ -733,6 +733,7 @@ def _diagnose_failures(view, config, actionable, repeated, binding_drift):
                 guidance[name] = 'isolate_changed_input_and_confirm_preservation_scope'
         view['failure_guidance'] = guidance
         if not (view['stale_sources'] or view['stale_locked'] or binding_drift):
+            preservation.show_examples(config, view['checks'], actionable)
             focus = failure_signals.repair_focus(view['acceptance'], view['checks'], guidance)
             if focus:
                 view['repair_focus'] = focus

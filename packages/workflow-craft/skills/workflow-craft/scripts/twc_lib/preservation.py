@@ -2,7 +2,7 @@
 import json
 import re
 
-from . import example_checks, regression
+from . import edge_scan, example_checks, regression
 from .models import WorkflowError, canonical, digest
 
 _MARKER = '{input}'
@@ -26,6 +26,10 @@ def expand(check):
     values = [template.replace(_MARKER, seed) for seed in seeds for template in [_MARKER, *variants]]
     if len(values) != len(set(values)) or len(_encode(values)) > example_checks.MAX_INPUT_BYTES:
         raise WorkflowError('preserve requires distinct expanded inputs within 8192 encoded bytes')
+    if 'shrink' in spec:
+        if spec['shrink'] != 'edges' or not variants:
+            raise WorkflowError('preserve shrink requires "edges" and at least one variant')
+        edge_scan.extend(values, seeds, variants)
     return values
 
 
@@ -33,7 +37,7 @@ def validate(check):
     if 'preserve' not in check:
         return
     spec = check['preserve']
-    if (not isinstance(spec, dict) or set(spec) - {'commit', 'paths', 'inputs', 'variants'}
+    if (not isinstance(spec, dict) or set(spec) - {'commit', 'paths', 'inputs', 'variants', 'shrink'}
             or any(k in check for k in ('negative_controls', 'regression', 'example_adapter', 'unittest_min_passed'))
             or any(k.upper() in (example_checks.ENV, 'WC_NEGATIVE_CONTROL') for k in check.get('env', {}))):
         raise WorkflowError('Use preserve alone with commit, paths, inputs and optional variants')
@@ -42,13 +46,26 @@ def validate(check):
 
 
 def preview(plan, extra):
-    cases = {k: len(expand(v)) for k, v in plan['checks'].items() if 'preserve' in v}
+    cases, scans = {}, {}
+    for name, check in plan['checks'].items():
+        if 'preserve' not in check:
+            continue
+        values, spec = expand(check), check['preserve']
+        cases[name] = len(values)
+        if 'shrink' in spec:
+            explicit = len(spec['inputs']) * (1 + len(spec['variants']))
+            scans[name] = dict(generated=len(values) - explicit, inputs_sha256=digest(canonical(values)))
     total = len(plan['checks']) + extra + len(cases)
     if cases:
         plan['preservation_protocol'] = dict(
             cases=cases, max_invocations=total,
             execution='Run the same adapter on current files and then pinned historical code in separate '
                       'temporary directories without a sandbox. Both must pass with identical output.')
+    if scans:
+        plan['preservation_protocol'].update(
+            edge_scans=scans, disclosure='All outer trims around each seed are tested. Resume may display '
+                                         'the shortest public difference, other differing inputs, adjacent '
+                                         'matches and output equality relationships.')
     return total
 
 
@@ -101,6 +118,8 @@ def compare(check, snapshot, run, observe_drift, drift):
         return result
     differences = [i for i, (a, b) in enumerate(zip(current.rows, old.rows, strict=True), 1) if a != b]
     receipt['changed'] = len(differences)
+    if 'shrink' in check['preserve']:
+        edge_scan.record(result, receipt, values, differences, current.rows, old.rows)
     if differences:
         receipt['first_difference'] = differences[0]
         result.update(status='incomplete', reason='preservation_changed')
@@ -122,6 +141,10 @@ def _comparison(row, result, old):
             or any(not 2 * count <= x['output_bytes'] <= example_checks.MAX_OUTPUT_BYTES for x in (old, row))):
         return False
     keys = _BASE | {'baseline', 'changed'}
+    if 'edge_scan' in result:
+        if not edge_scan.valid(row, result):
+            return False
+        keys.add('edge_scan')
     if changed == 0:
         return (set(result) == keys and row['status'] == 'passed' and row.get('reason') is None
                 and old['output_sha256'] == row['output_sha256'] and old['output_bytes'] == row['output_bytes'])
@@ -158,9 +181,29 @@ def satisfied(check, row):
     values = expand(check)
     result = row.get('preservation')
     return (valid(row) and result['count'] == len(values) and result['inputs_sha256'] == digest(canonical(values))
-            and result['snapshot']['commit'] == check['preserve']['commit'])
+            and result['snapshot']['commit'] == check['preserve']['commit']
+            and edge_scan.bound(check['preserve'], result, values))
 
 
 def summary(row):
     receipt = row['preservation']
-    return {k: receipt[k] for k in ('count', 'changed', 'first_difference') if k in receipt}
+    view = {k: receipt[k] for k in ('count', 'changed', 'first_difference') if k in receipt}
+    if index := receipt.get('edge_scan', {}).get('shortest'):
+        view['shortest_difference'] = index
+    return view
+
+
+def show_examples(config, states, heads):
+    # check_states already checked command, policy, receipt, live files and drift.
+    # Concurrent observations must also agree on *all* changed positions.
+    for name, candidates in heads.items():
+        info = states[name].get('preservation', {})
+        index = info.get('shortest_difference')
+        if not index:
+            continue
+        scans = [row['preservation']['edge_scan'] for _, _, row in candidates.values()]
+        if not scans or any(scan != scans[0] for scan in scans):
+            continue
+        values = expand(config['checks'][name])
+        if example := edge_scan.counterexample(values, scans[0]):
+            info['counterexample'] = example
