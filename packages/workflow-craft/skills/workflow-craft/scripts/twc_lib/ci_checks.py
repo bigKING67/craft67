@@ -34,6 +34,8 @@ def requested(args):
 
 def _step(root, name, check, *, legacy=False):
     argv, cwd = check['argv'], check.get('cwd', '.')
+    if 'regression' in check:
+        raise WorkflowError('CI steps cannot enforce historical regression from exit status alone')
     if 'negative_controls' in check:
         raise WorkflowError('CI steps cannot enforce negative_controls from exit status alone')
     if 'unittest_min_passed' in check:

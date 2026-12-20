@@ -10,7 +10,7 @@ import time
 
 from . import actors, failure_signals, incremental, negative_controls, records, task_history, tasks, unittest_report
 from .context import binding
-from . import sessions
+from . import regression, sessions
 from .models import WorkflowError, envelope, local_target, now, relative_path, save_local, task_ref, task_label
 from .policy import CHECK_LAYERS, CHECK_TIERS, _SECRET_ENV_RE, load, require_lock, runtime_identity
 from .workspace import code_identity, inspect, require_settled
@@ -250,9 +250,9 @@ def execute(root, name, check, token_env, identity_token_env=None, *, control=No
         if meta_key in check:
             result[meta_key] = check[meta_key]
     env = _build_check_env(check, token_env, identity_token_env)
-    if 'negative_controls' in check:
+    if negative_controls.cases(check):
         env.pop(negative_controls.ENV, None)
-        if control is not None:
+        if control is not None and 'regression' not in check:
             env[negative_controls.ENV] = control
     process, reader, job = None, None, None
     try:
@@ -376,10 +376,29 @@ def _resolve_verify_context(root, config, before, task, session):
     return bound, ref, task_record
 
 
-def _run_controls(root, check, token_env, identity_token_env, result, record, observe_drift):
-    for case in check['negative_controls']:
-        attempt = execute(root, result['check'], check, token_env, identity_token_env, control=case)
+def _invoke(root, name, check, token_env, identity_token_env, snapshots, case=None):
+    if snapshots is None:
+        if case is None:
+            return execute(root, name, check, token_env, identity_token_env)
+        return execute(root, name, check, token_env, identity_token_env, control=case)
+    result = None
+    try:
+        with snapshots.directory(historical=case is not None) as directory:
+            result = execute(directory, name, check, token_env, identity_token_env, control=case)
+    except (OSError, WorkflowError):
+        if result is None:
+            raise
+        # Preserve the observed failure even if validating or cleaning up the copy failed.
+        result.update(status='incomplete', reason='regression_input_or_cleanup_failed')
+    return result
+
+
+def _run_controls(root, check, token_env, identity_token_env, result, record, observe_drift, snapshots):
+    for case in negative_controls.cases(check):
+        attempt = _invoke(root, result['check'], check, token_env, identity_token_env, snapshots, case)
         row = negative_controls.receipt(case, attempt)
+        if snapshots is not None:
+            row['regression'] = snapshots.receipt
         result.setdefault('negative_controls', []).append(row)
         result['ended_at'] = attempt['ended_at']
         result['duration_seconds'] = round(result['duration_seconds'] + attempt['duration_seconds'], 3)
@@ -390,19 +409,25 @@ def _run_controls(root, check, token_env, identity_token_env, result, record, ob
             break
 
 
-def _run_verify_checks(root, config, checks, names, prior, record, observe_drift):
+def _run_verify_checks(root, config, inputs, record, observe_drift):
+    checks, prior = inputs.plan['checks'], inputs.heads
+    names = list(checks)
     source = config.get('coordination', {})
     token_env = source.get('token_env', f'TWC_{source.get("provider", "local").upper()}_TOKEN')
     identity_token_env = source.get('identity_token_env')
     for name in names:
-        result = execute(root, name, checks[name], token_env, identity_token_env)
+        check = checks[name]
+        snapshots = regression.capture(root, check, inputs.task) if 'regression' in check else None
+        if snapshots and snapshots.receipt != inputs.plan['regression_inputs'][name]:
+            raise WorkflowError('regression inputs changed before execution')
+        result = _invoke(root, name, check, token_env, identity_token_env, snapshots)
         result['supersedes'] = sorted(prior.get(name, {}))
         record['checks'].append(result)
         # Bind each attempt to the original snapshot before another command can
         # restore the tree and conceal that checks ran against different inputs.
         observe_drift()
-        if result['status'] == 'passed' and not record['drift'] and 'negative_controls' in checks[name]:
-            _run_controls(root, checks[name], token_env, identity_token_env, result, record, observe_drift)
+        if result['status'] == 'passed' and not record['drift'] and negative_controls.cases(check):
+            _run_controls(root, check, token_env, identity_token_env, result, record, observe_drift, snapshots)
         if result['status'] != 'passed' or record['drift']:
             break
     completed = {check['check'] for check in record['checks']}
@@ -542,6 +567,9 @@ def _prepare_run(root, config, plan, task, session, online, planned, *, snapshot
     require_settled(root, before)
     bound, ref, task_record = _resolve_verify_context(root, config, before, task, session)
     runtime = runtime_identity()
+    receipts = regression.identities(root, plan['checks'], task_record, strict=True)
+    if receipts:
+        plan = dict(plan, regression_inputs=receipts)
     graph, prior = tasks.observations(config, ref, task_record, tasks.evidence(root, ref), before,
                                       plan['policy_sha256'], runtime) if task_record else ({}, {})
     if plan.get('selection_mode') == 'affected':
@@ -594,7 +622,6 @@ def _verify(root, config, selection, online, task, session, approved_plan, next_
     plan = inputs.plan
     checks = plan['checks']
     ref, task_record = inputs.ref, inputs.task
-    names = list(checks)
     policy_hash = plan['policy_sha256']
     record.update(task_ref=ref, contract_sha256=task_record['contract_sha256'] if task_record else None,
                   actor=actor, before=inputs.code, after=None, policy_sha256=policy_hash,
@@ -605,10 +632,13 @@ def _verify(root, config, selection, online, task, session, approved_plan, next_
 
     def observe_drift():
         _record_verify_drift(root, config, policy_hash, inputs.code, inputs.bound, ref, task_record, session, record)
+        expected = plan.get('regression_inputs', {})
+        if expected and regression.identities(root, {k: config['checks'][k] for k in expected}, task_record) != expected:
+            record['drift'].append('regression_inputs_changed_during_execution')
         if _retained_changed(root, config, inputs, record):
             record['drift'].append('retained_evidence_changed_during_execution')
 
-    _run_verify_checks(root, config, checks, names, inputs.heads, record, observe_drift)
+    _run_verify_checks(root, config, inputs, record, observe_drift)
     record['status'] = _overall_verify_status(record)
     ephemeral_tails = _pop_ephemeral_tails(record)
     path = save_local(root, 'evidence', record)

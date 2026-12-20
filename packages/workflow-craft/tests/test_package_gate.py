@@ -50,6 +50,17 @@ class PackageGateTest(unittest.TestCase):
 
 
 class ReceiptTests(unittest.TestCase):
+    def test_slowest_tests_are_bounded_and_come_from_runner_events(self):
+        self.module.write_text('import unittest\nclass Case(unittest.TestCase):\n'
+                               '    def test_ok(self): print("Slowest regression tests fake")\n')
+        result = check.unittest_receipt.run(self.root, [], dict(os.environ))[1]
+        timings = check._slowest([result])
+        self.assertEqual([row['test'] for row in timings], ['test_probe.Case.test_ok'])
+        self.assertGreaterEqual(timings[0]['seconds'], 0)
+        others = dict(durations={f'case{i}': i for i in range(7)})
+        others['durations']['/local/path'] = 100
+        self.assertEqual([row['seconds'] for row in check._slowest([others])], [6, 5, 4, 3, 2])
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)

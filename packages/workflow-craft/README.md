@@ -20,7 +20,7 @@
 
 这些事实保存在随任务分支提交的 `.workflow/tasks/<task>/` 目录：契约、本地执行进度、证据摘要和最新交接都在里面。平台任务的分配、评审、合并留在 CNB/Gitea/GitHub 和 Git；模型、Agent 进程和聊天上下文留在各宿主。并行尝试使用普通分支、独立 clone 或 `git worktree`，工具检查整个 Git 根并保留 WIP 边界。
 
-**当前源码版本为 v0.28.0（源码、本地构建产物与远端 GitHub Release 分别核对，见 [版本变更](CHANGELOG.md)）。** 新项目使用 `.workflow/` 存放配置、任务与证据；已有 `.team-workflow/` 继续可用，可预览并显式迁移，历史文件保持原字节，见 [目录迁移](skills/workflow-craft/references/project-directory.md)。模式按项目首次明确选择，后续复用并可显式切换，见 [开发模式](skills/workflow-craft/references/development-modes.md)。协议保持 3，写入锁和验证进程管理支持 POSIX 与原生 Windows；标准 `.workflow/` 的日常写入使用工作区内 `.workflow/local/mutation.lock`。
+**当前源码版本为 v0.29.0（源码、本地构建产物与远端 GitHub Release 分别核对，见 [版本变更](CHANGELOG.md)）。** 新项目使用 `.workflow/` 存放配置、任务与证据；已有 `.team-workflow/` 继续可用，可预览并显式迁移，历史文件保持原字节，见 [目录迁移](skills/workflow-craft/references/project-directory.md)。模式按项目首次明确选择，后续复用并可显式切换，见 [开发模式](skills/workflow-craft/references/development-modes.md)。协议保持 3，写入锁和验证进程管理支持 POSIX 与原生 Windows；标准 `.workflow/` 的日常写入使用工作区内 `.workflow/local/mutation.lock`。
 
 历史各版本的宿主实测、Windows/POSIX 矩阵、CNB/Gitea 试点与验收范围均按版本和日期分别记录，见 [版本变更](CHANGELOG.md)、[CNB 首轮演练](docs/cnb-pilot.md) 与 [分支保护验收](docs/gitea-policy-probe.md)。历史候选的结果不自动代表当前版本的宿主加载或线上平台已验收。
 
@@ -128,6 +128,8 @@ python3 skills/workflow-craft/scripts/wc.py --project /path/to/product verify \
   --execute --approved-policy <policy_sha256> --online
 ```
 
+修复已有缺陷时，可用 [`regression`](skills/workflow-craft/references/verification.md#用历史实现复验缺陷) 在两个临时目录里运行同一份锁定脚本，验证新代码通过、旧代码重现指定错误。
+
 需要确认测试能识别错误实现时，可为关键检查配置 [`negative_controls`](skills/workflow-craft/references/verification.md#用负对照检查断言)。`wc verify` 会预告执行次数，并检查指定错误样本是否被正确拒绝。
 
 项目已用 `input_paths` 声明检查输入时，可先用 `wc verify --affected` 查看哪些检查直接或间接受影响。未覆盖的变更回退全量，暂缓项不计为通过。见[按变更选择首轮检查](skills/workflow-craft/references/verification.md)。接续时可按 `evidence_causes` 区分代码、基线、任务修订、策略和工具链差异。
@@ -174,7 +176,7 @@ git commit -m "wc: hand off issue-42" -- .workflow/tasks/issue-42
 
 ```sh
 python3 scripts/build.py --output-dir /path/to/approved-artifacts
-python3 scripts/install.py --artifact /path/to/approved-artifacts/workflow-craft-0.28.0.zip \
+python3 scripts/install.py --artifact /path/to/approved-artifacts/workflow-craft-0.29.0.zip \
   --project /path/to/product --host codex
 # 核对目标、产物和来源后加 --apply；Claude 用 --host claude，Pi 用 --host pi。
 ```
@@ -184,7 +186,7 @@ python3 scripts/install.py --artifact /path/to/approved-artifacts/workflow-craft
 全局启用用同一固定产物，先预览，再在授权范围内加 `--apply`：
 
 ```sh
-python3 scripts/install.py --artifact /path/to/approved-artifacts/workflow-craft-0.28.0.zip --global --host codex
+python3 scripts/install.py --artifact /path/to/approved-artifacts/workflow-craft-0.29.0.zip --global --host codex
 ```
 
 Codex 与 Pi 共用 `~/.agents/skills/workflow-craft/`，Claude 写入 `~/.claude/skills/workflow-craft/`。检测到已知 Codex/Pi 另一条全局发现路径中的同名或旧名副本时，先核对迁移，不再增加重复安装。只安装选定入口，不改全局 AGENTS、CLAUDE、宿主配置或状态栏。已有同名未知/漂移安装拒绝覆盖；固定版本升级仍需 `--allow-upgrade`。宿主需重新发现 Skill，新会话可显式调用。进入具体项目后按 [全局入口与项目固定版本](skills/workflow-craft/references/development-modes.md#全局入口与项目固定版本) 选择副本，不用全局运行时直接管理项目任务。

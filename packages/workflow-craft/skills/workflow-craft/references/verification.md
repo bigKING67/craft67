@@ -115,6 +115,38 @@ python3 <skill>/scripts/wc.py --project <repo> verify --check unit --execute --a
 
 `failure_guidance` 按检查名给出排查方向。缺少模块时先查依赖与导入路径，语法错误先定位源码，断言失败对比期望和实际值，评测失败核对验收标准。缺少程序或工作目录、超时、中断和输入漂移另行提示。程序可以打印任意内容，提示不能证明根因，不能据此自动安装依赖、重试或修改验收条件。
 
+## 用历史实现复验缺陷
+
+适用于能独立运行的小型回归检查。先确认一个包含缺陷、可从本地 HEAD 回溯的提交，核对要执行的历史代码。把验收脚本加入任务 `locked_paths`，给验收条件同时关联常规检查和此 `eval`。下例中，旧版 `total([])` 返回 1，修复后应为整数 0。
+
+```toml
+[checks.boundary]
+layer = "eval"
+hermetic = true
+argv = ["python3", "-I", "-B", "boundary.py"]
+input_paths = ["boundary.py", "candidate.py"]
+regression = { commit = "<替换为完整的小写提交号>", paths = ["candidate.py"] }
+```
+
+```python
+# boundary.py
+import sys
+sys.path.insert(0, ".")
+from candidate import total
+
+value = total([])
+if type(value) is int and value == 1:
+    print("wc-reject historical")
+    raise SystemExit(17)
+if type(value) is not int or value != 0:
+    raise SystemExit(1)
+```
+
+- `wc verify --check boundary` 预览命令、输入、历史提交与执行上限。核准两份代码后使用 `wc verify --check boundary --execute --approved-policy <sha> --summary`。旧代码也会执行，临时目录不限制网络、进程权限或对外部路径的访问，勿用于不可信代码。
+- 使用可直接识别的 Python 或 Node 脚本。`input_paths` 逐一列出已跟踪的普通文件，包括脚本与离线依赖。每份输入合计最多 32 MiB，不支持目录、符号链接、子模块或工作流元数据。`paths` 必须是其中可替换的源文件，不能替换锁定的验收输入。两份内容必须有差异。Git 会把 CRLF 规范化为 LF 时使用规范化内容。
+- 当前输入先通过，再在单独的临时目录里用历史提交中对应的文件替换 `paths`，其余文件、相对工作目录、命令和断言保持一致。两次均移除 `WC_NEGATIVE_CONTROL`，不能与 `negative_controls` 同项配置。只有历史运行退出 17 且只输出一行 `wc-reject historical` 才算复现。脚本自行改写输入、运行异常或输出不符会阻断验收。
+- 启用后需要相应提交与对象在本机可读。便携记录绑定提交号、两份输入摘要及拒绝结果。后续接续、补验和门禁会复核。回放只证明指定差异上的观察结果，仍要审阅断言是否测对对象，不能证明脚本没有针对样本硬编码。
+
 ## 用负对照检查断言
 
 给容易误测对象或漏查边界的检查加 `negative_controls`。项目提供已知错误样本，并让它们经过与正常结果相同的断言。以空列表求和为例，只有整数 0 正确，布尔值 False 也要拒绝。

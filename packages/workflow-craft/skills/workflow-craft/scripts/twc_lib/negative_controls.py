@@ -1,6 +1,7 @@
 """A check must discriminate its approved bad inputs, not merely exit nonzero."""
 import re
 
+from . import regression
 from .models import WorkflowError, digest
 
 ENV = 'WC_NEGATIVE_CONTROL'
@@ -12,10 +13,16 @@ def _identifier(value):
     return isinstance(value, str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,63}', value)
 
 
+def cases(check):
+    return ['historical'] if 'regression' in check else check.get('negative_controls')
+
+
 def validate(check):
-    if 'negative_controls' not in check:
+    if 'regression' in check:
+        regression.validate(check)
+    elif 'negative_controls' not in check:
         return
-    names = check['negative_controls']
+    names = cases(check)
     if (not isinstance(names, list) or not names or not all(map(_identifier, names))
             or len(names) != len(set(names))):
         raise WorkflowError('negative_controls requires distinct case IDs (1-64 letters, digits, hyphens or underscores)')
@@ -25,11 +32,18 @@ def validate(check):
 
 def preview(plan):
     checks = plan['checks'].values()
-    extra = sum(len(check.get('negative_controls', ())) for check in checks)
+    extra = sum(len(cases(check) or ()) for check in checks)
     if extra:
+        modes = []
+        if any('regression' in check for check in checks):
+            modes.append('regression: after the current check passes, run historical code in a second temporary directory '
+                         'using only input_paths, replacing regression.paths from the pinned commit. '
+                         'No WC_NEGATIVE_CONTROL. Expected case: historical. Executes old code without a sandbox')
+        if any('negative_controls' in check for check in checks):
+            modes.append('After each passing check, rerun its argv once per listed case with WC_NEGATIVE_CONTROL set')
         plan['negative_control_protocol'] = dict(
             max_invocations=len(plan['checks']) + extra,
-            execution='After each passing check, rerun its argv once per listed case with WC_NEGATIVE_CONTROL set',
+            execution='. '.join(modes),
             expected_exit=EXIT, expected_output='wc-reject <case> followed by LF or CRLF, no other output')
     return plan
 
@@ -52,7 +66,9 @@ def reason(row):
 
 
 def _valid_row(row):
-    if not isinstance(row, dict) or set(row) != {'case', *_FIELDS} or not _identifier(row['case']):
+    if not isinstance(row, dict) or set(row) - {'regression'} != {'case', *_FIELDS} or not _identifier(row['case']):
+        return False
+    if 'regression' in row and (row['case'] != 'historical' or not regression.valid(row['regression'])):
         return False
     code, state = row['exit_code'], row['status']
     return (type(row['output_bytes']) is int and row['output_bytes'] >= 0
@@ -69,9 +85,11 @@ def valid(rows):
 
 
 def satisfied(check, observed):
-    expected = check.get('negative_controls')
+    expected = cases(check)
     if not expected:
         return 'negative_controls' not in observed
     rows = observed.get('negative_controls')
-    return (valid(rows) and [row['case'] for row in rows] == expected
-            and all(reason(row) is None for row in rows))
+    if not valid(rows) or [row['case'] for row in rows] != expected:
+        return False
+    commit = check.get('regression', {}).get('commit')
+    return all(reason(row) is None and row.get('regression', {}).get('commit') == commit for row in rows)

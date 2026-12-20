@@ -4,8 +4,9 @@
 
 | 路径 | 操作与可观察结果 | 自动证据与容易误判之处 |
 | --- | --- | --- |
+| 历史回放 | `wc verify --check boundary` 预览，核准后执行。当前输入通过，历史输入必须精确拒绝 | `test_regression.py` 覆盖提交身份、脚本锁、隔离、换行规范化、漂移、收据复用、未跟踪文件与无标志执行 |
 | 负对照 | `python3 -B scripts/eval_controls.py` 比较同一组检查启用前后的门禁，含弱断言、测错对象、无关非零退出与错误标记 | `test_negative_controls.py` 覆盖审批、执行上限、进程结束、凭据剥离、漂移停止、便携记录与补验 |
-| 合并任务 | 两个分支同号不同合同，或合同一致但证据冲突 | `test_task_merge_collision.py` 覆盖保留任一方、已完成任务重开、执行中合并和重新观察双方证据 |
+| 合并任务 | 两个分支同号不同合同，或合同一致但证据冲突 | `test_task_merge_collision.py` 覆盖保留任一方、已完成任务重开、执行中合并、重新观察双方证据、三分支修订回退与多任务重开 |
 | unittest 结果下限 | `unittest_min_passed` 只计报告中实际通过数，未达标或汇总异常的零退出结果为 `incomplete`，不得复用 | `test_unittest_report.py` 覆盖跳过、预期失败、缺失、重复、分块、阈值、便携记录与 CI 拒绝绑定 |
 | 包自检 | 串行和并行对照发现与执行的测试 ID。变异要求唯一目标测试通过基线并在变异后触发断言 | `test_package_gate.py` 覆盖空套件、全部跳过、错误、超时、仅打印成功、退出码与报告矛盾 |
 | 首轮成本与补验 | `python3 -B scripts/eval_affected_cost.py --samples 4` 对比两种规模的首轮反馈和补验总耗时 | `test_eval_affected_cost.py` 验证直接失败、未声明依赖导致的首轮漏检、补验失败和正确候选的门禁 |
@@ -56,7 +57,7 @@
 | 固定产物安装 | 构建 → 三类宿主项目安装目录 → 删除临时源码 → 执行安装副本；旧名迁移/漂移拒绝 | `test_cli.py`、`test_packaging.py`：自包含、幂等、受控升级；安装文件存在不是宿主自动发现 |
 | Trellis 只读盘点 | 读取任务/计划/spec → 核对目录引用、来源哈希和扫描漂移 → 输出待核对项 | `test_trellis_inventory.py`：重复标识、归档差异、坏数据、符号链接和并发变化；退出 0 仍为 migration_ready=false，不代表完整备份或迁移成功 |
 | 分层验证与 Proof Packet | 配置 `layer/tier/hermetic/env` → `verify --tier fast` 与 `--layer` → `resume`/`handoff` 汇总 `proof_summary` 并绑定 `--guardrail`/`--proof` | `test_proof_feedback_loop.py`：拒绝凭据 env 与占位 guardrail/忽略 proof；仅 static/unit 通过时触发 `unit_only_warning` |
-| 基线门禁与验收锁定 | `contract init --locked-path` → `prepare` → Windows `core.autocrlf=true` clone 无假漂移 → 篡改测试/删 `protected_paths`/改 `config.toml`/劫持 `base_ref`/移基线 `locked_paths`/通配符路径被拦截 | `test_gates.py` + `mutation_check.py`（全包 139 个定向变异），覆盖相对 `base_ref` 与 glob 拒绝、受信任 `--base-ref` 覆盖防劫持、基线 `config.toml` 与 `task.json` 锁定防绕过、分支新增锁定验收与 CI 审批边界、JSON/JWT/截断 PEM 脱敏与按检查项熔断 |
+| 基线门禁与验收锁定 | `contract init --locked-path` → `prepare` → Windows `core.autocrlf=true` clone 无假漂移 → 篡改测试/删 `protected_paths`/改 `config.toml`/劫持 `base_ref`/移基线 `locked_paths`/通配符路径被拦截 | `test_gates.py` + `mutation_check.py`（全包 151 个定向变异），覆盖相对 `base_ref` 与 glob 拒绝、受信任 `--base-ref` 覆盖防劫持、基线 `config.toml` 与 `task.json` 锁定防绕过、分支新增锁定验收与 CI 审批边界、JSON/JWT/截断 PEM 脱敏与按检查项熔断 |
 | 无任务 PR 与锁定目录 | 临时仓库改动检查器、受保护文件、未触碰任务的目录成员或锁定声明 | craft67 根 `scripts/test_workflow_gate.py` 执行 CI 实际脚本，包内 `test_gates.py` 覆盖普通 L0、基线锁、已跟踪的忽略文件与授权维护边界 |
 | 多条验证与反馈 | 第一条命令改动输入，后一条原本会还原 → 漂移后停止；不同检查缺依赖不累计误报 | `test_gates.py` 覆盖逐条漂移、短密码与带空格的引号值、按实际尝试熔断 |
 | 多会话依赖与独立审查 | 声明兄弟任务 `dependencies` → `task list` 报告 `blocked_by`/`ready_to_start` → 完成上游解锁 → `handoff --review-by/--review-notes` 拒绝自审并通过 `check --gate` | `test_gates.py`：覆盖 `scope_overlaps`、密集无环图与深链、过期上游、任务目录内附件漂移、自审拒绝、独立审查记录校验与 `doctor` 只读 `guardrail_advisories` |

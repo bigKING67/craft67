@@ -79,6 +79,12 @@ def _run_batch(batch, env):
                 stdout=proc.stdout, stderr=proc.stderr)
 
 
+def _slowest(results):
+    durations = [(seconds, name) for item in results for name, seconds in item.get('durations', {}).items()
+                 if re.fullmatch(r'[A-Za-z0-9_.]+', name)]
+    return [dict(test=name, seconds=seconds) for seconds, name in sorted(durations, reverse=True)[:5]]
+
+
 def _run_tests(env, workers):
     started = time.monotonic()
     tests_dir = str(ROOT / 'tests')
@@ -125,6 +131,7 @@ def _run_tests(env, workers):
         sys.stderr.write('No successful test cases\n')
         return 1
     suffix = f' (skipped={total_skipped})' if total_skipped else ''
+    print('Slowest regression tests ' + json.dumps(_slowest(results), separators=(',', ':')))
     print(f'Ran {total_ran} tests in {elapsed:.3f}s ({worker_count} workers)\n\nOK{suffix}', flush=True)
     return 0
 

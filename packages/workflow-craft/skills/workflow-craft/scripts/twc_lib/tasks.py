@@ -8,7 +8,7 @@ import os
 import re
 import uuid
 
-from . import acceptance, actors, card, failure_signals, gates, layout, negative_controls, records, sessions, task_history, unittest_report
+from . import acceptance, actors, card, failure_signals, gates, layout, negative_controls, records, regression, sessions, task_history, unittest_report
 from .models import WorkflowError, acceptance_items, canonical, digest, now, read_json, relative_path, task_ref, task_label
 from .workspace import code_identity, git, inspect, portable, require_settled, scoped, succeeds
 
@@ -304,6 +304,7 @@ def check_states(config, ref, task, rows, code, policy_hash, runtime, *, heads=N
     _mark_stale(states, ref, task, rows, code, policy_hash, runtime)
     if heads is None:
         heads = check_observations(config, ref, task, rows, code, policy_hash, runtime)
+    live_inputs = regression.identities(code.get('root'), checks_cfg, task)
     for name, candidates in heads.items():
         options = []
         expected = checks_cfg[name]
@@ -313,7 +314,8 @@ def check_states(config, ref, task, rows, code, policy_hash, runtime, *, heads=N
             matches = records.check_command(check) == command
             passed = (matches and check.get('status') == 'passed' and check.get('exit_code') == 0
                       and unittest_report.satisfied(expected, check)
-                      and negative_controls.satisfied(expected, check))
+                      and negative_controls.satisfied(expected, check)
+                      and regression.matches(expected, check, live_inputs.get(name)))
             option = dict(status='incomplete' if row.get('drift') else 'passed' if passed
                           else check['status'] if check['status'] in ('failed', 'not_run')
                           else 'incomplete', evidence=path, actor=row.get('actor'), **meta)

@@ -31,6 +31,8 @@ def guidance(check, expected, drift):
     if check['status'] == 'not_run' and reason == 'executable_or_cwd_missing':
         return 'check_executable_and_working_directory'
     if check['status'] == 'incomplete':
+        if reason == 'regression_input_or_cleanup_failed':
+            return 'inspect_regression_inputs_and_cleanup'
         if reason == 'negative_control_accepted':
             return 'review_assertions_and_test_target'
         if reason in ('negative_control_mismatch', 'negative_control_incomplete'):

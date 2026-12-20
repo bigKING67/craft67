@@ -997,6 +997,90 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "pass",
         "test": "test_negative_controls.ControlExecutionTests.test_approved_checks_run_once_per_case_and_bind_portable_results"
     },
+    {
+        "id": "mark_regression_in_environment",
+        "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+        "target": "if control is not None and 'regression' not in check:",
+        "replacement": "if control is not None:",
+        "test": "test_regression.RegressionTests.test_env_shortcut_cannot_prove_historical_rejection"
+    },
+    {
+        "id": "bind_exit_only_regression_ci",
+        "path": "skills/workflow-craft/scripts/twc_lib/ci_checks.py",
+        "target": "if 'regression' in check:",
+        "replacement": "if False:",
+        "test": "test_regression.PolicyTests.test_require_literal_source_and_a_separate_direct_script"
+    },
+    {
+        "id": "ignore_replay_commit_identity",
+        "path": "skills/workflow-craft/scripts/twc_lib/negative_controls.py",
+        "target": "and row.get('regression', {}).get('commit') == commit",
+        "replacement": "",
+        "test": "test_regression.PolicyTests.test_historical_receipt_cannot_be_replaced_by_named_control"
+    },
+    {
+        "id": "trust_changed_historical_snapshot",
+        "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+        "target": "and regression.matches(expected, check, live_inputs.get(name))",
+        "replacement": "and True",
+        "test": "test_regression.RegressionTests.test_identical_runner_observes_only_the_selected_inputs_and_survives_resume"
+    },
+    {
+        "id": "retain_changed_historical_snapshot",
+        "path": "skills/workflow-craft/scripts/twc_lib/incremental.py",
+        "target": "if not regression.matches(check, observed, identity):",
+        "replacement": "if False:",
+        "test": "test_regression.RegressionTests.test_identical_runner_observes_only_the_selected_inputs_and_survives_resume"
+    },
+    {
+        "id": "omit_regression_from_approval",
+        "path": "skills/workflow-craft/scripts/twc_lib/incremental.py",
+        "target": "identity['regression_inputs'] = plan['regression_inputs']",
+        "replacement": "pass",
+        "test": "test_regression.RegressionTests.test_incremental_approval_binds_captured_bytes_even_when_git_hides_them"
+    },
+    {
+        "id": "bypass_evaluation_lock",
+        "path": "skills/workflow-craft/scripts/twc_lib/regression.py",
+        "target": "if script not in locks or any(",
+        "replacement": "if any(",
+        "test": "test_regression.RegressionTests.test_no_execution_with_unlocked_script"
+    },
+    {
+        "id": "replace_locked_evaluation_helper",
+        "path": "skills/workflow-craft/scripts/twc_lib/regression.py",
+        "target": "if locks.keys() & set(spec['paths']):",
+        "replacement": "if False:",
+        "test": "test_regression.RegressionTests.test_do_not_replace_a_locked_helper"
+    },
+    {
+        "id": "accept_nonancestor_regression",
+        "path": "skills/workflow-craft/scripts/twc_lib/regression.py",
+        "target": "or not workspace.succeeds(root, '--no-replace-objects', 'merge-base', '--is-ancestor', commit, 'HEAD')",
+        "replacement": "",
+        "test": "test_regression.RegressionTests.test_non_ancestor_and_untracked_inputs_are_rejected"
+    },
+    {
+        "id": "ignore_canonical_regression_bytes",
+        "path": "skills/workflow-craft/scripts/twc_lib/regression.py",
+        "target": "data = _canonical(root, name, raw, algorithm)",
+        "replacement": "data = raw",
+        "test": "test_regression.RegressionTests.test_crlf_uses_git_canonical_bytes_for_both_runs"
+    },
+    {
+        "id": "discard_mutated_input_failure",
+        "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+        "target": "result.update(status='incomplete', reason='regression_input_or_cleanup_failed')",
+        "replacement": "pass",
+        "test": "test_regression.RegressionTests.test_stale_script_and_mutating_script_are_rejected"
+    },
+    {
+        "id": "skip_post_run_regression_drift",
+        "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+        "target": "if expected and regression.identities(root,",
+        "replacement": "if False and regression.identities(root,",
+        "test": "test_regression.RegressionTests.test_external_change_during_historical_run_is_drift"
+    },
 )
 
 

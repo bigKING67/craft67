@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 
@@ -13,10 +14,16 @@ class _Result(unittest.TextTestResult):
         self.started = []
         self.successes = 0
         self.assertions = 0
+        self.durations = {}
 
     def startTest(self, test):
         self.started.append(test.id())
+        self._start = time.monotonic()
         super().startTest(test)
+
+    def stopTest(self, test):
+        self.durations[test.id()] = round(time.monotonic() - self._start, 3)
+        super().stopTest(test)
 
     def addSuccess(self, test):
         self.successes += 1
@@ -53,7 +60,7 @@ def _main(destination, directory, names):
     receipt = dict(started=result.started, ran=result.testsRun, passed=result.successes,
                    skipped=len(result.skipped), expected_failures=len(result.expectedFailures),
                    unexpected_successes=len(result.unexpectedSuccesses), errors=len(result.errors),
-                   failures=len(result.failures), assertions=result.assertions)
+                   failures=len(result.failures), assertions=result.assertions, durations=result.durations)
     Path(destination).write_text(json.dumps(receipt), encoding='utf-8')
     return int(not result.wasSuccessful())
 

@@ -30,6 +30,56 @@ class TaskMergeCollisionTests(TaskFixture):
             self.git('merge', '-s', 'ours', '--no-edit', 'alice')
         return update['task_ref']
 
+    def test_three_branch_merge_requires_highest_revision_before_collision_resolution(self):
+        ref = self.branches(merge=False)
+        self.git('switch', '-qc', 'charlie')
+        self.contract_file('contract.json', goal='Requirement from Charlie')
+        self.assertEqual(self.prepare(update_contract=True, rebind=True, session='owner')['revision'], 3)
+        self.commit_task()
+        self.git('switch', 'bob')
+        self.git('merge', '-s', 'ours', '--no-edit', 'alice')
+        self.git('merge', '-s', 'ours', '--no-edit', 'charlie')
+        with self.assertRaises(task_history.RevisionRollback) as raised:
+            task_history.require_current(self.root, [(ref, tasks.load(self.root, ref))])
+        self.assertEqual((raised.exception.current, raised.exception.highest), (2, 3))
+        with self.assertRaises(task_history.RevisionRollback):
+            self.prepare(update_contract=True, rebind=True, session='owner')
+        self.git('checkout', 'charlie', '--', '.workflow/tasks/pr-3/task.json', 'contract.json')
+        task_history.require_current(self.root, [(ref, tasks.load(self.root, ref))])
+        self.prepare(rebind=True, session='owner')
+        self.assertEqual(self.cli('resume')['checks']['unit']['status'], 'stale')
+
+    def test_multiple_closed_collisions_can_be_reopened_then_resolved_individually(self):
+        def cli(number, *args):
+            return wc.run(wc.parser().parse_args([
+                '--project', str(self.root), '--session', f'owner-{number}', *args]))
+
+        for number in (3, 4):
+            name = f'contract-{number}.json'
+            self.contract_file(name)
+            cli(number, 'task', 'create', '--task', f'pr:{number}', '--contract', name, '--offline')
+        self.commit_task()
+        base = self.git('rev-parse', 'HEAD')
+        for branch in ('alice', 'bob'):
+            self.git('switch', '-qc', branch, base)
+            for number in (3, 4):
+                label, name = f'pr:{number}', f'contract-{number}.json'
+                self.contract_file(name, goal=f'{branch} requirement {number}')
+                cli(number, 'task', 'start', '--task', label)
+                cli(number, 'prepare', '--task', label, '--contract', name, '--offline', '--update-contract')
+                self.assertEqual(self.verify(session=f'owner-{number}')['status'], 'passed')
+                self.assertEqual(cli(number, 'task', 'complete')['execution_state'], 'completed')
+                self.commit_task()
+        self.git('merge', '-s', 'ours', '--no-edit', 'alice')
+        for number in (3, 4):
+            self.assertEqual(cli(number, 'task', 'reopen', '--task', f'pr:{number}')['execution_state'], 'in_progress')
+        for number in (3, 4):
+            label, name = f'pr:{number}', f'contract-{number}.json'
+            result = cli(number, 'prepare', '--task', label, '--contract', name, '--offline', '--update-contract', '--rebind')
+            self.assertEqual(result['revision'], 3)
+        for number in (3, 4):
+            self.assertEqual(cli(number, 'resume')['checks']['unit']['status'], 'stale')
+
     def test_adopting_other_branch_provides_actionable_rebind(self):
         self.branches(merge=False)
         self.git('merge', '-s', 'ours', '--no-commit', 'alice')
