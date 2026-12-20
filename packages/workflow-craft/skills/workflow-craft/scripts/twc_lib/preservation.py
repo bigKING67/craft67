@@ -1,0 +1,166 @@
+"""Compare only explicitly preserved behavior, without retaining either output."""
+import json
+import re
+
+from . import example_checks, regression
+from .models import WorkflowError, canonical, digest
+
+_MARKER = '{input}'
+_BASE = {'count', 'inputs_sha256', 'snapshot'}
+_FIELDS = {'status', 'exit_code', 'output_bytes', 'output_sha256'}
+
+
+def _encode(values):
+    return json.dumps(values, ensure_ascii=True, separators=(',', ':'))
+
+
+def expand(check):
+    spec = check['preserve']
+    seeds, variants = spec.get('inputs'), spec.get('variants', [])
+    if (not isinstance(seeds, list) or not isinstance(variants, list)
+            or not 1 <= len(seeds) * (1 + len(variants)) <= example_checks.MAX_CASES):
+        raise WorkflowError('preserve requires 1 to 128 expanded inputs')
+    if (any(not isinstance(x, str) or len(x) > example_checks.MAX_INPUT_BYTES or not x.strip()
+            for x in seeds + variants) or any(x.count(_MARKER) != 1 for x in variants)):
+        raise WorkflowError('Use nonempty strings and exactly one {input} per variant')
+    values = [template.replace(_MARKER, seed) for seed in seeds for template in [_MARKER, *variants]]
+    if len(values) != len(set(values)) or len(_encode(values)) > example_checks.MAX_INPUT_BYTES:
+        raise WorkflowError('preserve requires distinct expanded inputs within 8192 encoded bytes')
+    return values
+
+
+def validate(check):
+    if 'preserve' not in check:
+        return
+    spec = check['preserve']
+    if (not isinstance(spec, dict) or set(spec) - {'commit', 'paths', 'inputs', 'variants'}
+            or any(k in check for k in ('negative_controls', 'regression', 'example_adapter', 'unittest_min_passed'))
+            or any(k.upper() in (example_checks.ENV, 'WC_NEGATIVE_CONTROL') for k in check.get('env', {}))):
+        raise WorkflowError('Use preserve alone with commit, paths, inputs and optional variants')
+    regression.validate(dict(check, regression={k: spec.get(k) for k in ('commit', 'paths')}))
+    expand(check)
+
+
+def preview(plan, extra):
+    cases = {k: len(expand(v)) for k, v in plan['checks'].items() if 'preserve' in v}
+    total = len(plan['checks']) + extra + len(cases)
+    if cases:
+        plan['preservation_protocol'] = dict(
+            cases=cases, max_invocations=total,
+            execution='Run the same adapter on current files and then pinned historical code in separate '
+                      'temporary directories without a sandbox. Both must pass with identical output.')
+    return total
+
+
+class Probe:
+    def __init__(self, values):
+        self.values = values
+        self.buffer = bytearray()
+
+    def configure(self, env):
+        env.pop('WC_NEGATIVE_CONTROL', None)
+        env[example_checks.ENV] = _encode(self.values)
+
+    def feed(self, block):
+        self.buffer.extend(block[:example_checks.MAX_OUTPUT_BYTES + 1 - len(self.buffer)])
+
+    def apply(self, result):
+        if result['status'] != 'passed':
+            return
+        try:
+            data = self.buffer.decode('utf-8')
+            lines = data.split('\n')
+            rows = lines[:-1]
+            if (len(self.buffer) <= example_checks.MAX_OUTPUT_BYTES and lines[-1] == ''
+                    and len(rows) == len(self.values) and len({x.endswith('\r') for x in rows}) == 1
+                    and all(x.strip() and '\r' not in x.removesuffix('\r') for x in rows)):
+                self.rows = rows
+                return
+        except UnicodeDecodeError:
+            pass
+        result.update(status='incomplete', reason='preservation_output_invalid')
+
+
+def compare(check, snapshot, run, observe_drift, drift):
+    values = expand(check)
+    current, old = Probe(values), Probe(values)
+    result = run(current, None)
+    receipt = result['preservation'] = dict(count=len(values), inputs_sha256=digest(canonical(values)), snapshot=snapshot)
+    if result['status'] != 'passed':
+        return result
+    observe_drift()
+    if drift:
+        result.update(status='incomplete', reason='preservation_input_drift')
+        return result
+    baseline = run(old, 'preserve')
+    receipt['baseline'] = {k: baseline[k] for k in _FIELDS}
+    result['ended_at'] = baseline['ended_at']
+    result['duration_seconds'] = round(result['duration_seconds'] + baseline['duration_seconds'], 3)
+    if baseline['status'] != 'passed':
+        result.update(status='incomplete', reason='preservation_baseline_failed')
+        return result
+    differences = [i for i, (a, b) in enumerate(zip(current.rows, old.rows, strict=True), 1) if a != b]
+    receipt['changed'] = len(differences)
+    if differences:
+        receipt['first_difference'] = differences[0]
+        result.update(status='incomplete', reason='preservation_changed')
+    return result
+
+
+def _hash(value):
+    return isinstance(value, str) and bool(re.fullmatch('[0-9a-f]{64}', value))
+
+
+def _output(row):
+    return (type(row.get('output_bytes')) is int and row['output_bytes'] >= 0
+            and _hash(row.get('output_sha256')))
+
+
+def _comparison(row, result, old):
+    count, changed = result['count'], result.get('changed')
+    if (type(changed) is not int or not 0 <= changed <= count or old['exit_code'] != 0
+            or any(not 2 * count <= x['output_bytes'] <= example_checks.MAX_OUTPUT_BYTES for x in (old, row))):
+        return False
+    keys = _BASE | {'baseline', 'changed'}
+    if changed == 0:
+        return (set(result) == keys and row['status'] == 'passed' and row.get('reason') is None
+                and old['output_sha256'] == row['output_sha256'] and old['output_bytes'] == row['output_bytes'])
+    first = result.get('first_difference')
+    return (set(result) == keys | {'first_difference'} and type(first) is int and 1 <= first <= count - changed + 1
+            and row['status'] == 'incomplete' and row.get('reason') == 'preservation_changed'
+            and old['output_sha256'] != row['output_sha256'])
+
+
+def valid(row):
+    result = row.get('preservation')
+    if (not isinstance(result, dict) or not _BASE.issubset(result)
+            or type(result['count']) is not int or not 1 <= result['count'] <= example_checks.MAX_CASES
+            or not _hash(result['inputs_sha256']) or not regression.valid(result['snapshot'], allow_equal=True)
+            or not _output(row) or {'negative_controls', 'example_result', 'candidate_regression', 'unittest'} & row.keys()):
+        return False
+    if 'baseline' not in result:
+        return set(result) == _BASE and row['status'] != 'passed' and row.get('reason') != 'preservation_changed'
+    old = result['baseline']
+    if (not isinstance(old, dict) or set(old) != _FIELDS or not _output(old) or row['exit_code'] != 0
+            or (old['exit_code'] is not None and type(old['exit_code']) is not int)):
+        return False
+    if old['status'] == 'passed':
+        return _comparison(row, result, old)
+    return (set(result) == _BASE | {'baseline'} and row['status'] == 'incomplete'
+            and row.get('reason') == 'preservation_baseline_failed'
+            and (old['status'] == 'incomplete' or (old['status'] == 'failed' and bool(old['exit_code']))
+                 or (old['status'] == 'not_run' and old['exit_code'] is None)))
+
+
+def satisfied(check, row):
+    if 'preserve' not in check:
+        return 'preservation' not in row
+    values = expand(check)
+    result = row.get('preservation')
+    return (valid(row) and result['count'] == len(values) and result['inputs_sha256'] == digest(canonical(values))
+            and result['snapshot']['commit'] == check['preserve']['commit'])
+
+
+def summary(row):
+    receipt = row['preservation']
+    return {k: receipt[k] for k in ('count', 'changed', 'first_difference') if k in receipt}

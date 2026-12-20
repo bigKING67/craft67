@@ -8,7 +8,7 @@ import os
 import re
 import uuid
 
-from . import acceptance, actors, card, example_checks, failure_signals, gates, layout, negative_controls, records, regression, sessions, task_history, unittest_report
+from . import acceptance, actors, card, example_checks, failure_signals, gates, layout, negative_controls, preservation, records, regression, sessions, task_history, unittest_report
 from .models import WorkflowError, acceptance_items, canonical, digest, now, read_json, relative_path, task_ref, task_label
 from .workspace import code_identity, git, inspect, portable, require_settled, scoped, succeeds
 
@@ -16,7 +16,7 @@ PLACEHOLDER = re.compile(r'^(todo|tbd|tba|wip|fixme|n/?a|none|null|\.{2,}|…+|-
 NEXT_ACTIONS_NOTE = 'advisory backlog; do not execute writes or checks during read-only inspection'
 CHECK_FIELDS = ('check', 'cwd', 'status', 'exit_code', 'reason', 'started_at', 'ended_at',
                 'duration_seconds', 'output_sha256', 'output_bytes', 'supersedes')
-OPTIONAL_CHECK_META_FIELDS = ('layer', 'tier', 'hermetic', 'unittest', 'negative_controls', 'candidate_regression', 'example_result')
+OPTIONAL_CHECK_META_FIELDS = ('layer', 'tier', 'hermetic', 'unittest', 'negative_controls', 'candidate_regression', 'example_result', 'preservation')
 LAYER_ORDER = ('static', 'unit', 'integration', 'e2e', 'runtime', 'eval', 'unspecified')
 HIGHER_VERIFICATION_LAYERS = frozenset(('integration', 'e2e', 'runtime', 'eval'))
 
@@ -279,7 +279,8 @@ def _attempt_summary(config, task, rows, code, policy_hash, runtime, live_inputs
             if row['drift'] or check['status'] == 'incomplete':
                 count['incomplete'] += 1
             else:
-                current = current_tree and regression.matches(checks[name], check, live_inputs.get(name))
+                current = (current_tree and regression.matches(checks[name], check, live_inputs.get(name))
+                           and preservation.satisfied(checks[name], check))
                 count['current'] += int(current)
                 count['failed'] += int(check['status'] == 'failed')
     return counts
@@ -315,8 +316,8 @@ def _consensus(options, meta):
                     evidence_candidates=sorted(option['evidence'] for option in options), **meta)
     # A shared status need not imply agreement on the exit code or output line.
     result = options[0]
-    for field in ('exit_code', 'example_index'):
-        if len({option.get(field) for option in options}) > 1:
+    for field in ('exit_code', 'example_index', 'preservation'):
+        if any(option.get(field) != result.get(field) for option in options):
             result.pop(field, None)
     return result
 
@@ -342,7 +343,8 @@ def check_states(config, ref, task, rows, code, policy_hash, runtime, *, heads=N
         for path, row, check in candidates.values():
             matches = records.check_command(check) == command
             same_inputs = regression.matches(expected, check, live_inputs.get(name))
-            passed = (matches and same_inputs and check.get('status') == 'passed' and check.get('exit_code') == 0
+            bound = preservation.satisfied(expected, check)
+            passed = (matches and same_inputs and bound and check.get('status') == 'passed' and check.get('exit_code') == 0
                       and example_checks.satisfied(expected, check, examples.get(name))
                       and unittest_report.satisfied(expected, check)
                       and negative_controls.satisfied(expected, check))
@@ -353,6 +355,10 @@ def check_states(config, ref, task, rows, code, policy_hash, runtime, *, heads=N
                 option.update(status='incomplete', reason='command_changed')
             elif not same_inputs:
                 option.update(status='incomplete', reason='regression_inputs_changed')
+            elif not bound:
+                option.update(status='incomplete', reason='preservation_evidence_inconsistent')
+            elif 'preserve' in expected and check.get('reason') == 'preservation_changed' and not row.get('drift'):
+                option.update(reason='preservation_changed', preservation=preservation.summary(check))
             elif check.get('reason') == 'example_output_mismatch' and not row.get('drift'):
                 _example_issue(option, expected, check, examples.get(name))
             elif option['status'] == 'failed':
@@ -618,7 +624,7 @@ def _brief(view):
     result.update(task=label, detail='resume --task ' + label, merge_authorized=False)
     if 'binding_drift' in view:
         result['binding_drift'] = view['binding_drift']
-    result['checks'] = {name: {k: row[k] for k in ('status', 'reason', 'exit_code', 'example_index') if k in row}
+    result['checks'] = {name: {k: row[k] for k in ('status', 'reason', 'exit_code', 'example_index', 'preservation') if k in row}
                         for name, row in view['checks'].items()}
     history = {name: row for name, row in view['verification_attempts'].items()
                if row['failed'] or row['incomplete'] or row['attempts'] > 1}
@@ -723,6 +729,8 @@ def _diagnose_failures(view, config, actionable, repeated, binding_drift):
         for name, signal in repeated.items():
             if signal['reason'] == 'same_example_mismatch' and guidance.get(name) == 'compare_public_example_outputs':
                 guidance[name] = 'isolate_example_and_recheck_previous_behavior'
+            if signal['reason'] == 'same_preservation_difference' and guidance.get(name) == 'review_preservation_difference':
+                guidance[name] = 'isolate_changed_input_and_confirm_preservation_scope'
         view['failure_guidance'] = guidance
         if not (view['stale_sources'] or view['stale_locked'] or binding_drift):
             focus = failure_signals.repair_focus(view['acceptance'], view['checks'], guidance)
@@ -779,7 +787,7 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
     )
     _mark_unavailable_examples(config, task, states, stale or gate_view['stale_locked'])
     ignore = {'regression_inputs_changed', 'evidence_order_unresolved', 'example_evidence_inconsistent',
-              'example_binding_required', 'example_sources_changed'}
+              'preservation_evidence_inconsistent', 'example_binding_required', 'example_sources_changed'}
     actionable = {name: candidates for name, candidates in heads.items() if states[name].get('reason') not in ignore}
     repeated = failure_signals.repeated_failures(config, graph, actionable)
     gate_view['stale_proofs'] = gates.stale_proofs(root, task, handoff)

@@ -10,7 +10,7 @@ import time
 
 from . import actors, example_checks, failure_signals, incremental, negative_controls, records, task_history, tasks, unittest_report
 from .context import binding
-from . import gates, regression, sessions
+from . import gates, preservation, regression, sessions
 from .models import WorkflowError, envelope, local_target, now, relative_path, save_local, task_ref, task_label
 from .policy import CHECK_LAYERS, CHECK_TIERS, _SECRET_ENV_RE, load, require_lock, runtime_identity
 from .workspace import code_identity, inspect, require_settled
@@ -222,16 +222,25 @@ def _await_process_tree(process, job, reader, timeout_seconds, result, *, contro
         reader.join(timeout=2)
 
 
-def execute(root, name, check, token_env, identity_token_env=None, *, control=None, examples=None):
+def _observer(env, check, examples, probe):
+    if 'preserve' in check:
+        if probe is None:
+            raise WorkflowError('preserve requires two bound executions')
+        probe.configure(env)
+        return probe
+    if 'example_adapter' in check and not examples:
+        raise WorkflowError('Example adapter requires bound public examples')
+    return example_checks.Observation(examples, env) if examples else None
+
+
+def execute(root, name, check, token_env, identity_token_env=None, *, control=None, examples=None, probe=None):
     started = now()
     start = time.monotonic()
     output_hash = hashlib.sha256()
     tail = _EphemeralTailBuffer(_env_secret_values(os.environ))
     env = _build_check_env(check, token_env, identity_token_env)
-    if 'example_adapter' in check and not examples:
-        raise WorkflowError('Example adapter requires bound public examples')
     summary = unittest_report.Summary() if 'unittest_min_passed' in check and control is None else None
-    observation = example_checks.Observation(examples, env) if examples else None
+    observation = _observer(env, check, examples, probe)
     output_size = 0
     reader_failed = False
 
@@ -387,7 +396,7 @@ def _resolve_verify_context(root, config, before, task, session):
     return bound, ref, task_record
 
 
-def _invoke(root, name, check, token_env, identity_token_env, snapshots, case=None):
+def _invoke(root, name, check, token_env, identity_token_env, snapshots, case=None, *, probe=None):
     if snapshots is None:
         if case is None:
             return execute(root, name, check, token_env, identity_token_env)
@@ -395,7 +404,8 @@ def _invoke(root, name, check, token_env, identity_token_env, snapshots, case=No
     result = None
     try:
         with snapshots.directory(historical=case is not None) as directory:
-            result = execute(directory, name, check, token_env, identity_token_env, control=case)
+            result = execute(directory, name, check, token_env, identity_token_env, control=case,
+                             **({'probe': probe} if probe is not None else {}))
     except (OSError, WorkflowError):
         if result is None:
             raise
@@ -434,15 +444,20 @@ def _run_verify_checks(root, config, inputs, record, observe_drift):
     identity_token_env = source.get('identity_token_env')
     for name in names:
         check = checks[name]
-        snapshots = regression.capture(root, check, inputs.task) if 'regression' in check else None
+        snapshots = regression.capture(root, check, inputs.task) if 'regression' in check or 'preserve' in check else None
         if snapshots and snapshots.receipt != inputs.plan['regression_inputs'][name]:
             raise WorkflowError('regression inputs changed before execution')
-        if check.get('example_adapter'):
+        if 'preserve' in check:
+            result = preservation.compare(
+                check, snapshots.receipt,
+                lambda probe, case: _invoke(root, name, check, token_env, identity_token_env, snapshots, case, probe=probe),
+                observe_drift, record['drift'])
+        elif check.get('example_adapter'):
             _require_current_examples(root, inputs.task)
             result = execute(root, name, check, token_env, identity_token_env, examples=examples[name])
         else:
             result = _invoke(root, name, check, token_env, identity_token_env, snapshots)
-        if snapshots and result['status'] != 'passed':
+        if 'regression' in check and result['status'] != 'passed':
             # No old code was run. Bind only the failed candidate, never create a control result.
             result['candidate_regression'] = snapshots.receipt
         result['supersedes'] = sorted(prior.get(name, {}))
@@ -728,6 +743,8 @@ def execution_summary(result):
     for row in result['checks']:
         item = {key: row[key] for key in ('check', 'status', 'exit_code', 'reason', 'unittest', 'example_result')
                 if row.get(key) is not None}
+        if 'preservation' in row:
+            item['preservation'] = preservation.summary(row)
         if 'negative_controls' in row:
             attempts = row['negative_controls']
             item['negative_controls'] = dict(executed=len(attempts),

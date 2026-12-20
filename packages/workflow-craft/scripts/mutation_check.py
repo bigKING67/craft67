@@ -1235,6 +1235,69 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "False",
         "test": "test_example_checks.ExampleChecks.test_contradictory_evidence_cannot_direct_or_skip_work"
     },
+    {
+        "id": "trust_changed_preserved_output",
+        "path": "skills/workflow-craft/scripts/twc_lib/preservation.py",
+        "target": "if differences:",
+        "replacement": "if False:",
+        "test": "test_preservation.ComparisonTests.test_zero_exit_on_both_sides_does_not_hide_a_changed_variant"
+    },
+    {
+        "id": "trust_unpinned_shared_input",
+        "path": "skills/workflow-craft/scripts/twc_lib/regression.py",
+        "target": "if 'preserve' in check and current.keys() - paths - locks.keys():",
+        "replacement": "if False:",
+        "test": "test_preservation.ComparisonTests.test_shared_dependencies_must_be_locked"
+    },
+    {
+        "id": "reuse_different_preservation_inputs",
+        "path": "skills/workflow-craft/scripts/twc_lib/incremental.py",
+        "target": "if not preservation.satisfied(check, observed):",
+        "replacement": "if False:",
+        "test": "test_preservation.ComparisonTests.test_equal_outputs_need_two_executions_and_current_evidence"
+    },
+    {
+        "id": "trust_missing_preservation_binding",
+        "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+        "target": "bound = preservation.satisfied(expected, check)",
+        "replacement": "bound = True",
+        "test": "test_preservation.ComparisonTests.test_equal_outputs_need_two_executions_and_current_evidence"
+    },
+    {
+        "id": "ignore_preservation_baseline_digest",
+        "path": "skills/workflow-craft/scripts/twc_lib/preservation.py",
+        "target": "old['output_sha256'] == row['output_sha256']",
+        "replacement": "True",
+        "test": "test_preservation.ComparisonTests.test_equal_outputs_need_two_executions_and_current_evidence"
+    },
+    {
+        "id": "compare_preservation_after_drift",
+        "path": "skills/workflow-craft/scripts/twc_lib/preservation.py",
+        "target": "if drift:",
+        "replacement": "if False:",
+        "test": "test_preservation.ComparisonTests.test_drift_stops_before_historical_execution"
+    },
+    {
+        "id": "allow_mixed_preservation_endings",
+        "path": "skills/workflow-craft/scripts/twc_lib/preservation.py",
+        "target": "len({x.endswith('\\r') for x in rows}) == 1",
+        "replacement": "True",
+        "test": "test_preservation.ComparisonTests.test_protocol_must_frame_every_row_even_if_both_outputs_identical"
+    },
+    {
+        "id": "lose_preservation_repair_focus",
+        "path": "skills/workflow-craft/scripts/twc_lib/failure_signals.py",
+        "target": "in ('example_output_mismatch', 'preservation_changed')",
+        "replacement": "in ('example_output_mismatch',)",
+        "test": "test_preservation.ComparisonTests.test_zero_exit_on_both_sides_does_not_hide_a_changed_variant"
+    },
+    {
+        "id": "wrong_preservation_repeat_diagnosis",
+        "path": "skills/workflow-craft/scripts/twc_lib/failure_signals.py",
+        "target": "if signature[0] == 0 and signature[4] is not None:",
+        "replacement": "if False:",
+        "test": "test_preservation.ComparisonTests.test_repeat_requires_matching_historical_comparisons"
+    },
 )
 
 

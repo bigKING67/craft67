@@ -1,7 +1,7 @@
 """A check must discriminate its approved bad inputs, not merely exit nonzero."""
 import re
 
-from . import regression
+from . import preservation, regression
 from .models import WorkflowError, digest
 
 ENV = 'WC_NEGATIVE_CONTROL'
@@ -33,6 +33,7 @@ def validate(check):
 def preview(plan):
     checks = plan['checks'].values()
     extra = sum(len(cases(check) or ()) for check in checks)
+    total = preservation.preview(plan, extra)
     if extra:
         modes = []
         if any('regression' in check for check in checks):
@@ -42,7 +43,7 @@ def preview(plan):
         if any('negative_controls' in check for check in checks):
             modes.append('After each passing check, rerun its argv once per listed case with WC_NEGATIVE_CONTROL set')
         plan['negative_control_protocol'] = dict(
-            max_invocations=len(plan['checks']) + extra,
+            max_invocations=total,
             execution='. '.join(modes),
             expected_exit=EXIT, expected_output='wc-reject <case> followed by LF or CRLF, no other output')
     return plan

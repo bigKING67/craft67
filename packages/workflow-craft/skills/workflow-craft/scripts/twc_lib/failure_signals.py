@@ -21,6 +21,13 @@ def output_signal(tail):
     return None
 
 
+_PRESERVATION = {
+    'preservation_changed': 'review_preservation_difference',
+    'preservation_output_invalid': 'inspect_adapter_output',
+    'preservation_baseline_failed': 'inspect_historical_execution',
+}
+
+
 def guidance(check, expected, drift):
     """Project only a closed vocabulary. Never infer a specific cause from an exit number."""
     reason = check.get('reason')
@@ -31,6 +38,8 @@ def guidance(check, expected, drift):
     if check['status'] == 'not_run' and reason == 'executable_or_cwd_missing':
         return 'check_executable_and_working_directory'
     if check['status'] == 'incomplete':
+        if 'preserve' in expected and reason in _PRESERVATION:
+            return _PRESERVATION[reason]
         if reason == 'example_output_mismatch' and expected.get('example_adapter'):
             return 'compare_public_example_outputs'
         if reason == 'regression_input_or_cleanup_failed':
@@ -85,7 +94,9 @@ def repair_focus(criteria, states, hints):
             continue
         passed = [k for k in row['checks'] if states[k]['status'] == 'passed'
                   and states[k].get('layer') != 'eval']
-        failed = [k for k in row['checks'] if (states[k]['status'] == 'failed' or states[k].get('reason') == 'example_output_mismatch')
+        failed = [k for k in row['checks']
+                  if (states[k]['status'] == 'failed'
+                      or states[k].get('reason') in ('example_output_mismatch', 'preservation_changed'))
                   and states[k].get('layer') == 'eval' and k in hints]
         if passed and failed:
             result[row['id']] = dict(passed=passed, failed_eval=failed)
@@ -95,6 +106,9 @@ def repair_focus(criteria, states, hints):
 def _signature(row, check, command):
     mismatch = (check.get('status') == 'incomplete' and check.get('reason') == 'example_output_mismatch'
                 and 'example_result' in check and check.get('exit_code') == 0)
+    preserved = (check.get('status') == 'incomplete' and check.get('reason') == 'preservation_changed'
+                 and 'preservation' in check and check.get('exit_code') == 0)
+    mismatch = mismatch or preserved
     if row.get('drift') or (check.get('status') != 'failed' and not mismatch):
         return None
     code, output = check.get('exit_code'), check.get('output_sha256')
@@ -103,7 +117,7 @@ def _signature(row, check, command):
             or re.fullmatch(r'[0-9a-f]{64}', output) is None):
         return None
     if records.check_command(check) == command:
-        return code, output, check.get('candidate_regression'), check.get('example_result')
+        return code, output, check.get('candidate_regression'), check.get('example_result'), check.get('preservation')
     return None
 
 
@@ -128,6 +142,8 @@ def _chain(nodes, heads, command):
             return None
     if len(seen) >= 3:
         reason = 'same_example_mismatch' if signature[0] == 0 else 'same_exit_and_output'
+        if signature[0] == 0 and signature[4] is not None:
+            reason = 'same_preservation_difference'
         return dict(count=len(seen), exit_code=signature[0], reason=reason)
     return None
 

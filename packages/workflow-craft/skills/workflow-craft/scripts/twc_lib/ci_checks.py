@@ -34,6 +34,8 @@ def requested(args):
 
 def _step(root, name, check, *, legacy=False):
     argv, cwd = check['argv'], check.get('cwd', '.')
+    if 'preserve' in check:
+        raise WorkflowError('CI steps cannot enforce preserve comparisons from exit status alone')
     if 'example_adapter' in check:
         raise WorkflowError('CI steps cannot enforce task examples from exit status alone')
     if 'regression' in check:

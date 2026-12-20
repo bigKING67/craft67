@@ -175,7 +175,7 @@ class Snapshots:
 
 
 def capture(root, check, task=None):
-    spec = check['regression']
+    spec = check['preserve'] if 'preserve' in check else check['regression']
     commit = spec['commit']
     algorithm = _pinned_commit(root, commit)
     _tracked(root, check['input_paths'])
@@ -189,12 +189,14 @@ def capture(root, check, task=None):
     paths = set(spec['paths'])
     shared = sum(len(data) for name, data in current.items() if name not in paths)
     historical = current | _historical(root, commit, spec['paths'], _LIMIT - shared, algorithm)
-    if current == historical:
+    if current == historical and 'preserve' not in check:
         raise WorkflowError('regression requires a change from the historical inputs')
     script = acceptance._script(check)
     locks = {r['path']: r['sha256'] for r in (task or {}).get('locked', ())}
     if script not in locks or any(digest(current[k]) != locks[k] for k in current.keys() & locks.keys()):
         raise WorkflowError('regression requires a task with a current locked evaluation script')
+    if 'preserve' in check and current.keys() - paths - locks.keys():
+        raise WorkflowError('All shared preserve inputs must be locked by the task')
     if locks.keys() & set(spec['paths']):
         raise WorkflowError('regression cannot replace a locked acceptance input')
     return Snapshots(current, historical, dict(commit=commit, current_sha256=_identity(current),
@@ -204,7 +206,7 @@ def capture(root, check, task=None):
 def identities(root, checks, task, *, strict=False):
     result = {}
     for name, cfg in checks.items():
-        if 'regression' in cfg:
+        if 'regression' in cfg or 'preserve' in cfg:
             if root is None:
                 result[name] = None
                 continue
@@ -218,6 +220,8 @@ def identities(root, checks, task, *, strict=False):
 
 
 def observed_input(observed):
+    if 'preservation' in observed:
+        return observed['preservation'].get('snapshot')
     if observed.get('status') != 'passed' and 'candidate_regression' in observed:
         return observed['candidate_regression']
     rows = observed.get('negative_controls') or []
@@ -225,14 +229,14 @@ def observed_input(observed):
 
 
 def matches(check, observed, identity):
-    if 'regression' not in check:
+    if 'regression' not in check and 'preserve' not in check:
         return True
     return bool(identity and observed_input(observed) == identity)
 
 
-def valid(value):
+def valid(value, *, allow_equal=False):
     return (isinstance(value, dict) and set(value) == {'commit', 'current_sha256', 'historical_sha256'}
             and isinstance(value['commit'], str) and _COMMIT.fullmatch(value['commit'])
             and all(isinstance(value[k], str) and re.fullmatch(r'[0-9a-f]{64}', value[k])
                     for k in ('current_sha256', 'historical_sha256'))
-            and value['current_sha256'] != value['historical_sha256'])
+            and (allow_equal or value['current_sha256'] != value['historical_sha256']))
