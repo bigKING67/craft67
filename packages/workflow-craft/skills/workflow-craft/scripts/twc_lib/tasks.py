@@ -8,7 +8,7 @@ import os
 import re
 import uuid
 
-from . import acceptance, actors, card, example_checks, failure_signals, gates, layout, negative_controls, preservation, records, regression, repair_progress, round_history, sessions, task_history, unittest_report
+from . import acceptance, actors, card, example_checks, failure_signals, gates, layout, negative_controls, preservation, records, regression, repair_progress, round_history, sessions, source_review, task_history, unittest_report
 from .models import WorkflowError, acceptance_items, canonical, digest, now, read_json, relative_path, task_ref, task_label
 from .workspace import code_identity, git, inspect, portable, require_settled, scoped, succeeds
 
@@ -338,9 +338,18 @@ def _mark_stale(states, ref, task, rows, code, policy_hash, runtime):
                     state.update(status='stale', evidence=path, actor=row.get('actor'))
 
 
-def _current_inputs(code, checks, heads, task):
+def _current_inputs(code, checks, heads, task, *, changes=None):
+    def collect(name, snapshot):
+        spec = checks[name].get('preserve')
+        if not spec or len(heads[name]) != 1:
+            return
+        _, _, row = next(iter(heads[name].values()))
+        if row.get('reason') == 'preservation_changed' and regression.matches(checks[name], row, snapshot.receipt):
+            scope = (task.get('contract') or {}).get('scope', ())
+            changes[name] = source_review.describe(snapshot, spec['paths'], scope)
+
     observed = {name: checks[name] for name, candidates in heads.items() if candidates}
-    return regression.identities(code.get('root'), observed, task)
+    return regression.identities(code.get('root'), observed, task, on_snapshot=collect if changes is not None else None)
 
 
 def _example_issue(option, expected, check, cases):
@@ -674,7 +683,7 @@ def _brief(view):
         result['verification_attempts'] = history
     if 'repeated_failures' in view:
         result['repeated_failures'] = view['repeated_failures']
-    for key in ('failure_guidance', 'repair_focus', 'behavior_changes', 'repair_progress'):
+    for key in ('failure_guidance', 'repair_focus', 'behavior_changes', 'repair_progress', 'compare_with_history'):
         if key in view:
             result[key] = view[key]
     if 'evidence_causes' in view:
@@ -763,7 +772,7 @@ def _mark_unavailable_examples(config, task, states, stale):
             states[name] = dict(status='stale', reason='example_sources_changed', **_check_meta(check))
 
 
-def _diagnose_failures(view, config, actionable, repeated, binding_drift):
+def _diagnose_failures(view, config, actionable, repeated, binding_drift, changes):
     if repeated:
         view['repeated_failures'] = repeated
     guidance = failure_signals.current_guidance(config, actionable)
@@ -776,6 +785,8 @@ def _diagnose_failures(view, config, actionable, repeated, binding_drift):
         view['failure_guidance'] = guidance
         if not (view['stale_sources'] or view['stale_locked'] or binding_drift):
             preservation.show_examples(config, view['checks'], actionable)
+            if hint := source_review.common(view['checks'], actionable, changes):
+                view['compare_with_history'] = hint
             focus = failure_signals.repair_focus(view['acceptance'], view['checks'], guidance)
             if focus:
                 view['repair_focus'] = focus
@@ -820,7 +831,8 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
     code = scoped(snapshot, scope)
     rows = evidence(root, ref)
     graph, heads = observations(config, ref, task, rows, code, policy_hash, runtime)
-    live_inputs = _current_inputs(code, config.get('checks', {}), heads, task)
+    changes = {}
+    live_inputs = _current_inputs(code, config.get('checks', {}), heads, task, changes=changes)
     states = check_states(config, ref, task, rows, code, policy_hash, runtime, heads=heads, live_inputs=live_inputs)
     handoff = latest_handoff(root, ref)
     stale = stale_sources(root, task)
@@ -853,7 +865,7 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
                           outside_scope=code['outside_scope'], task_metadata_changes=code['task_metadata_changes']),
                 last_handoff=last, member=member, next_actions=member_actions + actions,
                 next_actions_note=NEXT_ACTIONS_NOTE)
-    _diagnose_failures(view, config, actionable, repeated, binding_changed(bound, task))
+    _diagnose_failures(view, config, actionable, repeated, binding_changed(bound, task), changes)
     causes = failure_signals.evidence_causes(config, ref, task, rows, code, policy_hash, runtime, heads, states)
     if causes:
         view['evidence_causes'] = causes

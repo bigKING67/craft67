@@ -20,6 +20,33 @@ sys.path.insert(0,sys.argv[1])
 from twc_lib import evidence
 evidence._TERMINATE_GRACE_SECONDS=float(sys.argv[4])
 previous=signal.getsignal(signal.SIGINT)
+# Inject an actual SIGINT with the process group already running, but before
+# either the Popen handle or the started reader returns to execute().
+def await_trigger():
+    import time
+    while not Path('interrupt-now').exists():
+        time.sleep(.01)
+def interrupt():
+    await_trigger()
+    signal.raise_signal(signal.SIGINT)
+if sys.argv[5]=='spawn':
+    spawn=evidence._spawn_check_process
+    def held_spawn(*args):
+        owned=spawn(*args)
+        interrupt()
+        return owned
+    evidence._spawn_check_process=held_spawn
+elif sys.argv[5]=='reader-error':
+    def no_thread(reader):
+        await_trigger()
+        raise RuntimeError('cannot start thread')
+    evidence.threading.Thread.start=no_thread
+elif sys.argv[5]=='reader':
+    start=evidence.threading.Thread.start
+    def held_start(reader):
+        start(reader)
+        interrupt()
+    evidence.threading.Thread.start=held_start
 result=evidence.execute(Path.cwd(),'probe',
     dict(argv=[sys.executable,sys.argv[2]],timeout_seconds=float(sys.argv[3])),None)
 assert signal.getsignal(signal.SIGINT)==previous
@@ -78,14 +105,14 @@ time.sleep(60)
 
 @unittest.skipUnless(os.name == 'posix', 'actual POSIX signals and advisory lock')
 class PosixCleanupTests(unittest.TestCase):
-    def exercise(self, *, timeout=False, stubborn=False, repeated=False):
+    def exercise(self, *, timeout=False, stubborn=False, repeated=False, interrupt_at=''):
         with tempfile.TemporaryDirectory(prefix='workflow cancel 空格 ') as folder:
             root = Path(folder)
             for name, source in [('leader.py', STUBBORN if stubborn else LEADER),
                                  ('worker.py', WORKER), ('external.py', EXTERNAL)]:
                 (root / name).write_text(source, encoding='utf-8')
             process = subprocess.Popen([sys.executable, '-B', '-c', DRIVER, str(RUNTIME),
-                'leader.py', '1' if timeout else '30', '.25' if stubborn else '3'],
+                'leader.py', '1' if timeout else '30', '.25' if stubborn else '3', interrupt_at],
                 cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE, text=True, start_new_session=True)
             owned = {}
@@ -101,7 +128,9 @@ class PosixCleanupTests(unittest.TestCase):
                         time.sleep(.02)
                 self.assertTrue(owned, 'real check must reach the resource-owning phase')
                 start = time.monotonic()
-                if not timeout:
+                if interrupt_at:
+                    (root / 'interrupt-now').touch()
+                elif not timeout:
                     process.send_signal(signal.SIGINT)
                 if repeated:
                     deadline = time.monotonic() + 3
@@ -113,6 +142,11 @@ class PosixCleanupTests(unittest.TestCase):
                 elapsed = time.monotonic() - start
                 self.assertEqual(process.returncode, 0, stderr)
                 result = json.loads(stdout)
+                if interrupt_at == 'reader-error':
+                    self.assertEqual((result['status'], result['reason']), ('incomplete', 'execution_error'))
+                    with self.assertRaises(ProcessLookupError):
+                        os.killpg(owned['leader'], 0)
+                    return result
                 self.assertEqual((result['status'], result['reason']),
                                  ('incomplete', 'timeout' if timeout else 'cancelled'), stderr)
                 if stubborn:
@@ -152,6 +186,41 @@ class PosixCleanupTests(unittest.TestCase):
 
     def test_uncooperative_group_is_killed_after_bounded_grace(self):
         self.exercise(stubborn=True)
+
+    def test_interrupt_during_startup_still_reaps_the_group(self):
+        for window in ('spawn', 'reader'):
+            with self.subTest(window=window):
+                self.exercise(stubborn=True, interrupt_at=window)
+
+    def test_reader_start_failure_reaps_the_group(self):
+        self.exercise(stubborn=True, interrupt_at='reader-error')
+
+    def test_pending_interrupt_survives_startup_error(self):
+        sys.path.insert(0, str(RUNTIME))
+        from twc_lib import evidence
+        previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+        try:
+            with self.assertRaises(KeyboardInterrupt), evidence._defer_startup_interrupt():
+                signal.raise_signal(signal.SIGINT)
+                raise FileNotFoundError
+            self.assertIs(signal.getsignal(signal.SIGINT), signal.default_int_handler)
+        finally:
+            signal.signal(signal.SIGINT, previous)
+
+    def test_startup_respects_host_handler_and_restores_after_error(self):
+        sys.path.insert(0, str(RUNTIME))
+        from twc_lib import evidence
+        previous = signal.getsignal(signal.SIGINT)
+        try:
+            signal.signal(signal.SIGINT, signal.SIG_IGN)
+            with evidence._defer_startup_interrupt():
+                self.assertEqual(signal.getsignal(signal.SIGINT), signal.SIG_IGN)
+            signal.signal(signal.SIGINT, signal.default_int_handler)
+            with self.assertRaises(FileNotFoundError), evidence._defer_startup_interrupt():
+                raise FileNotFoundError
+            self.assertIs(signal.getsignal(signal.SIGINT), signal.default_int_handler)
+        finally:
+            signal.signal(signal.SIGINT, previous)
 
     def test_denied_existence_probe_is_not_reported_as_absence(self):
         sys.path.insert(0, str(RUNTIME))

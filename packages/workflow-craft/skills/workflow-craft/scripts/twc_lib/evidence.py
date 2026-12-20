@@ -1,4 +1,5 @@
 """Execute explicitly approved checks and bind results to observable code state."""
+from contextlib import contextmanager
 import hashlib
 from dataclasses import dataclass
 import os
@@ -181,6 +182,29 @@ def _build_check_env(check, token_env, identity_token_env):
     return env
 
 
+@contextmanager
+def _defer_startup_interrupt():
+    """Keep ownership of a launching group until both cleanup handles are available."""
+    if (os.name != 'posix' or threading.current_thread() is not threading.main_thread()
+            or signal.getsignal(signal.SIGINT) is not signal.default_int_handler):
+        yield
+        return
+    pending = False
+
+    def defer(signum, frame):
+        nonlocal pending
+        pending = True
+
+    # A caught signal (unlike SIG_IGN or a blocked mask) resets on exec.
+    previous = signal.signal(signal.SIGINT, defer)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGINT, previous)
+        if pending:
+            raise KeyboardInterrupt
+
+
 def _spawn_check_process(argv, cwd, env):
     if os.name == 'nt':
         from .windows_job import WindowsJob
@@ -220,6 +244,24 @@ def _await_process_tree(process, job, reader, timeout_seconds, result, *, contro
         result.update(status='incomplete', reason='child_process_output_still_open')
         _stop(process, job)
         reader.join(timeout=2)
+
+
+def _abort_execution(process, job, reader, result, error):
+    if process is None and isinstance(error, FileNotFoundError):
+        result.update(status='not_run', reason='executable_or_cwd_missing')
+        return
+    cancelled = isinstance(error, KeyboardInterrupt)
+    result.update(status='incomplete', reason='cancelled' if cancelled else 'execution_error')
+    if process is None:
+        return
+    try:
+        _stop(process, job)
+        if cancelled:
+            result['exit_code'] = process.returncode
+        if reader is not None and reader.is_alive():
+            reader.join(timeout=2)
+    except (OSError, subprocess.SubprocessError):
+        result.update(reason='process_cleanup_failed')
 
 
 def _observer(env, check, examples, probe):
@@ -272,22 +314,20 @@ def execute(root, name, check, token_env, identity_token_env=None, *, control=No
     process, reader, job = None, None, None
     try:
         cwd = relative_path(root, result['cwd'], must_exist=True)
-        process, job = _spawn_check_process(check['argv'], cwd, env)
-        reader = threading.Thread(target=drain, args=(process.stdout,), daemon=True)
-        reader.start()
+        with _defer_startup_interrupt():
+            process, job = _spawn_check_process(check['argv'], cwd, env)
+            reader = threading.Thread(target=drain, args=(process.stdout,), daemon=True)
+            try:
+                reader.start()
+            except RuntimeError as exc:
+                # A thread resource failure still leaves a live process to reap.
+                raise OSError('check output reader could not start') from exc
         _await_process_tree(process, job, reader, check.get('timeout_seconds', 300), result,
                             control=control is not None)
         if reader_failed:
             result.update(status='incomplete', reason='output_read_failed')
-    except FileNotFoundError:
-        result.update(status='not_run', reason='executable_or_cwd_missing')
-    except (OSError, subprocess.SubprocessError):
-        result.update(status='incomplete', reason='execution_error')
-        if process is not None:
-            try:
-                _stop(process, job)
-            except (OSError, subprocess.SubprocessError):
-                result.update(status='incomplete', reason='process_cleanup_failed')
+    except (OSError, subprocess.SubprocessError, KeyboardInterrupt) as exc:
+        _abort_execution(process, job, reader, result, exc)
     finally:
         if job is not None:
             try:

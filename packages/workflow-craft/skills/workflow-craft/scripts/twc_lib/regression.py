@@ -203,7 +203,7 @@ def capture(root, check, task=None):
                                               historical_sha256=_identity(historical)))
 
 
-def identities(root, checks, task, *, strict=False):
+def identities(root, checks, task, *, strict=False, on_snapshot=None):
     result = {}
     for name, cfg in checks.items():
         if 'regression' in cfg or 'preserve' in cfg:
@@ -211,11 +211,16 @@ def identities(root, checks, task, *, strict=False):
                 result[name] = None
                 continue
             try:
-                result[name] = capture(Path(root), cfg, task).receipt
+                snapshot = capture(Path(root), cfg, task)
             except (OSError, ValueError, WorkflowError):
                 if strict:
                     raise
                 result[name] = None
+            else:
+                result[name] = snapshot.receipt
+                if on_snapshot is not None:
+                    on_snapshot(name, snapshot)
+                del snapshot
     return result
 
 

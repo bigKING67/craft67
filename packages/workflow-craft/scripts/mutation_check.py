@@ -1725,6 +1725,90 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "examples",
         "test": "test_edge_patterns.EdgePatternTests.test_preview_and_budget"
     },
+    {
+        "id": "omit_source_from_cards",
+        "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+        "target": ", 'compare_with_history'):",
+        "replacement": "):",
+        "test": "test_source_review.ResumeTests.test_first_failure_points_to_measured_source_once"
+    },
+    {
+        "id": "disclose_outside_scope",
+        "path": "skills/workflow-craft/scripts/twc_lib/source_review.py",
+        "target": "and workspace.in_scope(path, scope)",
+        "replacement": "and True",
+        "test": "test_source_review.SourceTests.test_only_changed_declared_files_in_scope_without_source"
+    },
+    {
+        "id": "include_identical_source",
+        "path": "skills/workflow-craft/scripts/twc_lib/source_review.py",
+        "target": "and snapshot.historical[path] != snapshot.current[path]",
+        "replacement": "and True",
+        "test": "test_source_review.SourceTests.test_only_changed_declared_files_in_scope_without_source"
+    },
+    {
+        "id": "confuse_old_and_new_spans",
+        "path": "skills/workflow-craft/scripts/twc_lib/source_review.py",
+        "target": "_ranges(snapshot.historical[p], snapshot.current[p])",
+        "replacement": "_ranges(snapshot.current[p], snapshot.historical[p])",
+        "test": "test_source_review.SourceTests.test_inclusive_ranges_cover_separated_edits_and_empty_sides"
+    },
+    {
+        "id": "truncate_edit_span",
+        "path": "skills/workflow-craft/scripts/twc_lib/source_review.py",
+        "target": "len(lines) - end + 2",
+        "replacement": "len(lines) - end",
+        "test": "test_source_review.SourceTests.test_inclusive_ranges_cover_separated_edits_and_empty_sides"
+    },
+    {
+        "id": "expose_all_changed_paths",
+        "path": "skills/workflow-craft/scripts/twc_lib/source_review.py",
+        "target": "changed[:3]",
+        "replacement": "changed",
+        "test": "test_source_review.SourceTests.test_limit_files_and_omit_unsafe_names_and_nontext_ranges"
+    },
+    {
+        "id": "include_unprintable_source",
+        "path": "skills/workflow-craft/scripts/twc_lib/source_review.py",
+        "target": "and path.isprintable()",
+        "replacement": "and True",
+        "test": "test_source_review.SourceTests.test_limit_files_and_omit_unsafe_names_and_nontext_ranges"
+    },
+    {
+        "id": "show_ranges_for_binary",
+        "path": "skills/workflow-craft/scripts/twc_lib/source_review.py",
+        "target": "if b'\\0' in data:",
+        "replacement": "if False:",
+        "test": "test_source_review.SourceTests.test_limit_files_and_omit_unsafe_names_and_nontext_ranges"
+    },
+    {
+        "id": "mix_history_revisions",
+        "path": "skills/workflow-craft/scripts/twc_lib/source_review.py",
+        "target": "or (shared and hint != shared)",
+        "replacement": "or False",
+        "test": "test_source_review.SourceTests.test_one_live_head_per_check_and_one_shared_source"
+    },
+    {
+        "id": "allow_competing_heads",
+        "path": "skills/workflow-craft/scripts/twc_lib/source_review.py",
+        "target": "len(heads.get(name, {})) != 1",
+        "replacement": "False",
+        "test": "test_source_review.SourceTests.test_one_live_head_per_check_and_one_shared_source"
+    },
+    {
+        "id": "collapse_distinct_overflow",
+        "path": "skills/workflow-craft/scripts/twc_lib/source_review.py",
+        "target": "_Location(tuple(changed), result)",
+        "replacement": "_Location(tuple(changed[:3]), result)",
+        "test": "test_source_review.SourceTests.test_disagreement_beyond_visible_paths_suppresses_the_entire_hint"
+    },
+    {
+        "id": "ignore_unresolved_sibling",
+        "path": "skills/workflow-craft/scripts/twc_lib/source_review.py",
+        "target": "if state.get('reason') == 'evidence_order_unresolved':",
+        "replacement": "if False:",
+        "test": "test_source_review.SourceTests.test_unresolved_sibling_with_no_actionable_head_prevents_global_guidance"
+    },
 )
 
 
