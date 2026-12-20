@@ -1081,6 +1081,34 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "if False and regression.identities(root,",
         "test": "test_regression.RegressionTests.test_external_change_during_historical_run_is_drift"
     },
+    {
+        "id": "ignore_historical_batch_limit",
+        "path": "skills/workflow-craft/scripts/twc_lib/regression.py",
+        "target": "if remaining < 0:",
+        "replacement": "if False:",
+        "test": "test_regression.RegressionTests.test_batched_history_preserves_binary_names_order_and_duplicates"
+    },
+    {
+        "id": "allow_extra_historical_data",
+        "path": "skills/workflow-craft/scripts/twc_lib/regression.py",
+        "target": "if offset != len(raw):",
+        "replacement": "if False:",
+        "test": "test_regression.RegressionTests.test_invalid_batch_is_never_evidence"
+    },
+    {
+        "id": "trust_substituted_historical_blob",
+        "path": "skills/workflow-craft/scripts/twc_lib/regression.py",
+        "target": "or workspace._blob_id(algorithm, data).encode('ascii') != oid",
+        "replacement": "",
+        "test": "test_regression.RegressionTests.test_invalid_batch_is_never_evidence"
+    },
+    {
+        "id": "accept_partial_historical_paths",
+        "path": "skills/workflow-craft/scripts/twc_lib/regression.py",
+        "target": "or entries.keys() != set(paths)",
+        "replacement": "",
+        "test": "test_regression.RegressionTests.test_batched_history_preserves_binary_names_order_and_duplicates"
+    },
 )
 
 

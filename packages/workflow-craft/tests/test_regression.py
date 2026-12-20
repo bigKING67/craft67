@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from test_tasks import TaskFixture
-from twc_lib import ci_checks, evidence, negative_controls, policy, regression
+from twc_lib import ci_checks, evidence, negative_controls, policy, regression, workspace
 from twc_lib.models import WorkflowError, digest
 
 
@@ -69,7 +69,7 @@ assert value == 'fixed'
 
 
 class RegressionTests(TaskFixture):
-    def configure(self, script=SCRIPT, *, locked=True, script_newline=None):
+    def configure(self, script=SCRIPT, *, locked=True, script_newline=None, prepare=True):
         (self.root / 'test.py').write_text(script, newline=script_newline)
         cfg = self.root / '.workflow/config.toml'
         context = cfg.read_text().split('[checks.')[0]
@@ -86,8 +86,9 @@ regression = {{ commit = "{self.base}", paths = ["a.txt"] }}
         self.git('commit', '-qam', 'pin regression')
         if locked:
             self.contract_file('contract.json', locked_paths=['test.py'])
-        self.prepare()
-        (self.root / 'a.txt').write_text('fixed\n')
+        if prepare:
+            self.prepare()
+            (self.root / 'a.txt').write_text('fixed\n')
 
     def pending(self):
         return evidence.verify(self.root, *self.configuration(), pending=True)
@@ -243,3 +244,69 @@ if os.getenv('WC_TEST_WRITE') == 'yes':
             result = self.verify()
         self.assertIn('regression_inputs_changed_during_execution', result['drift'])
         self.assertEqual(result['status'], 'incomplete')
+
+    def test_unmodified_regression_is_deferred_only_for_unrelated_changes(self):
+        self.configure(prepare=False)
+        cfg = self.root / '.workflow/config.toml'
+        cfg.write_text(cfg.read_text().replace(self.base, 'main', 1) + f"""
+[checks.other]
+hermetic = true
+input_paths = ["other"]
+argv = {json.dumps([sys.executable, '-c', 'pass'])}
+""")
+        self.git('commit', '-qm', 'second check', '--', '.workflow/config.toml')
+        self.git('checkout', '-qb', 'feature')
+        self.prepare()
+        (self.root / 'a.txt').write_text('initial\n')
+        (self.root / 'other').write_text('independent')
+        with patch.object(regression, 'capture', wraps=regression.capture) as capture:
+            plan = evidence.verify(self.root, *self.configuration(), affected=True)
+            self.assertEqual(list(plan['checks']), ['other'])
+            self.assertEqual(plan['impact']['deferred'], ['unit'])
+            self.assertNotIn('regression_inputs', plan)
+            run = self.verify(affected=True, approved_plan=plan['plan_sha256'])
+            self.assertEqual(run['status'], 'passed')
+            capture.assert_not_called()
+        for strict in (self.verify, self.pending):
+            with self.assertRaisesRegex(WorkflowError, 'requires a change'):
+                strict()
+        (self.root / 'a.txt').write_text('fixed\n')
+        plan = evidence.verify(self.root, *self.configuration(), affected=True)
+        self.assertEqual(plan['regression_inputs']['unit']['commit'], self.base)
+        self.assertEqual(self.verify(affected=True, approved_plan=plan['plan_sha256'])['status'], 'passed')
+
+    def test_batched_history_preserves_binary_names_order_and_duplicates(self):
+        files = {'z': b'same', 'a b': b'\0one\n\ntwo', 'copy': b'same', 'empty': b''}
+        for name, value in files.items():
+            (self.root / name).write_bytes(value)
+        self.git('add', '--', *files)
+        self.git('commit', '-qm', 'binary fixtures')
+        sha = self.git('rev-parse', 'HEAD')
+        fmt = self.git('rev-parse', '--show-object-format')
+        limit = sum(map(len, files.values()))
+        args = (self.root, sha, list(files))
+        with patch.object(workspace, 'git', wraps=workspace.git) as git:
+            self.assertEqual(regression._historical(*args, limit, fmt), files)
+            self.assertEqual(git.call_count, 2)
+        with patch.object(regression, '_BATCH', 4), patch.object(workspace, 'git', wraps=workspace.git) as git:
+            self.assertEqual(regression._historical(*args, limit, fmt), files)
+            # One tree lookup, one oversized blob, two 4-byte batches.
+            self.assertEqual(git.call_count, 4)
+        with patch.object(workspace, 'git', wraps=workspace.git) as git:
+            with self.assertRaisesRegex(WorkflowError, '32 MiB'):
+                regression._historical(*args, limit - 1, fmt)
+            self.assertEqual(git.call_count, 1)
+        with self.assertRaisesRegex(WorkflowError, 'pinned commit'):
+            regression._historical(self.root, sha, ['z', 'missing'], limit, fmt)
+
+    def test_invalid_batch_is_never_evidence(self):
+        def corrupt(*args, **kwargs):
+            data = git(*args, **kwargs)
+            return mutate(data) if '--batch' in args else data
+
+        git = workspace.git
+        fmt = self.git('rev-parse', '--show-object-format')
+        for mutate in (lambda b: b[:-1], lambda b: b + b'x', lambda b: b.replace(b'initial', b'altered'),
+                       lambda b: b.replace(b' blob ', b' tree ')):
+            with patch.object(workspace, 'git', side_effect=corrupt), self.assertRaises(WorkflowError):
+                regression._historical(self.root, self.base, ['a.txt'], 100, fmt)

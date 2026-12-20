@@ -125,7 +125,9 @@ def branch_changes(root, merge_base, changes=(), *, head='HEAD'):
 
 
 def _blob_id(algorithm, data):
-    return hashlib.new(algorithm, b'blob %d\0' % len(data) + data).hexdigest()
+    blob = hashlib.new(algorithm, b'blob %d\0' % len(data))
+    blob.update(data)
+    return blob.hexdigest()
 
 
 def _tree(root, changes, algorithm):

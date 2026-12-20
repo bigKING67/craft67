@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "skill": "workflow-craft",
-  "version": "0.29.0",
+  "version": "0.29.1",
   "protocol_version": 3,
-  "runtime_tree_sha256": "5886cfabffdb25a79b38d14fa51fd84eefaa53475a27eef1a2e0585846f1a273"
+  "runtime_tree_sha256": "2fe3f448a00803166be33e6f8d965b870eb18f3630561e220fbb33a1ac5f26b7"
 }

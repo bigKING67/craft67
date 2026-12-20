@@ -51,16 +51,22 @@ def _identity(plan, code, ref, task, runtime, session, online):
     return identity
 
 
+def bind_regressions(root, plan, task):
+    receipts = regression.identities(root, plan['checks'], task, strict=True)
+    return dict(plan, regression_inputs=receipts) if receipts else plan
+
+
 def affected(root, config, plan, code, ref, task, runtime, heads, session, online):
     """A reviewed subset of commands, independent of past passes. Deferred checks stay outstanding."""
     fallback = _fallback(root, task, code, allow_unbound=ref is None)
     choice = impact.choose(root, config, code, fallback)
     checks = {name: plan['checks'][name] for name in choice['reasons']}
+    plan = bind_regressions(root, dict(plan, checks=checks), task)
     identity = _identity(plan, code, ref, task, runtime, session, online)
     identity.update(mode='affected', impact=choice, run=list(checks),
                     observations={name: sorted(heads.get(name, {})) for name in checks})
     sha = digest(canonical(identity)) if fallback != 'incomplete_fingerprint' else None
-    return dict(plan, checks=checks, impact=choice, task_ref=ref, online=online, plan_sha256=sha,
+    return dict(plan, impact=choice, task_ref=ref, online=online, plan_sha256=sha,
                 approval='--affected --execute --approved-policy <policy_sha256> --approved-plan <plan_sha256>'
                 if checks and sha else None)
 

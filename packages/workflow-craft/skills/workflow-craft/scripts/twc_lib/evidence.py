@@ -567,15 +567,14 @@ def _prepare_run(root, config, plan, task, session, online, planned, *, snapshot
     require_settled(root, before)
     bound, ref, task_record = _resolve_verify_context(root, config, before, task, session)
     runtime = runtime_identity()
-    receipts = regression.identities(root, plan['checks'], task_record, strict=True)
-    if receipts:
-        plan = dict(plan, regression_inputs=receipts)
     graph, prior = tasks.observations(config, ref, task_record, tasks.evidence(root, ref), before,
                                       plan['policy_sha256'], runtime) if task_record else ({}, {})
     if plan.get('selection_mode') == 'affected':
         plan = incremental.affected(root, config, plan, before, ref, task_record, runtime, prior, session, online)
-    elif planned:
-        plan = incremental.select(root, plan, before, ref, task_record, runtime, prior, session, online)
+    else:
+        plan = incremental.bind_regressions(root, plan, task_record)
+        if planned:
+            plan = incremental.select(root, plan, before, ref, task_record, runtime, prior, session, online)
     return _RunInputs(negative_controls.preview(plan), before, bound, ref, task_record, runtime, graph, prior)
 
 

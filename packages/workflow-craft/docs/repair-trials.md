@@ -282,3 +282,30 @@ python3 -B scripts/eval_efficiency.py --suite checkpoint score "$second" --appro
 4. 执行 `wc verify`，核对历史回放结果后提交候选、生成交接并保存证据。换一个克隆运行 `wc check --gate --require-independent`。只移除回放来源再验一次，应因证据不完整而被拒绝。
 
 本轮在 Python 数据筛选、TypeScript 草稿指纹及 Go 查询意图三类实际修复上分别执行了上述步骤。结果覆盖选定模块和判据，不代表整套应用、生产环境或盲测通过。包内的 `tests/test_regression.py` 使用独立的可公开样本测试相同协议。
+
+## 同题跨版本回放
+
+先按上一节核对来源和父子提交关系。准备一个本地目录，每题占一个子目录，题号只用小写英文字母、数字、连字符或下划线。每题按以下分组保存文件，组内保留相对于回放根目录的路径。可公开的最小样例见 [test_eval_corpus.py](../tests/test_eval_corpus.py)。
+
+| 目录 | 内容 |
+| --- | --- |
+| `original/` | 能离线运行的旧版源码和依赖 |
+| `fixed/` | 仅含参考修复改过的文件，须已存在于旧版 |
+| `partial/` | 与 `fixed/` 路径相同，公开检查通过，边界检查仍能识别原缺陷 |
+| `public/` | `public.py` 或 `public.mjs` 及辅助文件 |
+| `hidden/` | `boundary.py` 或 `boundary.mjs` 及所需辅助文件。运行时只提供源码和这一组文件 |
+| `submission/` | 可选。独立解题者的候选，路径集合与 `fixed/` 相同，未改的路径填旧版字节 |
+
+解题者只能看到需求、`original/` 和 `public/`。先冻结边界断言，再收取候选。回放器在评分端运行，不负责隔离解题者。独立断言通过时退出 0，识别指定缺陷时只输出一行 `wc-reject historical` 并退出 17。其他异常、超时、错误输出和证据缺失都不能作为成功复现。
+
+在包目录内先预览，核对题数、脚本、语料和两份运行时的摘要。下面的路径由操作者设置，比较时旧版在前，候选版在后。省略 `--compare` 可单独核验候选版。
+
+```sh
+python3 -B scripts/eval_corpus.py --corpus "$CASES" --compare "$OLD_WC" --runtime "$NEW_WC"
+python3 -B scripts/eval_corpus.py --corpus "$CASES" --compare "$OLD_WC" --runtime "$NEW_WC" \
+  --execute --approved "$APPROVAL"
+```
+
+`OLD_WC` 和 `NEW_WC` 指向各自安装副本的 `scripts/wc.py`。`APPROVAL` 取自本次预览的 `approval`。可在两条命令同时指定 `--workers 4`。批准绑定样本、回放器、运行时文件及顺序和并发数。解释器、系统命令和外部缓存由操作者另行固定。执行会运行新旧代码并创建临时 Git 仓库，**没有沙箱**。只使用已审阅的代码和离线依赖，不要把真实题库、凭据或原始日志提交到公共仓库。
+
+每轮先用无关改动检查 `--affected` 是否只选公开检查，再验证不完整修复被独立门禁拒绝。暂停任务后从同一提交分别克隆，读回失败记录，独立运行候选与参考修复。参考修复须在新克隆通过门禁，移除历史依据后须以 `boundary=incomplete` 被拒。结果按题号排序，每题内按运行时顺序排列。`summary` 的 `deferred` 为正确推迟无关回归检查的题数，`accepted` 为 `submissions` 中通过的份数。某一题出现非预期错误时保留其他题的结果，记录出错阶段并计入 `incomplete`，整批退出 2。该项不计入有效答卷或已知拒绝。计时包含克隆和进程启动，只用于本机观察。

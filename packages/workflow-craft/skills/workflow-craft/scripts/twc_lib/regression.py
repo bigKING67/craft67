@@ -10,6 +10,7 @@ from . import acceptance, layout, workspace
 from .models import WorkflowError, canonical, digest
 
 _LIMIT = 32 * 1024 * 1024
+_BATCH = 2 * 1024 * 1024
 _COMMIT = re.compile(r'(?:[0-9a-f]{40}|[0-9a-f]{64})')
 
 
@@ -89,18 +90,63 @@ def _read(root, name, remaining):
     return data
 
 
-def _historical(root, commit, name, remaining):
-    def git(*args):
-        return workspace.git(root, '--no-replace-objects', '--literal-pathspecs', *args)
+def _entries(root, commit, paths, remaining):
+    # Bound the whole historical snapshot before asking Git for any bodies.
+    raw = workspace.git(root, '--no-replace-objects', '--literal-pathspecs',
+                        'ls-tree', '-l', '-z', commit, '--', *paths)
+    entries = {}
+    for entry in raw.split(b'\0')[:-1]:
+        meta, _, path = entry.partition(b'\t')
+        fields = meta.split()
+        name = os.fsdecode(path)
+        if (len(fields) != 4 or fields[0] not in (b'100644', b'100755') or fields[1] != b'blob'
+                or not fields[3].isdigit() or name in entries):
+            raise WorkflowError('regression historical path must be a regular blob at the pinned commit')
+        size = int(fields[3])
+        remaining -= size
+        if remaining < 0:
+            raise WorkflowError('regression historical inputs exceed 32 MiB')
+        entries[name] = (fields[2], size)
+    if not raw.endswith(b'\0') or entries.keys() != set(paths):
+        raise WorkflowError('regression historical paths do not match the pinned commit')
+    return entries
 
-    raw = git('ls-tree', '-z', commit, '--', name)
-    meta, _, path = raw.partition(b'\t')
-    if path != os.fsencode(name) + b'\0' or not meta.startswith((b'100644 blob ', b'100755 blob ')):
-        raise WorkflowError('regression historical path must be a regular blob at the pinned commit')
-    oid = meta.split()[2].decode('ascii')
-    if int(git('cat-file', '-s', oid)) > remaining:
-        raise WorkflowError('regression historical inputs exceed 32 MiB')
-    return git('cat-file', 'blob', oid)
+
+def _historical(root, commit, paths, remaining, algorithm):
+    entries = _entries(root, commit, paths, remaining)
+    # communicate() may copy its entire stdout. Group small blobs and fetch
+    # oversized ones individually, largest first, before retaining other bodies.
+    result, batch, total = {}, {}, 0
+    for name, (oid, size) in sorted(entries.items(), key=lambda row: -row[1][1]):
+        if batch and total + size > _BATCH:
+            result.update(_read_batch(root, batch, algorithm))
+            batch, total = {}, 0
+        batch[name] = (oid, size)
+        total += size
+    result.update(_read_batch(root, batch, algorithm))
+    return result
+
+
+def _read_batch(root, entries, algorithm):
+    request = b''.join(oid + b'\n' for oid, _ in entries.values())
+    raw = workspace.git(root, '--no-replace-objects', 'cat-file', '--batch', stdin=request)
+    result = {}
+    # Keep one read-only backing buffer, including for repeated or binary blobs.
+    view = memoryview(raw)
+    offset = 0
+    for name, (oid, size) in entries.items():
+        header = oid + b' blob %d\n' % size
+        start = offset + len(header)
+        end = start + size
+        data = view[start:end]
+        if (not raw.startswith(header, offset) or raw[end:end + 1] != b'\n'
+                or workspace._blob_id(algorithm, data).encode('ascii') != oid):
+            raise WorkflowError('regression historical blob does not match the pinned tree')
+        result[name] = data
+        offset = end + 1
+    if offset != len(raw):
+        raise WorkflowError('unexpected trailing historical blob data')
+    return result
 
 
 def _identity(files):
@@ -133,18 +179,16 @@ def capture(root, check, task=None):
     commit = spec['commit']
     algorithm = _pinned_commit(root, commit)
     _tracked(root, check['input_paths'])
-    current, historical = {}, {}
-    left = old_left = _LIMIT
+    current = {}
+    left = _LIMIT
     for name in check['input_paths']:
         raw = _read(root, name, left)
         data = _canonical(root, name, raw, algorithm)
         current[name] = data
         left -= len(raw)
-        old = _historical(root, commit, name, old_left) if name in spec['paths'] else data
-        if len(old) > old_left:
-            raise WorkflowError('regression historical inputs exceed 32 MiB')
-        historical[name] = old
-        old_left -= len(old)
+    paths = set(spec['paths'])
+    shared = sum(len(data) for name, data in current.items() if name not in paths)
+    historical = current | _historical(root, commit, spec['paths'], _LIMIT - shared, algorithm)
     if current == historical:
         raise WorkflowError('regression requires a change from the historical inputs')
     script = acceptance._script(check)
