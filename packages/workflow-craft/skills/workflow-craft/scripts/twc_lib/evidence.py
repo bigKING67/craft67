@@ -10,8 +10,8 @@ import time
 
 from . import actors, example_checks, failure_signals, incremental, negative_controls, records, task_history, tasks, unittest_report
 from .context import binding
-from . import gates, preservation, regression, sessions
-from .models import WorkflowError, envelope, local_target, now, relative_path, save_local, task_ref, task_label
+from . import gates, preservation, regression, round_history, sessions
+from .models import WorkflowError, canonical, digest, envelope, local_target, now, relative_path, save_local, task_ref, task_label
 from .policy import CHECK_LAYERS, CHECK_TIERS, _SECRET_ENV_RE, load, require_lock, runtime_identity
 from .workspace import code_identity, inspect, require_settled
 
@@ -432,7 +432,7 @@ def _run_controls(root, check, token_env, identity_token_env, result, record, ob
 
 def _require_current_examples(root, task):
     if tasks.stale_sources(root, task) or gates.stale_locked_paths(root, task):
-        raise WorkflowError('Public example sources or locks changed. Review the contract and prepare --update-contract')
+        raise WorkflowError('Public example sources or locks changed, or preservation inputs are stale. Review the contract and prepare --update-contract')
 
 
 def _run_verify_checks(root, config, inputs, record, observe_drift):
@@ -451,7 +451,7 @@ def _run_verify_checks(root, config, inputs, record, observe_drift):
             result = preservation.compare(
                 check, snapshots.receipt,
                 lambda probe, case: _invoke(root, name, check, token_env, identity_token_env, snapshots, case, probe=probe),
-                observe_drift, record['drift'])
+                observe_drift, record['drift'], parents=inputs.plan.get('comparison_heads', {}).get(name, ()))
         elif check.get('example_adapter'):
             _require_current_examples(root, inputs.task)
             result = execute(root, name, check, token_env, identity_token_env, examples=examples[name])
@@ -608,7 +608,8 @@ def _prepare_run(root, config, plan, task, session, online, planned, *, snapshot
     require_settled(root, before)
     bound, ref, task_record = _resolve_verify_context(root, config, before, task, session)
     runtime = runtime_identity()
-    graph, prior = tasks.observations(config, ref, task_record, tasks.evidence(root, ref), before,
+    rows = tasks.evidence(root, ref) if task_record else ()
+    graph, prior = tasks.observations(config, ref, task_record, rows, before,
                                       plan['policy_sha256'], runtime) if task_record else ({}, {})
     if plan.get('selection_mode') == 'affected':
         plan = incremental.affected(root, config, plan, before, ref, task_record, runtime, prior, session, online)
@@ -617,8 +618,10 @@ def _prepare_run(root, config, plan, task, session, online, planned, *, snapshot
         if planned:
             plan = incremental.select(root, plan, before, ref, task_record, runtime, prior, session, online)
     example_checks.require_selected(config, plan['checks'], task_record)
-    if any(c.get('example_adapter') for c in plan['checks'].values()):
+    if any(c.get('example_adapter') or 'preserve' in c for c in plan['checks'].values()):
         _require_current_examples(root, task_record)
+    history = tasks.comparison_history(plan['checks'], ref, task_record, rows, before, plan['policy_sha256'], runtime)
+    plan = round_history.bind_plan(plan, history)
     return _RunInputs(negative_controls.preview(plan), before, bound, ref, task_record, runtime, graph, prior)
 
 
@@ -642,6 +645,22 @@ def _retained_changed(root, config, inputs, record):
     except WorkflowError:
         return True
     return any(set(heads.get(name, {})) != {sha} for name, sha in retained.items())
+
+
+def _report_changes(root, inputs, record, response):
+    if record['drift'] or not inputs.plan.get('comparison_heads'):
+        return
+    _require_current_examples(root, inputs.task)
+    rows = tasks.evidence(root, inputs.ref)
+    checks = inputs.plan['checks']
+    active = tasks.check_observations(dict(checks=checks), inputs.ref, inputs.task, rows, record['after'],
+                                      record['policy_sha256'], inputs.runtime)
+    history = tasks.comparison_history(checks, inputs.ref, inputs.task, rows, record['after'],
+                                       record['policy_sha256'], inputs.runtime)
+    keys = {digest(canonical(row)) for _, row in rows if row.get('run_id') == record['run_id']}
+    current = {name: keys for name in checks if set(active.get(name, ())) == keys}
+    if changes := round_history.project(history, current):
+        response['behavior_changes'] = changes
 
 
 def _verify(root, config, selection, online, task, session, approved_plan, next_pending):
@@ -678,7 +697,7 @@ def _verify(root, config, selection, online, task, session, approved_plan, next_
         expected = plan.get('regression_inputs', {})
         if expected and regression.identities(root, {k: config['checks'][k] for k in expected}, task_record) != expected:
             record['drift'].append('regression_inputs_changed_during_execution')
-        if any(c.get('example_adapter') for c in checks.values()):
+        if any(c.get('example_adapter') or 'preserve' in c for c in checks.values()):
             try:
                 _require_current_examples(root, task_record)
             except (OSError, WorkflowError):
@@ -696,6 +715,11 @@ def _verify(root, config, selection, online, task, session, approved_plan, next_
     response = dict(evidence=path, task_evidence=shared,
                     next_step=tasks.commit_hint(root, ref) if shared else 'prepare a task to record shareable evidence',
                     **record)
+    try:
+        _report_changes(root, inputs, record, response)
+    except (WorkflowError, OSError):
+        # A concurrent metadata change cannot undo a saved execution. Drop its optional comparison.
+        pass
     if ephemeral_tails:
         response['ephemeral_failure_tails'] = ephemeral_tails
     if plan.get('selection_mode') == 'affected':
@@ -737,7 +761,7 @@ def execution_summary(result):
     """A projection of the same approved execution, never a second check or a shorter approval."""
     keys = ('kind', 'status', 'run_id', 'task_ref', 'task_revision', 'policy_sha256', 'provenance',
             'drift', 'evidence', 'task_evidence', 'next_step', 'failure_guidance', 'circuit_breaker',
-            'plan_sha256', 'retained', 'selection_mode', 'deferred')
+            'plan_sha256', 'retained', 'selection_mode', 'deferred', 'behavior_changes')
     summary = {name: result[name] for name in keys if name in result}
     summary['checks'] = []
     for row in result['checks']:

@@ -3,7 +3,7 @@ from datetime import datetime
 from pathlib import PurePosixPath, PureWindowsPath
 import re
 
-from . import example_checks, negative_controls, preservation, regression, unittest_report
+from . import example_checks, negative_controls, preservation, regression, round_history, unittest_report
 from .models import COMPLEXITY_LEVELS, RISK_LEVELS, WorkflowError, canonical, digest
 
 CHECK_LAYERS = ('static', 'unit', 'integration', 'e2e', 'runtime', 'eval')
@@ -102,6 +102,8 @@ def _check(value, portable):
     _require(status not in ('passed', 'failed') or all(value[name] is not None for name in ('started_at', 'ended_at')),
              'executed check timestamps')
     _require(value.get('reason') is None or isinstance(value['reason'], str), 'check.reason')
+    if 'comparison' in value:
+        _require(round_history.valid(value['comparison']), 'check.comparison')
     if 'preservation' in value:
         _require(preservation.valid(value), 'check.preservation')
     if 'example_result' in value:

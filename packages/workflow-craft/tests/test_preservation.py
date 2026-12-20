@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from test_tasks import TaskFixture
 from test_workflow import RUNTIME
-from twc_lib import ci_checks, evidence, policy, preservation, records
+from twc_lib import ci_checks, evidence, policy, preservation, records, round_history
 from twc_lib.models import WorkflowError
 
 ADAPTER = r'''import json, os, sys
@@ -348,6 +348,13 @@ class EdgeTests(TaskFixture):
         self.assertIn('edge_scan', receipt)
         self.assertEqual(receipt['edge_scan']['indices'], [])
         del receipt['edge_scan']
+        path.write_text(json.dumps(data))
+        self.assertEqual(self.resume()['checks']['keep']['status'], 'incomplete')
+        self.assertEqual(list(ComparisonTests.pending(self)['checks']), ['keep'])
+        # A consistent comparison checksum cannot substitute for the required scan.
+        row = data['checks'][1]
+        round_history.record(row, [], row['comparison']['parents'])
+        self.assertTrue(round_history.bound(row))
         path.write_text(json.dumps(data))
         self.assertEqual(self.resume()['checks']['keep']['status'], 'incomplete')
         self.assertEqual(list(ComparisonTests.pending(self)['checks']), ['keep'])

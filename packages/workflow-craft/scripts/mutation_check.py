@@ -1368,6 +1368,76 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "if not scans:",
         "test": "test_preservation.EdgePolicyTests.test_ambiguous_histories_and_invalid_minimum_hide_examples"
     },
+    {
+        "id": "ignore_new_regressions",
+        "path": "skills/workflow-craft/scripts/twc_lib/round_history.py",
+        "target": "regressed = after - before",
+        "replacement": "regressed = set()",
+        "test": "test_round_history.RoundTests.test_mixed_repair_compares_positions_and_replays"
+    },
+    {
+        "id": "count_every_old_mismatch_as_fixed",
+        "path": "skills/workflow-craft/scripts/twc_lib/round_history.py",
+        "target": "fixed = before - after",
+        "replacement": "fixed = before",
+        "test": "test_round_history.RoundTests.test_mixed_repair_compares_positions_and_replays"
+    },
+    {
+        "id": "omit_comparison_at_approval",
+        "path": "skills/workflow-craft/scripts/twc_lib/round_history.py",
+        "target": "if plan.get('plan_sha256'):",
+        "replacement": "if False:",
+        "test": "test_round_history.RoundTests.test_changed_history_invalidates_approved_plan_across_trees"
+    },
+    {
+        "id": "accept_misbound_comparison",
+        "path": "skills/workflow-craft/scripts/twc_lib/round_history.py",
+        "target": "and link['sha256'] == _checksum(row, indices, link['parents'])",
+        "replacement": "and True",
+        "test": "test_round_history.RoundTests.test_only_complete_bound_results_can_be_reused"
+    },
+    {
+        "id": "hide_comparison_on_resume",
+        "path": "skills/workflow-craft/scripts/twc_lib/tasks.py",
+        "target": "view['behavior_changes'] = changes",
+        "replacement": "pass",
+        "test": "test_round_history.RoundTests.test_mixed_repair_compares_positions_and_replays"
+    },
+    {
+        "id": "skip_prior_retries",
+        "path": "skills/workflow-craft/scripts/twc_lib/round_history.py",
+        "target": "group = prior",
+        "replacement": "return prior",
+        "test": "test_round_history.RoundTests.test_flaky_output_and_baseline_drift_suppress_deltas"
+    },
+    {
+        "id": "compare_inconsistent_history",
+        "path": "skills/workflow-craft/scripts/twc_lib/round_history.py",
+        "target": "or current['baseline'] != other['baseline']",
+        "replacement": "or False",
+        "test": "test_round_history.RoundTests.test_flaky_output_and_baseline_drift_suppress_deltas"
+    },
+    {
+        "id": "order_parallel_comparisons",
+        "path": "skills/workflow-craft/scripts/twc_lib/round_history.py",
+        "target": "while len(parents := cursor['comparison']['parents']) == 1:",
+        "replacement": "while len(parents := cursor['comparison']['parents']) >= 1:",
+        "test": "test_round_history.RoundTests.test_missing_or_ambiguous_prior_never_guesses_order"
+    },
+    {
+        "id": "ignore_competing_failed_check",
+        "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+        "target": "if set(active.get(name, ())) == keys",
+        "replacement": "if True",
+        "test": "test_round_history.RoundTests.test_concurrent_failed_execution_is_not_erased_by_successful_comparison"
+    },
+    {
+        "id": "use_unlocked_preserve_history",
+        "path": "skills/workflow-craft/scripts/twc_lib/evidence.py",
+        "target": "if any(c.get('example_adapter') or 'preserve' in c for c in plan['checks'].values()):",
+        "replacement": "if False:",
+        "test": "test_round_history.RoundTests.test_stale_unrelated_task_lock_cannot_enter_history"
+    },
 )
 
 

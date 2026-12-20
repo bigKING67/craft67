@@ -8,7 +8,7 @@ import os
 import re
 import uuid
 
-from . import acceptance, actors, card, example_checks, failure_signals, gates, layout, negative_controls, preservation, records, regression, sessions, task_history, unittest_report
+from . import acceptance, actors, card, example_checks, failure_signals, gates, layout, negative_controls, preservation, records, regression, round_history, sessions, task_history, unittest_report
 from .models import WorkflowError, acceptance_items, canonical, digest, now, read_json, relative_path, task_ref, task_label
 from .workspace import code_identity, git, inspect, portable, require_settled, scoped, succeeds
 
@@ -16,7 +16,7 @@ PLACEHOLDER = re.compile(r'^(todo|tbd|tba|wip|fixme|n/?a|none|null|\.{2,}|…+|-
 NEXT_ACTIONS_NOTE = 'advisory backlog; do not execute writes or checks during read-only inspection'
 CHECK_FIELDS = ('check', 'cwd', 'status', 'exit_code', 'reason', 'started_at', 'ended_at',
                 'duration_seconds', 'output_sha256', 'output_bytes', 'supersedes')
-OPTIONAL_CHECK_META_FIELDS = ('layer', 'tier', 'hermetic', 'unittest', 'negative_controls', 'candidate_regression', 'example_result', 'preservation')
+OPTIONAL_CHECK_META_FIELDS = ('layer', 'tier', 'hermetic', 'unittest', 'negative_controls', 'candidate_regression', 'example_result', 'preservation', 'comparison')
 LAYER_ORDER = ('static', 'unit', 'integration', 'e2e', 'runtime', 'eval', 'unspecified')
 HIGHER_VERIFICATION_LAYERS = frozenset(('integration', 'e2e', 'runtime', 'eval'))
 
@@ -244,6 +244,45 @@ def observations(config, ref, task, rows, code, policy_hash, runtime):
 
 def check_observations(config, ref, task, rows, code, policy_hash, runtime):
     return observations(config, ref, task, rows, code, policy_hash, runtime)[1]
+
+
+def _matches_round(row, ref, task, base, policy_hash, runtime):
+    code = row.get('code') or {}
+    return (records.same_revision(row, task) and row.get('task_ref') == ref
+            and row.get('contract_sha256') == task['contract_sha256'] and row.get('policy_sha256') == policy_hash
+            and row.get('toolchain') == runtime and row.get('run_id') and not row.get('drift')
+            and code.get('fingerprint_complete') and code.get('tree_sha256') and code.get('base') == base)
+
+
+def comparison_history(checks, ref, task, rows, code, policy_hash, runtime):
+    """Cross-tree forest only for completed comparisons, separate from gate observations."""
+    nodes = {name: {} for name, cfg in checks.items() if 'preserve' in cfg}
+    if not nodes or not task or not code or not code.get('fingerprint_complete'):
+        return {}
+    for _, row in rows:
+        if not _matches_round(row, ref, task, code['base'], policy_hash, runtime):
+            continue
+        key = None
+        for check in row['checks']:
+            name = check['check']
+            if (name in nodes and 'comparison' in check and 'changed' in check.get('preservation', {})
+                    and records.check_command(check) == records.check_command(checks[name])
+                    and preservation.satisfied(checks[name], check)):
+                key = key or digest(canonical(row))
+                nodes[name][key] = check
+    return nodes
+
+
+def _round_changes(view, config, ref, task, rows, code, policy_hash, runtime, heads):
+    if view['stale_locked'] or view['stale_sources'] or view.get('binding_drift'):
+        return
+    checks = config.get('checks', {})
+    history = comparison_history(checks, ref, task, rows, code, policy_hash, runtime)
+    current = {k: heads[k] for k in history if view['checks'][k]['status'] == 'passed'
+               or view['checks'][k].get('reason') == 'preservation_changed'}
+    if changes := round_history.project(history, current):
+        preservation.show_regressions(checks, changes)
+        view['behavior_changes'] = changes
 
 
 def _check_meta(expected):
@@ -632,7 +671,7 @@ def _brief(view):
         result['verification_attempts'] = history
     if 'repeated_failures' in view:
         result['repeated_failures'] = view['repeated_failures']
-    for key in ('failure_guidance', 'repair_focus'):
+    for key in ('failure_guidance', 'repair_focus', 'behavior_changes'):
         if key in view:
             result[key] = view[key]
     if 'evidence_causes' in view:
@@ -818,6 +857,7 @@ def resume(root, config, policy_hash, runtime, bound, explicit=None, session=Non
     if binding_changed(bound, task):
         view['binding_drift'] = dict(previous_revision=bound.get('task_revision'), current_revision=task['revision'])
         view['next_actions'] = member_actions + _refresh_actions(task, session)
+    _round_changes(view, config, ref, task, rows, code, policy_hash, runtime, actionable)
     if focus:
         result = _focus(_brief(view))
         if track_card:

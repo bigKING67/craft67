@@ -2,7 +2,7 @@
 import json
 import re
 
-from . import edge_scan, example_checks, regression
+from . import edge_scan, example_checks, regression, round_history
 from .models import WorkflowError, canonical, digest
 
 _MARKER = '{input}'
@@ -98,7 +98,7 @@ class Probe:
         result.update(status='incomplete', reason='preservation_output_invalid')
 
 
-def compare(check, snapshot, run, observe_drift, drift):
+def compare(check, snapshot, run, observe_drift, drift, *, parents=()):
     values = expand(check)
     current, old = Probe(values), Probe(values)
     result = run(current, None)
@@ -123,6 +123,7 @@ def compare(check, snapshot, run, observe_drift, drift):
     if differences:
         receipt['first_difference'] = differences[0]
         result.update(status='incomplete', reason='preservation_changed')
+    round_history.record(result, differences, list(parents))
     return result
 
 
@@ -177,12 +178,12 @@ def valid(row):
 
 def satisfied(check, row):
     if 'preserve' not in check:
-        return 'preservation' not in row
+        return 'preservation' not in row and 'comparison' not in row
     values = expand(check)
     result = row.get('preservation')
     return (valid(row) and result['count'] == len(values) and result['inputs_sha256'] == digest(canonical(values))
             and result['snapshot']['commit'] == check['preserve']['commit']
-            and edge_scan.bound(check['preserve'], result, values))
+            and edge_scan.bound(check['preserve'], result, values) and round_history.bound(row))
 
 
 def summary(row):
@@ -191,6 +192,14 @@ def summary(row):
     if index := receipt.get('edge_scan', {}).get('shortest'):
         view['shortest_difference'] = index
     return view
+
+
+def show_regressions(checks, changes):
+    for name, delta in changes.items():
+        if 'first_regression' in delta and 'shrink' in checks[name]['preserve']:
+            value = expand(checks[name])[delta['first_regression'] - 1]
+            if edge_scan._public(value):
+                delta['regressed_input'] = value
 
 
 def show_examples(config, states, heads):
