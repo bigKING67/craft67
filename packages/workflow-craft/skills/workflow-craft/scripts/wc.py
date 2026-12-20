@@ -97,6 +97,8 @@ def parser():
                        help='With --card, issue a context digest or omit known, verified acceptance text')
     reuse.add_argument('--if-changed', nargs='?', const='', metavar='CARD_SHA256',
                        help='With --card, issue a snapshot digest or report an unchanged card')
+    reuse.add_argument('--adaptive', nargs='?', const='', metavar='RESUME_CURSOR',
+                       help='With --card, choose full, verified-text delta or unchanged using one previous cursor')
     ci = commands.add_parser('ci-plan', help='Preview Linux Actions steps and a review fingerprint for committed inputs')
     ci.add_argument('selector', metavar='WORKFLOW.yml:JOB')
     lint = commands.add_parser('check', help='Lint committed task records; offline unless explicitly requested')
@@ -375,10 +377,14 @@ def _run_configured(root, config, policy_hash, args, session):
         return context.prepare(root, config, policy_hash, args.task, args.contract, args.offline, args.rebind,
                                args.update_contract, session)
     if args.command == 'resume':
+        adaptive = args.adaptive is not None
         view = tasks.resume(root, config, policy_hash, policy.runtime_identity(), context.binding(root, session),
                             args.task, session, brief=args.brief, focus=args.focus or args.card,
-                            track_context=args.delta is not None, track_card=args.if_changed is not None)
+                            track_context=adaptive or args.delta is not None,
+                            track_card=adaptive or args.if_changed is not None)
         view['development_mode'] = modes.describe(config)
+        if adaptive:
+            return card.adaptive(view, args.adaptive, root)
         return card.render(view, args.delta, if_changed=args.if_changed) if args.card else view
     if args.command == 'ci-plan':
         if config.get('coordination', {}).get('provider') != 'github':
@@ -409,11 +415,8 @@ def _run_configured(root, config, policy_hash, args, session):
 
 
 def run(args):
-    if args.command == 'resume' and (args.if_changed is not None or args.delta is not None):
-        conditional = args.if_changed is not None
-        if not args.card:
-            raise WorkflowError(('--if-changed' if conditional else '--delta') + ' requires --card')
-        card.validate_digest(args.if_changed if conditional else args.delta, conditional=conditional)
+    if args.command == 'resume':
+        card.validate_reuse(enabled=args.card, delta=args.delta, if_changed=args.if_changed, adaptive=args.adaptive)
     if args.command == 'handoff' and args.publish:
         raise WorkflowError('Publishing is unsupported; share reviewed drafts through the configured platform manually')
     root = workspace.root_for(Path(args.project))

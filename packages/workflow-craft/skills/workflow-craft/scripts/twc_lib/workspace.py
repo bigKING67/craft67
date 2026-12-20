@@ -136,7 +136,7 @@ def _tree(root, changes, algorithm):
     """
     if algorithm not in ('sha1', 'sha256'):
         return None, False
-    file_mode = git(root, 'config', '--bool', 'core.fileMode', allowed=(0, 1)).decode().strip() != 'false'
+    file_mode = None
     entries, complete, regular = {}, True, []
     for row in git(root, 'ls-files', '-s', '-z', *CODE_PATHS).split(b'\0'):
         if not row:
@@ -152,6 +152,8 @@ def _tree(root, changes, algorithm):
             if path.is_symlink():
                 entries[name] = ('120000', _blob_id(algorithm, os.fsencode(os.readlink(path))))
             elif path.is_file():
+                if file_mode is None:
+                    file_mode = git(root, 'config', '--bool', 'core.fileMode', allowed=(0, 1)).decode().strip() != 'false'
                 indexed = entries.get(name, ('100644',))[0]
                 mode = ('100755' if os.stat(path).st_mode & 0o100 else '100644') if file_mode else indexed
                 entries[name] = (mode, None)
@@ -182,17 +184,27 @@ def scoped(snapshot, scope):
                 staged_outside_scope=[path for path in snapshot['staged'] if scope and not in_scope(path, scope)])
 
 
-def _git_context(root):
+def _git_context(root, *, with_head=False):
     # Use the current worktree's administrative directory, not the shared common dir.
-    raw = git(root, 'rev-parse', '--show-object-format', '--absolute-git-dir')
+    revision = ('--verify', '--end-of-options', 'HEAD^{commit}') if with_head else ()
+    raw = git(root, 'rev-parse', '--show-object-format', '--absolute-git-dir', *revision)
     algorithm, _, directory = raw.removesuffix(b'\n').partition(b'\n')
+    head = None
+    if with_head:
+        directory, _, oid = directory.rpartition(b'\n')
+        head = oid.decode('ascii')
+        if not re.fullmatch(r'(?:[0-9a-f]{40}|[0-9a-f]{64})', head):
+            raise WorkflowError('Cannot resolve HEAD')
     git_dir = Path(os.fsdecode(directory))
     if not git_dir.is_absolute():
         raise WorkflowError('Cannot locate the Git worktree state')
+    return algorithm.decode('ascii'), git_dir, head
+
+
+def _operation(git_dir):
     markers = (('rebase-merge', 'rebase'), ('rebase-apply', 'rebase_or_am'), ('MERGE_HEAD', 'merge'),
                ('CHERRY_PICK_HEAD', 'cherry_pick'), ('REVERT_HEAD', 'revert'), ('sequencer/todo', 'sequencer'))
-    operation = next((name for marker, name in markers if os.path.lexists(git_dir / marker)), None)
-    return algorithm.decode('ascii'), operation
+    return next((name for marker, name in markers if os.path.lexists(git_dir / marker)), None)
 
 
 def _unmerged(rows):
@@ -201,25 +213,47 @@ def _unmerged(rows):
 
 def require_settled(root, snapshot=None):
     if snapshot is None:
-        pending = _git_context(root)[1] or git(root, 'ls-files', '--unmerged', '-z')
+        pending = _operation(_git_context(root)[1]) or git(root, 'ls-files', '--unmerged', '-z')
     else:
         pending = snapshot.get('git_operation') or any(snapshot.get('conflicts', {}).values())
     if pending:
         raise WorkflowError('Unresolved Git conflicts or unfinished Git operation; inspect git status and resume first')
 
 
+def _pathspec_status(root, status):
+    return (paths_from_status(git(root, *status, *CODE_PATHS)),
+            paths_from_status(git(root, *status, '--no-renames', '--', *layout.TASK_PATHS)))
+
+
+def _status(root):
+    """Read code and task metadata together unless pathspecs can change rename matching."""
+    status = ('status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=none')
+    # Match ls-files' interpretation of CODE_PATHS even with non-default Git pathspec semantics.
+    if any(key in os.environ for key in ('GIT_LITERAL_PATHSPECS', 'GIT_ICASE_PATHSPECS',
+                                         'GIT_GLOB_PATHSPECS', 'GIT_NOGLOB_PATHSPECS')):
+        return _pathspec_status(root, status)
+    rows = paths_from_status(git(root, *status, '--', '.'))
+    changes, metadata = [], []
+    for row in rows:
+        path = row['path']
+        # A cross-boundary rename can otherwise hide either the deletion or the addition.
+        # Even unpaired additions/deletions can change Git's rename limit for a pathspec.
+        if any(flag in row['status'] for flag in 'RCAD'):
+            return _pathspec_status(root, status)
+        is_task = any(path == folder or path.startswith(folder + '/') for folder in layout.TASK_PATHS)
+        (metadata if is_task else changes).append(row)
+    return changes, metadata
+
+
 def inspect(root, base_ref, scope=()):
-    head = resolve(root, 'HEAD')
+    algorithm, git_dir, head = _git_context(root, with_head=True)
     remote_names = git(root, 'remote').decode().splitlines()
     base, resolved_ref = resolve_base(root, base_ref, remotes=remote_names)
     branch = git(root, 'symbolic-ref', '--short', '-q', 'HEAD', allowed=(0, 1)).decode().strip() or None
-    status = ('status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=none')
-    changes = paths_from_status(git(root, *status, *CODE_PATHS))
-    task_status = git(root, *status, '--no-renames', '--', *layout.TASK_PATHS)
-    metadata = paths_from_status(task_status)
+    changes, metadata = _status(root)
     task_changes = [row['path'] for row in metadata]
     conflicts = dict(code=_unmerged(changes), task_metadata=_unmerged(metadata))
-    algorithm, operation = _git_context(root)
+    operation = _operation(git_dir)
     tree, complete = (None, False) if operation or any(conflicts.values()) else _tree(root, changes, algorithm)
     # A clean index needs no second index-to-HEAD scan. Preserve Git's own
     # no-renames diff for all staged or ambiguous cases, including conflicts.

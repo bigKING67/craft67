@@ -2,6 +2,8 @@
 from pathlib import Path
 
 import eval_cross_language as cross
+import history_cases
+import workflow_cases
 
 CASES = {
     'versions': dict(
@@ -30,6 +32,17 @@ CASES = {
 for name, total in (('clip', 20), ('headings', 8)):
     case = cross.CASES[name]
     CASES[name] = dict(case, path=case['target'], public='public.mjs' if name == 'clip' else 'public.py', total=total)
+
+for name, count in dict(versions=7, wait=4, clip=8, headings=4).items():
+    CASES[name]['old_pass'] = count
+
+EXTRA = {}
+for suite in (history_cases, workflow_cases):
+    for name, case in suite.CASES.items():
+        if name in CASES:
+            raise ValueError('duplicate historical trial name')
+        CASES[name] = case
+        EXTRA[name] = suite
 
 VERSIONS_PUBLIC = '''import sys
 import tempfile
@@ -66,6 +79,8 @@ NETWORK = '''export async function waitForNetworkIdle(args, options) {
 
 
 def source(name, version):
+    if name in EXTRA:
+        return EXTRA[name].source(name, version)
     case = CASES[name]
     prefix = 'packages/browser67/' if name == 'wait' else ''
     path = cross.CASES[name]['path'] if name in cross.CASES else prefix + case['path']
@@ -73,6 +88,8 @@ def source(name, version):
 
 
 def inputs(name):
+    if name in EXTRA:
+        return EXTRA[name].inputs(name)
     case = CASES[name]
     files = {case['path']: source(name, 'old')}
     if name in cross.CASES:
@@ -100,6 +117,8 @@ def command(name, script):
 
 
 def oracle_bytes(name):
+    if name in EXTRA:
+        return EXTRA[name].oracle_bytes(name)
     if name == 'clip':
         return cross.JS_SCORE.encode()
     if name == 'headings':

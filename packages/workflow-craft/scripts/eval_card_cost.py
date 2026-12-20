@@ -6,13 +6,45 @@ import sys
 import eval_blind as blind
 import eval_efficiency as trial
 import long_cases
-from eval_repairs import CLI, execute, git, require
+from eval_repairs import CLI, cli, execute, git, require
 
 
 def read(repo, *flags):
     raw = execute(repo, [sys.executable, '-B', str(CLI), '--project', '.', '--session', 'reader',
                          'resume', '--task', 'local:repair', '--card', *flags])
     return json.loads(raw), len(raw)
+
+
+def adaptive_reads(repo, case):
+    """Compare the same four observations, expanding all references against the first full response."""
+    ordinary, full = read(repo)
+    first, start = read(repo, '--adaptive')
+    cursor = first.pop('resume_cursor')
+    require(cursor and first == ordinary, 'adaptive_initial_loss')
+    texts = {key: text for group in first['acceptance'] for key, text in group['items']}
+    notice, repeat = read(repo, '--adaptive', cursor)
+    require(notice['status'] == 'card_unchanged' and notice['resume_cursor'] == cursor
+            and not notice['merge_authorized'], 'adaptive_false_change')
+    cli(repo, 'reader', 'task', 'start', '--task', 'local:repair')
+    for relative, content in case['fixed'].items():
+        (repo / relative).write_bytes(content)
+    policy = cli(repo, 'reader', 'verify')['policy_sha256']
+    cli(repo, 'reader', 'verify', '--execute', '--approved-policy', policy)
+    reference, verified_full = read(repo)
+    update, verified = read(repo, '--adaptive', cursor)
+    key = update.pop('resume_cursor')
+    require(key and key != cursor and update['acceptance'], 'adaptive_missed_verification')
+    for group in update['acceptance']:
+        require(group['status'] == 'verified' and group.get('known_ids'), 'adaptive_unverified_reference')
+        group['items'] = [[identifier, texts[identifier]] for identifier in group.pop('known_ids')]
+    require(update == reference, 'adaptive_delta_loss')
+    target = repo / case['editable'][0]
+    target.write_bytes(target.read_bytes() + b'\n# stale\n')
+    current, stale_full = read(repo)
+    changed, stale = read(repo, '--adaptive', key)
+    require(changed.pop('resume_cursor') != key and changed == current
+            and all('items' in g for g in changed['acceptance']), 'adaptive_stale_loss')
+    return dict(ordinary=[full, full, verified_full, stale_full], adaptive=[start, repeat, verified, stale])
 
 
 def measure(repo, case):
@@ -55,6 +87,9 @@ def main():
             files.update(long_cases.CASES['sync']['fixed'])
         with blind.paused_clone(files, trial.command(case, 'public'), old, revision=contract) as repo:
             results[name] = measure(repo, case)
+            for relative in case['editable']:
+                (repo / relative).write_bytes(files[relative])
+            results[name]['recovery'] = adaptive_reads(repo, case)
     print(json.dumps(dict(status='passed', unit='stdout_bytes', cases=results), sort_keys=True))
 
 

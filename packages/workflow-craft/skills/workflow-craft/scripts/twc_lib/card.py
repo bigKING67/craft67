@@ -3,7 +3,7 @@ from itertools import groupby
 import re
 
 from . import layout
-from .models import WorkflowError
+from .models import WorkflowError, canonical, digest
 
 
 def validate_digest(value, *, conditional=False):
@@ -11,6 +11,19 @@ def validate_digest(value, *, conditional=False):
         if conditional:
             raise WorkflowError('Expected card_sha256 from resume --card --if-changed')
         raise WorkflowError('Expected context_sha256 from resume --card --delta')
+
+
+def validate_reuse(*, enabled, delta, if_changed, adaptive):
+    for option, value in (('--delta', delta), ('--if-changed', if_changed), ('--adaptive', adaptive)):
+        if value is None:
+            continue
+        if not enabled:
+            raise WorkflowError(option + ' requires --card')
+        if option == '--adaptive':
+            if value and not re.fullmatch(r'v1\.[0-9a-f]{64}\.[0-9a-f]{64}', value):
+                raise WorkflowError('Expected resume_cursor from resume --card --adaptive')
+        else:
+            validate_digest(value, conditional=option == '--if-changed')
 
 
 def drifted(view):
@@ -66,4 +79,27 @@ def render(view, known=None, *, if_changed=None):
                for row in view['acceptance'] if row['status'] == 'needs_review'}
     result['next_actions'] = [reviews.get(action, action) for action in view['next_actions']]
     result['next_actions_note'] = 'advisory only; no writes or checks on read'
+    return result
+
+
+def adaptive(view, cursor, root):
+    """An explicit reading hint only. The caller must retain the source card in this workspace."""
+    if view.get('status') != 'ok' or 'acceptance' not in view:
+        return view
+    context = view.get('context_sha256')
+    snapshot = view.get('card_sha256')
+    reusable = (view['bounds'].get('risk') == 'normal' and context and snapshot and not drifted(view))
+    current = None
+    known = unchanged = None
+    if reusable:
+        scope = digest(canonical([str(root), context]))
+        current = f'v1.{scope}.{snapshot}'
+        if cursor and cursor == current:
+            unchanged = snapshot
+        elif cursor and cursor.split('.')[1] == scope:
+            known = context
+    result = render(view, known, if_changed=unchanged)
+    result.pop('context_sha256', None)
+    result.pop('card_sha256', None)
+    result['resume_cursor'] = current
     return result

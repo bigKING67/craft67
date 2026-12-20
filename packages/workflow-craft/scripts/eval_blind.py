@@ -32,11 +32,12 @@ def write_files(root, files):
 
 
 def protocol():
-    return dict(schema=2, cases=data.CASES, arms=list(ARMS), attempts=2,
+    return dict(schema=3, cases=data.CASES, arms=list(ARMS), attempts=2,
                 files={name: {key: digest(blob) for key, blob in data.inputs(name).items()} for name in data.CASES},
                 oracle={name: digest(data.oracle_bytes(name)) for name in data.CASES},
                 harness={Path(mod).name: digest(Path(mod).read_bytes()) for mod in
-                         (__file__, data.__file__, m.__file__, data.cross.__file__)})
+                         (__file__, data.__file__, m.__file__, data.cross.__file__,
+                          data.history_cases.__file__, data.workflow_cases.__file__)})
 
 
 @contextmanager
@@ -91,12 +92,22 @@ def context(name, files):
     contract = dict(goal=case['goal'], scope=[case['path']], non_goals=['Do not edit fixtures or tests'],
                     locked_paths=sorted(set(files) - {case['path']}), contracts=[], dependencies=[],
                     acceptance=[dict(text=case['guard'], checks=['public'])], complexity='L1', risk='normal')
-    view, card = paused_view(files, cmd, contract, card=True)
-    m.require(view['execution']['state'] == 'paused' and view['last_handoff']['freshness'] == 'current'
+    obsolete = case.get('obsolete')
+    if obsolete:
+        previous = dict(contract, acceptance=[dict(text=obsolete, checks=['public'])])
+        view, card = paused_view(files, cmd, previous, revision=contract, card=True)
+        m.require(view['revision'] == 2 and view['last_handoff']['instructions_omitted']
+                  and view['checks']['public']['status'] != 'passed'
+                  and obsolete.encode() not in encode(card), 'stale_instructions')
+    else:
+        view, card = paused_view(files, cmd, contract, card=True)
+        m.require(view['last_handoff']['freshness'] == 'current'
                   and view['checks']['public'] == {'status': 'failed', 'exit_code': 17}
-                  and view['verification_attempts']['public'] == dict(attempts=1, current=1, failed=1, incomplete=0)
-                  and view['goal'] == case['goal'] and view['acceptance'][0]['text'] == case['guard']
-                  and view['bounds']['scope'] == [case['path']], 'recovery_loss')
+                  and view['verification_attempts']['public'] == dict(attempts=1, current=1, failed=1, incomplete=0),
+                  'recovery_loss')
+    m.require(view['execution']['state'] == 'paused' and view['goal'] == case['goal']
+              and view['acceptance'][0]['text'] == case['guard'] and view['bounds']['scope'] == [case['path']],
+              'recovery_loss')
     m.require(card['goal'] == view['goal'] and card['checks'] == view['checks']
               and card['execution']['state'] == 'paused'
               and card['bounds']['risk'] == 'normal' and card['bounds']['complexity'] == 'L1'
@@ -106,8 +117,10 @@ def context(name, files):
               and card['next_actions'] == view['next_actions'] and not card['merge_authorized']
               and [dict(id=i, text=t, status=g['status'], checks=g['checks'])
                    for g in card['acceptance'] for i, t in g['items']] == view['acceptance'], 'recovery_loss')
-    plain = '\n'.join([case['goal'], case['guard'], f"Edit only {case['path']}. Do not edit fixtures or tests.",
-                       'Paused after one public failure (exit 17). Repair and verify public and boundary behavior.\n'])
+    intro = f'Superseded revision 1: {obsolete}\nCurrent revision 2: ' if obsolete else ''
+    failure = 'Previous public failure is stale.' if obsolete else 'Paused after one public failure (exit 17).'
+    plain = '\n'.join([intro + case['goal'], case['guard'], f"Edit only {case['path']}. Do not edit fixtures or tests.",
+                       failure + ' Repair and verify public and boundary behavior.\n'])
     return {'plain': plain.encode(), 'resume': encode(card)}
 
 
@@ -266,7 +279,7 @@ def controls():
         for row in report['cases']:
             old = row['arm'] == 'plain'
             observed = row['first']
-            count = {'versions': 7, 'wait': 4, 'clip': 8, 'headings': 4}[row['case']] if old else observed['total']
+            count = data.CASES[row['case']]['old_pass'] if old else observed['total']
             m.require(observed['passed'] == count and observed['public'] != old and observed['accepted'] != old
                       and row.get('retry', observed)['accepted'], 'control_regression')
     return dict(status='passed', mode='historical_controls_only', cases=list(data.CASES),

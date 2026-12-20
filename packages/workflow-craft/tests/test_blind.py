@@ -37,7 +37,12 @@ class BlindTrialTests(unittest.TestCase):
                 trial.capture(self.root, approved_protocol=self.approved)
 
     def test_extended_pairs_and_support_files_are_frozen(self):
-        self.assertEqual(set(trial.data.CASES), {'versions', 'wait', 'clip', 'headings'})
+        self.assertEqual(set(trial.data.CASES), {
+            'versions', 'wait', 'clip', 'headings', 'finitejson', 'statusrename', 'weight', 'stockcode',
+            'sourceid', 'reportid', 'receiptid', 'treelink', 'toml', 'deepjson', 'literal', 'session',
+            'gitlocal', 'runs', 'state', 'ancestors'})
+        for case in trial.data.CASES.values():
+            self.assertLess(case['old_pass'], case['total'])
         support = self.root / 'work/headings/resume/public'
         support.write_bytes(b'changed')
         with self.assertRaisesRegex(RuntimeError, 'fixture_changed'):

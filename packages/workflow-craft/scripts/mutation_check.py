@@ -809,6 +809,48 @@ MUTANTS: tuple[dict[str, str], ...] = (
         "replacement": "pass",
         "test": "test_blind.BlindTrialTests.test_changed_note_with_matching_local_digest_cannot_replace_reviewed_input"
     },
+    {
+        "id": "reuse_adaptive_across_contexts",
+        "path": "skills/workflow-craft/scripts/twc_lib/card.py",
+        "target": "elif cursor and cursor.split('.')[1] == scope:",
+        "replacement": "elif cursor:",
+        "test": "test_adaptive.AdaptiveCardTests.test_invalid_cursor_and_different_context_cannot_drop_text"
+    },
+    {
+        "id": "reuse_adaptive_at_unknown_risk",
+        "path": "skills/workflow-craft/scripts/twc_lib/card.py",
+        "target": "view['bounds'].get('risk') == 'normal' and context and snapshot",
+        "replacement": "context and snapshot",
+        "test": "test_adaptive.AdaptiveCardTests.test_elevated_unknown_and_incomplete_inputs_force_full_card"
+    },
+    {
+        "id": "reuse_adaptive_after_new_evidence",
+        "path": "skills/workflow-craft/scripts/twc_lib/card.py",
+        "target": "if cursor and cursor == current:",
+        "replacement": "if cursor:",
+        "test": "test_adaptive.AdaptiveCardTests.test_feedback_changes_only_elide_verified_text_and_keep_manual_reviews"
+    },
+    {
+        "id": "ignore_git_literal_pathspecs",
+        "path": "skills/workflow-craft/scripts/twc_lib/workspace.py",
+        "target": "'GIT_LITERAL_PATHSPECS', 'GIT_ICASE_PATHSPECS'",
+        "replacement": "'GIT_ICASE_PATHSPECS'",
+        "test": "test_verify_efficiency.WorkspaceInspectionTests.test_nondefault_pathspecs_match_git_index_and_both_status_queries"
+    },
+    {
+        "id": "hide_task_prefix_siblings",
+        "path": "skills/workflow-craft/scripts/twc_lib/workspace.py",
+        "target": "path.startswith(folder + '/')",
+        "replacement": "path.startswith(folder)",
+        "test": "test_verify_efficiency.WorkspaceInspectionTests.test_one_status_scan_preserves_both_task_roots_and_similar_code_paths"
+    },
+    {
+        "id": "ignore_dirty_file_mode",
+        "path": "skills/workflow-craft/scripts/twc_lib/workspace.py",
+        "target": "if file_mode is None:",
+        "replacement": "if False:",
+        "test": "test_verify_efficiency.TreeEfficiencyTests.test_dirty_files_probe_mode_once_and_preserve_indexed_mode"
+    },
 )
 
 

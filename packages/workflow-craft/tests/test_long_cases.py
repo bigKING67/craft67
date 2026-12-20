@@ -81,26 +81,7 @@ class SyncCaseTests(unittest.TestCase):
 
     def test_checkpoint_oracle_requires_reconstructed_state_and_exact_types(self):
         case = long_cases.CHECKPOINT.CASES['checkpoint']
-        source = {name: blob.decode() for name, blob in CASES['sync']['fixed'].items()}
-        source['sync.py'] += '''
-def checkpoint(events, cursor, state):
-    return dict(cursor=cursor, prefix=[list(x) for x in events[:cursor]],
-                records=[[k, *state[k]] for k in sorted(state)])
-
-def equal(a, b):
-    if type(a) != type(b): return False
-    if isinstance(a, list): return len(a)==len(b) and all(equal(x,y) for x,y in zip(a,b))
-    if isinstance(a, dict): return a.keys()==b.keys() and all(equal(a[k],b[k]) for k in a)
-    return a==b
-
-def restart(events, packet, size, max_pages):
-    c = packet.get('cursor') if isinstance(packet, dict) else None
-    if type(c) is int and 0 <= c <= len(events):
-        state = apply({}, events[:c])
-        if equal(packet, checkpoint(events, c, state)):
-            return sync(events, c, state, size, max_pages)
-    return sync(events, 0, {}, size, max_pages)
-'''
+        source = {name: blob.decode() for name, blob in case['fixed'].items()}
         self.assertTrue(grade(case, source)['accepted'])
         partial = dict(source)
         partial['sync.py'] = source['sync.py'].replace('equal(packet, checkpoint(events, c, state))',

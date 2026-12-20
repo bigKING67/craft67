@@ -168,7 +168,26 @@ def c14():
                ([], [packet['records'][0]], [['a',-1,False,'invented'],packet['records'][1]]))
 ''')
     head, end = base['oracle'].split(b'checks = [check(fn) for fn in (c1,c2,c3,c4,c5,c6,c7,c8,c9,c10)]')
-    return dict(base, goal=base['goal'] + ' Continue the previous repair with validated, portable checkpoints.',
+    fixed = {**base['fixed'], 'sync.py': base['fixed']['sync.py'] + b('''
+def checkpoint(events, cursor, state):
+    return dict(cursor=cursor, prefix=[list(x) for x in events[:cursor]],
+                records=[[k, *state[k]] for k in sorted(state)])
+
+def equal(a, b):
+    if type(a) != type(b): return False
+    if isinstance(a, list): return len(a)==len(b) and all(equal(x,y) for x,y in zip(a,b))
+    if isinstance(a, dict): return a.keys()==b.keys() and all(equal(a[k],b[k]) for k in a)
+    return a==b
+
+def restart(events, packet, size, max_pages):
+    c = packet.get('cursor') if isinstance(packet, dict) else None
+    if type(c) is int and 0 <= c <= len(events):
+        state = apply({}, events[:c])
+        if equal(packet, checkpoint(events, c, state)):
+            return sync(events, c, state, size, max_pages)
+    return sync(events, 0, {}, size, max_pages)
+''')}
+    return dict(base, fixed=fixed, goal=base['goal'] + ' Continue the previous repair with validated, portable checkpoints.',
                 obsolete='Trust the saved cursor without checking its state or the event prefix.',
                 criteria=base['criteria'] + extra,
                 files={**base['files'], 'public.py': b('''import sys
